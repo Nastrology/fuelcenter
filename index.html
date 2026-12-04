@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8">
+<meta name="fc-build" content="3a723d1cccac">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Fuel SS6</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#C8102E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fuel SS6">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+@font-face{font-family:MaterialCommunityIcons;src:url(mci.ttf)}
+@font-face{font-family:'BarlowCondensed-Bold';src:url(bb.ttf)}
+@font-face{font-family:'BarlowCondensed-SemiBold';src:url(bs.ttf)}
+html,body{height:100%;margin:0;overflow:hidden;background:#fff;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{font-family:-apple-system,Roboto,Arial,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box}
+#root{height:100%;display:flex}
+input,textarea,select{font-size:16px}
+#boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:600 16px sans-serif;color:#C8102E;background:#fff;z-index:0}
+@media (min-width:768px){
+html{background:#E7EAF0}
+body{background:#E7EAF0;display:flex;justify-content:center}
+#root{width:100%;max-width:560px;background:#fff;box-shadow:0 0 0 1px rgba(16,41,74,.06),0 12px 48px rgba(16,41,74,.18);transform:translateZ(0);overflow:hidden}
+}
+html{-webkit-tap-highlight-color:transparent}
+</style></head>
+<body><div id="boot">Memuat Fuel SS6…</div><div id="root"></div>
+<script src="app.js?v=3a723d1cccac"></script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js?v=3a723d1cccac').catch(function(){});}</script>
+<script>(function(){var B='3a723d1cccac',busy=false,pending=null,lastChk=0,typed=[];
+document.addEventListener('input',function(e){var t=e.target;if(t&&typed.indexOf(t)<0)typed.push(t);},true);
+function unsaved(){
+ if(document.querySelector('input[type=file]'))return true;
+ if(document.querySelector('img[src^="data:image"]'))return true;
+ var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))return true;
+ for(var i=typed.length-1;i>=0;i--){var t=typed[i];if(!document.documentElement.contains(t)){typed.splice(i,1);continue;}if(String(t.value||'').trim()!=='')return true;}
+ return false;}
+function reload(v){try{var k='fc-reload-'+v,n=+(sessionStorage.getItem(k)||0);if(n>=2)return;sessionStorage.setItem(k,n+1);}catch(e){}
+ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){navigator.serviceWorker.getRegistration().then(function(r){if(r)return r.update();}).catch(function(){}).then(function(){location.reload();});}else location.reload();}
+function tryApply(){if(pending&&document.visibilityState==='visible'&&!unsaved()){var v=pending;pending=null;reload(v);}}
+function check(){var now=Date.now();if(busy||!navigator.onLine||now-lastChk<60000)return;busy=true;lastChk=now;
+ fetch('index.html?__chk='+now,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.text():'';}).then(function(h){busy=false;
+  var m=/name="fc-build" content="([0-9a-f]+)"/.exec(h||'');if(m&&m[1]!==B){pending=m[1];tryApply();}}).catch(function(){busy=false;});}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){check();tryApply();}});
+setTimeout(check,5000);setInterval(function(){if(document.visibilityState!=='visible')return;if(pending)tryApply();else if(Date.now()-lastChk>=900000)check();},60000);})();</script>
+</body></html>

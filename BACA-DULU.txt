@@ -1,0 +1,16 @@
+FUEL SS6 - versi web untuk iPhone (v9.5)
+
+Isi folder ini adalah situs statis. Taruh di hosting https mana saja, lalu buka alamatnya di Safari iPhone.
+
+Cara paling cepat (gratis, tanpa akun repot):
+ 1. Buka https://app.netlify.com/drop  (atau Cloudflare Pages / GitHub Pages / web server perusahaan yang ber-https)
+ 2. Seret folder "fuel-web" ke halaman itu. Anda mendapat alamat https://xxxx.netlify.app
+ 3. Di iPhone buka alamat itu dengan SAFARI (bukan Chrome)
+ 4. Tombol Bagikan (kotak panah ke atas) > "Tambah ke Layar Utama" > Tambah
+ 5. Buka dari ikon "Fuel SS6". Izinkan Lokasi saat diminta.
+
+Catatan:
+ - Harus https (iPhone menolak GPS/kamera dan install di alamat http).
+ - Hanya jalur Public (data/WiFi internet). Server lokal WiFi site tidak bisa dari web app.
+ - Data yang gagal terkirim tersimpan di iPhone dan dikirim ulang saat aplikasi dibuka kembali. iPhone tidak mengirim saat aplikasi ditutup.
+ - Foto FM akhir: tombol AMBIL FOTO membuka kamera iPhone.

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuelCenter Data</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/vendor/tabulator_simple.min.css">
+<style>
+:root{--navy:#173B5F;--ink:#1B2430;--muted:#66707C;--line:#D9DEE5;--bg:#F4F6F9;--card:#fff;--acc:#0E7C86;--bad:#B42318;--sel:#E8F1FB}
+@media (prefers-color-scheme:dark){:root{--ink:#E6EAF0;--muted:#9AA4B1;--line:#2E3642;--bg:#12161C;--card:#1A2029;--sel:#22344A}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--navy);color:#fff;flex-wrap:wrap}
+header b{font-size:15px;letter-spacing:.3px}
+header .sp{flex:1}
+header input{height:30px;border-radius:6px;border:0;padding:0 10px;font-size:13px;min-width:160px;flex:1;max-width:320px}
+button{height:30px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:inherit;cursor:pointer}
+header button{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+#info{font-size:12px;opacity:.85;white-space:nowrap}
+#gridWrap{flex:1;min-height:0;background:var(--card)}
+#grid{height:100%;border:0;font-size:12.5px;background:var(--card)}
+#tabs{display:flex;gap:2px;overflow-x:auto;padding:0 6px;background:var(--bg);border-top:1px solid var(--line);flex:none;scrollbar-width:thin}
+#tabs button{border:1px solid var(--line);border-top:0;border-radius:0 0 6px 6px;height:30px;white-space:nowrap;background:var(--bg);color:var(--muted)}
+#tabs button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--acc)}
+#tabs small{opacity:.7;margin-left:4px}
+.tabulator{background:var(--card)}
+.tabulator .tabulator-header{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
+.tabulator .tabulator-header .tabulator-col{background:var(--bg);border-right:1px solid var(--line)}
+.tabulator .tabulator-header .tabulator-col input{font-size:12px;padding:3px 5px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+.tabulator-row{background:var(--card);color:var(--ink)}
+.tabulator-row.tabulator-row-even{background:color-mix(in srgb,var(--card) 94%,var(--muted))}
+.tabulator-row .tabulator-cell{border-right:1px solid var(--line);padding:4px 6px}
+.tabulator-row:hover{background:var(--sel)!important}
+.tabulator .tabulator-tableholder{background:var(--card)}
+.tabulator .tabulator-col-resize-handle{width:6px}
+.nul{color:var(--muted)}
+#login{margin:12vh auto 0;width:min(360px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px}
+#login h1{margin:0 0 4px;font-size:20px;color:var(--ink)}
+#login p{margin:0 0 16px;color:var(--muted)}
+#login label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+#login input{width:100%;height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:15px;background:var(--card);color:var(--ink)}
+#login button{width:100%;height:40px;margin-top:16px;background:var(--navy);color:#fff;border:0;font-weight:600}
+#lerr{color:var(--bad);min-height:18px;margin-top:10px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<form id="login" class="hidden" autocomplete="on">
+  <h1>FuelCenter Data</h1>
+  <p>Lihat semua tabel database seperti spreadsheet (hanya baca). Khusus admin.</p>
+  <label for="u">NRP</label><input id="u" autocomplete="username" required>
+  <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+  <button>Masuk</button><div id="lerr"></div>
+</form>
+<div id="app" class="hidden" style="display:flex;flex-direction:column;height:100%">
+  <header>
+    <b>FuelCenter Data</b><span id="tname" style="opacity:.8"></span>
+    <input id="q" placeholder="Cari di seluruh kolom tabel ini…">
+    <span class="sp"></span><span id="info"></span>
+    <button id="clr" title="Hapus semua filter">Reset filter</button>
+    <button id="csv">Unduh CSV</button>
+    <button id="out">Keluar</button>
+  </header>
+  <div id="gridWrap"><div id="grid"></div></div>
+  <nav id="tabs"></nav>
+</div>
+<script src="/vendor/tabulator.min.js"></script>
+<script>
+(function(){
+  var $ = function(s){ return document.querySelector(s); };
+  var TOKEN = null, TABLES = [], cur = null, grid = null, total = 0, qTimer = null;
+  try { TOKEN = sessionStorage.getItem('fcdb_tok'); } catch (e) {}
+  var api = function(u){ return fetch(u, { headers: { authorization: 'Bearer ' + TOKEN } }).then(function(r){
+    if (r.status === 401) { logout(); throw new Error('Sesi habis, silakan masuk lagi'); }
+    return r.json().then(function(j){ if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); }); };
+  var esc = function(v){ return String(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var fmt = function(v){
+    if (v === null || v === undefined) return '<span class="nul">·</span>';
+    var s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(s)) s = s.replace('T', ' ').replace(/(\.\d+)?Z$/, '');
+    return esc(s);
+  };
+  // cell tooltip as a DOM node filled with textContent: nothing from the database is ever parsed as HTML
+  var tipText = function(e, cell){
+    var v = cell.getValue(); if (v === null || v === undefined || v === '') return '';
+    var s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    var d = document.createElement('div'); d.textContent = s; return d;
+  };
+  function logout(){ TOKEN = null; try { sessionStorage.removeItem('fcdb_tok'); } catch (e) {} $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); }
+  $('#out').onclick = logout;
+  $('#login').onsubmit = function(e){
+    e.preventDefault(); $('#lerr').textContent = 'Memeriksa…';
+    fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nrp: $('#u').value.trim(), password: $('#pw').value, mode: 'GENERAL' }) })
+      .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, s: r.status, j: j }; }); })
+      .then(function(x){
+        if (!x.ok) throw new Error(x.s === 429 ? 'Terlalu banyak percobaan, coba lagi nanti' : 'NRP atau password salah');
+        if (x.j.wajib_ganti_password) throw new Error('Ganti password dulu di aplikasi FuelCenter');
+        if (['ADMIN','SCM','GL'].indexOf(x.j.user.role) < 0) throw new Error('Halaman ini khusus admin');
+        TOKEN = x.j.token; try { sessionStorage.setItem('fcdb_tok', TOKEN); } catch (e) {}
+        $('#pw').value = ''; $('#lerr').textContent = ''; start();
+      }).catch(function(err){ $('#lerr').textContent = err.message; });
+  };
+  function start(){
+    api('/api/dbview/tables').then(function(T){
+      TABLES = T; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+      $('#tabs').innerHTML = T.map(function(t){ return '<button data-t="' + esc(t.name) + '">' + esc(t.name) + (t.rows !== null ? '<small>' + t.rows.toLocaleString('id-ID') + '</small>' : '') + '</button>'; }).join('');
+      $('#tabs').querySelectorAll('button').forEach(function(b){ b.onclick = function(){ open(b.dataset.t); }; });
+      var last = null; try { last = localStorage.getItem('fcdb_tab'); } catch (e) {}
+      open(T.some(function(t){ return t.name === last; }) ? last : (T.some(function(t){ return t.name === 'transfers'; }) ? 'transfers' : T[0].name));
+    }).catch(function(e){ logout(); $('#lerr').textContent = e.message; });
+  }
+  function open(name){
+    var t = TABLES.filter(function(x){ return x.name === name; })[0]; if (!t) return;
+    cur = t; try { localStorage.setItem('fcdb_tab', name); } catch (e) {}
+    $('#tabs').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.t === name); if (b.dataset.t === name) b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); });
+    $('#tname').textContent = '· ' + name; $('#q').value = ''; $('#info').textContent = 'Memuat…';
+    if (grid) { grid.destroy(); grid = null; }
+    var cols = t.columns.map(function(c, i){
+      var num = /int|numeric|double|real/.test(c.type);
+      // Tabulator puts strings returned by titles/tooltips into innerHTML (tooltip:true = raw cell value), so every one of them is built as text here.
+      return { title: c.name, titleFormatter: function(){ return esc(c.name); }, field: c.name, headerFilter: 'input', headerFilterPlaceholder: 'filter', hozAlign: num ? 'right' : 'left',
+        formatter: function(cell){ return fmt(cell.getValue()); }, minWidth: 70, maxInitialWidth: 260, frozen: i === 0, tooltip: tipText };
+    });
+    grid = new Tabulator('#grid', {
+      height: '100%', layout: 'fitDataStretch', columns: cols, placeholder: 'Tidak ada data',
+      movableColumns: true, resizableColumnFit: false, selectableRange: false, clipboard: true, clipboardCopyStyled: false,
+      progressiveLoad: 'scroll', progressiveLoadScrollMargin: 400, paginationSize: 200,
+      sortMode: 'remote', filterMode: 'remote', ajaxURL: '/api/dbview/table/' + encodeURIComponent(name),
+      ajaxRequestFunc: function(url, cfg, p){
+        var size = p.size || 200, page = p.page || 1, qs = ['limit=' + size, 'offset=' + ((page - 1) * size)];
+        if (p.sort && p.sort[0]) qs.push('sort=' + encodeURIComponent(p.sort[0].field), 'dir=' + p.sort[0].dir);
+        (p.filter || []).forEach(function(f){ if (f.value !== '' && f.value != null) qs.push('f.' + encodeURIComponent(f.field) + '=' + encodeURIComponent(f.value)); });
+        var q = $('#q').value.trim(); if (q) qs.push('q=' + encodeURIComponent(q));
+        return api(url + '?' + qs.join('&')).then(function(r){
+          total = r.total; $('#info').textContent = total.toLocaleString('id-ID') + ' baris';
+          return { last_page: Math.max(1, Math.ceil(r.total / size)), data: r.rows };
+        }).catch(function(e){ $('#info').textContent = e.message; return { last_page: 1, data: [] }; });
+      },
+    });
+  }
+  $('#q').oninput = function(){ clearTimeout(qTimer); qTimer = setTimeout(function(){ if (grid) grid.setData(); }, 400); };
+  $('#clr').onclick = function(){ $('#q').value = ''; if (grid) { grid.clearHeaderFilter(); grid.clearSort(); grid.setData(); } };
+  $('#csv').onclick = function(){
+    if (!cur || !grid) return;
+    var qs = ['format=csv'], q = $('#q').value.trim(); if (q) qs.push('q=' + encodeURIComponent(q));
+    grid.getHeaderFilters().forEach(function(f){ if (f.value) qs.push('f.' + encodeURIComponent(f.field) + '=' + encodeURIComponent(f.value)); });
+    var s = grid.getSorters()[0]; if (s) qs.push('sort=' + encodeURIComponent(s.field), 'dir=' + s.dir);
+    var b = $('#csv'); b.disabled = true; b.textContent = 'Menyiapkan…';
+    fetch('/api/dbview/table/' + encodeURIComponent(cur.name) + '?' + qs.join('&'), { headers: { authorization: 'Bearer ' + TOKEN } })
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function(bl){ var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = cur.name + '.csv'; document.body.appendChild(a); a.click(); a.remove(); })
+      .catch(function(e){ alert('Gagal: ' + e.message); })
+      .finally(function(){ b.disabled = false; b.textContent = 'Unduh CSV'; });
+  };
+  if (TOKEN) start(); else $('#login').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+.env
+env.bak*
+keys/
+backups/
+dist/
+source/
+data/
+fuel-web-patched*/
+node_modules/
+venv/
+__pycache__/
+*.pyc
+*.pre-*
+*.log
+.DS_Store

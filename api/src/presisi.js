@@ -1,0 +1,343 @@
+// Presisi SS6-vs-SAP + dashboard (ports of code.gs.txt and apiDashboard_ of Fuel.gs.txt).
+// The old sheets _REKAP_UNIT/_FT/_HARIAN/_BELUM are not stored: they are aggregated from ss6_transactions / sap_movements
+// (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
+import { Router } from "express";
+import * as P from "./presisi_core.js";
+import { Bad, isDate, uuidRe, rangeError } from "./util.js";
+import { toLedgerInput } from "./fuel.js";
+import { ledger, keyAdd } from "./ledger.js";
+import { flowReport } from "./report_routes.js";
+import { listReceivings, STAFF } from "./receiving.js";
+import { toSheet } from "./rpc.js";
+
+const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const makassarStamp = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`; };
+const N = (v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0);
+const flowQty = (a, b) => (a === "" || b === "" || a === null || b === null || a === undefined || b === undefined ? 0 : b - a);
+
+/* ---------- tandon (maintank storages) are managed by the admin ---------- */
+export async function maintankCodes(q) {
+  return (await q.query("SELECT kode FROM storages WHERE jenis='MAINTANK' ORDER BY urut NULLS LAST, kode")).rows.map((r) => r.kode);
+}
+const up = (codes) => codes.map((c) => String(c).toUpperCase());
+
+/* ---------- settings ---------- */
+export async function getSetting(q, k) { const r = (await q.query("SELECT value FROM settings WHERE key=$1", [k])).rows[0]; return r ? r.value : null; }
+export async function putSetting(q, k, v) { await q.query("INSERT INTO settings (key, value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [k, JSON.stringify(v)]); }
+const setUpdated = (q) => putSetting(q, "UPDATED", makassarStamp());
+
+/* ---------- master + unit resolution ---------- */
+export async function loadMaster(q) {
+  const units = (await q.query("SELECT id, kode_standar, jenis, owner, tipe FROM units ORDER BY seq")).rows;
+  const aliases = (await q.query("SELECT a.seq::int AS seq, a.alias, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq")).rows;
+  return P.buildMaster(units, aliases);
+}
+
+/** (Re)compute unit_id of every SS6/SAP row from the current master (distinct raw codes only). */
+export async function resolveUnitIds(pool) {
+  const M = await loadMaster(pool);
+  let changed = 0;
+  for (const tbl of ["ss6_transactions", "sap_movements"]) {
+    const raws = (await pool.query(`SELECT DISTINCT unit_raw FROM ${tbl} WHERE unit_raw IS NOT NULL`)).rows.map((r) => r.unit_raw);
+    const ids = raws.map((r) => P.resolveUnit(r, M));
+    const res = await pool.query(`UPDATE ${tbl} t SET unit_id = m.id FROM unnest($1::text[], $2::uuid[]) AS m(raw, id) WHERE t.unit_raw = m.raw AND t.unit_id IS DISTINCT FROM m.id`, [raws, ids]);
+    changed += res.rowCount;
+  }
+  return { M, changed };
+}
+
+export async function activePeriod(q) {
+  const p = await getSetting(q, "PERIODE");
+  if (typeof p === "string" && /^\d{4}-\d{2}$/.test(p)) return p;
+  const r = (await q.query("SELECT to_char(tanggal,'YYYY-MM') m, count(*) c FROM ss6_transactions GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 1")).rows[0];
+  return r ? r.m : makassarToday().slice(0, 7);
+}
+
+/** rows of the old _REKAP_BELUM: codes that are not in the master list */
+async function belumRows(pool, M, from, to) {
+  const out = {}, mt = up(await maintankCodes(pool));
+  const add = (d, src, asli, hasil, c, lit) => { const k = [d, src, asli, hasil].join("|"); const o = out[k] || (out[k] = [d, src, asli, hasil, 0, 0]); o[4] += c; o[5] += lit; };
+  (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_raw, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND unit_id IS NULL GROUP BY 1,2", [from, to]))
+    .rows.forEach((r) => add(r.d, "SS6", P.norm(r.unit_raw), P.lookupStd(r.unit_raw, M), r.c, r.v));
+  (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_raw, count(*)::int c, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NULL AND coalesce(unit_raw,'') <> '' AND upper(trim(coalesce(sloc,''))) <> ALL($3::text[]) GROUP BY 1,2", [from, to, mt]))
+    .rows.forEach((r) => { if (P.norm(r.unit_raw)) add(r.d, "SAP", P.norm(r.unit_raw), P.lookupStd(r.unit_raw, M), r.c, r.v); });
+  return Object.keys(out).sort().map((k) => out[k]);
+}
+
+async function rebuildSummary(pool, M) {
+  const periode = await activePeriod(pool);
+  const belum = await belumRows(pool, M, periode + "-01", P.lastDayKey(periode));
+  const kode = {}; belum.forEach((b) => { kode[b[1] + "|" + b[2]] = 1; });
+  const c = (await pool.query("SELECT (SELECT count(*) FROM ss6_transactions)::int s, (SELECT count(*) FROM sap_movements)::int p")).rows[0];
+  return { periode, ss6Rows: c.s, sapRows: c.p, belumKode: Object.keys(kode).length };
+}
+
+/* ---------- month data (apiMonthData) ---------- */
+export async function monthData(pool, monthIn) {
+  const mrows = (await pool.query(`SELECT m FROM (SELECT to_char(tanggal,'YYYY-MM') m FROM ss6_transactions UNION SELECT to_char(doc_date,'YYYY-MM') FROM sap_movements WHERE doc_date IS NOT NULL) x ORDER BY m DESC`)).rows;
+  const months = mrows.map((r) => r.m);
+  const periode = await activePeriod(pool);
+  const month = monthIn && /^\d{4}-\d{2}$/.test(monthIn) ? monthIn : (months.includes(periode) ? periode : (months[0] || periode || ""));
+  const M = await loadMaster(pool);
+  const idx = {}, units = M.list.map((k, i) => { idx[M.info[k].id] = i; const x = M.info[k]; return [x.c, x.j, x.o, x.t]; });
+  const base = { month, months, periode, daysInMonth: month ? Number(P.lastDayKey(month).slice(8, 10)) : 0, maintank: await maintankCodes(pool), units };
+  const upd = await getSetting(pool, "UPDATED");
+  base.updated = upd || ((await pool.query("SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches")).rows[0].u || "");
+  if (!month) return { ...base, ud: [], fd: [], har: [], belum: [] };
+  const from = month + "-01", to = P.lastDayKey(month), day = (d) => Number(d.slice(8, 10));
+
+  // per unit per day
+  const u6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
+  const us = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_id, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
+  const ud = {};
+  const addU = (d, id, a, b) => { const k = d + "|" + idx[id]; const o = ud[k] || (ud[k] = [d, idx[id], 0, 0]); o[2] += a; o[3] += b; };
+  u6.forEach((r) => addU(r.d, r.unit_id, r.v, 0)); us.forEach((r) => addU(r.d, r.unit_id, 0, r.v));
+  const udOut = Object.values(ud).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : P.norm(units[a[1]][0]) < P.norm(units[b[1]][0]) ? -1 : 1)).map((o) => [o[1], day(o[0]), o[2], o[3]]);
+
+  // per gas station per day
+  const f6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, trim(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
+  const fs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, trim(coalesce(sloc,'')) g, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
+  const fd = {};
+  const addF = (d, g, a, b) => { const k = d + "|" + g; const o = fd[k] || (fd[k] = [d, g, 0, 0]); o[2] += a; o[3] += b; };
+  f6.forEach((r) => addF(r.d, r.g, r.v, 0)); fs.forEach((r) => addF(r.d, r.g, 0, r.v));
+  const fdOut = Object.keys(fd).sort().map((k) => [fd[k][1], day(fd[k][0]), fd[k][2], fd[k][3]]);
+
+  // per day: trx, SS6 total, SAP non-maintank, SAP maintank
+  const h6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 GROUP BY 1", [from, to])).rows;
+  const hs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, (-sum(qty) FILTER (WHERE upper(trim(coalesce(sloc,''))) <> ALL($3::text[])))::float nm, (-sum(qty) FILTER (WHERE upper(trim(coalesce(sloc,''))) = ANY($3::text[])))::float mt FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to, up(await maintankCodes(pool))])).rows;
+  const har = {};
+  const addH = (d) => har[d] || (har[d] = [d, 0, 0, 0, 0]);
+  h6.forEach((r) => { const o = addH(r.d); o[1] += r.c; o[2] += r.v; });
+  hs.forEach((r) => { const o = addH(r.d); o[3] += r.nm || 0; o[4] += r.mt || 0; });
+  const harOut = Object.keys(har).sort().map((k) => [day(k), har[k][1], har[k][2], har[k][3], har[k][4]]);
+
+  const belum = (await belumRows(pool, M, from, to)).map((b) => [day(b[0]), b[1], b[2], b[3], b[4], b[5]]);
+  return { ...base, ud: udOut, fd: fdOut, har: harOut, belum };
+}
+
+/* ---------- generic upsert used by the staged upload ---------- */
+async function upsert(client, table, cols, conflict, rows) {
+  let inserted = 0, updated = 0;
+  const sets = cols.filter((c) => !conflict.includes(c)).map((c) => `${c}=EXCLUDED.${c}`).join(",");
+  for (let i = 0; i < rows.length; i += 1000) {
+    const part = rows.slice(i, i + 1000), params = [];
+    const tuples = part.map((r, ri) => "(" + cols.map((c, ci) => { params.push(r[c]); return `$${ri * cols.length + ci + 1}`; }).join(",") + ")");
+    const { rows: out } = await client.query(`INSERT INTO ${table} (${cols.join(",")}) VALUES ${tuples.join(",")} ON CONFLICT (${conflict.join(",")}) DO UPDATE SET ${sets} RETURNING (xmax = 0) AS ins`, params);
+    out.forEach((o) => (o.ins ? inserted++ : updated++));
+  }
+  return { inserted, updated };
+}
+const SS6_COLS = ["transaction_id", "unit_raw", "material", "tanggal", "shift", "jam", "volume", "hm", "gas_station", "lokasi", "fuelman", "input_by", "dibuat_pada", "batch_id"];
+const SAP_COLS = ["material_document", "doc_item", "material", "plant", "sloc", "mvt_type", "posting_date", "qty", "uom", "amount", "header_text", "user_name", "order_no", "doc_date", "cost_center", "text", "reference", "time_of_entry", "entry_date", "unit_raw", "batch_id"];
+
+/* ---------- dashboard ---------- */
+const DASH_DEFAULT = (codes) => ({ pakai: 680000, cap: Object.fromEntries(codes.map((k) => [k, 545000])) });
+export async function dashCfg(q) {
+  const def = DASH_DEFAULT(await maintankCodes(q)), v = (await getSetting(q, "DASH_CFG")) || {};
+  if (v.pakai) def.pakai = Number(v.pakai);
+  if (v.cap) Object.keys(v.cap).forEach((k) => { def.cap[k] = Number(v.cap[k]) || 0; });
+  return def;
+}
+
+const DASH_MAX_DAYS = 400;
+/** user (U1): pemanggil non-STAFF/non-VIEWER hanya melihat pen miliknya (filter server-side, sebelum toSheet). */
+export async function dashboard(pool, fromIn, toIn, user = null) {
+  const cfg = await dashCfg(pool), today = makassarToday();
+  let fromKey = isDate(fromIn) ? fromIn : today, toKey = isDate(toIn) ? toIn : fromKey;
+  if (toKey < fromKey) [fromKey, toKey] = [toKey, fromKey];
+  const rerr = rangeError(fromKey, toKey, DASH_MAX_DAYS); if (rerr) throw new Bad(rerr);   // each day is computed in memory
+  const D = await toLedgerInput(pool), MT = Object.fromEntries(D.sto.filter((s) => s.jenis === "MAINTANK").map((s) => [s.kode, 1]));
+  /* headline: latest stock position (last shift that has a sounding) */
+  const L = ledger(D, keyAdd(today, -45), today);
+  let pos = "";
+  Object.keys(L).forEach((c) => L[c].slots.forEach((o) => { if (o.qty !== "" && o.qty !== null) { const k = o.d + "|" + o.s; if (k > pos) pos = k; } }));
+  if (!pos) pos = today + "|1";
+  const pd = pos.split("|")[0], ps = Number(pos.split("|")[1]), yest = keyAdd(today, -1), w7 = keyAdd(today, -7);
+  const snap = [], o1d = {}; let out1 = 0;
+  D.sto.forEach((st) => {
+    const sl = (L[st.kode] || { slots: [] }).slots;
+    if (!MT[st.kode]) sl.forEach((o) => {
+      if (o.d === yest && o.s === 1) out1 += N(o.qtyFlow);
+      if (o.s === 1 && o.d >= w7 && o.d < today && N(o.qtyFlow)) o1d[o.d] = (o1d[o.d] || 0) + N(o.qtyFlow);
+    });
+    const at = sl.filter((o) => o.d === pd && o.s === ps); if (!at.length) return;
+    const last = at[at.length - 1]; let q = ""; at.forEach((o) => { if (o.qty !== "" && o.qty !== null) q = o.qty; });
+    if (!st.aktif && !last.akhir && q === "") return;
+    snap.push({ kode: st.kode, jenis: st.jenis, admin: last.akhir, snd: q, cap: MT[st.kode] ? cfg.cap[st.kode] || 0 : 0 });
+  });
+  /* period */
+  const Lp = ledger(D, fromKey, toKey), days = [];
+  for (let d = fromKey; d <= toKey && days.length < 400; d = keyAdd(d, 1)) days.push(d);
+  const dayIdx = {}; days.forEach((k, i) => { dayIdx[k] = i; });
+  const outDay = days.map(() => [0, 0]), inDay = days.map(() => 0), mov = [], perFt = [];
+  D.sto.forEach((st) => {
+    const sl = (Lp[st.kode] || { slots: [] }).slots; if (!sl.length) return;
+    const r = { kode: st.kode, jenis: st.jenis, awal: sl[0].awal, terima: 0, keluar: 0, akhir: sl[sl.length - 1].akhir, snd: "", dev: "" };
+    let flow = 0, gt = 0;
+    sl.forEach((o) => {
+      r.terima += N(o.terima); r.keluar += N(o.keluar);
+      if (o.qty !== "" && o.qty !== null) { r.snd = o.qty; r.dev = o.dev; }
+      if (!MT[st.kode]) { flow += N(o.qtyFlow); gt += N(o.ground); const i = dayIdx[o.d]; if (i !== undefined) outDay[i][o.s - 1] += N(o.qtyFlow); }
+    });
+    if (!st.aktif && !r.terima && !r.keluar && !r.akhir) return;
+    mov.push(r);
+    if (!MT[st.kode] && (flow || gt)) perFt.push({ kode: st.kode, flow, ground: gt });
+  });
+  const po = Object.fromEntries((await pool.query("SELECT no_po, upper(supplier) s FROM purchase_orders")).rows.map((r) => [r.no_po.toUpperCase(), r.s]));
+  const mineId = user && !STAFF.includes(user.role) && user.role !== "VIEWER" ? user.id : null;  // VIEWER seperti STAFF (V4)
+  const pen = (await listReceivings(pool, fromKey, toKey, mineId)).map((r) => {
+    const x = toSheet("PENERIMAAN", r); x.SUP = po[String(r.no_po || "").toUpperCase()] || "LAINNYA";
+    const i = dayIdx[r.tanggal]; if (i !== undefined) inDay[i] += flowQty(r.flow_awal, r.flow_akhir);
+    return x;
+  });
+  const trf = (await pool.query("SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM transfers x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.deleted_at IS NULL AND x.tanggal BETWEEN $1 AND $2 ORDER BY x.tanggal, x.shift, x.pengisian", [fromKey, toKey]))
+    .rows.map((r) => toSheet("TRANSFER", r));
+  let flowm = null; try { flowm = await flowReport(pool, fromKey, toKey); } catch { flowm = null; }
+  /* presisi SS6 vs SAP per day, per unit */
+  const pre = { ss6: 0, sap: 0, days: 0, ok: 0 }, byDay = {}, bad = new Set();
+  (await pool.query(`SELECT to_char(d,'YYYY-MM-DD') d, unit_id, sum(s)::float s, sum(a)::float a FROM (
+      SELECT tanggal d, unit_id, volume s, 0 a FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL
+      UNION ALL SELECT doc_date, unit_id, 0, -qty FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL) x GROUP BY 1,2`, [fromKey, toKey]))
+    .rows.forEach((r) => {
+      pre.ss6 += r.s; pre.sap += r.a;
+      const b = byDay[r.d] || (byDay[r.d] = { s: 0, a: 0 }); b.s += r.s; b.a += r.a;
+      if (Math.round(r.s) !== Math.round(r.a)) bad.add(r.unit_id);
+    });
+  Object.keys(byDay).forEach((k) => { pre.days++; if (Math.round(byDay[k].s - byDay[k].a) === 0) pre.ok++; });
+  pre.nUnits = bad.size;
+  const expired = (await pool.query("SELECT nopol, no_lambung, masa_valid FROM transport_trucks WHERE masa_valid < $1::date ORDER BY masa_valid", [today]))
+    .rows.map((u) => ({ nopol: u.nopol, lambung: u.no_lambung, valid: u.masa_valid }));
+  const nd1 = Object.keys(o1d).length, avg1 = nd1 ? Object.keys(o1d).reduce((a, k) => a + o1d[k], 0) / nd1 : 0;
+  return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, pen, trf, flow: flowm, pre, expired };
+}
+
+/* ---------- router ---------- */
+export function presisiRouter({ pool, auth, wrap }) {
+  const r = Router();
+  // admin actions: ADMIN/SCM/GL accounts, and only in General mode (as session_(token, true) did)
+  const admin = [auth("ADMIN", "SCM", "GL"), (req, res, next) => (req.user.mode !== "GENERAL" ? res.status(403).json({ error: "Login dengan Mode General untuk melakukan ini." }) : next())];
+  const bad = (res, m, c = 400) => res.status(c).json({ error: m });
+
+  r.get("/month", auth(), wrap(async (req, res) => res.json(await monthData(pool, req.query.month))));
+
+  r.get("/transactions", auth(), wrap(async (req, res) => {
+    const { std, day } = req.query;
+    if (!std || !isDate(day)) return bad(res, "std and day (YYYY-MM-DD) required");
+    const info = (await loadMaster(pool)).info[P.norm(std)];
+    if (!info) return res.json({ ss6: [], sap: [] });
+    const a = (await pool.query("SELECT transaction_id, unit_raw, shift, to_char(jam,'HH24:MI:SS') jam, volume::float v, gas_station, fuelman FROM ss6_transactions WHERE unit_id=$1 AND tanggal=$2 ORDER BY jam, transaction_id", [info.id, day])).rows;
+    const b = (await pool.query("SELECT material_document, mvt_type, sloc, order_no, text, reference, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id=$1 AND doc_date=$2 ORDER BY material_document, doc_item", [info.id, day])).rows;
+    res.json({ ss6: a.map((x) => [x.transaction_id, x.unit_raw, String(x.shift ?? ""), x.jam || "", x.v, x.gas_station, x.fuelman || ""]),
+      sap: b.map((x) => [x.material_document, x.mvt_type || "", x.sloc || "", x.order_no || "", x.text || "", x.reference || "", x.t || "", x.q]) });
+  }));
+
+  r.get("/master", auth(), wrap(async (_req, res) => {
+    res.json({ rows: (await loadMaster(pool)).rows.map((x) => [x.row, x.jenis, x.owner, x.type, x.alias, x.std, x.note]) });
+  }));
+  r.get("/recommend", auth(), wrap(async (req, res) => res.json({ rows: P.recommend(req.query.code, await loadMaster(pool), 6) })));
+
+  r.post("/unit", ...admin, wrap(async (req, res) => {
+    const d = req.body || {};
+    const alias = String(d.alias || "").replace(/\s+/g, " ").trim(), std = String(d.std || "").replace(/\s+/g, " ").trim().toUpperCase();
+    if (!alias || !std) return bad(res, "KODE UNIT SS6 & SAP dan KODE UNIT STANDAR wajib diisi.");
+    const jenis = String(d.jenis || "").trim().toUpperCase(), owner = String(d.owner || "").trim().toUpperCase(), tipe = String(d.type || "").trim();
+    const client = await pool.connect(); let out;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('master_unit'))");
+      const all = (await client.query("SELECT seq::int AS seq, alias, unit_id FROM unit_aliases")).rows, ka = P.norm(alias);
+      let target = d.row ? all.find((x) => x.seq === Number(d.row)) : all.find((x) => P.norm(x.alias) === ka);
+      if (d.row && !target) throw new Bad("Baris master tidak ditemukan.");
+      if (d.row) { const dup = all.find((x) => x.seq !== target.seq && P.norm(x.alias) === ka); if (dup) throw new Bad(`Kode "${alias}" sudah dipakai di baris ${dup.seq}.`); }
+      const isNew = !target;
+      let unit = (await client.query("SELECT id FROM units WHERE upper(regexp_replace(trim(kode_standar),'\\s+',' ','g')) = $1", [P.norm(std)])).rows[0];
+      if (unit) await client.query("UPDATE units SET jenis=$2, owner=$3, tipe=$4 WHERE id=$1", [unit.id, jenis || null, owner || null, tipe || null]);
+      else unit = (await client.query("INSERT INTO units (kode_standar, jenis, owner, tipe) VALUES ($1,$2,$3,$4) RETURNING id", [std, jenis || null, owner || null, tipe || null])).rows[0];
+      const note = String(d.note || (isNew ? (P.norm(alias) === P.norm(std) ? "Sesuai kode standar" : "Nama beda, disamakan") : "")).trim();
+      const row = target
+        ? (await client.query("UPDATE unit_aliases SET alias=$2, unit_id=$3, catatan=$4 WHERE seq=$1 RETURNING seq::int AS seq", [target.seq, alias, unit.id, note || null])).rows[0]
+        : (await client.query("INSERT INTO unit_aliases (alias, unit_id, catatan) VALUES ($1,$2,$3) RETURNING seq::int AS seq", [alias, unit.id, note || null])).rows[0];
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'unit_aliases',$3,$4)", [req.user.id, isNew ? "TAMBAH" : "UBAH", String(row.seq), { alias, std, jenis, owner, tipe }]);
+      await client.query("COMMIT"); out = { row: row.seq, isNew, leftUnit: target && target.unit_id !== unit.id ? target.unit_id : null };
+    } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); if (e.code === "23505") return bad(res, `Kode "${alias}" sudah ada di master.`, 409); throw e; }
+    finally { client.release(); }
+    await resolveUnitIds(pool);                                  // before cleanup so no row still points at an orphan unit
+    // only the unit this alias row just moved away from may disappear (and only if nothing else uses it);
+    // units that never had an alias row (duplicate-alias rows of the old master) must stay
+    if (out.leftUnit) await pool.query("DELETE FROM units u WHERE u.id=$1 AND NOT EXISTS (SELECT 1 FROM unit_aliases a WHERE a.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ss6_transactions s WHERE s.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM sap_movements p WHERE p.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ba_units b WHERE b.unit_id=u.id)", [out.leftUnit]).catch(() => {});
+    res.json({ row: out.row, isNew: out.isNew });
+  }));
+
+  r.post("/rebuild", ...admin, wrap(async (_req, res) => { const { M } = await resolveUnitIds(pool); await setUpdated(pool); res.json(await rebuildSummary(pool, M)); }));
+  r.post("/periode", ...admin, wrap(async (req, res) => {
+    const m = String((req.body || {}).month || "");
+    if (m && !/^\d{4}-\d{2}$/.test(m)) return bad(res, "Format periode yyyy-mm");
+    await putSetting(pool, "PERIODE", m);
+    const { M } = await resolveUnitIds(pool); await setUpdated(pool); res.json(await rebuildSummary(pool, M));
+  }));
+
+  r.get("/upload-config", ...admin, wrap(async (_req, res) => {
+    const p = await getSetting(pool, "PERIODE");
+    res.json({ SS6: P.SS6_HEADERS, SAP: P.SAP_HEADERS, periode: typeof p === "string" ? p : "", aktif: await activePeriod(pool) });
+  }));
+
+  // staged upload (the page sends 3000-row chunks): start -> chunk... -> finish. Rows are added/updated by key; old data stays.
+  const openBatch = async (uid, type) => (await pool.query("SELECT id FROM upload_batches WHERE status='OPEN' AND user_id=$1 AND jenis=$2 ORDER BY waktu DESC LIMIT 1", [uid, type])).rows[0];
+  const okType = (t) => (t === "SS6" || t === "SAP" ? t : null);
+  r.post("/upload/start", ...admin, wrap(async (req, res) => {
+    const type = okType((req.body || {}).type), n = Number((req.body || {}).nRows) || 0;
+    if (!type) return bad(res, "type harus SS6 atau SAP");
+    await pool.query("DELETE FROM upload_batches WHERE status='OPEN' AND user_id=$1 AND jenis=$2", [req.user.id, type]);
+    await pool.query("INSERT INTO upload_batches (jenis, nama_file, jumlah_baris, user_id, status) VALUES ($1,'(web)',$2,$3,'OPEN')", [type, n, req.user.id]);
+    res.json(true);
+  }));
+  r.post("/upload/chunk", ...admin, wrap(async (req, res) => {
+    const { type: t, startIndex, rows } = req.body || {}, type = okType(t);
+    if (!type || !Array.isArray(rows)) return bad(res, "type dan rows wajib");
+    const b = await openBatch(req.user.id, type); if (!b) return bad(res, "Upload belum dimulai.");
+    const base = Number(startIndex) || 0;
+    for (let i = 0; i < rows.length; i += 500) {
+      const part = rows.slice(i, i + 500), params = [];
+      const tup = part.map((row, k) => { params.push(b.id, base + i + k, JSON.stringify(row)); return `($${k * 3 + 1}::uuid,$${k * 3 + 2}::int,$${k * 3 + 3}::jsonb)`; });
+      await pool.query(`INSERT INTO upload_staging (batch_id, seq, data) VALUES ${tup.join(",")} ON CONFLICT (batch_id, seq) DO UPDATE SET data=EXCLUDED.data`, params);
+    }
+    res.json(rows.length);
+  }));
+  r.post("/upload/finish", ...admin, wrap(async (req, res) => {
+    const type = okType((req.body || {}).type);
+    if (!type) return bad(res, "type harus SS6 atau SAP");
+    const b = await openBatch(req.user.id, type); if (!b) return bad(res, "Upload belum dimulai.");
+    const raw = (await pool.query("SELECT data FROM upload_staging WHERE batch_id=$1 ORDER BY seq", [b.id])).rows.map((x) => x.data);
+    const parsed = new Map(); let skipped = 0;
+    for (const row of raw) {
+      const o = type === "SS6" ? P.parseSs6Row(row) : P.parseSapRow(row);
+      if (!o) { skipped++; continue; }
+      o.batch_id = b.id; parsed.set(type === "SS6" ? o.transaction_id : o.material_document + "|" + o.doc_item, o);   // same key twice in a file: last one wins
+    }
+    const client = await pool.connect(); let counts;
+    try {
+      await client.query("BEGIN");
+      counts = type === "SS6" ? await upsert(client, "ss6_transactions", SS6_COLS, ["transaction_id"], [...parsed.values()])
+                              : await upsert(client, "sap_movements", SAP_COLS, ["material_document", "doc_item"], [...parsed.values()]);
+      await client.query("UPDATE upload_batches SET jumlah_baris=$2, baru=$3, diperbarui=$4, status='DONE' WHERE id=$1", [b.id, raw.length, counts.inserted, counts.updated]);
+      await client.query("DELETE FROM upload_staging WHERE batch_id=$1", [b.id]);
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'upload',$2,$3,$4)", [req.user.id, type === "SS6" ? "ss6_transactions" : "sap_movements", b.id, { rows: raw.length, ...counts, dilewati: skipped }]);
+      await client.query("COMMIT");
+    } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    const { M } = await resolveUnitIds(pool); await setUpdated(pool);
+    res.json({ ...(await rebuildSummary(pool, M)), baru: counts.inserted, diperbarui: counts.updated, dilewati: skipped + (raw.length - skipped - parsed.size) });
+  }));
+
+  r.get("/dashboard", auth(), wrap(async (req, res) => {
+    try { res.json(await dashboard(pool, req.query.from, req.query.to, req.user)); } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }
+  }));
+  r.post("/dashboard/config", ...admin, wrap(async (req, res) => {
+    const cfg = req.body || {}, c = await dashCfg(pool);
+    if (cfg.pakai !== undefined) { const p = P.toNum(cfg.pakai); if (!(p > 0)) return bad(res, "Pemakaian per hari harus lebih dari 0."); c.pakai = p; }
+    if (cfg.cap) { const mtc = await maintankCodes(pool); Object.keys(cfg.cap).forEach((k) => { if (mtc.includes(k)) c.cap[k] = P.toNum(cfg.cap[k]) || 0; }); }
+    await putSetting(pool, "DASH_CFG", c);
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { DASH_CFG: c }]);
+    res.json(c);
+  }));
+  return r;
+}

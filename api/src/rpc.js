@@ -1,0 +1,185 @@
+// Adapter for the old front-end: POST /rpc/:fn  { args: [...] }  ->  { ok:true, result } | { ok:false, error }
+// The page used google.script.run.apiXxx(token, ...); this maps each call onto the REST API (self-call, so auth,
+// validation and audit stay in one place) and translates between sheet-style UPPERCASE fields and DB columns.
+import { Router } from "express";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { clientIp, INTERNAL_KEY } from "./util.js";
+
+const ctx = new AsyncLocalStorage();   // carries the real client address of the browser request into the self-calls below
+
+const PORT = process.env.PORT || 3100;
+const SUPPLIERS = ["PPN", "SADP", "PPI", "BIB"];
+const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+
+class RpcError extends Error {}
+
+async function api(method, path, token, body) {
+  const r = await fetch(`http://127.0.0.1:${PORT}${path}`, {
+    method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(ctx.getStore() ? { "x-forwarded-for": ctx.getStore().ip, "x-fc-internal": INTERNAL_KEY } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let j = null; try { j = await r.json(); } catch { /* empty body */ }
+  if (!r.ok) {
+    const e = new RpcError((j && j.error) || `HTTP ${r.status}`); e.status = r.status; throw e;
+  }
+  return j;
+}
+const qs = (o) => "?" + Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+
+/* ---------- field translation: DB columns <-> sheet keys ---------- */
+const RENAME_OUT = {
+  TRANSFER: { flow_awal: "START_FLOW", flow_akhir: "END_FLOW" },
+  PENERIMAAN: { flow_awal: "START_FLOW", flow_akhir: "END_FLOW", dev_actual: "DEV_ACT", selisih_depan: "SEL_DEPAN", selisih_belakang: "SEL_BELAKANG",
+    kepekaan_depan: "KEP_DEPAN", kepekaan_belakang: "KEP_BELAKANG" },
+};
+const RENAME_IN = { TRANSFER: { start_flow: "flow_awal", end_flow: "flow_akhir" } };   // PENERIMAAN aliases are handled server-side
+const DROP = new Set(["created_by", "updated_by", "deleted_at", "truck_id", "device_id", "client_id", "source", "lat", "lon", "akurasi_gps", "jam_start_t", "jam_stop_t", "foto_path"]);  // foto_path: defense-in-depth (V2) — path internal server tidak pernah keluar lewat API
+const fmtTs = (v) => (v ? new Date(new Date(v).getTime() + 8 * 3600e3).toISOString().slice(0, 19).replace("T", " ") : "");
+
+export function toSheet(table, row) {
+  const ren = RENAME_OUT[table] || {}, o = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (DROP.has(k)) continue;
+    let key = k === "created_by_name" ? "CREATED_BY" : k === "updated_by_name" ? "UPDATED_BY" : (ren[k] || k.toUpperCase());
+    let val = v === null || v === undefined ? "" : v;
+    if (k === "created_at" || k === "updated_at") val = fmtTs(v);
+    if (table === "STORAGE" && k === "aktif") val = v ? "YA" : "TIDAK";
+    o[key] = val;
+  }
+  if (row.id !== undefined) o.ID = row.id;
+  if (table === "TRANSFER") { o.JAM = row.waktu_input ? fmtTs(row.waktu_input).slice(11, 16) : ""; o.WAKTU_INPUT = row.waktu_input ? fmtTs(row.waktu_input) : ""; }
+  if (table === "PENERIMAAN") { o.QTY_DO = o.KAPASITAS; o.NO_LAMBUNG = row.no_lambung || ""; o.NOPOL = row.nopol || ""; o.DEV_DO = row.dev_do === null ? "" : row.dev_do; }
+  if (table === "STORAGE") { o.ID = row.kode; o.KETERANGAN = row.keterangan || ""; }
+  return o;
+}
+export function fromSheet(table, rec) {
+  const ren = RENAME_IN[table] || {}, o = {};
+  for (const [k, v] of Object.entries(rec || {})) {
+    if (k === "_row") continue;
+    const low = k.toLowerCase();
+    o[ren[low] || low] = v;
+  }
+  return o;
+}
+
+const unitOut = (t) => ({ _row: t.id, NO_LAMBUNG: t.no_lambung || "", UNIT: t.unit || "", NOPOL: t.nopol, T2_DEPAN: t.t2_depan ?? "", T2_BELAKANG: t.t2_belakang ?? "",
+  KEP_DEPAN: t.kepekaan_depan ?? "", KEP_BELAKANG: t.kepekaan_belakang ?? "", TGL_KALIBRASI: t.tgl_kalibrasi || "", MASA_VALID: t.masa_valid || "",
+  SISA: t.sisa ?? "", STATUS: t.status || "" });
+const unitIn = (r) => ({ id: r._row, nopol: r.NOPOL, no_lambung: r.NO_LAMBUNG, unit: r.UNIT, t2_depan: r.T2_DEPAN, t2_belakang: r.T2_BELAKANG,
+  kepekaan_depan: r.KEP_DEPAN, kepekaan_belakang: r.KEP_BELAKANG, tgl_kalibrasi: r.TGL_KALIBRASI, masa_valid: r.MASA_VALID });
+
+// The old page shows admin tools only for role ADMIN. Accounts that may upload/administer map to it.
+const pageRole = (role) => (["ADMIN", "SCM", "GL"].includes(role) ? "ADMIN" : role);
+const userOut = (u, token, extra = {}) => ({ token, name: u.nama, jabatan: u.jabatan || "", role: pageRole(u.role), mode: u.mode, nrp: u.nrp, ft: u.ft || "", ...extra });
+
+// the REST layer answers in English for generic cases; the page is Indonesian
+const ID_MSG = { "too many failed attempts": "Terlalu banyak percobaan login yang gagal dari alamat ini. Coba lagi dalam beberapa menit.", "invalid credentials": "NRP atau password salah. Akun baru memakai password awal dari admin (bukan NRP).", "account temporarily locked": "Akun terkunci sementara karena terlalu banyak percobaan. Coba lagi 15 menit lagi.",
+  forbidden: "Anda tidak punya izin untuk aksi ini.", "password change required": "Ganti password awal terlebih dahulu.", "internal error": "Terjadi kesalahan di server.",
+  "new password must be at least 8 characters": "Password baru minimal 8 karakter.", "choose a different password": "Pilih password yang berbeda dari NRP dan password lama." };
+
+const NOT_YET = (fn) => async () => { throw new RpcError(`Fitur ini (${fn}) belum tersedia di server baru.`); };
+
+/* ---------- handlers: (args) -> result; args[0] is the session token except for apiLogin ---------- */
+const H = {
+  async apiLogin([user, password, mode]) {
+    const r = await api("POST", "/api/auth/login", null, { nrp: user, password, mode });
+    return userOut({ ...r.user }, r.token, { wajib_ganti_password: r.wajib_ganti_password, terima: !!r.user.terima });
+  },
+  async apiCheck([t]) { const u = await api("GET", "/api/me", t); return userOut(u, t, { wajib_ganti_password: u.wajib_ganti_password, terima: !!u.terima }); },
+  async apiLogout() { return true; },
+  async apiSetFt([t, ft]) { return api("POST", "/api/auth/ft", t, { ft }); },
+  async apiTransferPrep([t, jalur, shift]) { return api("GET", `/api/fuel/transfer-prep${qs({ jalur, shift })}`, t); },
+  async apiChangePassword([t, oldPw, newPw]) { return api("POST", "/api/auth/change-password", t, { password_lama: oldPw, password_baru: newPw }); },
+
+  async apiFuelInit([t]) {
+    const [me, i] = await Promise.all([api("GET", "/api/me", t), api("GET", "/api/fuel/init", t)]);
+    return { user: { name: me.nama, role: pageRole(me.role) },
+      storages: i.storages.map((s) => ({ kode: s.kode, jenis: s.jenis, ket: s.ket || "", aktif: s.aktif, id: s.kode, urut: s.urut })),
+      maintank: i.maintank, jalur: i.jalur, suppliers: SUPPLIERS, po: i.po.map((p) => [p.no_po, p.supplier || ""]), lokasi: i.lokasi, today: makassarToday() };
+  },
+  async apiFuelList([t, table, from, to]) {
+    const r = await api("GET", `/api/fuel/${encodeURIComponent(table)}${qs({ from, to })}`, t);
+    return r.rows.map((x) => toSheet(table, x));
+  },
+  async apiFuelSave([t, table, recs]) {
+    const list = (Array.isArray(recs) ? recs : [recs]).map((x) => fromSheet(table, x));
+    const r = await api("POST", `/api/fuel/${encodeURIComponent(table)}`, t, list);
+    return r.saved.map((x) => toSheet(table, x));
+  },
+  async apiFuelDelete([t, table, id]) { await api("DELETE", `/api/fuel/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, t); return true; },
+  async apiFuelTera([t, code]) { return api("GET", `/api/fuel/tera/${encodeURIComponent(code)}`, t); },
+  async apiFuelRefresh() { return true; },
+  async apiJalurLast([t, jalur, tanggal, shift, exclude]) { return api("GET", `/api/fuel/jalur-last${qs({ jalur, tanggal, shift, exclude })}`, t); },
+  async apiGlList([t]) { return (await api("GET", "/api/gl", t)).rows; },
+  async apiUnitList([t]) { return (await api("GET", "/api/units", t)).rows.map(unitOut); },
+  async apiUnitSave([t, rec]) { await api("POST", "/api/units", t, unitIn(rec || {})); return (await api("GET", "/api/units", t)).rows.map(unitOut); },
+
+  async apiFuelDaily([t, day]) { return api("GET", `/api/reports/daily${qs({ day })}`, t); },
+  async apiFuelClosing([t, day]) { return api("GET", `/api/reports/closing${qs({ day })}`, t); },
+  async apiFuelStock([t, code, month]) { return api("GET", `/api/reports/stock${qs({ code, month })}`, t); },
+  async apiFuelMonthly([t, month]) { return api("GET", `/api/reports/monthly${qs({ month })}`, t); },
+  async apiFuelFtRange([t, code, from, to]) { return api("GET", `/api/reports/ft${qs({ code, from, to })}`, t); },
+  async apiFuelFlowRange([t, from, to]) { return api("GET", `/api/reports/flow${qs({ from, to })}`, t); },
+
+  // presisi + dashboard
+  async apiMonthData([t, month]) {
+    const [me, d] = await Promise.all([api("GET", "/api/me", t), api("GET", `/api/presisi/month${qs({ month })}`, t)]);
+    return { ...d, user: { name: me.nama, role: pageRole(me.role), jabatan: me.jabatan || "" } };
+  },
+  async apiTransactions([t, std, day]) { return api("GET", `/api/presisi/transactions${qs({ std, day })}`, t); },
+  async apiMaster([t]) { return (await api("GET", "/api/presisi/master", t)).rows; },
+  async apiRecommend([t, code]) { return (await api("GET", `/api/presisi/recommend${qs({ code })}`, t)).rows; },
+  async apiSaveUnit([t, d]) { return api("POST", "/api/presisi/unit", t, d || {}); },
+  async apiRebuild([t]) { return api("POST", "/api/presisi/rebuild", t, {}); },
+  async apiSetPeriode([t, month]) { return api("POST", "/api/presisi/periode", t, { month: month || "" }); },
+  async apiUploadConfig([t]) { return api("GET", "/api/presisi/upload-config", t); },
+  async apiUploadStart([t, type, nRows]) { return api("POST", "/api/presisi/upload/start", t, { type, nRows }); },
+  async apiUploadChunk([t, type, startIndex, rows]) { return api("POST", "/api/presisi/upload/chunk", t, { type, startIndex, rows }); },
+  async apiUploadFinish([t, type]) { return api("POST", "/api/presisi/upload/finish", t, { type }); },
+  async apiDashboard([t, from, to]) { return api("GET", `/api/presisi/dashboard${qs({ from, to })}`, t); },
+  async apiDashCfgSave([t, cfg]) { return api("POST", "/api/presisi/dashboard/config", t, cfg || {}); },
+
+  // admin: jalur & tandon
+  async apiSettingGet([t]) { return api("GET", "/api/setting", t); },
+  async apiSettingJalurSave([t, rec]) { return (await api("POST", "/api/setting/jalur", t, rec || {})).saved; },
+  async apiSettingOverview([t]) { return api("GET", "/api/setting/overview", t); },
+  async apiUsersList([t]) { return (await api("GET", "/api/setting/users", t)).rows; },
+  async apiUserReset([t, nrp]) { return api("POST", "/api/setting/users/reset", t, { nrp }); },
+  async apiUserUnlock([t, nrp]) { return api("POST", "/api/setting/users/unlock", t, { nrp }); },
+  async apiUserActive([t, nrp, aktif]) { return api("POST", "/api/setting/users/active", t, { nrp, aktif }); },
+  async apiUserTerima([t, nrp, boleh]) { return api("POST", "/api/setting/users/terima", t, { nrp, boleh }); },
+  async apiUserMode([t, nrp, mode]) { return api("POST", "/api/setting/users/mode", t, { nrp, mode }); },
+  async apiUserCreate([t, rec]) { return api("POST", "/api/setting/users/create", t, rec || {}); },
+  async apiSettingSyncGet([t]) { return api("GET", "/api/setting/sync", t); },
+  async apiSettingAppSave([t, rec]) { return api("POST", "/api/setting/app", t, rec || {}); },
+  async apiSettingTandonSave([t, rec]) { return (await api("POST", "/api/setting/tandon", t, rec || {})).saved; },
+
+  // berita acara
+  async apiBaNomor([t, jenis, from, to]) { return api("POST", "/api/ba/nomor", t, { jenis, from, to }); },
+  async apiBaUnits([t, key]) { return (await api("GET", `/api/ba/units${qs({ key })}`, t)).rows; },
+  async apiBaUnitsCheck([t, rows]) { return api("POST", "/api/ba/units/check", t, { rows }); },
+  async apiBaUnitsSave([t, key, list]) { return (await api("POST", "/api/ba/units", t, { key, list })).rows; },
+  async apiBaData([t, stds, from, to, mode]) { return api("POST", "/api/ba/data", t, { stds, from, to, mode }); },
+  async apiBaDocs([t, key]) { return (await api("GET", `/api/ba/docs${qs({ key })}`, t)).rows; },
+  async apiBaDocSave([t, doc, ed]) { return api("POST", "/api/ba/docs", t, { doc, ed }); },
+};
+// Every function the page calls is ported now; NOT_YET stays for any future gap.
+[].forEach((fn) => { if (!H[fn]) H[fn] = NOT_YET(fn); });
+
+export function rpcRouter() {
+  const r = Router();
+  r.post("/:fn", async (req, res) => {
+    const fn = req.params.fn, h = Object.prototype.hasOwnProperty.call(H, fn) ? H[fn] : null;
+    if (!h) return res.json({ ok: false, error: `Fungsi ${fn} tidak dikenal.` });
+    const ip = clientIp(req);
+    try { res.json({ ok: true, result: await ctx.run({ ip }, () => h(Array.isArray(req.body && req.body.args) ? req.body.args : [])) }); }
+    catch (e) {
+      if (e instanceof RpcError) {
+        const expired = e.status === 401 && fn !== "apiLogin";
+        return res.json({ ok: false, error: expired ? "SESSION_EXPIRED" : (ID_MSG[e.message] || e.message), status: e.status });
+      }
+      console.error(e); res.json({ ok: false, error: "Terjadi kesalahan di server." });
+    }
+  });
+  return r;
+}

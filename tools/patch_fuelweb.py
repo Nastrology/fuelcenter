@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Patch the iPhone web app (fuel-web, minified app.js) so the FM tab records FM AWAL + FM AKHIR, each with its own photo.
+Usage: patch_fuelweb.py <source fuel-web dir> <output dir>.
+
+TWO sources are supported, detected from app.js / index.html:
+- VENDOR: the vendor original (Kn="9.5", no fc-build). Applies patches #0-#11 (FM awal photo, transfer tank,
+  sync target, Penerimaan tab opening /terima in a new tab). Source MUST be /var/www/fuel-web.backup-20261116-1054.
+- V96: the v9.6 build (Kn="9.6", fc-build e84b7d635e37) produced by the vendor run. Applies ONLY the terima
+  patches #12-#17 (in-app receiving screen, Ut() receiving loop, fc auth). It does NOT re-apply #0-#11.
+Every replacement must match exactly once, else nothing is written. The input dir is never modified.
+
+Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
+index.html is served "no-cache" and not cached by Cloudflare):
+- BUILD = sha256(patched app.js)[:12]. index.html loads app.js?v=BUILD and registers sw.js?v=BUILD, so a new build is a new URL
+  that no browser or Cloudflare cache holds (Cloudflare keys its cache on the query string).
+- index.html carries <meta name="fc-build" content="BUILD"> = the build this page actually runs (same hash as the app.js URL it loaded).
+- The update check fetches index.html?__chk=<now> with cache:'no-store' (the service worker lets __chk requests through untouched),
+  reads fc-build from it and reloads when it differs. The reload re-fetches index.html (no-cache) -> the new app.js?v= URL -> new code.
+- The service worker (rewritten, not the vendor one) is network-first with cache:'no-cache' (revalidates even when the HTTP cache
+  says fresh), its cache name contains BUILD (old caches are deleted on activate), it caches only OK same-origin responses, and it
+  never touches .apk downloads or the __chk probe. Offline: cached copy, navigations fall back to the cached index.html.
+- Reload only when nothing would be lost: no input the user typed into still holds a value, no camera dialog (input type=file) is
+  open, no unsaved photo preview (data: image) is on screen, and the keyboard is not open. Otherwise retry every minute.
+
+Fase 3 (terima) notes:
+- #12 Ic(): a receiving event stores photos:[id1,id2] (array) and NO record.id (saveReceiving field=true rejects rec.id).
+  Other event types are unchanged (photo:r||null, record.id=n).
+- #13 Ut(): batch path excludes receiving events entirely (they are only sent by the photo loop, with fcJwt);
+  batch deletion is gated on statuses[eid].ok===true for receiving (U2); receiving events acked with an error are
+  marked GAGAL + lastError. Photo loop: receiving events (photos.length===2) go through fcSendRecv() (fcJwt,
+  statuses as the success signal, one session refresh + retry, photo-missing -> GAGAL, never sent, never mutates
+  record.keterangan — N-B2); other event types keep their exact old behaviour.
+- #14 injects tools/fuelweb_terima.js (fc helpers + fcTerima screen) verbatim, right before eC().
+- #15 cC: fc state (from fuel.fcToken/fuel.fcUser) + auto exchange on login; renders fcTerima on tab "terima";
+  tab Penerimaan is inactive (grey, opacity .45, Ji.alert message) when a logged-in user may not input.
+- #16 M_(): optional sub prop for the camera subtitle (used by the sample-photo modal).
+- #17 FCT() + window.open removal: ONLY when env FUELWEB_REMOVE_FCT=1 (step 3.5, after 3.2-3.4 pass).
+
+Fase 4 (history + pemulihan) notes:
+- #14 (same injection) now also carries fcRecvHist (sub-tab PENERIMAAN) + fcRecvQueue
+  (recovery section) + fcTerima edit mode (editEvent prop; save overwrites the same eid,
+  never a new event; draft is not written while editing).
+- #18 cC: fcEdit state + onRecvEdit(ev) -> setFcEdit(ev) + switch to tab "terima";
+  editEvent/onEditDone passed to fcTerima.
+- #19 zp: 4th sub-tab PENERIMAAN (fcRecvHist, GET /fc-api/fuel/PENERIMAAN + ?mine=1 for
+  FUELMAN); onRecvEdit passed to rC. ANTREAN/TERKIRIM/RIWAYAT untouched.
+- #20 rC: ListFooterComponent fcRecvQueue — section "Penerimaan belum terkirim" with
+  GAGAL / MENUNGGU PERBAIKAN rows (l.recvStatus + l.lastError) + PERBAIKI/HAPUS.
+  The rest of ANTREAN is untouched.
+"""
+import hashlib, shutil, sys, os
+
+def _env(k):
+    for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env")):
+        if l.startswith(k + "="): return l.split("=", 1)[1].strip()
+    raise SystemExit(k + " missing in .env")
+src, out = sys.argv[1], sys.argv[2]
+s = open(f"{src}/app.js", encoding="utf8").read()
+idx = open(f"{src}/index.html", encoding="utf8").read()
+VENDOR = 'Kn="9.5"' in s and "fc-build" not in idx
+V96 = 'Kn="9.6"' in s and 'fc-build" content="e84b7d635e37"' in idx
+assert VENDOR or V96, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37)"
+def rep(old, new):
+    global s
+    assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
+    s = s.replace(old, new, 1)
+def irep(old, new):
+    global idx
+    assert idx.count(old) == 1, f"index.html patch does not match exactly once ({idx.count(old)}): {old[:80]}"
+    idx = idx.replace(old, new, 1)
+
+if VENDOR:
+    SYNC_URL, APP_KEY = "https://fuel.nastrology.my.id/sync", _env("SYNC_APP_KEY")
+    FM_MAX = 10   # max digits of a flowmeter reading (server column numeric(14,2); a longer value would poison the sync queue)
+    EV = ('{waktu:mt(new Date().toISOString()),site:fe[e.siteId]?fe[e.siteId].name:"",nrp:e.profile.nrp,nama:e.profile.nama,ft:e.profile.ft,'
+          'fmAwal:xa,keterangan:"",lat:A?A.lat:"",lon:A?A.lon:"",akurasi:A?A.acc:""}')
+    CAM = ('Ee.default.createElement(Ne,{onPress:MA,style:[o.photoBtn,k&&!PA&&{borderColor:r.bad}]},Ee.default.createElement(ye,{name:"camera-plus-outline",size:42,color:r.primary}),'
+           'Ee.default.createElement(P,{style:o.photoText},"Ambil foto flowmeter AWAL"),Ee.default.createElement(P,{style:n.small},"Wajib \\xB7 foto dikecilkan otomatis agar hemat kuota"))')
+    # 0. the shared number field (cn) accepts an optional maxLength and passes it to its TextInput (undefined = no limit, as before)
+    rep('onFocus:f},b){let{C:y}=ge(),S=ve(sr),p=Pe(),[m,h]=(0,C.useState)(!1);return',
+        'onFocus:f,maxLength:ML},b){let{C:y}=ge(),S=ve(sr),p=Pe(),[m,h]=(0,C.useState)(!1);return')
+    rep('C.default.createElement(ql,{ref:b,value:o,editable:!c,', 'C.default.createElement(ql,{ref:b,value:o,editable:!c,maxLength:ML,')
+    # 1. state: FM awal value, its photo, its camera dialog; validation covers both numbers (incl. max FM_MAX digits)
+    rep('[k,v]=(0,Ee.useState)(!1),x=dn(u),T=u===""?"Isi flowmeter akhir":x===null?"Angka tidak valid":"",',
+        '[k,v]=(0,Ee.useState)(!1),[FA,setFA]=(0,Ee.useState)(""),[PA,setPA]=(0,Ee.useState)(null),[SA,setSA]=(0,Ee.useState)(!1),x=dn(u),xa=dn(FA),'
+        f'fal=String(FA).replace(/\\D/g,"").length>{FM_MAX},fkl=String(u).replace(/\\D/g,"").length>{FM_MAX},'
+        f'T=FA===""?"Isi flowmeter awal":xa===null?"Flowmeter awal bukan angka":fal?"Flowmeter awal maks. {FM_MAX} digit":'
+        f'u===""?"Isi flowmeter akhir":x===null?"Angka tidak valid":fkl?"Flowmeter akhir maks. {FM_MAX} digit":x<xa?"Flowmeter akhir lebih kecil dari awal":"",')
+    # 2. camera permission + open for the awal photo
+    rep('Izinkan kamera di pengaturan HP."})},D=async()=>{if(v(!0),T)',
+        'Izinkan kamera di pengaturan HP."})},MA=async()=>{ir.dismiss(),await eC()?setSA(!0):w({kind:"bad",text:"Izin kamera ditolak. Izinkan kamera di pengaturan HP."})},D=async()=>{if(v(!0),T)')
+    # 3. save: both photos required; two events (fmawal + fm), each carrying its own photo
+    rep('if(!b)return w({kind:"bad",text:"Ambil foto angka flowmeter dulu."});h(!0);let A=oa();await Ic("fm",{',
+        'if(!PA)return w({kind:"bad",text:"Ambil foto flowmeter AWAL dulu."});if(!b)return w({kind:"bad",text:"Ambil foto flowmeter AKHIR dulu."});h(!0);let A=oa();await Ic("fmawal",' + EV + ',PA.path);await Ic("fm",{')
+    rep('title:"FM akhir tersimpan",text:e.profile.ft+" \\xB7 "+ee(x)+".', 'title:"FM awal & akhir tersimpan",text:e.profile.ft+" \\xB7 "+ee(xa)+" \\u2192 "+ee(x)+".')
+    rep('c(""),f(""),y(null),v(!1)};', 'c(""),f(""),y(null),setFA(""),setPA(null),v(!1)};')
+    # 4. form: FM awal field + photo above the FM akhir field (error text: awal problems show on awal, the rest on akhir); both max FM_MAX chars
+    rep('Ee.default.createElement(cn,{label:"Flowmeter akhir FT",unit:"L",icon:"counter",value:u,onChange:c,error:k?T:"",onFocus:()=>l.scrollTo("fm",120)}),b?',
+        f'Ee.default.createElement(cn,{{label:"Flowmeter AWAL FT",unit:"L",icon:"counter",value:FA,onChange:setFA,maxLength:{FM_MAX},error:k&&(FA===""||xa===null||fal)?T:"",onFocus:()=>l.scrollTo("fm",120)}}),'
+        'PA?Ee.default.createElement(W4,{path:PA.path,onRetake:MA}):' + CAM + ','
+        f'Ee.default.createElement(cn,{{label:"Flowmeter AKHIR FT",unit:"L",icon:"counter",value:u,onChange:c,maxLength:{FM_MAX},error:k&&FA!==""&&xa!==null&&!fal?T:"",onFocus:()=>l.scrollTo("fm",120)}}),b?')
+    rep('"Ambil foto angka flowmeter"),', '"Ambil foto flowmeter AKHIR"),')
+    rep('title:"Foto flowmeter "+e.profile.ft,onClose:()=>p(!1),onDone:A=>{p(!1),y(A)}}))}',
+        'title:"Foto flowmeter AKHIR "+e.profile.ft,onClose:()=>p(!1),onDone:A=>{p(!1),y(A)}}),Ee.default.createElement(U4,{visible:SA,title:"Foto flowmeter AWAL "+e.profile.ft,onClose:()=>setSA(!1),onDone:A=>{setSA(!1),setPA(A)}}))}')
+    rep('Kn="9.5"', 'Kn="9.6"')
+    rep('Foto & data dikirim ke spreadsheet saat ada internet.', 'Kedua foto & data dikirim ke spreadsheet saat ada internet.')
+    # 5. the pending-data badge also counts the new fmawal events (otherwise an unsent FM awal would be invisible there)
+    rep('sheetbox.filter(p=>p.type==="transfer"||p.type==="fm").length', 'sheetbox.filter(p=>p.type==="transfer"||p.type==="fm"||p.type==="fmawal").length')
+    # 6. Transfer: the tank that is sounded (ditera) is always the FT chosen at login; the TANDON/FT switch is removed
+    rep('ue=oe==="ft"?e.profile.ft:X?X.tangkiTera||X.tandon:"",', 'ue=e.profile.ft||"",')
+    rep('z.default.createElement(P,{style:[n.label,{marginBottom:6,marginLeft:4}]},"Tangki yang ditera"),z.default.createElement(Xn,{value:oe,onChange:Z,options:[["tandon","TANDON "+(X.tangkiTera||X.tandon),"database"],["ft","FT "+e.profile.ft,"tanker-truck"]]}),',
+        'z.default.createElement(P,{style:[n.label,{marginBottom:6,marginLeft:4}]},"Tangki yang ditera: FT "+e.profile.ft+" (dari login)"),')
+    # 7. sync target is automatic (FuelCenter server + embedded app key) and the SPREADSHEET menu is hidden
+    rep('vc="SS6-FUEL-RESYNC"', 'vc=' + repr(APP_KEY).replace("'", '"'))
+    s = s.replace('cp="https://script.google.com/macros/s/', 'cp_old="https://script.google.com/macros/s/', 1)
+    rep('cp_old="', 'cp=' + '"' + SYNC_URL + '",cp_old="')
+    rep('O.meta.sheetUrl||(O.meta.sheetUrl=cp),O.meta.sheetKey||(O.meta.sheetKey=vc)', 'O.meta.sheetUrl=cp,O.meta.sheetKey=vc')
+    rep('L.default.createElement(Se,{title:"SPREADSHEET",icon:"google-spreadsheet",kind:"ghost",onPress:()=>d(!0),style:{marginBottom:10}}),', '')
+    rep('{k:"sheet",title:"Spreadsheet",url:"Google Apps Script"}', '{k:"sheet",title:"Server FuelCenter",url:"fuel.nastrology.my.id"}')
+    # 10. main screen (cC): bottom menu (tab bar uC, next to Isi BBM / Transfer / FM / Data / Akun) gets a "Penerimaan" item
+    #     (accessibilityLabel PENERIMAAN, tanker icon in the primary colour). It is not a tab: tapping it opens TERIMA_URL in a new
+    #     browser tab (window.open _blank; in an iOS home-screen web app that opens Safari / an in-app Safari sheet, the app stays).
+    #     If the browser blocks the popup, the same tab navigates there (iOS standalone shows an out-of-scope URL in a Safari sheet).
+    TERIMA_URL = "https://fuel.nastrology.my.id/terima"
+    rep('["data","Data","cloud-sync-outline"],["akun","Akun","account-circle-outline"]];function cC(',
+        '["terima","Penerimaan","tanker-truck"],["data","Data","cloud-sync-outline"],["akun","Akun","account-circle-outline"]];'
+        'function FCT(){var u="' + TERIMA_URL + '",w=null;try{w=window.open(u,"_blank")}catch(e){}if(w){try{w.opener=null}catch(e){}}else location.href=u}'
+        'function cC(')
+    rep('U.default.createElement(Ne,{key:p,onPress:()=>l(p),style:i.tab}',
+        'U.default.createElement(Ne,{key:p,onPress:()=>p==="terima"?FCT():l(p),accessibilityLabel:p==="terima"?"PENERIMAAN":void 0,style:i.tab}')
+    rep('U.default.createElement(ye,{name:h,size:23,color:g?n.primaryInk:n.tabInk})',
+        'U.default.createElement(ye,{name:h,size:23,color:g?n.primaryInk:p==="terima"?n.primary:n.tabInk})')
+    rep('U.default.createElement(P,{style:[i.tabText,{color:g?n.ink:n.tabInk}]},m))})))}var fC',
+        'U.default.createElement(P,{numberOfLines:1,style:[i.tabText,{color:g?n.ink:n.tabInk},p==="terima"&&{fontSize:10.5,color:n.primary}]},m))})))}var fC')
+
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    # 8. index.html: versioned app.js / sw.js URLs, build id, auto-update script (see the module docstring)
+    irep('<meta charset="utf-8">', f'<meta charset="utf-8">\n<meta name="fc-build" content="{BUILD}">')
+    irep('<script src="app.js"></script>', f'<script src="app.js?v={BUILD}"></script>')
+    irep("navigator.serviceWorker.register('sw.js')", f"navigator.serviceWorker.register('sw.js?v={BUILD}')")
+    UPD = """<script>(function(){var B='%BUILD%',busy=false,pending=null,lastChk=0,typed=[];
+document.addEventListener('input',function(e){var t=e.target;if(t&&typed.indexOf(t)<0)typed.push(t);},true);
+function unsaved(){
+ if(document.querySelector('input[type=file]'))return true;
+ if(document.querySelector('img[src^="data:image"]'))return true;
+ var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))return true;
+ for(var i=typed.length-1;i>=0;i--){var t=typed[i];if(!document.documentElement.contains(t)){typed.splice(i,1);continue;}if(String(t.value||'').trim()!=='')return true;}
+ return false;}
+function reload(v){try{var k='fc-reload-'+v,n=+(sessionStorage.getItem(k)||0);if(n>=2)return;sessionStorage.setItem(k,n+1);}catch(e){}
+ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){navigator.serviceWorker.getRegistration().then(function(r){if(r)return r.update();}).catch(function(){}).then(function(){location.reload();});}else location.reload();}
+function tryApply(){if(pending&&document.visibilityState==='visible'&&!unsaved()){var v=pending;pending=null;reload(v);}}
+function check(){var now=Date.now();if(busy||!navigator.onLine||now-lastChk<60000)return;busy=true;lastChk=now;
+ fetch('index.html?__chk='+now,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.ok?r.text():'';}).then(function(h){busy=false;
+  var m=/name="fc-build" content="([0-9a-f]+)"/.exec(h||'');if(m&&m[1]!==B){pending=m[1];tryApply();}}).catch(function(){busy=false;});}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){check();tryApply();}});
+setTimeout(check,5000);setInterval(function(){if(document.visibilityState!=='visible')return;if(pending)tryApply();else if(Date.now()-lastChk>=900000)check();},60000);})();</script>""".replace("%BUILD%", BUILD)
+    # 11. desktop web view: the phone-shaped app is centred in a column (max 560px) on wide screens, soft shadow on a neutral backdrop;
+    #     phones are untouched (rules only apply >= 768px). index.html only: the APK bundle is not affected.
+    irep("</style>", """@media (min-width:768px){
+html{background:#E7EAF0}
+body{background:#E7EAF0;display:flex;justify-content:center}
+#root{width:100%;max-width:560px;background:#fff;box-shadow:0 0 0 1px rgba(16,41,74,.06),0 12px 48px rgba(16,41,74,.18);transform:translateZ(0);overflow:hidden}
+}
+html{-webkit-tap-highlight-color:transparent}
+</style>""")
+    irep("</body>", UPD + "\n</body>")
+else:
+    # ---- V96: terima patches #12-#17 (PLAN.md fase 3) ----
+    TERIMA_JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
+    assert "function fcTerima(" in TERIMA_JS and "function fcSendRecv(" in TERIMA_JS and "function fcRecvHist(" in TERIMA_JS and "function fcRecvQueue(" in TERIMA_JS, "fuelweb_terima.js is incomplete"
+    # 12. Ic(): receiving events carry photos:[id1,id2] and NO record.id; other types unchanged.
+    IC_OLD = 'function Ic(e,t,r){let n=Uo(),o={eid:e[0]+":"+n,type:e,record:{...t,id:n,device:O.meta.deviceId,appVersion:Kn},photo:r||null,createdAt:new Date().toISOString()};return O.sheetbox.push(o),await it(),Ut(),n}'
+    IC_NEW = 'function Ic(e,t,r){let n=Uo(),ph=Array.isArray(r)?r:null,rec={...t,device:O.meta.deviceId,appVersion:Kn};if(e!=="receiving")rec.id=n;let o={eid:e[0]+":"+n,type:e,record:rec,photo:ph?null:r||null,photos:ph,createdAt:new Date().toISOString()};return O.sheetbox.push(o),await it(),Ut(),n}'
+    rep(IC_OLD, IC_NEW)
+    # 13. Ut(): receiving never goes through the batch path; batch deletion gated on statuses for
+    #     receiving (U2); receiving events acked with an error are marked GAGAL. Photo loop: receiving
+    #     events (2 photos) go through fcSendRecv() (fcJwt, statuses signal, session retry, N-B2);
+    #     transfer/fm/fmawal keep their exact old behaviour.
+    UT_OLD = 'function Ut(){if(!(!O.meta.sheetUrl||Cp)){Cp=!0;try{let e=Date.now()-yc*3600*1e3,t=O.queue.filter(l=>!l.reportedAt&&l.status!=="sending"&&(l.status==="held"||new Date(l.createdAt).getTime()<=e)),r=O.queue.filter(l=>l.reportedAt&&l.reportedStatus!==fa(l)),o=[...[...t.map(l=>({eid:"p:"+l.id,type:"pending",record:da(l)})),...r.map(l=>({eid:"u:"+l.id+":"+fa(l),type:"pending",record:da(l)}))],...O.sheetbox.filter(l=>!l.photo)].slice(0,40),i=O.queue.map(l=>l.id),a=[];if(o.length||i.length){let l=await cr({events:o.map(f3),ask:i,device:O.meta.deviceId}),s=new Set(l.done||[]),u=new Date().toISOString();O.queue.forEach(d=>{(s.has("p:"+d.id)||s.has("u:"+d.id+":"+fa(d)))&&(d.reportedAt=d.reportedAt||u,d.reportedStatus=fa(d))}),O.sheetbox=O.sheetbox.filter(d=>!s.has(d.eid));let c=l.statuses||{};O.queue.slice().forEach(d=>{let f=c[d.id];f&&f.status==="TERINPUT"&&Oc(d,"jembatan",f.keterangan||"Diinput lewat HP jembatan")}),a.push(s.size+" baris diperbarui")}for(let l of O.sheetbox.filter(s=>s.photo).slice(0,3)){let s="";try{s=await j4(l.photo)}catch{l.record.keterangan=(l.record.keterangan||"")+" [foto hilang di HP]",l.photo=null;continue}((await cr({events:[{...f3(l),photoB64:s}]},9e4)).done||[]).indexOf(l.eid)>-1&&(O.sheetbox=O.sheetbox.filter(c=>c.eid!==l.eid),V4(l.photo),a.push("1 foto terkirim"))}O.meta.lastSheetAt=new Date().toISOString(),O.meta.lastSheetMsg=a.join(", ")||"Tidak ada yang perlu dikirim"}catch(e){O.meta.lastSheetMsg="Gagal ke spreadsheet: "+(e.message||"tidak ada internet")}finally{Cp=!1,await it()}}}'
+    UT_NEW = 'function Ut(){if(!(!O.meta.sheetUrl||Cp)){Cp=!0;try{fcMarkBlocked();let e=Date.now()-yc*3600*1e3,t=O.queue.filter(l=>!l.reportedAt&&l.status!=="sending"&&(l.status==="held"||new Date(l.createdAt).getTime()<=e)),r=O.queue.filter(l=>l.reportedAt&&l.reportedStatus!==fa(l)),o=[...[...t.map(l=>({eid:"p:"+l.id,type:"pending",record:da(l)})),...r.map(l=>({eid:"u:"+l.id+":"+fa(l),type:"pending",record:da(l)}))],...O.sheetbox.filter(l=>!l.photo&&l.type!=="receiving")].slice(0,40),i=O.queue.map(l=>l.id),a=[];if(o.length||i.length){let l=await cr({events:o.map(f3),ask:i,device:O.meta.deviceId}),s=new Set(l.done||[]),u=new Date().toISOString(),c=l.statuses||{};O.queue.forEach(d=>{(s.has("p:"+d.id)||s.has("u:"+d.id+":"+fa(d)))&&(d.reportedAt=d.reportedAt||u,d.reportedStatus=fa(d))}),O.sheetbox=O.sheetbox.filter(d=>!s.has(d.eid)||(d.type==="receiving"&&(!c[d.eid]||c[d.eid].ok!==!0)));O.sheetbox.forEach(d=>{if(d.type==="receiving"&&c[d.eid]&&c[d.eid].ok===!1){d.recvStatus="GAGAL",d.lastError=c[d.eid].error||"Ditolak server"}});O.queue.slice().forEach(d=>{let f=c[d.id];f&&f.status==="TERINPUT"&&Oc(d,"jembatan",f.keterangan||"Diinput lewat HP jembatan")}),a.push(s.size+" baris diperbarui")}for(let l of O.sheetbox.filter(s=>s.photo||(s.type==="receiving"&&s.photos&&s.photos.length===2)).slice(0,3)){if(l.type==="receiving"){if(fcSkip(l))continue;let b1="",b2="";try{b1=await j4(l.photos[0]);b2=await j4(l.photos[1])}catch{l.recvStatus="GAGAL",l.lastError="Foto hilang di HP, ambil ulang foto";await it();continue}let R=await fcSendRecv(l,b1,b2);if(R==="ok"){O.sheetbox=O.sheetbox.filter(c=>c.eid!==l.eid);V4(l.photos[0]);V4(l.photos[1]);a.push("1 penerimaan terkirim");await it()}else if(R==="gagal"){l.recvStatus="GAGAL";await it()}}else{let s="";try{s=await j4(l.photo)}catch{l.record.keterangan=(l.record.keterangan||"")+" [foto hilang di HP]",l.photo=null;continue}((await cr({events:[{...f3(l),photoB64:s}]},9e4)).done||[]).indexOf(l.eid)>-1&&(O.sheetbox=O.sheetbox.filter(c=>c.eid!==l.eid),V4(l.photo),a.push("1 foto terkirim"))}}O.meta.lastSheetAt=new Date().toISOString(),O.meta.lastSheetMsg=a.join(", ")||"Tidak ada yang perlu dikirim"}catch(e){O.meta.lastSheetMsg="Gagal ke spreadsheet: "+(e.message||"tidak ada internet")}finally{Cp=!1,await it()}}}'
+    rep(UT_OLD, UT_NEW)
+    # 14. inject the receiving screen + fc helpers verbatim, right before eC().
+    EC_OLD = 'async function eC(){try{return await lr.check(lr.PERMISSIONS.CAMERA)?!0:await F4()}catch{return!1}}'
+    rep(EC_OLD, TERIMA_JS.rstrip("\n") + "\n" + EC_OLD)
+    # 15. cC: fc state + auto exchange on login; render fcTerima; badge counts receiving; tab inactive for non-input users.
+    rep('b=_r();(0,U.useEffect)(()=>{J4(',
+        'b=_r();let[fc,sfc]=(0,U.useState)(()=>{try{let t=localStorage.getItem("fuel.fcToken"),u=localStorage.getItem("fuel.fcUser");return t?{token:t,user:u?JSON.parse(u):null}:null}catch(e){return null}});'
+        '(0,U.useEffect)(()=>{if(!e.token)return;fcExchange().then(sfc).catch(()=>{})},[e.token]);(0,U.useEffect)(()=>{J4(')
+    rep('sheetbox.filter(p=>p.type==="transfer"||p.type==="fm"||p.type==="fmawal").length',
+        'sheetbox.filter(p=>p.type==="transfer"||p.type==="fm"||p.type==="fmawal"||p.type==="receiving").length')
+    rep('U.default.createElement(E,{style:S("fm")},U.default.createElement(Fp,{session:e,visible:a==="fm"})),a==="data"?',
+        'U.default.createElement(E,{style:S("fm")},U.default.createElement(Fp,{session:e,visible:a==="fm"})),'
+        'U.default.createElement(E,{style:S("terima")},U.default.createElement(fcTerima,{session:e,visible:a==="terima",fc:fc,onFc:sfc})),a==="data"?')
+    rep('U.default.createElement(Ne,{key:p,onPress:()=>p==="terima"?FCT():l(p),accessibilityLabel:p==="terima"?"PENERIMAAN":void 0,style:i.tab}',
+        'U.default.createElement(Ne,{key:p,onPress:()=>{if(p==="terima"){if(fc&&fc.user&&!fcCanInput(fc.user))Ji.alert("Penerimaan","Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama.");else l("terima")}else l(p)},accessibilityLabel:p==="terima"?"PENERIMAAN":void 0,style:[i.tab,p==="terima"&&fc&&fc.user&&!fcCanInput(fc.user)&&{opacity:.45}]}')
+    rep('U.default.createElement(ye,{name:h,size:23,color:g?n.primaryInk:p==="terima"?n.primary:n.tabInk})',
+        'U.default.createElement(ye,{name:h,size:23,color:g?n.primaryInk:p==="terima"?(fc&&fc.user&&!fcCanInput(fc.user)?n.tabInk:n.primary):n.tabInk})')
+    rep('U.default.createElement(P,{numberOfLines:1,style:[i.tabText,{color:g?n.ink:n.tabInk},p==="terima"&&{fontSize:10.5,color:n.primary}]},m))})))}var fC',
+        'U.default.createElement(P,{numberOfLines:1,style:[i.tabText,{color:g?n.ink:n.tabInk},p==="terima"&&{fontSize:10.5,color:fc&&fc.user&&!fcCanInput(fc.user)?n.tabInk:n.primary}]},m))})))}var fC')
+    # 16. M_(): optional sub prop for the camera subtitle (sample photo modal).
+    rep('function M_({visible:e,onDone:t,onClose:r,title:n}){',
+        'function M_({visible:e,onDone:t,onClose:r,title:n,sub:v}){')
+    rep('C.default.createElement(P,{style:{color:"#ccc",textAlign:"center",marginBottom:24}},"Tekan tombol, kamera iPhone terbuka. Ambil foto angka flowmeter yang jelas."),',
+        'C.default.createElement(P,{style:{color:"#ccc",textAlign:"center",marginBottom:24}},v||"Tekan tombol, kamera iPhone terbuka. Ambil foto angka flowmeter yang jelas."),')
+    # 17. FCT() removal: ONLY with FUELWEB_REMOVE_FCT=1 (step 3.5, after 3.2-3.4 pass).
+    if os.environ.get("FUELWEB_REMOVE_FCT") == "1":
+        rep('function FCT(){var u="https://fuel.nastrology.my.id/terima",w=null;try{w=window.open(u,"_blank")}catch(e){}if(w){try{w.opener=null}catch(e){}}else location.href=u}function cC(',
+            'function cC(')
+    # ---- Fase 4 (PLAN.md §3.6 + §3.4 T5): history di tab Data + jalur pemulihan ----
+    # 18. cC: state fcEdit (event yang sedang diperbaiki) + onRecvEdit ke zp +
+    #     editEvent/onEditDone ke fcTerima.
+    rep('let[fc,sfc]=(0,U.useState)(()=>{try{let t=localStorage.getItem("fuel.fcToken"),u=localStorage.getItem("fuel.fcUser");return t?{token:t,user:u?JSON.parse(u):null}:null}catch(e){return null}});',
+        'let[fc,sfc]=(0,U.useState)(()=>{try{let t=localStorage.getItem("fuel.fcToken"),u=localStorage.getItem("fuel.fcUser");return t?{token:t,user:u?JSON.parse(u):null}:null}catch(e){return null}});'
+        'let[fcEdit,setFcEdit]=(0,U.useState)(null);')
+    rep('U.default.createElement(fcTerima,{session:e,visible:a==="terima",fc:fc,onFc:sfc})',
+        'U.default.createElement(fcTerima,{session:e,visible:a==="terima",fc:fc,onFc:sfc,editEvent:fcEdit,onEditDone:function(){setFcEdit(null)}})')
+    rep('a==="data"?U.default.createElement(zp,{session:e}):null',
+        'a==="data"?U.default.createElement(zp,{session:e,onRecvEdit:function(ev){setFcEdit(ev);l("terima")}}):null')
+    # 19. zp: sub-tab keempat PENERIMAAN (fcRecvHist) + onRecvEdit diteruskan ke rC.
+    rep('function zp({session:e}){let[t,r]=(0,N.useState)("antrean"),n=At();',
+        'function zp({session:e,onRecvEdit:g}){let[t,r]=(0,N.useState)("antrean"),n=At();')
+    rep('["riwayat","RIWAYAT","history"]]',
+        '["riwayat","RIWAYAT","history"],["penerimaan","PENERIMAAN","tanker-truck"]]')
+    rep('t==="antrean"?N.default.createElement(rC,null):t==="terkirim"?N.default.createElement(nC,null):N.default.createElement(oC,{session:e}))}',
+        't==="antrean"?N.default.createElement(rC,{onRecvEdit:g}):t==="terkirim"?N.default.createElement(nC,null):t==="riwayat"?N.default.createElement(oC,{session:e}):N.default.createElement(fcRecvHist,{session:e}))}')
+    # 20. rC: footer "Penerimaan belum terkirim" (fcRecvQueue) — baris GAGAL /
+    #     MENUNGGU PERBAIKAN + PERBAIKI/HAPUS. Hanya footer; isi ANTREAN tidak disentuh.
+    rep('function rC(){let{C:e}=ge(),t=Pe(),r=ve(jp),n=At(),[o,i]=(0,N.useState)(!1),a=async f=>{',
+        'function rC({onRecvEdit:g}){let{C:e}=ge(),t=Pe(),r=ve(jp),n=At(),[o,i]=(0,N.useState)(!1),a=async f=>{')
+    rep('style:{flex:1}})))}})}function nC(){',
+        'style:{flex:1}})))},ListFooterComponent:N.default.createElement(fcRecvQueue,{onRecvEdit:g})})}function nC(){')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    # index.html (v9.6): only the build references change; the update script + CSS from #8/#11 stay.
+    irep('app.js?v=e84b7d635e37', f'app.js?v={BUILD}')
+    irep('sw.js?v=e84b7d635e37', f'sw.js?v={BUILD}')
+    irep('fc-build" content="e84b7d635e37"', f'fc-build" content="{BUILD}"')
+    irep("var B='e84b7d635e37'", f"var B='{BUILD}'")
+
+# 9. service worker: network-first + no-cache revalidation, per-build cache, OK responses only, .apk and __chk bypass
+SW = """// FuelCenter build %BUILD%: network-first (revalidates, cache:'no-cache'), cache = offline copy only. Generated by tools/patch_fuelweb.py.
+const V = 'fuel-web-%BUILD%';
+const SHELL = ['./', 'index.html', 'app.js?v=%BUILD%', 'manifest.webmanifest', 'mci.ttf', 'bb.ttf', 'bs.ttf', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const q = e.request, u = new URL(q.url);
+  if (q.method !== 'GET' || u.origin !== location.origin) return;
+  if (/\\.apk$/i.test(u.pathname) || u.searchParams.has('__chk') || q.headers.has('range')) return;   // straight to the network
+  // navigations: the original request (a navigate Request cannot take an init; index.html is "no-cache" anyway);
+  // everything else (app.js, sw imports, fonts, icons): revalidate even if the HTTP cache (Cloudflare max-age) says fresh
+  const nav = q.mode === 'navigate';
+  e.respondWith((nav ? fetch(q) : fetch(q, { cache: 'no-cache' })).then(r => {
+    if (r.ok && r.type === 'basic' && !r.redirected) { const c = r.clone(); caches.open(V).then(x => x.put(q, c)).catch(() => {}); }
+    return r;
+  }).catch(() => caches.match(q).then(m => m || (nav ? caches.match('index.html') : Response.error()))));
+});
+""".replace("%BUILD%", BUILD)
+
+os.makedirs(out, exist_ok=True)
+for f in os.listdir(src):
+    if f.startswith(("app.js", "index.html", "sw.js")): continue
+    shutil.copy2(f"{src}/{f}", f"{out}/{f}")
+open(f"{out}/app.js", "w", encoding="utf8").write(s)
+open(f"{out}/index.html", "w", encoding="utf8").write(idx)
+open(f"{out}/sw.js", "w", encoding="utf8").write(SW)
+print("patched ->", out, "build", BUILD)

@@ -1,0 +1,194 @@
+/* FuelCenter admin menu: the "MENU ADMIN" card on the dashboard and the PENGGUNA (users) screen.
+ * Uses the page's globals (run, modal, toast, confirmBox, kpi, goPage, esc, $, S, F …) at call time. */
+
+/* ---- dashboard card (pure builders first: easy to test) ---- */
+function dashAdminTiles(ov) {
+  var u = ov.users || {}, a = ov.app || {}, names = function (l) { l = l || []; return l.slice(0, 4).join(', ') + (l.length > 4 ? ' +' + (l.length - 4) : ''); };
+  var T = [
+    ['Jalur tanpa tandon default', (ov.jalurNoTandon || []).length, names(ov.jalurNoTandon) || 'semua jalur siap', (ov.jalurNoTandon || []).length ? 'bad' : 'ok', 'fu-setting'],
+    ['Tandon tanpa tabel tera', (ov.tandonNoTera || []).length, names(ov.tandonNoTera) || 'semua tandon punya tera', (ov.tandonNoTera || []).length ? 'bad' : 'ok', 'fu-setting'],
+    ['Tabel tera mencurigakan', (ov.teraAnomali || []).length, names(ov.teraAnomali) || 'tidak ada lonjakan/penurunan janggal', (ov.teraAnomali || []).length ? 'bad' : 'ok', 'fu-setting'],
+    ['Kiriman aplikasi bermasalah (7 hari)', a.errors7 || 0, (a.last ? 'terakhir ' + a.last : 'belum ada kiriman') + ' · ' + (a.devices || 0) + ' HP', a.errors7 ? 'bad' : 'ok', 'fu-setting'],
+    ['Akun terkunci', u.locked || 0, 'terlalu banyak salah password', u.locked ? 'bad' : 'ok', 'fu-users'],
+    ['Password awal belum diganti', u.initial_pw || 0, 'dari ' + (u.total || 0) + ' akun', '', 'fu-users'],
+    ['Akun nonaktif', u.inactive || 0, '', '', 'fu-users']
+  ];
+  if (a.unknownNrp) T.splice(3, 0, ['Transfer dari NRP belum terdaftar', a.unknownNrp, 'atas nama APK-SYNC, periksa di Transfer Stock', 'bad', 'fu-setting']);
+  // the page's kpi() does not escape: storage/jalur codes and server text are escaped here
+  return T.map(function (t) { return '<div data-go="' + t[4] + '" style="cursor:pointer">' + kpi(esc(t[0]), esc(t[1]), esc(t[2]), t[3]) + '</div>'; }).join('');
+}
+var ADMIN_SHORTCUTS = [['fu-setting', 'JALUR & TANDON', 'Jalur, tandon, aplikasi lapangan'], ['fu-users', 'PENGGUNA', 'Reset password, buka kunci'], ['fu-db', 'DATABASE', 'Lihat semua tabel, unduh CSV'], ['upload', 'UPLOAD DATA', 'SS6 dan SAP'],
+  ['master', 'MASTER UNIT', 'Kode unit standar'], ['fu-master', 'STOCK AWAL', 'Stock awal & master storage'], ['fu-unit', 'DATA UNIT DT', 'Truk transportir dan kalibrasi']];
+function dashAdminShortcuts(modeOkFn) {
+  return ADMIN_SHORTCUTS.filter(function (x) { return !modeOkFn || modeOkFn(x[0]); }).map(function (x) { return '<button data-go="' + x[0] + '">' + x[1] + '<small>' + x[2] + '</small></button>'; }).join('');
+}
+function FCdashAdmin() {
+  var box = document.querySelector('#dsAdmin'); if (!box) return;
+  box.innerHTML = '<div class="dash-sec" style="margin:0 0 8px">MENU ADMIN</div><div class="qk">' + dashAdminShortcuts(typeof modeOk === 'function' ? modeOk : null) + '</div><div id="dsAdminTiles" class="kpis"><div class="empty">Memuat…</div></div>';
+  var bind = function () { box.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { goPage(b.dataset.go); }; }); };
+  bind();
+  run('apiSettingOverview', S.token).then(function (ov) { var t = box.querySelector('#dsAdminTiles'); if (t) { t.innerHTML = dashAdminTiles(ov); bind(); } })
+    .catch(function (e) { var t = box.querySelector('#dsAdminTiles'); if (t) t.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+}
+
+/* ---- users screen ---- */
+var STAFF_ROLES = ['ADMIN', 'SCM', 'GL'];
+/* "Boleh input penerimaan" cell: a tick box for FUELMAN accounts (users.boleh_terima), "selalu" for ADMIN/SCM/GL, "-" for read-only accounts */
+function terimaCell(u, i) {
+  if (STAFF_ROLES.indexOf(u.role) >= 0) return '<span class="mu" title="ADMIN/SCM/GL selalu boleh input penerimaan">selalu</span>';
+  if (u.role !== 'FUELMAN') return '<span class="mu">-</span>';
+  return '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Boleh input penerimaan dari HP (Mode Receiving, hanya data baru)"><input type="checkbox" data-tr="' + i + '"' + (u.boleh_terima ? ' checked' : '') + '>' + (u.boleh_terima ? 'Ya' : 'Tidak') + '</label>';
+}
+function settingUserRows(list, meNrp) {
+  return (list || []).map(function (u, i) {
+    var badges = [u.aktif ? '' : '<span class="neg">Nonaktif</span>', u.locked ? '<span class="neg">Terkunci</span>' : '', u.initial_pw ? '<span class="mu">Password awal</span>' : ''].filter(Boolean).join(' · ') || 'Aktif';
+    var md = ['GENERAL', 'TRANSFER', 'RECEIVING'].indexOf(u.mode) >= 0 ? u.mode : 'GENERAL';
+    var mdSel = '<select data-md="' + i + '"' + (u.nrp === meNrp ? ' disabled' : '') + ' title="Mode login akun ini — mengubah mode langsung mengakhiri semua sesi login akun itu">' +
+      ['GENERAL', 'TRANSFER', 'RECEIVING'].map(function (m) { return '<option' + (md === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>';
+    return '<tr' + (u.aktif ? '' : ' class="off"') + '><td><b>' + esc(u.nrp) + '</b></td><td>' + esc(u.nama) + '</td><td>' + esc(u.jabatan || '') + '</td><td>' + esc(u.role) + ' ' + mdSel + '</td>' +
+      '<td>' + badges + '</td><td class="c">' + terimaCell(u, i) + '</td><td class="c">' + esc(u.last_login || '-') + '</td><td class="c" style="white-space:nowrap">' +
+      '<button class="btn ghost sm" data-rs="' + i + '">Reset password</button> ' + (u.locked ? '<button class="btn ghost sm" data-ul="' + i + '">Buka kunci</button> ' : '') +
+      (u.nrp === meNrp ? '' : '<button class="btn ghost sm" data-ac="' + i + '">' + (u.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>') + '</td></tr>';
+  }).join('');
+}
+function userFilter(list, q, mode) {
+  q = String(q || '').trim().toUpperCase();
+  return (list || []).filter(function (u) {
+    if (mode === 'locked' && !u.locked) return false; if (mode === 'initial' && !(u.initial_pw && u.aktif)) return false; if (mode === 'inactive' && u.aktif) return false; if (mode === 'terima' && !u.boleh_terima) return false;
+    return !q || [u.nrp, u.nama, u.jabatan].join(' ').toUpperCase().indexOf(q) >= 0;
+  });
+}
+function pgUsers() {
+  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('PENGGUNA', '', '') + '<div class="empty">Hanya admin yang dapat membuka layar ini.</div>'; return; }
+  var mode = F.usMode || 'all', all = [], view = [];
+  $('#page').innerHTML = pageH('PENGGUNA', 'Reset password membuat password awal acak yang tampil satu kali; pengguna wajib menggantinya saat login. Akun yang terkunci otomatis terbuka setelah 15 menit. Kolom Penerimaan: centang fuelman yang boleh input penerimaan dari HP (tombol PENERIMAAN di aplikasi, Mode Receiving, hanya data baru); berlaku langsung. Kolom Mode: mengubah mode akun langsung mengakhiri semua sesi login akun itu — pengguna harus login ulang dengan mode baru.', '') +
+    '<div class="card"><div class="tb-bar"><input id="usQ" class="q" placeholder="Cari NRP / nama / jabatan…" value="' + esc(F.usQ || '') + '"><div class="seg" id="usSeg">' +
+    [['all', 'Semua'], ['locked', 'Terkunci'], ['initial', 'Password awal'], ['inactive', 'Nonaktif'], ['terima', 'Boleh penerimaan']].map(function (m) { return '<button data-v="' + m[0] + '"' + (m[0] === mode ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') +
+    '</div><span class="sp"></span><button class="btn sm" id="usAdd">+ Tambah Pengguna</button></div><div class="tbl-wrap" id="usTbl"><div class="empty">Memuat…</div></div></div>';
+  var draw = function () {
+    view = userFilter(all, $('#usQ').value, mode); F.usQ = $('#usQ').value;
+    $('#usTbl').innerHTML = '<table class="dense"><thead><tr><th>NRP</th><th>Nama</th><th>Jabatan</th><th>Role</th><th>Status</th><th class="c">Penerimaan</th><th class="c">Login terakhir</th><th></th></tr></thead><tbody>' +
+      (settingUserRows(view, S.user.nrp) || '<tr><td colspan="8" class="empty">Tidak ada akun</td></tr>') + '</tbody></table><p class="mu" style="margin:8px 4px">' + view.length + ' dari ' + all.length + ' akun</p>';
+    var one = function (attr, fn) { $('#usTbl').querySelectorAll('[' + attr + ']').forEach(function (b) { b.onclick = function () { fn(view[+b.getAttribute(attr)]); }; }); };
+    one('data-rs', function (u) {
+      confirmBox('Reset password ' + u.nama + '?', 'Dibuat password awal acak untuk NRP ' + u.nrp + '. Password lama langsung tidak berlaku.', function () {
+        loading(true, 'Mereset…');
+        run('apiUserReset', S.token, u.nrp).then(function (r) {
+          loading(false);
+          modal('PASSWORD AWAL BARU', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
+            '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:#f1f5f9;border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
+            '<p class="mu">Ketuk/blok angka di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
+          $('#modalRoot .modal').classList.add('m-sm'); load();
+        }).catch(fail);
+      });
+    });
+    $('#usTbl').querySelectorAll('[data-tr]').forEach(function (cb) {
+      cb.onchange = function () {
+        var u = view[+cb.getAttribute('data-tr')], on = cb.checked; cb.disabled = true;
+        run('apiUserTerima', S.token, u.nrp, on ? 1 : 0).then(function (r) { u.boleh_terima = !!r.boleh_terima; toast(u.nama + (u.boleh_terima ? ' boleh input penerimaan' : ' tidak lagi boleh input penerimaan')); draw(); })
+          .catch(function (e) { cb.checked = !on; cb.disabled = false; fail(e); });
+      };
+    });
+    $('#usTbl').querySelectorAll('[data-md]').forEach(function (sel) {
+      sel.onchange = function () {
+        var u = view[+sel.getAttribute('data-md')], nm = sel.value, old = u.mode || 'GENERAL';
+        sel.value = old;   // keep showing the old mode until the admin confirms
+        confirmBox('Ubah mode ' + u.nama + ' jadi ' + nm + '?', 'Semua sesi login akun itu langsung berakhir dan pengguna harus login ulang dengan mode baru.', function () {
+          run('apiUserMode', S.token, u.nrp, nm).then(function (r) { u.mode = r.mode; toast('Mode ' + u.nama + ' jadi ' + r.mode + (r.changed ? ' — semua sesi login akun itu berakhir, minta login ulang' : ' (tidak berubah)')); draw(); }).catch(fail);
+        });
+      };
+    });
+    one('data-ul', function (u) { run('apiUserUnlock', S.token, u.nrp).then(function () { toast('Akun ' + u.nrp + ' dibuka'); load(); }).catch(fail); });
+    one('data-ac', function (u) {
+      var go = function () { run('apiUserActive', S.token, u.nrp, u.aktif ? 0 : 1).then(function () { toast('Akun ' + u.nrp + (u.aktif ? ' dinonaktifkan' : ' diaktifkan')); load(); }).catch(fail); };
+      if (u.aktif) confirmBox('Nonaktifkan ' + u.nama + '?', 'Akun ini tidak bisa login sampai diaktifkan lagi. Data yang pernah diinput tetap utuh.', go); else go();
+    });
+  };
+  var userForm = function () {
+    modal('TAMBAH PENGGUNA',
+      '<div class="tf"><div class="tf-sec"><div class="tf-g2">' +
+        fldH('uNrp', 'NRP', '', { ph: 'contoh 81230150' }) + fldH('uNama', 'Nama', '', { ph: 'nama lengkap' }) + '</div>' +
+      '<div class="tf-g2 mt">' + fldH('uJab', 'Jabatan', '', { ph: 'kosong bila tidak ada' }) +
+        '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], 'FUELMAN') + '</select></div></div>' +
+      '<div class="tf-g2 mt"><div class="field"><label for="uMode">Mode</label><select id="uMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], 'GENERAL') + '</select></div>' +
+        '<div class="field"><label>Penerimaan</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uTerima"> Boleh input penerimaan</label><p class="mu" id="uTerimaNote">Hanya untuk akun FUELMAN.</p></div></div>' +
+      '<p class="mu mt">Akun baru langsung aktif dengan password awal acak yang tampil satu kali — pengguna wajib menggantinya saat login pertama.</p></div></div>',
+      '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="uSave">Simpan</button>');
+    $('#modalRoot .modal').classList.add('m-sm');
+    var syncTerima = function () {
+      var fm = $('#uRole').value === 'FUELMAN';
+      $('#uTerima').disabled = !fm;
+      if (!fm) $('#uTerima').checked = false;
+      $('#uTerimaNote').textContent = fm ? 'Fuelman ini boleh input penerimaan dari HP (Mode Receiving).' : 'Hanya untuk akun FUELMAN — ADMIN/SCM/GL selalu boleh, VIEWER hanya bisa melihat.';
+    };
+    $('#uRole').onchange = syncTerima; syncTerima();
+    $('#uSave').onclick = function () {
+      var b = this; b.disabled = true;
+      loading(true, 'Menyimpan…');
+      run('apiUserCreate', S.token, { nrp: $('#uNrp').value, nama: $('#uNama').value, jabatan: $('#uJab').value, role: $('#uRole').value, mode: $('#uMode').value, boleh_terima: $('#uTerima').checked ? 1 : 0 })
+        .then(function (r) {
+          loading(false);
+          modal('PASSWORD AWAL', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
+            '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:#f1f5f9;border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
+            '<p class="mu">Ketuk/blok angka di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
+          $('#modalRoot .modal').classList.add('m-sm'); load();
+        }).catch(function (e) { b.disabled = false; fail(e); });
+    };
+  };
+  var load = function () { return run('apiUsersList', S.token).then(function (r) { all = r; draw(); }).catch(fail); };
+  $('#usQ').oninput = draw;
+  $('#usSeg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; mode = F.usMode = b.dataset.v; $('#usSeg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+  $('#usAdd').onclick = userForm;
+  load();
+}
+
+/* ---- DATABASE screen: read-only view of every table (admin, General mode) ---- */
+function dbCell(v) {
+  if (v === null || v === undefined) return '<span class="mu">-</span>';
+  var s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(s)) s = s.replace('T', ' ').replace(/\.\d+Z$|Z$/, '');
+  return s.length > 80 ? '<span title="' + esc(s) + '">' + esc(s.slice(0, 80)) + '…</span>' : esc(s);
+}
+function dbRowsHtml(r) {
+  return '<table class="dense"><thead><tr>' + r.columns.map(function (c) {
+    return '<th data-s="' + esc(c.name) + '" style="cursor:pointer;white-space:nowrap">' + esc(c.name) + (r.sort === c.name ? (r.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</th>';
+  }).join('') + '</tr></thead><tbody>' + (r.rows.length ? r.rows.map(function (x) {
+    return '<tr>' + r.columns.map(function (c) { return '<td style="white-space:nowrap">' + dbCell(x[c.name]) + '</td>'; }).join('') + '</tr>';
+  }).join('') : '<tr><td colspan="' + r.columns.length + '" class="empty">Tidak ada data</td></tr>') + '</tbody></table>';
+}
+function pgDb() {
+  if (!S.user || ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) < 0 || S.mode !== 'GENERAL') { $('#page').innerHTML = pageH('DATABASE', '', '') + '<div class="empty">Hanya admin (Mode General).</div>'; return; }
+  var st = F.db || (F.db = { t: '', q: '', sort: '', dir: 'desc', off: 0 }), H = { authorization: 'Bearer ' + S.token };
+  var get = function (u) { return fetch(u, { headers: H }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); }); };
+  $('#page').innerHTML = pageH('DATABASE', 'Lihat semua tabel database FuelCenter (hanya baca). Klik judul kolom untuk mengurutkan. Kolom password tidak pernah ditampilkan.', '') +
+    '<div class="card"><div class="tb-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="dbT" class="ft-sel"></select>' +
+    '<input id="dbQ" class="q" placeholder="Cari di tabel ini…" value="' + esc(st.q) + '"><span class="sp"></span>' +
+    '<button class="btn ghost sm" id="dbPrev">‹ Sebelumnya</button><span id="dbInfo" class="mu"></span><button class="btn ghost sm" id="dbNext">Berikutnya ›</button>' +
+    '<button class="btn sm" id="dbCsv">Unduh CSV</button></div><div class="tbl-wrap" id="dbTbl" style="max-height:70vh"><div class="empty">Memuat…</div></div></div>';
+  var last = null, load = function () {
+    if (!st.t) return;
+    $('#dbTbl').innerHTML = '<div class="empty">Memuat…</div>';
+    get('/api/dbview/table/' + encodeURIComponent(st.t) + '?limit=100&offset=' + st.off + '&q=' + encodeURIComponent(st.q) + '&sort=' + encodeURIComponent(st.sort) + '&dir=' + st.dir).then(function (r) {
+      last = r; $('#dbTbl').innerHTML = dbRowsHtml(r);
+      $('#dbInfo').textContent = (r.total ? (r.offset + 1) + '–' + (r.offset + r.rows.length) : 0) + ' dari ' + r.total.toLocaleString('id-ID');
+      $('#dbPrev').disabled = r.offset <= 0; $('#dbNext').disabled = r.offset + r.rows.length >= r.total;
+      $('#dbTbl').querySelectorAll('th[data-s]').forEach(function (th) { th.onclick = function () { var c = th.dataset.s; st.dir = st.sort === c && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = c; st.off = 0; load(); }; });
+    }).catch(function (e) { $('#dbTbl').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  };
+  get('/api/dbview/tables').then(function (T) {
+    if (!st.t || !T.some(function (x) { return x.name === st.t; })) st.t = T[0] ? T[0].name : '';
+    $('#dbT').innerHTML = T.map(function (x) { return '<option value="' + esc(x.name) + '"' + (x.name === st.t ? ' selected' : '') + '>' + esc(x.name) + (x.rows !== null ? ' (' + x.rows.toLocaleString('id-ID') + ')' : '') + '</option>'; }).join('');
+    load();
+  }).catch(fail);
+  $('#dbT').onchange = function () { st.t = this.value; st.sort = ''; st.off = 0; st.q = ''; $('#dbQ').value = ''; load(); };
+  var tm = null; $('#dbQ').oninput = function () { clearTimeout(tm); var v = this.value; tm = setTimeout(function () { st.q = v; st.off = 0; load(); }, 350); };
+  $('#dbPrev').onclick = function () { st.off = Math.max(0, st.off - 100); load(); };
+  $('#dbNext').onclick = function () { st.off += 100; load(); };
+  $('#dbCsv').onclick = function () {
+    if (!st.t) return; loading(true, 'Menyiapkan CSV…');
+    fetch('/api/dbview/table/' + encodeURIComponent(st.t) + '?format=csv&q=' + encodeURIComponent(st.q) + '&sort=' + encodeURIComponent(st.sort) + '&dir=' + st.dir, { headers: H })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (b) { loading(false); var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = st.t + '.csv'; document.body.appendChild(a); a.click(); a.remove(); })
+      .catch(fail);
+  };
+}

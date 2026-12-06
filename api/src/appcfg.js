@@ -1,7 +1,7 @@
 // Field-app / transfer settings and the shift rules (shared by the web transfer form and the sync endpoint; no heavy imports).
 import { Bad } from "./util.js";
 
-export const APP_DEFAULT = { toleransi: 0.5, jedaKembar: 5, blokirKembar: false, tahanPenerimaan: false, shift: { s1: "05:00", s2: "17:00" } };
+export const APP_DEFAULT = { toleransi: 0.5, jedaKembar: 5, blokirKembar: false, tahanPenerimaan: false, tahanBBM: false, shift: { s1: "05:00", s2: "17:00" } };
 
 export async function appCfg(q) {
   const r = (await q.query("SELECT value FROM settings WHERE key='APP_CFG'")).rows[0];

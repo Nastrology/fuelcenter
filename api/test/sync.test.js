@@ -30,7 +30,7 @@ test("validHm", () => {
   for (const bad of ["24:00", "05:60", "5pm", "", "05", "05:0", "-1:00"]) assert.equal(validHm(bad), false, bad);
 });
 test("defaults match what the field app assumed when the server sent nothing", () => {
-  assert.deepEqual(APP_DEFAULT, { toleransi: 0.5, jedaKembar: 5, blokirKembar: false, tahanPenerimaan: false, shift: { s1: "05:00", s2: "17:00" } });
+  assert.deepEqual(APP_DEFAULT, { toleransi: 0.5, jedaKembar: 5, blokirKembar: false, tahanPenerimaan: false, tahanBBM: false, shift: { s1: "05:00", s2: "17:00" } });
 });
 
 /* ---------- sync hardening (audit fixes) ---------- */

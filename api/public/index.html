@@ -2557,16 +2557,16 @@ function pgJalur(){
   }).catch(fail);
 }
 function jlDetail(J,g){
-  var rows=g.L.map(function(t,i){ var p=t.dev!==''&&t.q?t.dev/t.q:null, r=t.r, R=t.k==='R';
+  var rows=g.L.map(function(t,i){ var p=t.dev!==''&&t.q?t.dev/t.q:null, r=t.r, R=t.k==='R', jp=(t.jump==null||!t.q)?null:t.jump/t.q;
     return '<tr><td class="c">'+(i+1)+'</td><td class="c"><span class="bq '+(R?'ok':'')+'">'+(R?'BONGKAR':'TRANSFER')+'</span></td>'+
       '<td class="c mono">'+(R?esc(r.JAM_START||'-')+'–'+esc(r.JAM_STOP||'-'):'isi '+esc(r.PENGISIAN||'-'))+'</td>'+
       '<td>'+(R?esc(r.TRANSPORTIR||'')+' · <span class="mono">'+esc(r.NOPOL||'')+'</span><br><small class="mu mono">'+esc(r.NO_DOKUMEN||'')+'</small>':'<b>'+esc(r.DARI)+'</b> → <b>'+esc(r.KE)+'</b>')+'</td>'+
       '<td class="c"><b>'+esc(R?(r.STORAGE||''):(r.KE||''))+'</b></td>'+
-      '<td class="r num">'+fn0(r.START_FLOW)+'</td><td class="c">'+(t.jump==null?'<span class="mu">-</span>':t.jump===0?'<span class="mu">0</span>':'<span class="bq '+(t.rev?'warn':'bad')+'" title="'+(t.rev?esc('Revisi: '+t.rev.a+' · diketahui '+t.rev.g):'Tanpa revisi')+'">'+(t.jump>0?'+':'')+n0(t.jump)+'</span>')+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+(t.q===''?'-':n0(t.q))+'</b></td><td class="r">'+(t.dev===''?'<span class="mu">-</span>':fdev(Math.round(t.dev)))+'</td>'+
+      '<td class="r num">'+fn0(r.START_FLOW)+'</td><td class="c">'+(t.jump==null?'<span class="mu">-</span>':t.jump===0?'<span class="mu">0,00%</span>':'<span class="bq '+(t.rev?'warn':'bad')+'" title="'+esc((t.rev?('Revisi: '+t.rev.a+' · diketahui '+t.rev.g):'Tanpa revisi')+' · Loncat '+nf.format(t.jump)+' L')+'">'+(jp==null?(t.jump>0?'+':'')+n0(t.jump)+' L':(jp>0?'+':'')+fpct(jp))+'</span>')+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+(t.q===''?'-':n0(t.q))+'</b></td><td class="r">'+(t.dev===''?'<span class="mu">-</span>':fdev(Math.round(t.dev)))+'</td>'+
       '<td class="c">'+(p==null?'<span class="mu">-</span>':'<span class="'+(Math.abs(p)>DEV_LIM?'neg':'')+'">'+fpct(p)+'</span>')+'</td><td>'+(t.gl?'<span class="bq warn" title="'+esc(r.ALASAN_GL||r.CATATAN_APPROVAL||'')+'">'+esc(t.gl)+'</span>':'')+'</td></tr>'; }).join('');
   modal(esc(J)+' · '+fdate(g.d)+' · Shift '+(g.sh||'-'),
     '<div class="tk-info"><span>'+g.n+' flow</span><span>Total '+n0(g.q)+' L</span><span>Deviasi '+(g.nd?dev(Math.round(g.dev))+' L · '+fpct(g.qd?g.dev/g.qd:0):'-')+'</span></div>'+
-    '<div class="tbl-wrap"><table class="dense"><thead><tr><th>No</th><th>Jenis</th><th>Jam / isi</th><th>Rincian</th><th>Tujuan</th><th>Start flow</th><th>Loncat</th><th>End flow</th><th>Qty</th><th>Deviasi</th><th>%</th><th>Approval GL</th></tr></thead><tbody>'+rows+'</tbody></table></div>',
+    '<div class="tbl-wrap"><table class="dense"><thead><tr><th>No</th><th>Jenis</th><th>Jam / isi</th><th>Rincian</th><th>Tujuan</th><th>Start flow</th><th>Loncat %</th><th>End flow</th><th>Qty</th><th>Deviasi</th><th>%</th><th>Approval GL</th></tr></thead><tbody>'+rows+'</tbody></table></div>',
     '<span class="sp"></span><button class="btn" data-close>Tutup</button>');
   $('#modalRoot .modal').classList.add('m-lg');
 }

@@ -348,6 +348,11 @@ app.get("/app/version.json", (_req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });
   res.sendFile(path.join(process.env.PHOTO_DIR ? path.dirname(process.env.PHOTO_DIR) : "/data", "app-version.json"), (e) => { if (e && !res.headersSent) res.status(404).json({ error: "belum ada rilis" }); });
 });
+// field-app hold flag (APK 9.5+): public, boolean only. tahanBBM = admin holds BBM input: the APK sends it to the spreadsheet only.
+app.get("/app/config.json", wrap(async (_req, res) => {
+  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });
+  res.json({ tahanBBM: !!(await appCfg(pool)).tahanBBM });
+}));
 // spreadsheet-style read-only database viewer (separate link): https://<host>/data
 app.get(["/data", "/data/"], sendPage("db.html"));
 app.get("/vendor/tabulator.min.js", sendPage("vendor/tabulator.min.js"));

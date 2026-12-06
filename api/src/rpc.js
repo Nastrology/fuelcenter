@@ -120,6 +120,16 @@ const H = {
   async apiFuelMonthly([t, month]) { return api("GET", `/api/reports/monthly${qs({ month })}`, t); },
   async apiFuelFtRange([t, code, from, to]) { return api("GET", `/api/reports/ft${qs({ code, from, to })}`, t); },
   async apiFuelFlowRange([t, from, to]) { return api("GET", `/api/reports/flow${qs({ from, to })}`, t); },
+  async apiBelumTerdaftar([t, from, to]) { return api("GET", `/api/reports/belum-terdaftar${qs({ from, to })}`, t); },
+
+  // dashboard daily v2 (SLA per unit)
+  async apiSlaMeta([t]) { return api("GET", "/api/reports/sla/meta", t); },
+  async apiSlaRange([t, from, to, gran, f]) {
+    return api("GET", `/api/reports/sla/range${qs({ from, to, gran, ...(f || {}) })}`, t);
+  },
+  async apiSlaUnit([t, unit, from, to]) { return api("GET", `/api/reports/sla/unit/${encodeURIComponent(unit)}${qs({ from, to })}`, t); },
+  async apiSlaUnitTx([t, unit, from, to, page]) { return api("GET", `/api/reports/sla/unit/${encodeURIComponent(unit)}/transactions${qs({ from, to, page })}`, t); },
+  async apiDailyMirror([t, day]) { return api("GET", `/api/reports/daily-mirror${qs({ day })}`, t); },
 
   // presisi + dashboard
   async apiMonthData([t, month]) {

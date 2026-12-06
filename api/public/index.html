@@ -429,6 +429,12 @@ tfoot td{font-weight:700;background:#F0F3F7;position:sticky;bottom:0}
 .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
 .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.bad{background:var(--bad-bg);color:var(--bad)}
 .chip.warn{background:var(--warn-bg);color:var(--warn)} .chip.mute{background:#EEF1F4;color:var(--muted)}
+.chip.disp{background:#F3E8FF;color:#6B21A8}
+.unreg{display:inline-block;width:8px;height:8px;border-radius:50%;background:#E0A23B;margin-left:5px;vertical-align:middle}
+.sla-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.sla-bar .fld{display:flex;flex-direction:column;gap:2px}
+.sla-bar .fld>span{font-size:11px;color:var(--muted)}
+.sla-bar select,.sla-bar input[type=date],.sla-bar input.q{max-width:170px}
 .neg{color:var(--bad)} .pos{color:var(--warn)}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 .note{font-size:12px;color:var(--muted);padding:10px 14px}
@@ -827,7 +833,7 @@ main{max-width:1400px;padding:var(--s3) var(--s3) var(--s2)}
 <div class="sh">MAIN NAVIGATION</div>
 <button class="sb-top" data-p="dash" data-m="all" data-l="DASHBOARD"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>DASHBOARD</span></button>
 <div class="ng open" data-l="FUEL MANAGEMENT"><div class="grp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v17"/><path d="M2 22h13"/><path d="M14 10h2a2 2 0 0 1 2 2v4a2 2 0 0 0 4 0V8l-3-3"/><rect x="6" y="6" width="5" height="4"/></svg><span>FUEL MANAGEMENT</span><span class="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="sub">
-<div class="lb">INPUT</div><button data-p="fu-recv" data-m="fuel" data-s="INPUT">PENERIMAAN</button><button data-p="fu-trf" data-m="fuel" data-s="INPUT">TRANSFER STOCK</button><button data-p="fu-ft" data-m="fuel" data-s="INPUT">FUEL TRUCK REPORT</button><button data-p="fu-snd" data-m="fuel" data-s="INPUT">MAINTANK REPORT</button><div class="lb">REPORT</div><button data-p="fu-daily" data-m="fuel" data-s="REPORT">DAILY REPORT</button><button data-p="fu-closing" data-m="fuel" data-s="REPORT">CLOSING STOCK</button><button data-p="fu-stock" data-m="fuel" data-s="REPORT">STOCK TANKI</button><button data-p="fu-monthly" data-m="fuel" data-s="REPORT">MONTHLY REPORT</button><button data-p="fu-jalur" data-m="fuel" data-s="REPORT">JALUR REPORT</button></div></div>
+<div class="lb">INPUT</div><button data-p="fu-recv" data-m="fuel" data-s="INPUT">PENERIMAAN</button><button data-p="fu-trf" data-m="fuel" data-s="INPUT">TRANSFER STOCK</button><button data-p="fu-ft" data-m="fuel" data-s="INPUT">FUEL TRUCK REPORT</button><button data-p="fu-snd" data-m="fuel" data-s="INPUT">MAINTANK REPORT</button><div class="lb">REPORT</div><button data-p="fu-sla" data-m="fuel" data-s="REPORT">DASHBOARD DAILY</button><button data-p="fu-daily" data-m="fuel" data-s="REPORT">DAILY REPORT</button><button data-p="fu-closing" data-m="fuel" data-s="REPORT">CLOSING STOCK</button><button data-p="fu-stock" data-m="fuel" data-s="REPORT">STOCK TANKI</button><button data-p="fu-monthly" data-m="fuel" data-s="REPORT">MONTHLY REPORT</button><button data-p="fu-jalur" data-m="fuel" data-s="REPORT">JALUR REPORT</button></div></div>
 <button class="sb-top adm" data-p="upload" data-m="presisi" data-l="UPLOAD DATA BASE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6 10l6-6 6 6"/><path d="M4 20h16"/></svg><span>UPLOAD DATA BASE</span></button>
 <div class="ng" data-l="PRESISI SS6 vs SAP"><div class="grp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path d="M19 7l-3 7a3 3 0 0 0 6 0z"/><path d="M8 21h8"/></svg><span>PRESISI SS6 vs SAP</span><span class="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="sub"><button data-p="bulanan" data-m="presisi">MONTHLY REPORT</button><button data-p="daily" data-m="presisi">DAILY REPORT</button><button data-p="ft" data-m="presisi">REPORT PER TANKI</button><button data-p="unit" data-m="presisi">REPORT PER UNIT</button><button data-p="belum" data-m="presisi">UNIT PROBLEM <span class="badge hidden" id="belumBadge">0</span></button></div></div>
 <div class="ng" data-l="MASTER DATA"><div class="grp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>MASTER DATA</span><span class="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="sub"><button data-p="fu-master" data-m="fuel" class="adm">STOCK AWAL</button><button data-p="fu-unit" data-m="fuel">UNIT TRANSPORTIR</button><button data-p="fu-setting" data-m="fuel" class="adm">JALUR &amp; TANDON</button><button data-p="fu-users" data-m="fuel" class="adm">PENGGUNA</button><button data-p="fu-db" data-m="fuel" class="adm">DATABASE</button><button data-p="master" data-m="presisi">MASTER UNIT</button></div></div>
@@ -2242,7 +2248,7 @@ function dashCfg(c){
 /* ================== FUEL: STATE & HELPER ================== */
 var F={init:null};
 function fuInit(){ if(F.init) return Promise.resolve(F.init); return run('apiFuelInit',S.token).then(function(r){F.init=r; try{applyJalur(r);}catch(e){} return r;}); }
-function fuToday(){ return (F.init&&F.init.today)||new Date().toISOString().slice(0,10); }
+function fuToday(){ return (F.init&&F.init.today)||new Date(Date.now()+8*3600e3).toISOString().slice(0,10); }   // fallback tanggal WITA, bukan UTC
 function fuMonth(){ return fuToday().slice(0,7); }
 function fuPrevDay(k){ var d=new Date(k+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()-1); return d.toISOString().slice(0,10); }
 function fv(v){ return v===''||v==null?'':v; }
@@ -2272,7 +2278,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-trf':pgTrf,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-trf':pgTrf,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data ini akan dihapus permanen dari database.',function(){
@@ -2801,6 +2807,298 @@ function pgFDaily(){
       all.map(function(x){var T=x[1];return '<tr><td><b>'+esc(x[0])+'</b></td><td class="r num">'+n0(T.awal)+'</td><td class="r num">'+n0(T.terima)+'</td><td class="r num">'+n0(T.keluar)+'</td><td class="r num">'+n0(T.transfer)+'</td><td class="r num">'+n0(T.akhir)+'</td><td class="r num">'+n0(T.qty)+'</td><td class="r">'+dev(T.dev)+'</td><td class="r">'+dev(T.perDay)+'</td><td class="c">'+(T.akhir?fpct(Math.abs(T.perDay/T.akhir)):'-')+'</td></tr>';}).join('')+
       '</tbody><tfoot><tr><td>TOTAL</td><td class="r num">'+n0(tot.awal)+'</td><td class="r num">'+n0(tot.terima)+'</td><td class="r num">'+n0(tot.keluar)+'</td><td class="r num">'+n0(tot.transfer)+'</td><td class="r num">'+n0(tot.akhir)+'</td><td class="r num">'+n0(tot.qty)+'</td><td class="r">'+dev(tot.dev)+'</td><td class="r">'+dev(tot.perDay)+'</td><td class="c">'+(tot.akhir?fpct(Math.abs(tot.dev/tot.akhir)):'-')+'</td></tr></tfoot></table></div></div>';
   }).catch(fail);
+}
+
+/* ================== DASHBOARD DAILY v2: SLA per unit ================== */
+function slaPeriodKey(tgl, gran) {
+  if (gran === 'M') return tgl.slice(0, 7);
+  if (gran === 'W') { var d = new Date(Date.UTC(+tgl.slice(0, 4), +tgl.slice(5, 7) - 1, +tgl.slice(8, 10))); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  return tgl;
+}
+var SLA = { meta: null, base: null, from: '', to: '', gran: 'D', preset: '', f: { kat: '', kat1: '', kat2: '', model: '', owner: '', shift: '', ft: '', q: '', onlyHm: false }, sort: { k: 'liter', d: -1 }, pg: 1, per: 15, view: [], sel: null, det: null, detTx: null, detTab: 'per', txPg: 1, mirror: null };
+function slaF1(v){ return v==null?'–':Number(v).toFixed(1).replace('.',','); }
+function slaF2(v){ return v==null?'–':Number(v).toFixed(2).replace('.',','); }
+function slaF3(v){ return v==null?'–':Number(v).toFixed(3).replace('.',','); }
+function slaSt(s){ return s==='OK'?chip('OK','ok'):s==='OVER'?chip('OVER','bad'):s==='NO HM'?chip('NO HM','warn'):s==='DISPENSER'?chip('DISPENSER','disp'):s==='TIDAK ISI'?chip('TIDAK ISI','mute'):chip('–','mute'); }
+function slaNorm(s){ return String(s==null?'':s).toUpperCase().replace(/[\s\-_./]/g,''); }
+function slaPlab(p, gran){ return gran==='M'?p:p.slice(8,10)+'/'+p.slice(5,7); }
+/* garis nilai dengan lubang (null = putus, bukan 0) — svgLinePct yang ada khusus persen 0..1 */
+function slaLine(labels, vals){
+  var pts=[]; vals.forEach(function(v,i){ if(v!=null) pts.push({i:i,v:v}); });
+  if(!pts.length) return '<div class="empty">Belum ada HM pada periode ini — L/HM tidak terdefinisi</div>';
+  var mn=Math.min.apply(null,pts.map(function(p){return p.v;})), mx=Math.max.apply(null,pts.map(function(p){return p.v;}));
+  if(mx===mn){ mx=mn+1; mn=Math.max(0,mn-1); } else { var pad=(mx-mn)*0.1; mn=Math.max(0,mn-pad); mx=mx+pad; }
+  var n=labels.length, step=Math.max(20,Math.min(56,500/Math.max(n,1))), W=50+n*step, H=170, top=20;
+  var y=function(v){ return top+(1-(v-mn)/(mx-mn))*H; }, x=function(i){ return 44+i*step+step/2; }, o='';
+  for(var g=0;g<=4;g++){ var gv=mn+(mx-mn)*g/4, gy=y(gv); o+='<line x1="40" x2="'+W+'" y1="'+gy+'" y2="'+gy+'" stroke="#E6E8EC"/><text x="36" y="'+(gy+3)+'" text-anchor="end" font-size="9" fill="#8A93A0">'+gv.toFixed(2).replace('.',',')+'</text>'; }
+  var run=[];
+  var flush=function(){ if(run.length>1) o+='<polyline points="'+run.map(function(p){return x(p.i).toFixed(1)+','+y(p.v).toFixed(1);}).join(' ')+'" fill="none" stroke="#2E6DA4" stroke-width="2.2" stroke-linejoin="round"/>'; run=[]; };
+  vals.forEach(function(v,i){ if(v==null){ flush(); } else run.push({i:i,v:v}); });
+  flush();
+  pts.forEach(function(p){ var cx=x(p.i).toFixed(1), cy=y(p.v).toFixed(1);
+    o+='<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="#fff" stroke="#2E6DA4" stroke-width="2.5"><title>'+esc(labels[p.i])+': '+p.v.toFixed(2).replace('.',',')+'</title></circle>'+
+      '<text x="'+cx+'" y="'+(cy-9)+'" text-anchor="middle" font-size="9.5" font-weight="700" fill="#2E6DA4">'+p.v.toFixed(2).replace('.',',')+'</text>'; });
+  labels.forEach(function(l,i){ var cx=x(i).toFixed(1); o+='<text x="'+cx+'" y="'+(top+H+14)+'" text-anchor="end" font-size="10" fill="#1F3B5E" font-weight="600" transform="rotate(-45 '+cx+' '+(top+H+14)+')">'+esc(l)+'</text>'; });
+  return '<svg viewBox="0 0 '+W+' '+(H+top+46)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>';
+}
+function pgSla(){
+  var el=$('#page'); el.onclick=null;
+  el.innerHTML=pageH('DASHBOARD DAILY','','<button class="btn" id="slaXls">⬇ Export Excel</button>')+'<div id="slaBody"><div class="empty">Memuat…</div></div>';
+  $('#slaXls').onclick=slaExport;
+  if(SLA.meta){ slaPickDefault(); slaLoadRange(); return; }
+  runC('apiSlaMeta',S.token).then(function(m){ SLA.meta=m; slaPickDefault(); slaLoadRange(); }).catch(fail);
+  runC('apiDailyMirror',S.token,fuToday()).then(function(m){ SLA.mirror=m; var x=$('#slaMirror'); if(x) x.innerHTML=slaMirrorHtml(); }).catch(function(){});
+}
+function slaMirrorHtml(){
+  var m=SLA.mirror; if(!m) return '';
+  return 'Mirror hari ini ('+esc(m.day)+'): <b>'+n0(m.trx)+' trx · '+n0(m.liter)+' L</b> · <b>'+n0(m.menunggu)+'</b> menunggu review di INPUT TAHAN';
+}
+function slaPickDefault(){
+  var m=SLA.meta; if(!m||!m.max) return;
+  if(SLA.from&&SLA.to) return;
+  var cur=fuMonth();
+  if(m.max.slice(0,7)===cur){ SLA.from=cur+'-01'; SLA.to=m.max; SLA.preset='M:'+cur; }
+  else { var last=m.months[m.months.length-1]; SLA.from=last+'-01'; SLA.to=last+'-'+String(new Date(+last.slice(0,4),+last.slice(5,7),0).getDate()).padStart(2,'0'); if(SLA.to>m.max) SLA.to=m.max; SLA.preset='M:'+last; }
+  SLA.gran='D';
+}
+function slaPresetOpts(){
+  var m=SLA.meta, o=[];
+  m.months.slice().reverse().forEach(function(b){ o.push('<option value="M:'+b+'"'+(SLA.preset==='M:'+b?' selected':'')+'>'+monthName(b)+'</option>'); });
+  if(m.max){ o.push('<option value="L7"'+(SLA.preset==='L7'?' selected':'')+'>7 hari terakhir</option>'); o.push('<option value="L30"'+(SLA.preset==='L30'?' selected':'')+'>30 hari terakhir</option>'); }
+  return o.join('');
+}
+function slaApplyPreset(v){
+  var m=SLA.meta; if(!v||!m) return;
+  if(v.indexOf('M:')===0){ var b=v.slice(2); SLA.from=b+'-01'; SLA.to=b+'-'+String(new Date(+b.slice(0,4),+b.slice(5,7),0).getDate()).padStart(2,'0'); }
+  else if(v==='L7'){ SLA.to=m.max; SLA.from=slaAddDays(m.max,-6); }
+  else if(v==='L30'){ SLA.to=m.max; SLA.from=slaAddDays(m.max,-29); }
+  if(m.min&&SLA.from<m.min) SLA.from=m.min;
+  if(m.max&&SLA.to>m.max) SLA.to=m.max;
+  SLA.preset=v; slaLoadRange();
+}
+function slaAddDays(k,n){ var d=new Date(k+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function slaLoadRange(){
+  var m=SLA.meta, body=$('#slaBody'); if(!m) return;
+  if(!SLA.from||!SLA.to){ body.innerHTML='<div class="empty">Belum ada data SS6.</div>'; return; }
+  if((Date.parse(SLA.to)-Date.parse(SLA.from))/86400000+1>93){ toast('Rentang tanggal maksimal 93 hari'); return; }
+  body.innerHTML='<div class="empty">Memuat…</div>';
+  runC('apiSlaRange',S.token,SLA.from,SLA.to,SLA.gran,{shift:SLA.f.shift,ft:SLA.f.ft}).then(function(b){
+    if(S.page!=='fu-sla') return;
+    SLA.base=b; SLA.f.kat=''; SLA.f.kat1=''; SLA.f.kat2=''; SLA.f.model=''; SLA.f.owner=''; SLA.f.q=''; SLA.f.onlyHm=false; SLA.pg=1;
+    slaBodyRender(); slaApply(true);
+  }).catch(fail);
+}
+function slaOpts(list,cur,all,extra){
+  var o='<option value="">'+all+'</option>';
+  (extra||[]).forEach(function(x){ o+='<option value="'+esc(x)+'"'+(cur===x?' selected':'')+'>'+esc(x)+'</option>'; });
+  list.forEach(function(x){ o+='<option'+(cur===x?' selected':'')+'>'+esc(x)+'</option>'; });
+  return o;
+}
+function slaBodyRender(){
+  var m=SLA.meta, b=SLA.base, f=SLA.f;
+  var uniq=function(k){ var o={}; b.rows.forEach(function(r){ if(r[k]) o[r[k]]=1; }); return Object.keys(o).sort(); };
+  var hasKat=b.rows.some(function(r){ return r.kat; });
+  var hasKat1=b.rows.some(function(r){ return r.kat1; }), hasKat2=b.rows.some(function(r){ return r.kat2; });
+  var ftList=b.ft.map(function(x){ return x.gs; });
+  $('#slaBody').innerHTML=
+   '<div class="card"><div class="sla-bar">'+
+    '<div class="fld"><span>Preset</span><select id="slaPreset">'+slaPresetOpts()+'</select></div>'+
+    '<div class="fld"><span>Dari</span><input type="date" id="slaFrom" value="'+SLA.from+'" min="'+(m.min||'')+'" max="'+(m.max||'')+'"></div>'+
+    '<div class="fld"><span>Sampai</span><input type="date" id="slaTo" value="'+SLA.to+'" min="'+(m.min||'')+'" max="'+(m.max||'')+'"></div>'+
+    '<div class="fld"><span>Periode</span><select id="slaGran"><option value="D"'+(SLA.gran==='D'?' selected':'')+'>Harian</option><option value="W"'+(SLA.gran==='W'?' selected':'')+'>Mingguan</option><option value="M"'+(SLA.gran==='M'?' selected':'')+'>Bulanan</option></select></div>'+
+    '<div class="fld" id="slaFldKat"'+(hasKat?'':' style="display:none"')+'><span>Kategori</span><select id="slaKat">'+slaOpts(uniq('kat'),f.kat,'Semua',['(belum terdaftar)'])+'</select></div>'+
+    '<div class="fld"><span>Kategori 1</span><select id="slaKat1">'+slaOpts(uniq('kat1'),f.kat1,'Semua',['(tanpa kategori)','(belum terdaftar)'])+'</select></div>'+
+    '<div class="fld"><span>Kategori 2</span><select id="slaKat2">'+slaOpts(uniq('kat2'),f.kat2,'Semua',['(tanpa kategori)','(belum terdaftar)'])+'</select></div>'+
+    '<div class="fld"><span>Model Unit</span><select id="slaModel">'+slaOpts(uniq('model'),f.model,'Semua')+'</select></div>'+
+    '<div class="fld"><span>Owner</span><select id="slaOwner">'+slaOpts(uniq('owner'),f.owner,'Semua')+'</select></div>'+
+    '<div class="fld"><span>Shift</span><select id="slaShift"><option value="">Semua</option><option value="1"'+(f.shift==='1'?' selected':'')+'>1</option><option value="2"'+(f.shift==='2'?' selected':'')+'>2</option></select></div>'+
+    '<div class="fld"><span>FT</span><select id="slaFt">'+slaOpts(ftList,f.ft,'Semua')+'</select></div>'+
+    '<div class="fld"><span>Cari Unit</span><input id="slaQ" class="q" placeholder="Kode unit…" value="'+esc(f.q)+'"></div>'+
+    '<label style="font-size:12px"><input type="checkbox" id="slaHm"'+(f.onlyHm?' checked':'')+'> Hanya unit ber-HM</label>'+
+   '</div>'+
+   '<div class="note" style="margin-top:10px"><span id="slaPer"><b>'+fdate(SLA.from)+' – '+fdate(SLA.to)+'</b> · per '+(SLA.gran==='D'?'hari':SLA.gran==='W'?'minggu':'bulan')+'</span>'+
+   '<span id="slaMirror" style="margin-left:14px">'+slaMirrorHtml()+'</span></div></div>'+
+   '<div class="note">Data SS6 terakhir: <b>'+esc(b.dataMax||'-')+'</b>'+(b.updated?' · Upload terakhir: <b>'+esc(b.updated)+'</b>':'')+
+   ' · Standar L/HM belum diisi — status OVER/OK aktif setelah standar diisi (lihat Master Unit).</div>'+
+   (b.belumTerdaftar?'<div class="note" style="background:#FFF7E6;border:1px solid #F0D9A0"><b>'+b.belumTerdaftar+' unit</b> pada periode ini belum terdaftar di Master Unit (model, owner, kategori kosong). '+
+   '<button class="btn ghost sm" id="slaUnregDl">Download daftar unit</button> <button class="btn ghost sm" id="slaUnregGo">Lihat di UNIT PROBLEM</button></div>':'')+
+   '<div id="slaMain"></div>';
+  $('#slaPreset').onchange=function(){ slaApplyPreset(this.value); };
+  var dateCh=function(){ var a=$('#slaFrom').value, c=$('#slaTo').value; if(!a||!c) return; if(c<a) c=a; SLA.from=a; SLA.to=c; SLA.preset=''; slaLoadRange(); };
+  $('#slaFrom').onchange=dateCh; $('#slaTo').onchange=dateCh;
+  $('#slaGran').onchange=function(){ SLA.gran=this.value; slaLoadRange(); };
+  $('#slaShift').onchange=function(){ SLA.f.shift=this.value; slaLoadRange(); };
+  $('#slaFt').onchange=function(){ SLA.f.ft=this.value; slaLoadRange(); };
+  $('#slaKat').onchange=function(){ SLA.f.kat=this.value; slaApply(true); };
+  $('#slaKat1').onchange=function(){ SLA.f.kat1=this.value; slaApply(true); };
+  $('#slaKat2').onchange=function(){ SLA.f.kat2=this.value; slaApply(true); };
+  $('#slaModel').onchange=function(){ SLA.f.model=this.value; slaApply(true); };
+  $('#slaOwner').onchange=function(){ SLA.f.owner=this.value; slaApply(true); };
+  var qT=null;
+  $('#slaQ').oninput=function(){ var v=this.value; clearTimeout(qT); qT=setTimeout(function(){ SLA.f.q=v; slaApply(true); },350); };
+  $('#slaHm').onchange=function(){ SLA.f.onlyHm=this.checked; slaApply(true); };
+  var du=$('#slaUnregDl'); if(du) du.onclick=slaDlUnreg;
+  var gu=$('#slaUnregGo'); if(gu) gu.onclick=function(){ goPage('belum'); };
+}
+function slaCmp(a,b){
+  var k=SLA.sort.k, d=SLA.sort.d;
+  if(k==='liter'&&d===-1){ var da=a.status==='DISPENSER'?1:0, db=b.status==='DISPENSER'?1:0; if(da!==db) return da-db; }
+  var x=a[k], y=b[k];
+  if(x==null||x==='') return 1; if(y==null||y==='') return -1;
+  return (x<y?-1:x>y?1:0)*d;
+}
+function slaApply(resetPg){
+  var f=SLA.f, b=SLA.base; if(!b) return;
+  var dim=function(want,val,ter){ if(!want) return true; if(want==='(belum terdaftar)') return !ter; if(want==='(tanpa kategori)') return !val; return val===want; };
+  var q=slaNorm(f.q);
+  var v=b.rows.filter(function(r){
+    if(!dim(f.kat,r.kat,r.terdaftar)) return false;
+    if(!dim(f.kat1,r.kat1,r.terdaftar)) return false;
+    if(!dim(f.kat2,r.kat2,r.terdaftar)) return false;
+    if(f.model&&r.model!==f.model) return false;
+    if(f.owner&&r.owner!==f.owner) return false;
+    if(f.onlyHm&&!(r.totalHm>0)) return false;
+    if(q&&slaNorm(r.unit).indexOf(q)<0) return false;
+    return true;
+  });
+  v.sort(slaCmp);
+  SLA.view=v; if(resetPg) SLA.pg=1;
+  slaMainRender();
+}
+function slaMainRender(){
+  var v=SLA.view, b=SLA.base, el=$('#slaMain'); if(!el||!b) return;
+  var liter=0, hmAll=0, literHm=0, hmHm=0, n=0;
+  v.forEach(function(r){ liter+=r.liter; n+=r.n; if(r.totalHm>0) hmAll+=r.totalHm; if(r.totalHm>0&&r.status!=='DISPENSER'){ literHm+=r.liter; hmHm+=r.totalHm; } });
+  var info=b.info||{};
+  var s1=info.shift1||{trx:0,liter:0}, s2=info.shift2||{trx:0,liter:0};
+  var per=b.periods, labels=per.map(function(p){ return slaPlab(p,SLA.gran); });
+  var litP=per.map(function(p){ var s=0; v.forEach(function(r){ var x=r.b[p]; if(x) s+=x[0]; }); return Math.round(s*100)/100; });
+  var lhmP=per.map(function(p){ var l=0,h=0; v.forEach(function(r){ var x=r.b[p]; if(x&&x[1]>0&&r.status!=='DISPENSER'){ l+=x[0]; h+=x[1]; } }); return h>0?Math.round(l/h*100)/100:null; });
+  var byModel={};
+  v.forEach(function(r){ if(r.totalHm>0&&r.status!=='DISPENSER'&&r.model){ var g=byModel[r.model]||(byModel[r.model]={l:0,h:0}); g.l+=r.liter; g.h+=r.totalHm; } });
+  var models=Object.keys(byModel).map(function(m){ return {l:m,v:byModel[m].l/byModel[m].h}; }).sort(function(a,b){ return b.v-a.v; }).slice(0,8);
+  var g3Max=models.length?Math.max.apply(null,models.map(function(x){ return x.v; })) : 1;
+  var perPg=SLA.per, total=v.length, pages=perPg?Math.ceil(total/perPg):1, pg=Math.min(SLA.pg,pages)||1; SLA.pg=pg;
+  var pageRows=perPg?v.slice((pg-1)*perPg,pg*perPg):v;
+  var cols=[['unit','Kode Unit',1],['model','Model Unit',1],['owner','Owner',1],['kat','Kategori',1],['n','Total Pengisian'],['liter','Qty Total'],['hmAwal','HM Awal'],['hmAkhir','HM Akhir'],['totalHm','Total HM'],['lhm','L/HM'],['hml','HM/L'],['std','Standar L/HM'],['status','Status',1],['dibuang','HM Diabaikan'],['dariHm','HM dari sheet HM']];
+  var txtCols={unit:1,model:1,owner:1,kat:1,status:1};
+  var th=cols.map(function(c){ return '<th data-s="'+c[0]+'" class="'+(c[2]?'l':'')+'">'+c[1]+(SLA.sort.k===c[0]?'<span class="arr">'+(SLA.sort.d>0?'▲':'▼')+'</span>':'')+'</th>'; }).join('');
+  var tN=0,tL=0,tH=0; v.forEach(function(r){ tN+=r.n; tL+=r.liter; tH+=r.totalHm; });
+  var rowsHtml=pageRows.map(function(r){
+    return '<tr class="click" data-u="'+esc(r.unit)+'"><td><b>'+esc(r.unit)+'</b>'+(r.terdaftar?'':'<span class="unreg" title="Belum terdaftar di Master Unit"></span>')+'</td>'+
+    '<td>'+esc(r.model||'–')+'</td><td>'+esc(r.owner||'–')+'</td><td>'+esc(r.kat||'–')+'</td>'+
+    '<td class="r num">'+n0(r.n)+'</td><td class="r num"><b>'+n0(r.liter)+'</b></td>'+
+    '<td class="r num">'+slaF1(r.hmAwal)+'</td><td class="r num">'+slaF1(r.hmAkhir)+'</td><td class="r num">'+slaF1(r.totalHm)+'</td>'+
+    '<td class="r num"><b>'+slaF2(r.lhm)+'</b></td><td class="r num">'+slaF3(r.hml)+'</td><td class="r num">–</td>'+
+    '<td class="c">'+slaSt(r.status)+'</td><td class="c num">'+(r.dibuang||'–')+'</td><td class="c num">'+(r.dariHm||'–')+'</td></tr>'; }).join('');
+  var ftRows=(b.ft||[]).map(function(f){ return '<tr><td><b>'+esc(f.gs)+'</b></td><td class="r num">'+n0(f.s1trx)+' / '+n0(f.s1liter)+'</td><td class="r num">'+n0(f.s2trx)+' / '+n0(f.s2liter)+'</td><td class="r num"><b>'+n0(f.liter)+'</b></td><td class="r num">'+n0(f.units)+'</td><td class="r num">'+n0(f.fuelmen)+'</td><td class="r num">'+n0(f.maxVol)+'</td><td class="c">'+(f.jamMin?f.jamMin.slice(0,5)+'–'+(f.jamMax||'').slice(0,5):'–')+'</td></tr>'; }).join('');
+  el.innerHTML=
+   '<div class="kpis">'+
+   kpi('Jumlah Unit',n0(v.length),'unit')+kpi('Total Pengisian',n0(n),'kali')+kpi('Qty Total',n0(liter),'liter')+
+   kpi('Total HM',slaF1(hmAll),'')+kpi('Rata-rata L/HM',slaF2(hmHm>0?literHm/hmHm:null),'')+
+   kpi('Rata-rata HM/L',slaF3(literHm>0?hmHm/literHm:null),'')+'</div>'+
+   '<div class="note">'+(info.ftCount||0)+' FT aktif · Shift 1: <b>'+n0(s1.trx)+' trx / '+n0(s1.liter)+' L</b> · Shift 2: <b>'+n0(s2.trx)+' trx / '+n0(s2.liter)+' L</b> · Rata-rata <b>'+slaF2(info.avgPerTrx)+' L</b> per pengisian · '+n0(info.multiFt||0)+' unit ('+slaF2(info.multiFtPct||0)+'%) isi di lebih dari 1 FT — normal</div>'+
+   '<div class="ds-2"><div class="card"><h3>Qty total per '+(SLA.gran==='D'?'hari':SLA.gran==='W'?'minggu':'bulan')+' (liter)</h3><div class="pp-ch">'+svgBars(labels,[{name:'Qty total',color:'#2E6DA4',vals:litP}])+'</div></div>'+
+   '<div class="card"><h3>L/HM per '+(SLA.gran==='D'?'hari':SLA.gran==='W'?'minggu':'bulan')+'</h3><div class="pp-ch">'+slaLine(labels,lhmP)+'</div><div class="note">HM harian 0 = satu pengisian/hari, normal — garis putus pada periode tanpa HM.</div></div></div>'+
+   '<div class="card"><h3>Rata-rata L/HM per model unit <span class="hint" style="font-weight:500">klik baris = filter Model Unit</span></h3><div id="slaG3">'+(models.length?hBars(models.map(function(x){ return {l:x.l,v:x.v,max:g3Max}; }),function(r){ return slaF2(r.v); }):'<div class="empty">Belum ada model ber-HM pada periode ini</div>')+'</div></div>'+
+   '<div class="card"><h3>Rekap SLA per Unit</h3><div class="tb-bar"><span class="tools"><select id="slaPerPg">'+[10,15,50,100].map(function(x){ return '<option value="'+x+'"'+(SLA.per===x?' selected':'')+'>'+x+' / hal</option>'; }).join('')+'<option value="0"'+(SLA.per===0?' selected':'')+'>Semua</option></select>'+
+   '<button class="btn ghost sm" id="slaPrev"'+(pg<=1?' disabled':'')+'>‹ Sebelumnya</button><span>Hal '+pg+' / '+pages+' ('+n0(total)+' unit)</span><button class="btn ghost sm" id="slaNext"'+(pg>=pages?' disabled':'')+'>Berikutnya ›</button></span></div>'+
+   '<div class="tbl-wrap" style="max-height:520px"><table class="dense"><thead><tr>'+th+'</tr></thead><tbody>'+(rowsHtml||'<tr><td colspan="15" class="empty">Tidak ada unit sesuai filter</td></tr>')+'</tbody>'+
+   '<tfoot><tr><td colspan="4">TOTAL ('+n0(total)+' unit)</td><td class="r num">'+n0(tN)+'</td><td class="r num">'+n0(tL)+'</td><td></td><td></td><td class="r num">'+slaF1(tH)+'</td><td colspan="6"></td></tr></tfoot></table></div></div>'+
+   '<div class="card"><h3>Ringkas per FT</h3><div class="tbl-wrap" style="max-height:320px"><table class="dense"><thead><tr><th>FT</th><th>Shift 1 (trx / liter)</th><th>Shift 2 (trx / liter)</th><th>Total liter</th><th>Unit berbeda</th><th>Fuelman berbeda</th><th>Isi terbesar</th><th>Jam pertama–terakhir</th></tr></thead><tbody>'+(ftRows||'<tr><td colspan="8" class="empty">Tidak ada data FT</td></tr>')+'</tbody></table></div></div>';
+  el.querySelectorAll('th[data-s]').forEach(function(thx){ thx.onclick=function(){ var k=thx.dataset.s; SLA.sort={k:k,d:SLA.sort.k===k?-SLA.sort.d:(txtCols[k]?1:-1)}; slaApply(false); }; });
+  el.querySelectorAll('tr[data-u]').forEach(function(tr){ tr.onclick=function(){ slaOpenUnit(tr.dataset.u); }; });
+  $('#slaPerPg').onchange=function(){ SLA.per=+this.value; SLA.pg=1; slaApply(false); };
+  $('#slaPrev').onclick=function(){ if(SLA.pg>1){ SLA.pg--; slaApply(false); } };
+  $('#slaNext').onclick=function(){ if(SLA.pg<pages){ SLA.pg++; slaApply(false); } };
+  var g3=$('#slaG3');
+  if(g3) g3.querySelectorAll('.hb-r').forEach(function(row,i){ row.style.cursor='pointer'; row.onclick=function(){ SLA.f.model=models[i].l; slaBodyRender(); slaApply(true); }; });
+}
+function slaExport(){
+  if(!SLA.view.length){ toast('Tidak ada baris untuk diekspor'); return; }
+  var aoa=[['DARI',SLA.from],['SAMPAI',SLA.to],[]];
+  aoa.push(['KODE UNIT','MODEL UNIT','OWNER','KATEGORI','TOTAL PENGISIAN','QTY TOTAL','HM AWAL','HM AKHIR','TOTAL HM','L/HM','HM/L','STANDAR L/HM','STATUS']);
+  SLA.view.forEach(function(r){ aoa.push([r.unit,r.model||'',r.owner||'',r.kat||'',r.n,r.liter,r.hmAwal==null?'':r.hmAwal,r.hmAkhir==null?'':r.hmAkhir,r.totalHm,r.lhm==null?'':r.lhm,r.hml==null?'':r.hml,'',r.status]); });
+  var ws=XLSX.utils.aoa_to_sheet(aoa), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'SLA');
+  XLSX.writeFile(wb,'SLA_UNIT_'+SLA.from+'_sd_'+SLA.to+'.xlsx'); toast('Export: SLA_UNIT_'+SLA.from+'_sd_'+SLA.to+'.xlsx');
+}
+function slaDlUnreg(){
+  runC('apiBelumTerdaftar',S.token,SLA.from,SLA.to).then(function(r){
+    var aoa=[['SUMBER','KODE','TRX','LITER']];
+    r.rows.forEach(function(x){ aoa.push([x.sumber,x.kode,x.trx,x.liter]); });
+    var ws=XLSX.utils.aoa_to_sheet(aoa), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'BELUM TERDAFTAR');
+    XLSX.writeFile(wb,'UNIT_BELUM_TERDAFTAR.xlsx'); toast('Export: UNIT_BELUM_TERDAFTAR.xlsx');
+  }).catch(fail);
+}
+/* ---------- modal Detail Unit ---------- */
+function slaOpenUnit(unit){
+  SLA.sel=unit; SLA.txPg=1; SLA.detTab='per'; SLA.det=null; SLA.detTx=null;
+  modal(unit,'<div class="empty">Memuat…</div>');
+  Promise.all([runC('apiSlaUnit',S.token,unit,SLA.from,SLA.to),runC('apiSlaUnitTx',S.token,unit,SLA.from,SLA.to,1)])
+    .then(function(x){ SLA.det=x[0]; SLA.detTx=x[1]; slaDetRender(); })
+    .catch(function(e){ $('#modalRoot .mb').innerHTML='<div class="err">'+esc(e.message||e)+'</div>'; });
+}
+function slaDetPerAgg(){
+  var agg={}, order=[];
+  (SLA.det.daily||[]).forEach(function(d){ var p=slaPeriodKey(d.tgl,SLA.gran); var a=agg[p];
+    if(!a){ a=agg[p]={p:p,n:0,liter:0,hm:0,awal:null,akhir:null}; order.push(p); }
+    a.n+=d.n; a.liter+=d.liter; a.hm=Math.round((a.hm+d.hm)*10)/10;
+    if(a.awal===null&&d.awal!==null) a.awal=d.awal;
+    if(d.akhir!==null) a.akhir=d.akhir; });
+  return order.map(function(p){ return agg[p]; });
+}
+function slaDetRender(){
+  var d=SLA.det; if(!d) return;
+  var totN=0,totL=0,totH=0,hmA=null,hmZ=null;
+  (d.daily||[]).forEach(function(x){ totN+=x.n; totL+=x.liter; totH+=x.hm; if(hmA===null&&x.awal!==null) hmA=x.awal; if(x.akhir!==null) hmZ=x.akhir; });
+  var perAgg=slaDetPerAgg();
+  var labels=perAgg.map(function(a){ return slaPlab(a.p,SLA.gran); });
+  var lhm=totH>0?Math.round(totL/totH*100)/100:null;
+  $('#modalRoot .mb').innerHTML=
+   '<div class="note">'+esc(d.model||'–')+' · '+esc(d.owner||'–')+' · '+esc(d.kat||'–')+
+   ' · Kat 1: '+esc(d.kat1||'–')+' · Kat 2: '+esc(d.kat2||'–')+' · Periode '+esc(SLA.from)+' – '+esc(SLA.to)+
+   ' · Standar: – · Status: '+slaSt(d.status)+(d.terdaftar?'':' · <b>Belum terdaftar</b>')+'</div>'+
+   '<div class="kpis">'+kpi('Total Pengisian',n0(totN),'kali')+kpi('Qty Total',n0(totL),'liter')+kpi('Total HM',slaF1(totH),'')+
+   kpi('HM Awal',slaF1(hmA))+kpi('HM Akhir',slaF1(hmZ))+kpi('L/HM',slaF2(lhm),'')+'</div>'+
+   '<div class="ds-2"><div class="card"><h3>Qty per periode</h3><div class="pp-ch">'+svgBars(labels,[{name:'Qty',color:'#2E6DA4',vals:perAgg.map(function(a){ return a.liter; })}])+'</div></div>'+
+   '<div class="card"><h3>HM per periode</h3><div class="pp-ch">'+svgBars(labels,[{name:'HM',color:'#1F3B5E',vals:perAgg.map(function(a){ return a.hm; })}])+'</div></div></div>'+
+   '<div class="card"><h3>L/HM per periode</h3><div class="pp-ch">'+slaLine(labels,perAgg.map(function(a){ return a.hm>0?Math.round(a.liter/a.hm*100)/100:null; }))+'</div></div>'+
+   '<div class="tb-bar"><span class="tools"><button class="btn sm'+(SLA.detTab==='per'?'':' ghost')+'" data-tab="per">Per Periode</button><button class="btn sm'+(SLA.detTab==='bln'?'':' ghost')+'" data-tab="bln">Tren Bulanan</button><button class="btn sm'+(SLA.detTab==='tx'?'':' ghost')+'" data-tab="tx">Transaksi SS6</button></span></div>'+
+   '<div id="slaDetTab"></div>';
+  $('#modalRoot').querySelectorAll('[data-tab]').forEach(function(b){ b.onclick=function(){ SLA.detTab=b.dataset.tab; slaDetTabRender(); }; });
+  slaDetTabRender();
+}
+function slaDetTabRender(){
+  var box=$('#slaDetTab'); if(!box||!SLA.det) return;
+  var d=SLA.det;
+  if(SLA.detTab==='per'){
+    var rows=slaDetPerAgg().map(function(a){ return '<tr><td>'+esc(a.p)+'</td><td class="r num">'+n0(a.n)+'</td><td class="r num">'+n0(a.liter)+'</td><td class="r num">'+slaF1(a.awal)+'</td><td class="r num">'+slaF1(a.akhir)+'</td><td class="r num">'+slaF1(a.hm)+'</td><td class="r num"><b>'+slaF2(a.hm>0?a.liter/a.hm:null)+'</b></td><td class="r num">'+slaF3(a.hm>0&&a.liter>0?a.hm/a.liter:null)+'</td></tr>'; }).join('');
+    box.innerHTML='<div class="tbl-wrap" style="max-height:320px"><table class="dense"><thead><tr><th>Periode</th><th>Pengisian</th><th>Qty</th><th>HM Awal</th><th>HM Akhir</th><th>Total HM</th><th>L/HM</th><th>HM/L</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8" class="empty">Tidak ada data</td></tr>')+'</tbody></table></div>';
+  } else if(SLA.detTab==='bln'){
+    var mrows=(d.monthly||[]).map(function(m){ return '<tr><td>'+esc(m.bln)+'</td><td class="r num">'+n0(m.n)+'</td><td class="r num">'+n0(m.liter)+'</td><td class="r num">'+slaF1(m.hmAwal)+'</td><td class="r num">'+slaF1(m.hmAkhir)+'</td><td class="r num">'+slaF1(m.totalHm)+'</td><td class="r num"><b>'+slaF2(m.lhm)+'</b></td><td class="r num">'+slaF3(m.hml)+'</td><td class="c">'+slaSt(m.status)+'</td></tr>'; }).join('');
+    box.innerHTML='<div class="tbl-wrap" style="max-height:320px"><table class="dense"><thead><tr><th>Bulan</th><th>Pengisian</th><th>Qty</th><th>HM Awal</th><th>HM Akhir</th><th>Total HM</th><th>L/HM</th><th>HM/L</th><th>Status</th></tr></thead><tbody>'+(mrows||'<tr><td colspan="9" class="empty">Tidak ada data</td></tr>')+'</tbody></table></div>';
+  } else {
+    slaDetTxRender();
+  }
+  $('#modalRoot').querySelectorAll('[data-tab]').forEach(function(b){ b.classList.toggle('ghost',b.dataset.tab!==SLA.detTab); });
+}
+function slaDetTxRender(){
+  var box=$('#slaDetTab'); if(!box) return;
+  var t=SLA.detTx;
+  if(!t){ box.innerHTML='<div class="empty">Memuat…</div>'; return; }
+  var pages=Math.max(1,Math.ceil(t.total/t.perPage));
+  var rows=t.rows.map(function(r){
+    var hmMark=r.hm==null?chip('kosong','warn'):(r.abaikan?'⚠ ':'' )+(r.fromHm?'↳ ':'')+slaF1(r.hm);
+    return '<tr><td>'+esc(r.tgl)+'</td><td class="c">'+(r.jam?esc(r.jam.slice(0,5)):'–')+'</td><td class="c">'+esc(String(r.shift==null?'–':r.shift))+'</td><td class="r num">'+n0(r.liter)+'</td><td class="r num">'+hmMark+'</td><td>'+esc(r.gs||'–')+'</td><td>'+esc(r.loc||'–')+'</td><td class="mono">'+esc(r.tid)+'</td></tr>'; }).join('');
+  box.innerHTML='<div class="tbl-wrap" style="max-height:320px"><table class="dense"><thead><tr><th>Tanggal</th><th>Jam</th><th>Shift</th><th>Qty</th><th>HM</th><th>Gas Station</th><th>Lokasi</th><th>Transaction ID</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8" class="empty">Tidak ada transaksi</td></tr>')+'</tbody></table></div>'+
+   '<div class="note">↳ = HM dari sheet HM · ⚠ = HM diabaikan (tidak urut / lonjakan) · kosong = tanpa HM · Hal '+t.page+' / '+pages+' ('+n0(t.total)+' transaksi) '+
+   '<button class="btn ghost sm" id="slaTxPrev"'+(t.page<=1?' disabled':'')+'>‹</button> <button class="btn ghost sm" id="slaTxNext"'+(t.page>=pages?' disabled':'')+'>›</button></div>';
+  $('#slaTxPrev').onclick=function(){ if(t.page>1) slaDetTxLoad(t.page-1); };
+  $('#slaTxNext').onclick=function(){ if(t.page<pages) slaDetTxLoad(t.page+1); };
+}
+function slaDetTxLoad(pg){
+  SLA.txPg=pg; SLA.detTx=null; slaDetTxRender();
+  runC('apiSlaUnitTx',S.token,SLA.sel,SLA.from,SLA.to,pg).then(function(t){ SLA.detTx=t; if(SLA.detTab==='tx') slaDetTxRender(); }).catch(fail);
 }
 
 /* ================== REPORT: CLOSING STOCK ================== */

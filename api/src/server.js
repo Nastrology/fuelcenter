@@ -299,12 +299,17 @@ app.get("/api/reports/harian", auth(), wrap(async (req, res) => {
   res.json({ rows });
 }));
 
-app.get("/api/reports/belum-terdaftar", auth(), wrap(async (_req, res) => {
+app.get("/api/reports/belum-terdaftar", auth(), wrap(async (req, res) => {
+  const { from, to } = req.query;
+  const hasRange = isDate(from) && isDate(to) && to >= from;
+  const params = hasRange ? [from, to] : [];
+  const ss6Where = hasRange ? "WHERE unit_id IS NULL AND tanggal BETWEEN $1 AND $2" : "WHERE unit_id IS NULL";
+  const sapWhere = hasRange ? "WHERE unit_id IS NULL AND doc_date BETWEEN $1 AND $2" : "WHERE unit_id IS NULL";
   const { rows } = await pool.query(
-    `SELECT 'SS6' sumber, unit_raw kode, count(*)::int trx, sum(volume)::float liter FROM ss6_transactions WHERE unit_id IS NULL GROUP BY unit_raw
+    `SELECT 'SS6' sumber, unit_raw kode, count(*)::int trx, sum(volume)::float liter FROM ss6_transactions ${ss6Where} GROUP BY unit_raw
      UNION ALL
-     SELECT 'SAP', unit_raw, count(*)::int, (-sum(qty))::float FROM sap_movements WHERE unit_id IS NULL GROUP BY unit_raw
-     ORDER BY liter DESC NULLS LAST LIMIT 500`);
+     SELECT 'SAP', unit_raw, count(*)::int, (-sum(qty))::float FROM sap_movements ${sapWhere} GROUP BY unit_raw
+     ORDER BY liter DESC NULLS LAST LIMIT 500`, params);
   res.json({ rows });
 }));
 

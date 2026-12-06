@@ -2,10 +2,45 @@ import { Router } from "express";
 import { toLedgerInput } from "./fuel.js";
 import { ledger, keyAdd } from "./ledger.js";
 import * as R from "./reports.js";
-import { isDate, rangeError } from "./util.js";
+import { isDate, rangeError, makassarToday } from "./util.js";
+import * as SLA from "./sla.js";
+import { buildMaster } from "./presisi_core.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
 const MAX_RANGE = 93;   // days per ft / flow request (the page asks month-to-date by default); every day is computed in memory
+
+/** Master unit (same query as presisi.js loadMaster, local copy to avoid a require cycle). */
+async function loadMasterSla(pool) {
+  const units = (await pool.query("SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif FROM units ORDER BY seq")).rows;
+  const aliases = (await pool.query("SELECT a.seq::int AS seq, a.alias, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq")).rows;
+  return buildMaster(units, aliases);
+}
+/** GENERAL mode only: ADMIN/SCM/GL/VIEWER pass, TRANSFER/RECEIVING get 403 (§8 v1, plan §7.2). */
+const generalOnly = (req, res) => {
+  if (req.user.mode !== "GENERAL") { res.status(403).json({ error: "Menu ini hanya untuk Mode General." }); return false; }
+  return true;
+};
+const S1_SQL = `SELECT transaction_id, unit_raw, unit_id, to_char(tanggal,'YYYY-MM-DD') tanggal, shift,
+  jam::text jam, volume::float volume, hm::float hm, gas_station, lokasi, fuelman
+  FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 ORDER BY unit_raw, tanggal, jam, transaction_id`;
+const S2_SQL = `SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, shift, nrp,
+  hm_awal::float hm_awal, hm_akhir::float hm_akhir FROM hm_readings WHERE tanggal BETWEEN $1 AND $2`;
+async function slaMeta(pool) {
+  const m = (await pool.query("SELECT to_char(min(tanggal),'YYYY-MM-DD') mn, to_char(max(tanggal),'YYYY-MM-DD') mx, array_agg(DISTINCT to_char(tanggal,'YYYY-MM')) months FROM ss6_transactions")).rows[0];
+  const upd = (await pool.query("SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches")).rows[0];
+  return { months: (m.months || []).sort(), min: m.mn, max: m.mx, updated: upd.u || null };
+}
+/** from/to defaults: the full data range, capped at MAX_RANGE days ending at max. */
+function defaultRange(meta) {
+  let to = meta.max || makassarToday(), from = meta.min || to;
+  const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+  if (days > MAX_RANGE) { const d = new Date(Date.parse(to) - (MAX_RANGE - 1) * 86400000); from = d.toISOString().slice(0, 10); }
+  return { from, to };
+}
+const cleanRow = (r) => {
+  const { unitNorm, isDispenser, ...out } = r;
+  return out;
+};
 
 /** SS6 / SAP per FT, as the old _REKAP_FT / _REKAP_FT_SHIFT sheets (validated against the workbook: 341 + 613 rows, 0 diff). */
 export async function loadRekap(pool, from, to) {
@@ -87,6 +122,131 @@ export function reportRouter({ pool, auth, wrap }) {
     if (!isDate(to)) to = from; if (to < from) [from, to] = [to, from];
     if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
     res.json(await flowReport(pool, from, to));
+  }));
+
+  /* ---------- Dashboard Daily v2: SLA per unit (docs/daily-dashboard-plan.md §7.2) ---------- */
+  r.get("/sla/meta", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    res.json(await slaMeta(pool));
+  }));
+  r.get("/sla/range", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    let { from, to, gran = "D", kat1 = "", kat2 = "", jenis = "", owner = "", model = "", shift = "", ft = "", q = "", onlyHm = "" } = req.query;
+    if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
+    if (to < from) return bad(res, "to harus >= from");
+    if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
+    if (!["D", "W", "M"].includes(gran)) return bad(res, "gran harus D, W, atau M");
+    if (shift !== "" && !["1", "2"].includes(String(shift))) return bad(res, "shift harus 1, 2, atau kosong");
+    const [ss6, hm, master, meta] = await Promise.all([
+      pool.query(S1_SQL, [from, to]).then((x) => x.rows),
+      pool.query(S2_SQL, [from, to]).then((x) => x.rows),
+      loadMasterSla(pool), slaMeta(pool),
+    ]);
+    const out = SLA.computeRange(ss6, hm, master, { from, to, gran, shift: String(shift || ""), ft: String(ft || "") });
+    // master-dimension filters + search + onlyHm apply to the computed rows (kat1/kat2 groups:
+    // "" = any, "(tanpa kategori)" = empty value, "(belum terdaftar)" = unit_id null)
+    const dimMatch = (want, value, terdaftar) => {
+      if (!want) return true;
+      if (want === "(belum terdaftar)") return !terdaftar;
+      if (want === "(tanpa kategori)") return !value;
+      return value === want;
+    };
+    const qn = SLA.normUnit(q);
+    let rows = out.rows.filter((x) => {
+      if (!dimMatch(kat1, x.kat1, x.terdaftar)) return false;
+      if (!dimMatch(kat2, x.kat2, x.terdaftar)) return false;
+      if (!dimMatch(jenis, x.kat, x.terdaftar)) return false;
+      if (owner && x.owner !== owner) return false;
+      if (model && x.model !== model) return false;
+      if (onlyHm === "1" && !(x.totalHm > 0)) return false;
+      if (qn && SLA.normUnit(x.unit).indexOf(qn) < 0) return false;
+      return true;
+    });
+    res.json({ from, to, gran, periods: out.periods, belumTerdaftar: out.belumTerdaftar,
+      rows: rows.map(cleanRow), ft: out.ft, info: out.info, updated: meta.updated, dataMax: meta.max });
+  }));
+  r.get("/sla/unit/:unit/transactions", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const meta = await slaMeta(pool);
+    let { from, to } = req.query;
+    if (!isDate(from) || !isDate(to)) ({ from, to } = defaultRange(meta));
+    if (to < from) return bad(res, "to harus >= from");
+    if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1), perPage = 100;
+    const want = SLA.normUnit(decodeURIComponent(req.params.unit));
+    const [ss6, hm] = await Promise.all([pool.query(S1_SQL, [from, to]).then((x) => x.rows), pool.query(S2_SQL, [from, to]).then((x) => x.rows)]);
+    const hmIdx = SLA.buildHmIndex(hm);
+    const mine = ss6.filter((r) => SLA.normUnit(r.unit_raw) === want);
+    // mark abaikan / fromHm per (unit, month), like the reference api_getUnitTransactions
+    const byMonth = new Map();
+    for (const r of mine) {
+      const hmRaw = r.hm == null ? null : Number(r.hm);
+      let hmEff = hmRaw, fromHm = false;
+      if (!(hmEff > 0)) { const alt = SLA.lookupHm(hmIdx, want, r.tanggal, r.shift); if (alt != null) { hmEff = alt; fromHm = true; } }
+      const rec = { key: r.tanggal + " " + (r.jam || "00:00:00") + " " + r.transaction_id, tgl: r.tanggal, vol: Number(r.volume) || 0, hm: hmEff, fromHm, src: r, hmAsli: hmRaw };
+      const k = String(r.tanggal).slice(0, 7);
+      if (!byMonth.has(k)) byMonth.set(k, []);
+      byMonth.get(k).push(rec);
+    }
+    const all = [];
+    for (const recs of byMonth.values()) {
+      SLA.computeUnit(recs);
+      for (const x of recs) all.push({ tid: x.src.transaction_id, tgl: x.src.tanggal, jam: x.src.jam, shift: x.src.shift,
+        liter: Number(x.src.volume) || 0, hmAsli: x.hmAsli, hm: x.hm, fromHm: x.fromHm,
+        abaikan: x.hm != null && x.hm > 0 && (!x.inChain || !!x.jump), gs: x.src.gas_station, loc: x.src.lokasi });
+    }
+    all.sort((a, b) => (a.tgl < b.tgl ? -1 : a.tgl > b.tgl ? 1 : (a.jam === null) - (b.jam === null) || (a.jam < b.jam ? -1 : a.jam > b.jam ? 1 : 0) || (a.tid < b.tid ? -1 : 1)));
+    const total = all.length;
+    res.json({ total, page, perPage, rows: all.slice((page - 1) * perPage, page * perPage) });
+  }));
+  r.get("/sla/unit/:unit", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const meta = await slaMeta(pool);
+    let { from, to } = req.query;
+    if (!isDate(from) || !isDate(to)) ({ from, to } = defaultRange(meta));
+    if (to < from) return bad(res, "to harus >= from");
+    if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
+    const want = SLA.normUnit(decodeURIComponent(req.params.unit));
+    const [ss6, hm, master] = await Promise.all([
+      pool.query(S1_SQL, [from, to]).then((x) => x.rows),
+      pool.query(S2_SQL, [from, to]).then((x) => x.rows),
+      loadMasterSla(pool),
+    ]);
+    const mine = ss6.filter((r) => SLA.normUnit(r.unit_raw) === want);
+    if (!mine.length) return res.status(404).json({ error: `Unit ${req.params.unit} tidak ada di rentang ini.` });
+    const out = SLA.computeRange(mine, hm, master, { from, to, gran: "D" });
+    const row = out.rows[0];
+    const daily = out.daily.filter((d) => d.unitNorm === want).sort((a, b) => (a.tgl < b.tgl ? -1 : 1))
+      .map((d) => ({ tgl: d.tgl, n: d.n, liter: d.liter, hm: d.hm, awal: d.awal, akhir: d.akhir, buang: d.buang, dariHm: d.dariHm }));
+    const byMonth = new Map();
+    for (const d of daily) {
+      const k = d.tgl.slice(0, 7);
+      let m = byMonth.get(k);
+      if (!m) { m = { bln: k, n: 0, liter: 0, hmAwal: null, hmAkhir: null, totalHm: 0, dibuang: 0, dariHm: 0 }; byMonth.set(k, m); }
+      m.n += d.n; m.liter += d.liter; m.totalHm = Math.round((m.totalHm + d.hm) * 10) / 10; m.dibuang += d.buang; m.dariHm += d.dariHm;
+      if (m.hmAwal === null && d.awal !== null) m.hmAwal = d.awal;
+      if (d.akhir !== null) m.hmAkhir = d.akhir;
+    }
+    const monthly = [...byMonth.values()].sort((a, b) => (a.bln < b.bln ? -1 : 1)).map((m) => ({
+      ...m, lhm: m.totalHm > 0 ? Math.round((m.liter / m.totalHm) * 100) / 100 : null,
+      hml: m.liter > 0 && m.totalHm > 0 ? Math.round((m.totalHm / m.liter) * 1000) / 1000 : null,
+      status: SLA.statusOf(m.totalHm > 0 ? Math.round((m.liter / m.totalHm) * 100) / 100 : null, null, m.totalHm, m.n, row.isDispenser),
+    }));
+    res.json({ unit: row.unit, tipe: row.tipe, model: row.model, owner: row.owner, kat: row.kat,
+      kat1: row.kat1, kat2: row.kat2, std: row.std, status: row.status, terdaftar: row.terdaftar, daily, monthly });
+  }));
+  /* ---------- Fase 4: mirror hari itu (v1 §8.3) ---------- */
+  r.get("/daily-mirror", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const day = isDate(req.query.day) ? req.query.day : makassarToday();
+    const m = (await pool.query(
+      `SELECT count(*)::int trx, coalesce(sum(volume),0)::float liter FROM refuel_mirror
+        WHERE date(waktu_isi AT TIME ZONE 'Asia/Makassar') = $1`, [day])).rows[0];
+    const perFt = (await pool.query(
+      `SELECT regexp_replace(upper(coalesce(ft,'')), '^FT', '') ft, count(*)::int trx, coalesce(sum(volume),0)::float liter
+         FROM refuel_mirror WHERE date(waktu_isi AT TIME ZONE 'Asia/Makassar') = $1 GROUP BY 1 ORDER BY 3 DESC`, [day])).rows;
+    const q = (await pool.query("SELECT count(*)::int menunggu FROM bbm_review WHERE status='MENUNGGU'")).rows[0];
+    res.json({ day, trx: m.trx, liter: m.liter, perFt, menunggu: q.menunggu });
   }));
   return r;
 }

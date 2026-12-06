@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Patch the Android field app (Fuel SS6 APK, JavaScriptCore bundle = plain JS) like the web app:
 FM tab = FM AWAL + photo and FM AKHIR + photo (events 'fmawal' + 'fm'); Transfer: tank sounded is always the login FT.
+Patch #9 stops the direct SS6 refuel submit while BBM is held (tahanBBM): refuelVia resolves at once and the
+record flows through the FuelCenter sync leg only; login/reads still use the SS6 API.
 Usage: patch_fuelapk.py <in.apk> <out-unsigned.apk>     (version from env FUEL_APK_VERSION, e.g. 9.4.3)
        patch_fuelapk.py --bundle <in.bundle> <out.bundle>  (only the JS bundle, for testing)
 Every replacement must match exactly once, else nothing is written.
@@ -106,6 +108,23 @@ def patch_bundle(s, VER, APP_KEY):
           "RN.Alert.alert('Update aplikasi tersedia','Versi '+j.version+' (sekarang '+V+').'+(j.notes?'\\n'+String(j.notes).slice(0,500):'')+'\\n\\nKetuk UPDATE untuk mengunduh, lalu pasang file-nya. Data di HP tidak hilang.',"
           "[{text:'Nanti',style:'cancel'},{text:'UPDATE',onPress:function(){if(okUrl(j.url))RN.Linking.openURL(j.url)}}])}).catch(function(){last=0})}"
           "setTimeout(chk,8000);RN.AppState.addEventListener('change',function(st){if(st==='active')chk()})}catch(e){}})();")
+    # 9. stop the direct SS6 refuel submit while BBM is held (tahanBBM): the field app sends every
+    #    Isi BBM twice — DIRECT to the SS6 API via refuelVia (POST /home) and SYNC to FuelCenter as a
+    #    refuel event. The server hold only gates the sync leg, so a held row still landed in SS6.
+    #    9a. refreshConfig maps tahanBBM into the cached config AND mirrors it onto the shared global
+    #        (g.__fcTahanBBM); loadCachedConfig restores it from the persisted config too. The API
+    #        client module cannot import the config module (not in its deps), so the global is the bridge.
+    #    9b. refuelVia resolves at once while the flag is set, without calling the SS6 API — Ip()
+    #        reports "sent" and the record flows through the sync leg only (queue -> refuel event ->
+    #        /sync -> bbm_review). Login, validate, units, locations, fuelTrucks, history and
+    #        changePassword still use the SS6 API untouched; while the hold is OFF the direct submit
+    #        works exactly as before.
+    rep("blokirKembar:!!n.blokirKembar,master:n.master||{},lastHm:n.lastHm||{},title:n.title,version:n.version||1},s=Date.now(),l.next=3,",
+        "blokirKembar:!!n.blokirKembar,tahanBBM:!!n.tahanBBM,master:n.master||{},lastHm:n.lastHm||{},title:n.title,version:n.version||1},g.__fcTahanBBM=!!n.tahanBBM,s=Date.now(),l.next=3,")
+    rep("(n=u.sent)&&(o=n.cfg,s=n.at,v())",
+        "(n=u.sent)&&(o=n.cfg,s=n.at,g.__fcTahanBBM=!!(o&&o.tahanBBM),v())")
+    rep("refuelVia:function(e,t){return s.default.async(function(r){for(;;)switch(r.prev=r.next){case 0:return r.next=1,s.default.awrap(j(e,'POST','/home',R(t),_r(_d[11]).POST_TIMEOUT_MS)",
+        "refuelVia:function(e,t){if(g.__fcTahanBBM)return Promise.resolve({message:\"Ditahan - menunggu review admin\"});return s.default.async(function(r){for(;;)switch(r.prev=r.next){case 0:return r.next=1,s.default.awrap(j(e,'POST','/home',R(t),_r(_d[11]).POST_TIMEOUT_MS)")
     return s
 
 # ---------- binary AndroidManifest.xml: versionCode / versionName ----------

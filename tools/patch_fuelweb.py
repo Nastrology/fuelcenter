@@ -2,11 +2,13 @@
 """Patch the iPhone web app (fuel-web, minified app.js) so the FM tab records FM AWAL + FM AKHIR, each with its own photo.
 Usage: patch_fuelweb.py <source fuel-web dir> <output dir>.
 
-TWO sources are supported, detected from app.js / index.html:
+THREE sources are supported, detected from app.js / index.html:
 - VENDOR: the vendor original (Kn="9.5", no fc-build). Applies patches #0-#11 (FM awal photo, transfer tank,
   sync target, Penerimaan tab opening /terima in a new tab). Source MUST be /var/www/fuel-web.backup-20261116-1054.
 - V96: the v9.6 build (Kn="9.6", fc-build e84b7d635e37) produced by the vendor run. Applies ONLY the terima
   patches #12-#17 (in-app receiving screen, Ut() receiving loop, fc auth). It does NOT re-apply #0-#11.
+- V3A72: the live build 3a723d1cccac (the V96 output). Applies ONLY the hold patch #21 (tahan penerimaan).
+  It does NOT re-apply #0-#20.
 Every replacement must match exactly once, else nothing is written. The input dir is never modified.
 
 Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
@@ -59,7 +61,8 @@ s = open(f"{src}/app.js", encoding="utf8").read()
 idx = open(f"{src}/index.html", encoding="utf8").read()
 VENDOR = 'Kn="9.5"' in s and "fc-build" not in idx
 V96 = 'Kn="9.6"' in s and 'fc-build" content="e84b7d635e37"' in idx
-assert VENDOR or V96, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37)"
+V3A72 = 'Kn="9.6"' in s and 'fc-build" content="3a723d1cccac"' in idx
+assert VENDOR or V96 or V3A72, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live build 3a723d1cccac"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -164,7 +167,7 @@ body{background:#E7EAF0;display:flex;justify-content:center}
 html{-webkit-tap-highlight-color:transparent}
 </style>""")
     irep("</body>", UPD + "\n</body>")
-else:
+elif V96:
     # ---- V96: terima patches #12-#17 (PLAN.md fase 3) ----
     TERIMA_JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
     assert "function fcTerima(" in TERIMA_JS and "function fcSendRecv(" in TERIMA_JS and "function fcRecvHist(" in TERIMA_JS and "function fcRecvQueue(" in TERIMA_JS, "fuelweb_terima.js is incomplete"
@@ -235,6 +238,38 @@ else:
     irep('sw.js?v=e84b7d635e37', f'sw.js?v={BUILD}')
     irep('fc-build" content="e84b7d635e37"', f'fc-build" content="{BUILD}"')
     irep("var B='e84b7d635e37'", f"var B='{BUILD}'")
+else:
+    # ---- V3A72: hold patch #21 (tahan penerimaan, APP_CFG.tahanPenerimaan) ----
+    # Source is the live 3a723d1cccac build (already contains #0-#20). Only the hold is added:
+    # fr() carries the flag in the cached /sync config (Ue, refreshed <= 5 min) and the exchange
+    # user carries it too (fc.user.tahanPenerimaan, refreshed on login / token renewal).
+    # 21a. fr(): the cached config gains the flag.
+    rep('blokirKembar:!!t.blokirKembar,master:t.master||{},lastHm:t.lastHm||{},title:t.title,version:t.version||1}',
+        'blokirKembar:!!t.blokirKembar,tahanPenerimaan:!!t.tahanPenerimaan,master:t.master||{},lastHm:t.lastHm||{},title:t.title,version:t.version||1}')
+    # 21b. fcHold(): one check for the hold, from the exchange user or the cached config.
+    #     (Same code as tools/fuelweb_terima.js — that file is the source of truth for future rebuilds.)
+    rep('function fcCanInput(u){ return !!u && u.role === "FUELMAN" && u.mode === "RECEIVING" && u.boleh_terima === true; }',
+        'function fcCanInput(u){ return !!u && u.role === "FUELMAN" && u.mode === "RECEIVING" && u.boleh_terima === true; }\n'
+        '/* Penerimaan ditahan admin (APP_CFG.tahanPenerimaan): dari user hasil exchange (fc.user.tahanPenerimaan)\n'
+        ' * atau dari config /sync yang di-cache bundle (Ue.tahanPenerimaan, segar <= 5 menit). */\n'
+        'function fcHold(fc){ return !!(fc && fc.user && fc.user.tahanPenerimaan) || (typeof Ue !== "undefined" && !!Ue && !!Ue.tahanPenerimaan); }')
+    # 21c. fcTerima: the form does not render while held; the message says why.
+    rep('  var canInput = !(fc && fc.user && !fcCanInput(fc.user));',
+        '  var canInput = !(fc && fc.user && !fcCanInput(fc.user)) && !fcHold(fc);')
+    rep('"Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama."));',
+        'fcHold(fc) ? "Penerimaan sedang ditahan oleh admin. Input penerimaan baru tidak bisa disimpan sekarang." : "Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama."));')
+    # 21d. tab bar: the Penerimaan tab is inactive + alerts while held (checked before the input check).
+    rep('U.default.createElement(Ne,{key:p,onPress:()=>{if(p==="terima"){if(fc&&fc.user&&!fcCanInput(fc.user))Ji.alert("Penerimaan","Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama.");else l("terima")}else l(p)},accessibilityLabel:p==="terima"?"PENERIMAAN":void 0,style:[i.tab,p==="terima"&&fc&&fc.user&&!fcCanInput(fc.user)&&{opacity:.45}]}',
+        'U.default.createElement(Ne,{key:p,onPress:()=>{if(p==="terima"){if(fcHold(fc))Ji.alert("Penerimaan","Penerimaan sedang ditahan oleh admin. Input penerimaan baru tidak bisa disimpan sekarang.");else if(fc&&fc.user&&!fcCanInput(fc.user))Ji.alert("Penerimaan","Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama.");else l("terima")}else l(p)},accessibilityLabel:p==="terima"?"PENERIMAAN":void 0,style:[i.tab,p==="terima"&&(fcHold(fc)||(fc&&fc.user&&!fcCanInput(fc.user)))&&{opacity:.45}]}')
+    rep('U.default.createElement(ye,{name:h,size:23,color:g?n.primaryInk:p==="terima"?(fc&&fc.user&&!fcCanInput(fc.user)?n.tabInk:n.primary):n.tabInk})',
+        'U.default.createElement(ye,{name:h,size:23,color:g?n.primaryInk:p==="terima"?((fcHold(fc)||(fc&&fc.user&&!fcCanInput(fc.user)))?n.tabInk:n.primary):n.tabInk})')
+    rep('U.default.createElement(P,{numberOfLines:1,style:[i.tabText,{color:g?n.ink:n.tabInk},p==="terima"&&{fontSize:10.5,color:fc&&fc.user&&!fcCanInput(fc.user)?n.tabInk:n.primary}]},m))})))}var fC',
+        'U.default.createElement(P,{numberOfLines:1,style:[i.tabText,{color:g?n.ink:n.tabInk},p==="terima"&&{fontSize:10.5,color:(fcHold(fc)||(fc&&fc.user&&!fcCanInput(fc.user)))?n.tabInk:n.primary}]},m))})))}var fC')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    irep('app.js?v=3a723d1cccac', f'app.js?v={BUILD}')
+    irep('sw.js?v=3a723d1cccac', f'sw.js?v={BUILD}')
+    irep('fc-build" content="3a723d1cccac"', f'fc-build" content="{BUILD}"')
+    irep("var B='3a723d1cccac'", f"var B='{BUILD}'")
 
 # 9. service worker: network-first + no-cache revalidation, per-build cache, OK responses only, .apk and __chk bypass
 SW = """// FuelCenter build %BUILD%: network-first (revalidates, cache:'no-cache'), cache = offline copy only. Generated by tools/patch_fuelweb.py.
@@ -259,6 +294,7 @@ self.addEventListener('fetch', e => {
 os.makedirs(out, exist_ok=True)
 for f in os.listdir(src):
     if f.startswith(("app.js", "index.html", "sw.js")): continue
+    if not os.path.isfile(f"{src}/{f}"): continue   # skip dirs (e.g. a staging .git)
     shutil.copy2(f"{src}/{f}", f"{out}/{f}")
 open(f"{out}/app.js", "w", encoding="utf8").write(s)
 open(f"{out}/index.html", "w", encoding="utf8").write(idx)

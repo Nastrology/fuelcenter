@@ -13,6 +13,9 @@
 /* ---------- auth FuelCenter (PLAN.md §3.1) ---------- */
 var fcAuth = null;
 function fcCanInput(u){ return !!u && u.role === "FUELMAN" && u.mode === "RECEIVING" && u.boleh_terima === true; }
+/* Penerimaan ditahan admin (APP_CFG.tahanPenerimaan): dari user hasil exchange (fc.user.tahanPenerimaan)
+ * atau dari config /sync yang di-cache bundle (Ue.tahanPenerimaan, segar <= 5 menit). */
+function fcHold(fc){ return !!(fc && fc.user && fc.user.tahanPenerimaan) || (typeof Ue !== "undefined" && !!Ue && !!Ue.tahanPenerimaan); }
 function fcJwtExp(t){
   try{
     var p = String(t).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -239,7 +242,7 @@ function fcTerima(props){
   var flowARef = Ee.useRef("");
   flowARef.current = flowA;
   var draftTimer = Ee.useRef(null);
-  var canInput = !(fc && fc.user && !fcCanInput(fc.user));
+  var canInput = !(fc && fc.user && !fcCanInput(fc.user)) && !fcHold(fc);
 
   var syncFc = function(){ if(fcAuth && onFc) onFc(fcAuth); };
   var formKey = function(){
@@ -583,12 +586,12 @@ function fcTerima(props){
       tried && !tgl ? Ee.default.createElement(P, {style: fd.err}, "Isi tanggal") : null);
   };
 
-  /* Bukan fuelman dicentang: layar pesan, bukan form (server tetap yang memutuskan). */
+  /* Bukan fuelman dicentang, atau penerimaan sedang ditahan admin: layar pesan, bukan form (server tetap yang memutuskan). */
   if(!canInput){
     return Ee.default.createElement(E, {style: {flex: 1, padding: 24, alignItems: "center", justifyContent: "center"}},
       Ee.default.createElement(ye, {name: "tanker-truck", size: 48, color: th.muted}),
       Ee.default.createElement(P, {style: [tx.body, {textAlign: "center", marginTop: 16}]},
-        "Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama."));
+        fcHold(fc) ? "Penerimaan sedang ditahan oleh admin. Input penerimaan baru tidak bisa disimpan sekarang." : "Input penerimaan hanya untuk tim lapangan. Review dan edit lewat aplikasi utama."));
   }
 
   return Ee.default.createElement(E, {style: {flex: 1}},

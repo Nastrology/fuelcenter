@@ -116,9 +116,11 @@ export async function monthData(pool, monthIn) {
 }
 
 /* ---------- generic upsert used by the staged upload ---------- */
-async function upsert(client, table, cols, conflict, rows) {
+async function upsert(client, table, cols, conflict, rows, keepExisting = []) {
   let inserted = 0, updated = 0;
-  const sets = cols.filter((c) => !conflict.includes(c)).map((c) => `${c}=EXCLUDED.${c}`).join(",");
+  // keepExisting: on conflict, a NULL incoming value keeps the stored one (used by HM: an empty HM Stop
+  // must never erase a stored HM Stop — the same segment is sometimes recorded open after it was closed).
+  const sets = cols.filter((c) => !conflict.includes(c)).map((c) => keepExisting.includes(c) ? `${c}=COALESCE(EXCLUDED.${c},${table}.${c})` : `${c}=EXCLUDED.${c}`).join(",");
   for (let i = 0; i < rows.length; i += 1000) {
     const part = rows.slice(i, i + 1000), params = [];
     const tuples = part.map((r, ri) => "(" + cols.map((c, ci) => { params.push(r[c]); return `$${ri * cols.length + ci + 1}`; }).join(",") + ")");
@@ -331,11 +333,12 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json({ ...(await rebuildSummary(pool, M)), baru: counts.inserted, diperbarui: counts.updated, dilewati: skipped + (raw.length - skipped - parsed.size) });
   }));
 
-  /* ---------- HM (Hour Meter) snapshot upload: one HM per unit per day ---------- */
+  /* ---------- HM (Hour Meter) awal+akhir: one row per work segment (unit + date + shift + NRP + HM Start) ---------- */
   // Single POST (no staged start/chunk/finish, no upload_batches row — a batch here must not touch the presisi UPDATED stamp).
-  // Rows are parsed by P.parseHmRow (bad rows are skipped with a per-row reason); same unit_raw + tanggal twice in a
-  // file: last wins; HM below the previous day's reading is accepted with a warning, not blocked.
-  const HM_COLS = ["unit_raw", "unit_id", "tanggal", "hm", "sumber", "fuel_truck", "lokasi", "uploaded_by"];
+  // Rows are parsed by P.parseHmRow (bad rows are skipped with a per-row reason); same unit_raw + tanggal + shift +
+  // nrp + hm_awal twice in a file: one row (dedupHmRows merges; an empty HM Stop never erases a known stop).
+  // HM awal below the previous day's last HM akhir is accepted with a warning, not blocked.
+  const HM_COLS = ["unit_raw", "unit_id", "tanggal", "shift", "nrp", "nama", "dept", "activity", "hm_awal", "hm_akhir", "sumber", "fuel_truck", "lokasi", "uploaded_by"];
   r.post("/hm/upload", ...admin, wrap(async (req, res) => {
     const rows = (req.body || {}).rows;
     if (!Array.isArray(rows) || !rows.length) return bad(res, "rows wajib diisi");
@@ -343,31 +346,33 @@ export function presisiRouter({ pool, auth, wrap }) {
     const parsed = [], errors = [];
     rows.forEach((r, i) => {
       const o = P.parseHmRow(r || {}, M, today);
-      if (o.error) errors.push({ baris: i + 2, unit: String((r || {}).UNIT ?? "").trim(), alasan: o.error });
+      if (o.error) errors.push({ baris: i + 2, unit: String((r || {}).UNIT ?? (r || {}).FT ?? "").trim(), alasan: o.error });
       else parsed.push({ ...o.row, baris: i + 2 });
     });
     const deduped = P.dedupHmRows(parsed);
-    // HM turun dari hari sebelumnya: compare against the latest reading before that date (DB history + earlier
-    // rows of this same file, in date order); accepted + warned, never blocked.
+    // HM awal turun dari hari sebelumnya: compare against the latest HM akhir (else HM awal) of an earlier date
+    // (DB history + earlier rows of this same file, in date order); accepted + warned, never blocked.
+    // Same-date segments never warn against each other (a later segment of the same day is not "previous day").
     const units = [...new Set(deduped.map((r) => r.unit_raw))];
-    const hist = units.length ? (await pool.query("SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, hm::float hm FROM hm_readings WHERE unit_raw = ANY($1::text[]) ORDER BY unit_raw, tanggal", [units])).rows : [];
+    const hist = units.length ? (await pool.query("SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, MAX(COALESCE(hm_akhir, hm_awal))::float hm FROM hm_readings WHERE unit_raw = ANY($1::text[]) GROUP BY unit_raw, tanggal ORDER BY unit_raw, tanggal", [units])).rows : [];
     const byUnit = {};
     hist.forEach((h) => (byUnit[h.unit_raw] || (byUnit[h.unit_raw] = [])).push([h.tanggal, h.hm]));
     const peringatan = [];
-    [...deduped].sort((a, b) => (a.unit_raw < b.unit_raw ? -1 : a.unit_raw > b.unit_raw ? 1 : a.tanggal < b.tanggal ? -1 : 1)).forEach((r) => {
+    [...deduped].sort((a, b) => (a.unit_raw < b.unit_raw ? -1 : a.unit_raw > b.unit_raw ? 1 : a.tanggal < b.tanggal ? -1 : a.tanggal > b.tanggal ? 1 : a.hm_awal - b.hm_awal)).forEach((r) => {
       const list = byUnit[r.unit_raw] || (byUnit[r.unit_raw] = []);
       let prev = null;
       for (const [d, h] of list) { if (d < r.tanggal) prev = [d, h]; else break; }
-      if (prev && r.hm < prev[1]) peringatan.push({ baris: r.baris, unit: r.unit_raw, alasan: `HM turun dari ${prev[1]} (${prev[0]}) menjadi ${r.hm}` });
-      const at = list.findIndex(([d]) => d >= r.tanggal);   // same date (DB row being updated) -> replace; else insert in order
-      if (at >= 0 && list[at][0] === r.tanggal) list[at][1] = r.hm; else list.splice(at < 0 ? list.length : at, 0, [r.tanggal, r.hm]);
+      if (prev && r.hm_awal < prev[1]) peringatan.push({ baris: r.baris, unit: r.unit_raw, alasan: `HM awal turun dari ${prev[1]} (${prev[0]}) menjadi ${r.hm_awal}` });
+      const end = r.hm_akhir === null || r.hm_akhir === undefined ? r.hm_awal : r.hm_akhir;
+      const at = list.findIndex(([d]) => d >= r.tanggal);   // same date (DB row / earlier segment being updated) -> keep the max end; else insert in order
+      if (at >= 0 && list[at][0] === r.tanggal) list[at][1] = Math.max(list[at][1], end); else list.splice(at < 0 ? list.length : at, 0, [r.tanggal, end]);
     });
     const now = new Date(), toSave = deduped.map(({ baris, ...r }) => ({ ...r, uploaded_by: req.user.id, updated_at: now }));
     const client = await pool.connect(); let counts;
     try {
       await client.query("BEGIN");
       // generic upsert() only SETs the passed columns, so updated_at refreshes on update (and defaults to now() on insert)
-      counts = await upsert(client, "hm_readings", [...HM_COLS, "updated_at"], ["unit_raw", "tanggal"], toSave);
+      counts = await upsert(client, "hm_readings", [...HM_COLS, "updated_at"], ["unit_raw", "tanggal", "shift", "nrp", "hm_awal"], toSave, ["hm_akhir"]);
       await client.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'upload','hm_readings',$2)",
         [req.user.id, { rows: rows.length, baru: counts.inserted, diperbarui: counts.updated, dilewati: errors.length }]);
       await client.query("COMMIT");
@@ -380,7 +385,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     let to = isDate(req.query.to) ? req.query.to : makassarToday();
     if (to < from) [from, to] = [to, from];
     const { rows } = await pool.query(
-      "SELECT unit_raw, unit_id, to_char(tanggal,'YYYY-MM-DD') tanggal, hm::float hm, sumber, fuel_truck, lokasi, to_char(updated_at AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI') diperbarui FROM hm_readings WHERE tanggal BETWEEN $1 AND $2 ORDER BY tanggal DESC, unit_raw",
+      "SELECT unit_raw, unit_id, to_char(tanggal,'YYYY-MM-DD') tanggal, shift, nrp, nama, dept, activity, hm_awal::float hm_awal, hm_akhir::float hm_akhir, sumber, fuel_truck, lokasi, to_char(updated_at AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI') diperbarui FROM hm_readings WHERE tanggal BETWEEN $1 AND $2 ORDER BY tanggal DESC, unit_raw, hm_awal",
       [from, to]);
     res.json({ from, to, rows });
   }));

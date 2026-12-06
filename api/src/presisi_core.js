@@ -155,8 +155,8 @@ export function parseSapRow(r) {
     time_of_entry: toTimeStr(r[24]), entry_date: toDateKey(r[25]) || null, unit_raw: sapR1(r[17], r[22]).trim() };
 }
 
-/* ---------- HM (Hour Meter) snapshot upload: one HM per unit per day ---------- */
-/** HM upload: allowed SUMBER values (empty -> MANUAL). */
+/* ---------- HM (Hour Meter) awal+akhir: one row per work segment (unit + date + shift + NRP + HM Start) ---------- */
+/** HM upload: allowed SUMBER values (empty -> NULL; the source file has no SUMBER column, never force MANUAL). */
 export const HM_SUMBER = ["MANUAL", "LAPANGAN"];
 
 /** 'yyyy-MM-dd' that is a real calendar date (2026-02-30 and 2026-13-01 fail; toDateKey alone would pass them). */
@@ -186,30 +186,52 @@ export function toNumStrict(v) {
 }
 
 /**
- * One HM upload row (browser keys UNIT/TANGGAL/HM/SUMBER/FUEL_TRUCK/LOKASI) -> DB-shaped object.
+ * One HM upload row (browser keys UNIT/TANGGAL/SHIFT/NRP/NAMA KARYAWAN/DEPT/HM START/HM STOP/ACTIVITY,
+ * as sent by the client build(); legacy HM / HM AWAL / HM AKHIR keys also accepted) -> DB-shaped object.
  * Returns { row } or { error } (the row is skipped, with the reason). `M` is the master from buildMaster
  * (null -> unit_id stays null); `today` is 'yyyy-MM-dd' (Makassar) for the future-date check.
- * The raw HM is checked BEFORE toNum (which turns garbage into 0); HM 0 is accepted.
+ * Dates: toDateKey already converts dd-mm-yyyy ('05-12-2026' -> '2026-12-05'), yyyy-mm-dd and Excel serials.
+ * HM Stop empty = segment still open -> NULL. HM Diff / Parking columns are ignored (computed / always '-').
+ * The raw HM values are checked BEFORE toNum (which turns garbage into 0); HM 0 is accepted.
+ * shift/nrp are dedup-key columns, so a missing value is normalised to "" (never NULL: NULLs never
+ * conflict in the Postgres UNIQUE key, which would let duplicates through).
  */
 export function parseHmRow(r, M, today) {
-  const unitRaw = norm(r.UNIT);
+  const unitRaw = norm(r.UNIT ?? r.FT);
   if (!unitRaw) return { error: "UNIT wajib diisi" };
   const tanggal = toDateKey(r.TANGGAL);
-  if (!tanggal || !isRealDateKey(tanggal)) return { error: "TANGGAL tidak valid (yyyy-mm-dd)" };
+  if (!tanggal || !isRealDateKey(tanggal)) return { error: "TANGGAL tidak valid (dd-mm-yyyy atau yyyy-mm-dd)" };
   if (today && tanggal > today) return { error: "TANGGAL tidak boleh di masa depan" };
-  const hm = toNumStrict(r.HM);
-  if (hm === null || hm < 0) return { error: "HM wajib angka ≥ 0" };
+  const hmAwal = toNumStrict(r.HM_START ?? r.HM_AWAL ?? r.HM);
+  if (hmAwal === null || hmAwal < 0) return { error: "HM Start wajib angka ≥ 0" };
+  const akhirRaw = r.HM_STOP ?? r.HM_AKHIR;
+  const akhirEmpty = akhirRaw === "" || akhirRaw === null || akhirRaw === undefined;
+  const hmAkhir = akhirEmpty ? null : toNumStrict(akhirRaw);
+  if (!akhirEmpty && (hmAkhir === null || hmAkhir < 0)) return { error: "HM Stop wajib angka ≥ 0" };
+  if (hmAkhir !== null && hmAkhir < hmAwal) return { error: "HM Stop < HM Start" };
   const sumberRaw = norm(r.SUMBER);
   if (sumberRaw && !HM_SUMBER.includes(sumberRaw)) return { error: "SUMBER harus MANUAL atau LAPANGAN" };
-  const ft = r.FUEL_TRUCK === null || r.FUEL_TRUCK === undefined ? "" : String(r.FUEL_TRUCK).trim();
-  const lok = r.LOKASI === null || r.LOKASI === undefined ? "" : String(r.LOKASI).trim();
+  const txt = (v) => (v === null || v === undefined ? "" : String(v).trim());
+  const ft = txt(r.FUEL_TRUCK), lok = txt(r.LOKASI);
   return { row: { unit_raw: unitRaw, unit_id: M ? resolveUnit(unitRaw, M) : null, tanggal,
-    hm: Math.round(hm * 10) / 10, sumber: sumberRaw || "MANUAL", fuel_truck: ft || null, lokasi: lok || null } };
+    shift: norm(r.SHIFT), nrp: txt(r.NRP), nama: txt(r.NAMA_KARYAWAN ?? r.NAMA) || null,
+    dept: txt(r.DEPT) || null, activity: txt(r.ACTIVITY) || null,
+    hm_awal: Math.round(hmAwal * 100) / 100, hm_akhir: hmAkhir === null ? null : Math.round(hmAkhir * 100) / 100,
+    sumber: sumberRaw || null, fuel_truck: ft || null, lokasi: lok || null } };
 }
 
-/** Same unit_raw + tanggal twice in a file: the last row wins. */
+/** Same unit_raw + tanggal + shift + nrp + hm_awal twice in a file: one row, last wins —
+ * EXCEPT an empty HM Stop never erases a known HM Stop. The file records the same segment twice
+ * in no reliable order: 3 pairs open-then-closed, 5 pairs closed-then-open, 4 pairs closed twice
+ * with different stops (checked 2026-12-07 on SS6_HM_DATA__65.xlsx). A plain last-wins would
+ * silently drop 5 known stops, so the merged row keeps the last non-null stop seen for the key. */
 export function dedupHmRows(rows) {
   const m = new Map();
-  for (const r of rows) m.set(r.unit_raw + "|" + r.tanggal, r);
+  for (const r of rows) {
+    const k = r.unit_raw + "|" + r.tanggal + "|" + (r.shift || "") + "|" + (r.nrp || "") + "|" + r.hm_awal;
+    const prev = m.get(k);
+    if (!prev) { m.set(k, r); continue; }
+    m.set(k, { ...r, hm_akhir: (r.hm_akhir === null || r.hm_akhir === undefined) ? (prev.hm_akhir ?? null) : r.hm_akhir });
+  }
   return [...m.values()];
 }

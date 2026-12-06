@@ -1330,19 +1330,23 @@ var UPF=[
       return run('apiUnitSave',S.token,rows[i]).then(function(){ saved++; prog(saved); return next(i+1); })
         .catch(function(e){ errors.push('Baris '+(i+2)+': '+(e.message||e)); prog(i+1); return next(i+1); }); };
     return next(0); }},
- {id:'HM',ic:'HM',t:'HOUR METER',d:'HM unit per hari (snapshot)',cols:['UNIT','TANGGAL','HM','SUMBER','FUEL_TRUCK','LOKASI'],
-  note:['Wajib: UNIT, TANGGAL, HM','UNIT + TANGGAL sama = di-update (bukan dobel)','HM ≥ 0, satu angka di belakang koma','SUMBER: MANUAL atau LAPANGAN (kosong = MANUAL)','Unit belum terdaftar tetap disimpan, tampil di UNIT PROBLEM','TANGGAL format yyyy-mm-dd atau tanggal Excel biasa'],
+ {id:'HM',ic:'HM',t:'HOUR METER',d:'HM awal + HM akhir per segmen kerja (shift + operator)',cols:['UNIT','TANGGAL','SHIFT','NRP','NAMA KARYAWAN','DEPT','HM START','HM STOP','ACTIVITY'],
+  note:['Wajib: UNIT, TANGGAL, SHIFT, HM START','HM STOP boleh kosong (segmen masih berjalan)','UNIT + TANGGAL + SHIFT + NRP + HM START sama = di-update, terakhir menang (bukan dobel)','HM STOP < HM START dilewati','HM 2 angka di belakang koma','TANGGAL format dd-mm-yyyy (05-12-2026), yyyy-mm-dd, atau tanggal Excel biasa','Unit belum terdaftar tetap disimpan, tampil di UNIT PROBLEM'],
   skipBadRows:true,   // bad rows are dropped in build() with a per-row reason; they must not disable the Upload button
   build:function(R){ var valid=[], skipped=[];
-    R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||'').trim();   // header UNIT dinormalisasi jadi FT oleh fuNormKey (FU_ALIAS); kirim ke server sebagai UNIT
+    // Header file asli 'HM Start'/'HM Stop' dinormalisasi jadi HM_START/HM_STOP oleh fuNormKey;
+    // header UNIT dinormalisasi jadi FT oleh fuNormKey (FU_ALIAS); kirim ke server sebagai UNIT.
+    // Urutan Start vs Stop TIDAK dicek di sini (format desimal Indonesia rawan salah baca) — server yang menolaknya per baris.
+    var badNum=function(v){ if(v===''||v==null) return true; if(typeof v==='number') return !isFinite(v)||v<0;
+      var s=String(v).trim(); return !/^[()\-+0-9.,\s]+$/.test(s)||/^\(.*\)$/.test(s)||s.charAt(0)==='-'; };
+    R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||'').trim();
       if(!unit){ skipped.push({baris:n,unit:'',alasan:'UNIT wajib diisi'}); return; }
-      if(!fuRealDate(r.TANGGAL)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (yyyy-mm-dd)'}); return; }
-      var hm=r.HM;
-      if(hm===''||hm==null){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; }
-      if(typeof hm==='number'){ if(!isFinite(hm)||hm<0){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; } }
-      else { var s=String(hm).trim();
-        if(!/^[()\-+0-9.,\s]+$/.test(s)||/^\(.*\)$/.test(s)||s.charAt(0)==='-'){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; } }
-      valid.push({UNIT:unit, TANGGAL:r.TANGGAL, HM:r.HM, SUMBER:r.SUMBER, FUEL_TRUCK:r.FUEL_TRUCK, LOKASI:r.LOKASI}); });
+      if(!fuRealDate(r.TANGGAL)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (dd-mm-yyyy atau yyyy-mm-dd)'}); return; }
+      var a=r.HM_START!==undefined?r.HM_START:(r.HM_AWAL!==undefined?r.HM_AWAL:r.HM);
+      var b=r.HM_STOP!==undefined?r.HM_STOP:(r.HM_AKHIR!==undefined?r.HM_AKHIR:'');
+      if(badNum(a)){ skipped.push({baris:n,unit:unit,alasan:'HM Start wajib angka ≥ 0'}); return; }
+      if(b!==''&&b!=null&&badNum(b)){ skipped.push({baris:n,unit:unit,alasan:'HM Stop wajib angka ≥ 0'}); return; }
+      valid.push({UNIT:unit, TANGGAL:r.TANGGAL, SHIFT:r.SHIFT, NRP:r.NRP, NAMA_KARYAWAN:r.NAMA_KARYAWAN, DEPT:r.DEPT, HM_START:a, HM_STOP:b, ACTIVITY:r.ACTIVITY}); });
     var out=[{t:'HM',rows:valid}]; out.skipped=skipped; return out; },
   save:function(rows,prog){ return run('apiHmUpload',S.token,rows).then(function(res){ prog(rows.length);
     var errors=(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; });
@@ -1352,7 +1356,8 @@ var UPF=[
 function upTemplate(d){
   var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet([d.cols]); ws['!cols']=d.cols.map(function(c){return {wch:Math.max(12,c.length+3)};});
   XLSX.utils.book_append_sheet(wb,ws,d.t.replace(/[^A-Z0-9 ]/g,'').slice(0,30));
-  var info=XLSX.utils.aoa_to_sheet([['TEMPLATE '+d.t],[]].concat(d.note.map(function(x){return ['• '+x];})).concat([['• TANGGAL format yyyy-mm-dd atau tanggal Excel biasa'],['• Nama sheet bebas, yang dibaca sheet pertama']]));
+  var hasTglNote=d.note.some(function(x){ return x.indexOf('TANGGAL format')===0; });   // kartu yang sudah tulis format tanggal sendiri (mis. HM: dd-mm-yyyy) tidak perlu baris generik ini
+  var info=XLSX.utils.aoa_to_sheet([['TEMPLATE '+d.t],[]].concat(d.note.map(function(x){return ['• '+x];})).concat(hasTglNote?[]:[['• TANGGAL format yyyy-mm-dd atau tanggal Excel biasa']]).concat([['• Nama sheet bebas, yang dibaca sheet pertama']]));
   info['!cols']=[{wch:80}]; XLSX.utils.book_append_sheet(wb,info,'PETUNJUK');
   XLSX.writeFile(wb,'TEMPLATE_'+d.t.replace(/[^A-Z0-9]+/g,'_').replace(/_$/,'')+'.xlsx');
 }

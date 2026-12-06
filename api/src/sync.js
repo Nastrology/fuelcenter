@@ -18,6 +18,7 @@ import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { fieldReceiver, refuseReceiving, saveReceiving } from "./receiving.js";
 import { tableCode } from "./tera.js";
 import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
+import { queueBbm, forwardToSheet } from "./review.js";
 
 const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
 export const PHOTO_MAX = 6 * 1024 * 1024;          // decoded bytes
@@ -391,14 +392,22 @@ export async function processEvent(pool, ev, ctx0) {
     const deviceId = await deviceFor(client, ctx0.device);
     await client.query("INSERT INTO sync_events (eid, tipe, device_id, payload) VALUES ($1,$2,$3,$4) ON CONFLICT (eid) DO NOTHING", [eid, type, deviceId, { type, record: rec }]);
     await client.query("SAVEPOINT ev");
-    let note = null, error = null, foto = null;
+    let note = null, error = null, foto = null, queuedEid = null;
     try {
       const ctx = { ...ctx0, deviceId, eid, now, notes: [], photoB64: ev.photoB64, photos: ev.photos, fcJwt: ev.fcJwt, fotoEvent: null, user: null };
       if (TIMED.has(type)) { ctx.user = await userFor(client, rec.nrp); ctx.notes = clockNotes(rec.waktu, now, ctx0.cfg || {}); }
       if (type === "transfer") note = await applyTransfer(client, rec, ctx);
       else if (type === "fm") note = await applyFm(client, rec, ctx);
       else if (type === "fmawal") note = await applyFmAwal(client, rec, ctx);
-      else if (["refuel", "pending", "terinput", "hapus"].includes(type)) note = await applyRefuel(client, type, rec, ctx);
+      else if (["refuel", "pending", "terinput", "hapus"].includes(type)) {
+        // BBM hold: new refuel inputs go to the review queue (sheet INPUT TAHAN) instead of
+        // the mirror; the phone is still told the event was received (it stops retrying).
+        if (ctx0.cfg && ctx0.cfg.tahanBBM) {
+          const q = await queueBbm(client, type, rec, ctx);
+          if (q.queued) { note = q.note; if (q.forward) queuedEid = eid; }
+          else note = await applyRefuel(client, type, rec, ctx);
+        } else note = await applyRefuel(client, type, rec, ctx);
+      }
       else if (type === "receiving") note = await applyReceiving(client, rec, ctx);
       else if (type === "master") note = null;
       else note = `tipe event tidak dikenal: ${type}`;
@@ -417,7 +426,7 @@ export async function processEvent(pool, ev, ctx0) {
     if (foto) await client.query("UPDATE sync_events SET diproses=now(), error=$2, catatan=$3, foto_path=$4, payload=$5 WHERE eid=$1", [eid, error, error ? null : note, foto, { type, record: rec }]);
     else await client.query("UPDATE sync_events SET diproses=now(), error=$2, catatan=$3, payload=$4 WHERE eid=$1", [eid, error, error ? null : note, { type, record: rec }]);
     await client.query("COMMIT");
-    return error ? { ack: true, error } : { ack: true };
+    return error ? { ack: true, error } : { ack: true, queued: queuedEid };
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
@@ -445,7 +454,7 @@ export async function buildConfig(pool, ft) {
     for (let i = 0; i < v.length; i++) if (v[i] === undefined) v[i] = null;
     teraWide[kode.toUpperCase()] = { s: -(koef ? koef.k : 0), d: 0.1, v };       // liters at cm = s + i*d  (our table adds the coefficient to the sounding)
   }
-  return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
+  return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, tahanBBM: !!cfg.tahanBBM, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
 }
 
 /* ---------- limits (in memory, per client address) ---------- */
@@ -543,6 +552,7 @@ export function syncRouter({ pool }) {
         }
         try {
           const o = await processEvent(pool, ev, ctx);
+          if (o.queued) forwardToSheet(pool, o.queued).catch((e) => console.error("bbm review forward failed:", o.queued, e.message));  // best-effort; admin retry covers failures
           if (o.ack) {
             done.push(ev.eid);
             if (o.repeat) statuses[ev.eid] = { ok: true, repeat: true };

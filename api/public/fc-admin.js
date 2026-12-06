@@ -200,7 +200,8 @@ function pgSetting() {
         fldH('apTol', 'Toleransi flowmeter vs tera (%)', c.toleransi, { num: 1 }) + fldH('apS1', 'Shift 1 mulai (JJ:MM)', s.s1 || '', { ph: '05:00' }) + fldH('apS2', 'Shift 2 mulai (JJ:MM)', s.s2 || '', { ph: '17:00' }) + '</div>' +
       '<div class="tf-g3 mt">' + fldH('apJd', 'Jeda deteksi kembar (menit)', c.jedaKembar, { num: 1 }) + segH('apBk', 'Blokir kiriman kembar', [['1', 'Ya'], ['0', 'Tidak']], c.blokirKembar ? '1' : '0') + '<div class="field"><label>&nbsp;</label><button class="btn" id="apSave">Simpan</button></div></div>' +
       '<div class="tf-g3 mt">' + segH('apHold', 'Tahan input penerimaan', [['1', 'Ya'], ['0', 'Tidak']], c.tahanPenerimaan ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Bila Ya: tab Penerimaan di aplikasi lapangan nonaktif, dan server menolak semua input penerimaan baru dari web dan aplikasi. Data lama tetap bisa dilihat dan diedit.</p></div></div>' +
-      '<div class="tf-g3 mt">' + segH('apHoldBbm', 'Tahan input BBM dari APK', [['1', 'Ya'], ['0', 'Tidak']], c.tahanBBM ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Bila Ya: input BBM baru dari APK hanya masuk ke spreadsheet (status MENUNGGU CEK), tidak langsung ke server. Admin merilis dari sheet, lalu data masuk server.</p></div></div>' +
+      '<div class="tf-g3 mt">' + segH('apHoldBBM', 'Tahan input BBM', [['1', 'Ya'], ['0', 'Tidak']], c.tahanBBM ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Bila Ya: input Isi BBM dari aplikasi lapangan tidak langsung masuk mirror — masuk antrean review di sheet INPUT TAHAN, dan diteruskan ke server SS6 setelah admin approve di sheet.</p></div>' +
+      '<div class="field"><label>Antrean review BBM</label><p class="mu" style="margin:0" id="apBbmCount">' + esc((k.bbm && k.bbm.menunggu) || 0) + ' menunggu review' + ((k.bbm && k.bbm.gagal_sheet) ? ' · <b>' + esc(k.bbm.gagal_sheet) + '</b> gagal kirim ke sheet' : '') + '</p>' + ((k.bbm && k.bbm.gagal_sheet) ? '<button class="btn" id="apBbmResend" style="margin-top:6px">Kirim ulang ke Sheet</button>' : '') + '</div></div>' +
       '<p class="mu mt">Shift menentukan tanggal dan shift transfer dari jam di HP. Sebelum jam mulai shift 1, transfer dicatat sebagai shift 2 hari sebelumnya.</p></div>' +
       '<div class="tf-sec"><div class="tf-lb">Kiriman dari aplikasi</div><p class="mu">' + esc(k.events || 0) + ' event diterima · <b>' + esc(k.errors || 0) + '</b> tidak bisa diterapkan · ' + esc(k.notes || 0) + ' dengan catatan · ' + esc(k.devices || 0) + ' HP' + (k.last ? ' · terakhir ' + esc(k.last) : '') + '</p>' +
         ((d.problems || []).length ? '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Waktu</th><th>Jenis</th><th>Petugas</th><th>FT</th><th>Jalur</th><th>Masalah</th></tr></thead><tbody>' + settingProblemRows(d.problems) + '</tbody></table></div>'
@@ -208,8 +209,15 @@ function pgSetting() {
     $('#apBox').querySelectorAll('.seg').forEach(function (sg) { sg.onclick = function (e) { var bt = e.target.closest('button'); if (!bt) return; sg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === bt); }); var hi = $('#' + sg.dataset.for); if (hi) hi.value = bt.dataset.v; }; });
     $('#apSave').onclick = function () {
       var b = this; b.disabled = true;
-      run('apiSettingAppSave', S.token, { toleransi: $('#apTol').value, jedaKembar: $('#apJd').value, blokirKembar: $('#apBk').value, tahanPenerimaan: $('#apHold').value, tahanBBM: $('#apHoldBbm').value, shift: { s1: $('#apS1').value, s2: $('#apS2').value } })
+      run('apiSettingAppSave', S.token, { toleransi: $('#apTol').value, jedaKembar: $('#apJd').value, blokirKembar: $('#apBk').value, tahanPenerimaan: $('#apHold').value, tahanBBM: $('#apHoldBBM').value, shift: { s1: $('#apS1').value, s2: $('#apS2').value } })
         .then(function () { toast('Pengaturan aplikasi tersimpan'); b.disabled = false; return loadApp(); })
+        .catch(function (e) { b.disabled = false; toast('⚠ ' + e.message, 5000); });
+    };
+    var rb = $('#apBbmResend');
+    if (rb) rb.onclick = function () {
+      var b = this; b.disabled = true;
+      run('apiReviewBbmResend', S.token)
+        .then(function (x) { toast('Terkirim ke sheet: ' + (x.sent || 0) + (x.failed && x.failed.length ? ' · gagal: ' + x.failed.length : '')); b.disabled = false; return loadApp(); })
         .catch(function (e) { b.disabled = false; toast('⚠ ' + e.message, 5000); });
     };
   };

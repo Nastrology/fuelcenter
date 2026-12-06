@@ -87,12 +87,13 @@ export function settingRouter({ pool, auth, wrap }) {
     const st = (await pool.query(`SELECT count(*)::int total, count(*) FILTER (WHERE error IS NOT NULL)::int errors, count(*) FILTER (WHERE catatan IS NOT NULL)::int notes,
         to_char(max(diterima) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') last FROM sync_events`)).rows[0];
     const devices = (await pool.query("SELECT count(*)::int c FROM devices")).rows[0].c;
+    const bbm = (await pool.query("SELECT count(*) FILTER (WHERE status='MENUNGGU')::int menunggu, count(*) FILTER (WHERE status='MENUNGGU' AND NOT sheet_sent AND sheet_error IS NOT NULL)::int gagal_sheet FROM bbm_review")).rows[0];
     const problems = (await pool.query(`SELECT eid, tipe, to_char(diterima AT TIME ZONE 'Asia/Makassar','DD/MM HH24:MI') waktu, error, catatan,
         payload->'record'->>'nrp' nrp, payload->'record'->>'nama' nama, payload->'record'->>'ft' ft, payload->'record'->>'jalur' jalur
       FROM sync_events WHERE error IS NOT NULL OR catatan IS NOT NULL ORDER BY diterima DESC LIMIT 40`)).rows;
     const host = req.get("host") || "";
     res.json({ url: `${req.get("x-forwarded-proto") || req.protocol}://${host}/sync`, key: syncKeys()[0] || null, cfg: await appCfg(pool),
-      stats: { events: st.total, errors: st.errors, notes: st.notes, devices, last: st.last }, problems });
+      stats: { events: st.total, errors: st.errors, notes: st.notes, devices, last: st.last, bbm }, problems });
   }));
   r.post("/app", ...admin, wrap(async (req, res) => {
     const b = req.body || {}, cur = await appCfg(pool);

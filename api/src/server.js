@@ -10,6 +10,7 @@ import { rpcRouter } from "./rpc.js";
 import { presisiRouter } from "./presisi.js";
 import { baRouter } from "./ba.js";
 import { settingRouter } from "./setting.js";
+import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
@@ -315,6 +316,7 @@ app.use("/api/reports", reportRouter({ pool, auth, wrap }));
 app.use("/api/presisi", presisiRouter({ pool, auth, wrap }));
 app.use("/api/ba", baRouter({ pool, auth, wrap }));
 app.use("/api/setting", settingRouter({ pool, auth, wrap }));
+app.use("/api/review", reviewRouter({ pool, auth, wrap }));
 app.use("/api/ft-photo", ftPhotoRouter({ pool, auth, wrap }));
 app.use("/api/dbview", dbviewRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
@@ -348,11 +350,6 @@ app.get("/app/version.json", (_req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });
   res.sendFile(path.join(process.env.PHOTO_DIR ? path.dirname(process.env.PHOTO_DIR) : "/data", "app-version.json"), (e) => { if (e && !res.headersSent) res.status(404).json({ error: "belum ada rilis" }); });
 });
-// field-app hold flag (APK 9.5+): public, boolean only. tahanBBM = admin holds BBM input: the APK sends it to the spreadsheet only.
-app.get("/app/config.json", wrap(async (_req, res) => {
-  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });
-  res.json({ tahanBBM: !!(await appCfg(pool)).tahanBBM });
-}));
 // spreadsheet-style read-only database viewer (separate link): https://<host>/data
 app.get(["/data", "/data/"], sendPage("db.html"));
 app.get("/vendor/tabulator.min.js", sendPage("vendor/tabulator.min.js"));

@@ -404,7 +404,10 @@ export async function processEvent(pool, ev, ctx0) {
         // the mirror; the phone is still told the event was received (it stops retrying).
         if (ctx0.cfg && ctx0.cfg.tahanBBM) {
           const q = await queueBbm(client, type, rec, ctx);
-          if (q.queued) { note = q.note; if (q.forward) queuedEid = eid; }
+          // The forward needs the QUEUE key (rec.id), not the sync event id: the app sends
+          // event eids like `r:<id>:TERINPUT` while bbm_review.client_id is rec.id. Passing
+          // the event eid made forwardToSheet look up a row that never exists (silent skip).
+          if (q.queued) { note = q.note; if (q.forward) queuedEid = str(rec.id) || eid; }
           else note = await applyRefuel(client, type, rec, ctx);
         } else note = await applyRefuel(client, type, rec, ctx);
       }

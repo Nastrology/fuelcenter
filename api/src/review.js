@@ -74,7 +74,7 @@ export async function forwardToSheet(pool, clientId) {
   let row;
   try {
     row = (await pool.query("SELECT * FROM bbm_review WHERE client_id=$1", [clientId])).rows[0];
-    if (!row || row.status !== "MENUNGGU") return { ok: false, skipped: true };
+    if (!row || row.status !== "MENUNGGU") { console.error("bbm review forward skipped:", clientId, row ? row.status : "no row"); return { ok: false, skipped: true }; }
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 30000);
     let res, body;
     try {

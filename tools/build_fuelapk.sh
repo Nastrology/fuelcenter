@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build + publish the patched Fuel SS6 APK.
 #   VER=9.4.3 NOTES="perbaikan ..." bash tools/build_fuelapk.sh [source.apk]
+#   PATCHER=patch_fuelapk95.py NOPUBLISH=1 OUT=/tmp/x.apk VER=9.5.1 bash tools/build_fuelapk.sh source/fuel-v9.5.apk   (APK 9.5 patch; default patcher: patch_fuelapk.py for 9.4)
 #   NOPUBLISH=1 OUT=/tmp/x.apk VER=9.4.3 bash tools/build_fuelapk.sh     build + sign only (no copy to the download folder,
 #                                                                         no data/app-version.json); OUT defaults to dist/
 # patch bundle + manifest version -> zipalign -> sign (keys/fuel-fuelcenter.jks) -> copy to the download folder -> data/app-version.json
@@ -45,7 +46,7 @@ if [ ! -f "$KS" ]; then
     -dname "CN=FuelCenter PPA-BIB, O=PPA, C=ID" >/dev/null 2>&1
   echo "new signing key: $KS (password in $PWF) - BACK BOTH UP, every future update must use this key"
 fi
-FUEL_APK_VERSION="$VER" python3 -I "$R/tools/patch_fuelapk.py" "$IN" "$T/unsigned.apk"
+FUEL_APK_VERSION="$VER" python3 -I "$R/tools/${PATCHER:-patch_fuelapk.py}" "$IN" "$T/unsigned.apk"
 unzip -p "$T/unsigned.apk" assets/index.android.bundle > "$T/bundle.js"; node --check "$T/bundle.js"
 zipalign -p -f 4 "$T/unsigned.apk" "$T/aligned.apk"
 if [ -n "${OUT:-}" ]; then mkdir -p "$(dirname "$OUT")"; else mkdir -p "$R/dist"; OUT="$R/dist/fuel-v$VER-fuelcenter.apk"; fi

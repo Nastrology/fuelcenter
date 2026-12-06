@@ -9,7 +9,8 @@ Caveat: the exchange failure bucket is in-memory per IP with a 10-minute window,
 re-running this file within 10 minutes of a previous rate-limit run will fail the first
 check with 429 — wait for the window to clear and run again; that is not a product bug."""
 import json, subprocess, sys, urllib.request, urllib.error
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 def sql(q): return subprocess.check_output(["docker", "exec", "fuelcenter-db", "psql", "-U", "fuelcenter", "-d", "fuelcenter", "-Atc", q]).decode().strip()
 # TEST users only exist during a terima_test.py run (it creates them, cleanup.sh deletes
 # them), so create TEST001 here for the login check and delete it at the end.

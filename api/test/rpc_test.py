@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """End-to-end test of the web adapter (/rpc) the way the browser uses it. Cleans up after itself."""
 import json, subprocess, sys, urllib.request, urllib.error
-A = "http://localhost:3100"; D = "2030-01-01"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"; D = "2030-01-01"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 fails = []
 
@@ -123,11 +124,11 @@ blk = rpc("apiFuelInit", n3["token"]); check("app calls blocked until changed", 
 check("apiCheck still works and shows the flag", rpc("apiCheck", n3["token"])["result"]["wajib_ganti_password"] is True)
 w = rpc("apiChangePassword", n3["token"], PW, "abc"); check("weak password rejected (Indonesian)", (not w["ok"]) and "minimal 8" in w["error"], w)
 sameid = rpc("apiChangePassword", n3["token"], PW, "TEST003"); check("new password equal to NRP rejected", not sameid["ok"], sameid)
-ok = rpc("apiChangePassword", n3["token"], PW, "Password-Baru-77"); check("password changed, a new session token is returned", ok["ok"] and len((ok.get("result") or {}).get("token") or "") > 50, ok)
+ok = rpc("apiChangePassword", n3["token"], PW, NEW_PW); check("password changed, a new session token is returned", ok["ok"] and len((ok.get("result") or {}).get("token") or "") > 50, ok)
 n3t = (ok.get("result") or {}).get("token")
 check("app works after change with the new token", rpc("apiFuelInit", n3t)["ok"])
 old_t = rpc("apiFuelInit", n3["token"]); check("the token from before the change is revoked", (not old_t["ok"]) and old_t["error"]=="SESSION_EXPIRED", old_t)
-check("old password no longer works, new one does", (not rpc("apiLogin","TEST003",PW,"GENERAL")["ok"]) and rpc("apiLogin","TEST003","Password-Baru-77","GENERAL")["ok"])
+check("old password no longer works, new one does", (not rpc("apiLogin","TEST003",PW,"GENERAL")["ok"]) and rpc("apiLogin","TEST003",NEW_PW,"GENERAL")["ok"])
 
 subprocess.run(["bash", f"{ROOT}/api/test/cleanup.sh"], capture_output=True)
 left = sql("select (select count(*) from users), (select count(*) from receivings), (select count(*) from transport_trucks), (select count(*) from ft_reports), (select count(*) from ft_locations)")

@@ -58,6 +58,7 @@ test("build wires menu into page", () => {
   assert.match(page, /<script src="\/fc-adminmenu\.js"><\/script>/);
   assert.match(page, /data-p="fu-users"/);
   assert.match(page, /'fu-users':pgUsers/);
-  assert.match(page, /id="dsAdmin"/);
-  assert.match(page, /FCdashAdmin\(\)/);
+  // dashboard starts at POSISI STOCK: no MENU ADMIN card and no quick buttons on top
+  assert.doesNotMatch(page, /id="dsAdmin"/);
+  assert.doesNotMatch(page, /'<div class="qk">'\+\[\['fu-recv'/);
 });

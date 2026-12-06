@@ -2,6 +2,9 @@
 # Upload endpoint test (POST /api/presisi/upload): idempotency + role restriction. Self-contained: creates its own TEST users,
 # logs in by itself, cleans up what it creates (cleanup.sh).
 set -u
+if [ -f "$(dirname "$0")/../../.env" ]; then set -a; . "$(dirname "$0")/../../.env" >/dev/null 2>&1; set +a; fi
+: "${TEST_USER_PASSWORD:?TEST_USER_PASSWORD belum di-set di .env}"
+: "${TEST_NEW_PASSWORD:?TEST_NEW_PASSWORD belum di-set di .env}"
 A=${API:-localhost:3100}
 if [ -n "${TMPDIR_FC:-}" ]; then OUT=$TMPDIR_FC; mkdir -p "$OUT"; else OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT; fi
 q() { docker exec fuelcenter-db psql -U fuelcenter -d fuelcenter -Atc "$1"; }
@@ -11,9 +14,9 @@ tok() { curl -s -H "$J" -d "{\"nrp\":\"$1\",\"password\":\"$2\"}" $A/api/auth/lo
 bash "$(dirname "$0")/cleanup.sh" >/dev/null 2>&1
 before=$(q "select count(*) from ss6_transactions"); users_before=$(q "select count(*) from users")
 # TEST001 = ADMIN (no forced password change, so the upload is not blocked by the 403 "password change required")
-HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync("Upload-Test-123",10))')
+HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync(process.env.TEST_USER_PASSWORD,10))')
 q "insert into users (nrp,nama,role,mode,password_hash,wajib_ganti_password) values ('TEST001','UPLOAD TEST','ADMIN','GENERAL','$HASH',false)" >/dev/null
-T=$(tok TEST001 Upload-Test-123)
+T=$(tok TEST001 "$TEST_USER_PASSWORD")
 [ -n "$T" ] || { echo "login TEST001 failed"; bash "$(dirname "$0")/cleanup.sh" >/dev/null 2>&1; exit 1; }
 
 # 3 existing rows exactly as stored + 1 new row + 1 invalid row (no volume)
@@ -37,9 +40,9 @@ curl -s -H "$J" -H "authorization: Bearer $T" -d @"$OUT/up.json" $A/api/presisi/
 echo "C rows now: $before -> $(q "select count(*) from ss6_transactions") (expect +1); unit_id resolved for new row: $(q "select unit_id is not null from ss6_transactions where transaction_id='TEST/NEW/0001'")"
 
 # role restriction: a FUELMAN must not upload
-HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync("Fuelman-Test-1",10))')
+HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync(process.env.TEST_USER_PASSWORD,10))')
 q "delete from users where nrp='TEST002'; insert into users (nrp,nama,role,password_hash,wajib_ganti_password) values ('TEST002','FM TEST','FUELMAN','$HASH',false)" >/dev/null
-T2=$(tok TEST002 Fuelman-Test-1)
+T2=$(tok TEST002 "$TEST_USER_PASSWORD")
 echo "D fuelman upload (expect 403): $(curl -s -o /dev/null -w '%{http_code}' -H "$J" -H "authorization: Bearer $T2" -d @"$OUT/up.json" $A/api/presisi/upload)"
 echo "E fuelman can read reports (expect 200): $(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $T2" "$A/api/reports/harian?from=2026-11-01&to=2026-11-01")"
 

@@ -13,7 +13,8 @@ Screenshots: dist/fuelweb-penerimaan-screens/*.png"""
 import base64, json, os, subprocess, sys, time, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
 from playwright.sync_api import sync_playwright
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 STAGING = "https://dl.nastrology.my.id/fuel-web-staging/"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 SHOTS = f"{ROOT}/dist/fuelweb-penerimaan-screens"; os.makedirs(SHOTS, exist_ok=True)

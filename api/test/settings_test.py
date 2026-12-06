@@ -2,7 +2,8 @@
 """E2E for the admin settings: jalur + tandon CRUD, enforcement on transfers/receipts, tandon driving the stock ledger,
 kode_tera, dashboard capacity, permissions. Restores/cleans everything it touches."""
 import json, subprocess, sys, urllib.request
-A = "http://localhost:3100"; PW = "Test-Pass-12345"; D = "2030-01-01"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"; D = "2030-01-01"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 fails = []
 def sql(q): return subprocess.check_output(["docker","exec","fuelcenter-db","psql","-U","fuelcenter","-d","fuelcenter","-Atc",q]).decode().strip()

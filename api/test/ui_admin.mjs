@@ -1,8 +1,13 @@
-// UI test of the REAL built page: dashboard MENU ADMIN card + PENGGUNA screen (list, reset, unlock, deactivate). Needs the API + DB running and `npm i --no-save jsdom`. Cleans up after itself.
+// UI test of the REAL built page: dashboard without MENU ADMIN card + PENGGUNA screen (list, reset, unlock, deactivate). Needs the API + DB running and `npm i --no-save jsdom`. Cleans up after itself.
 import { JSDOM, ResourceLoader, VirtualConsole } from "jsdom";
 import { execFileSync } from "node:child_process";
 import bcrypt from "bcryptjs";
-const BASE = "http://localhost:3100", PW = "Test-Pass-12345", ROOT = new URL("../..", import.meta.url).pathname;
+import { readFileSync, existsSync } from "node:fs";
+const BASE = "http://localhost:3100", ROOT = new URL("../..", import.meta.url).pathname;
+const _testEnv = {};
+try { const _p = new URL("../../.env", import.meta.url); if (existsSync(_p)) for (const _l of readFileSync(_p, "utf8").split("\n")) { const _m = _l.match(/^([A-Z_]+)=(.*)$/); if (_m) _testEnv[_m[1]] = _m[2].replace(/^["']|["']$/g, ""); } } catch {}
+const _pw = (n) => process.env[n] || _testEnv[n] || (() => { throw new Error(n + " belum di-set (env atau ../../.env)"); })();
+const PW = _pw("TEST_USER_PASSWORD"), NEW_PW = _pw("TEST_NEW_PASSWORD");
 const sql = (q) => execFileSync("docker", ["exec", "fuelcenter-db", "psql", "-U", "fuelcenter", "-d", "fuelcenter", "-Atc", q]).toString().trim();
 const fails = []; const check = (name, cond, detail = "") => { console.log((cond ? "  ok   " : "  FAIL ") + name + (!cond && detail !== "" ? `   [${String(detail).slice(0, 300)}]` : "")); if (!cond) fails.push(name); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,17 +45,14 @@ try {
   check("fuelman: PENGGUNA menu hidden", p.d.querySelector('[data-p="fu-users"]').classList.contains("hidden"));
   p.w.pgUsers(); check("fuelman opening the screen directly is refused politely", /Hanya admin/.test(text(p.d, "#page")));
 
-  console.log("B. admin: dashboard card");
+  console.log("B. admin: dashboard opens at POSISI STOCK");
   p = await openPage(); await login(p, "TEST001");
-  await until(() => p.d.querySelector("#dsAdmin"), 10000, "dashboard admin slot");
-  await until(() => p.d.querySelector("#dsAdminTiles .kpi"), 10000, "tiles");
-  const tiles = text(p.d, "#dsAdminTiles");
-  check("card has the shortcuts", ["JALUR & TANDON", "PENGGUNA", "UPLOAD DATA", "MASTER UNIT", "STOCK AWAL", "DATA UNIT DT"].every((x) => text(p.d, "#dsAdmin").includes(x)), text(p.d, "#dsAdmin"));
-  check("tiles show locked accounts and jalur without tandon", /Akun terkunci/.test(tiles) && /Jalur tanpa tandon default/.test(tiles), tiles);
+  await until(() => p.d.querySelector("#dsHead"), 10000, "dashboard");
+  check("no MENU ADMIN card / quick buttons on the dashboard", !p.d.querySelector("#dsAdmin") && !p.d.querySelector("#page .qk"));
   check("PENGGUNA menu visible for admin", !p.d.querySelector('[data-p="fu-users"]').classList.contains("hidden"));
 
   console.log("C. users screen");
-  p.d.querySelector('#dsAdmin [data-go="fu-users"]').click();
+  p.d.querySelector('[data-p="fu-users"]').click();
   await until(() => p.d.querySelector("#usTbl table"), 10000, "users table");
   const rows = () => [...p.d.querySelectorAll("#usTbl tbody tr")];
   check("lists accounts, not APK-SYNC", rows().length >= 100 && !text(p.d, "#usTbl").includes("APK-SYNC"), rows().length);
@@ -97,7 +99,7 @@ try {
   p = await openPage(); await login(p, "TEST004");
   await until(() => p.d.querySelector("#cpNew"), 8000, "change-password overlay");
   const tok0 = p.w.S.token;
-  p.d.querySelector("#cpOld").value = PW; p.d.querySelector("#cpNew").value = "Password-Baru-77"; p.d.querySelector("#cpNew2").value = "Password-Baru-77";
+  p.d.querySelector("#cpOld").value = PW; p.d.querySelector("#cpNew").value = NEW_PW; p.d.querySelector("#cpNew2").value = NEW_PW;
   p.d.querySelector("#cpNew").closest("form").dispatchEvent(new p.w.Event("submit", { cancelable: true, bubbles: true }));
   const pf = await until(() => p.d.querySelector("#pfFt"), 8000, "FT picker after the password change (needs the new token)");
   check("after the change the page holds the NEW token (memory + sessionStorage)", p.w.S.token && p.w.S.token !== tok0 && p.w.sessionStorage.getItem("tok") === p.w.S.token);

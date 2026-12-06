@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """E2E for the read-only database browser (/api/dbview): permissions, hidden secrets, paging, search, sort, CSV, injection attempts."""
 import json, subprocess, sys, urllib.request, urllib.error, urllib.parse
-A = "http://localhost:3100"; PW = "Test-Pass-12345"; ROOT = __file__.rsplit("/api/test/", 1)[0]; fails = []
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"; ROOT = __file__.rsplit("/api/test/", 1)[0]; fails = []
 def sql(q): return subprocess.check_output(["docker","exec","fuelcenter-db","psql","-U","fuelcenter","-d","fuelcenter","-Atc",q]).decode().strip()
 def call(path, tok=None, raw=False):
     req = urllib.request.Request(A + path, headers={"authorization": "Bearer " + tok} if tok else {})

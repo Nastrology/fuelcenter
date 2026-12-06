@@ -8,7 +8,8 @@ Runs on the live DB like the other suites: TEST00x users only, removed by cleanu
 """
 import os, subprocess, sys
 from playwright.sync_api import sync_playwright
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 ROOT = __file__.rsplit("/api/test/", 1)[0]; fails = []
 SHOTS = f"{ROOT}/dist/usercreate-screens"; os.makedirs(SHOTS, exist_ok=True)
 def sql(q): return subprocess.check_output(["docker", "exec", "fuelcenter-db", "psql", "-U", "fuelcenter", "-d", "fuelcenter", "-Atc", q]).decode().strip()

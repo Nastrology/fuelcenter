@@ -3,7 +3,12 @@
 import { JSDOM, ResourceLoader, VirtualConsole } from "jsdom";
 import { execFileSync } from "node:child_process";
 import bcrypt from "bcryptjs";
-const BASE = "http://localhost:3100", PW = "Test-Pass-12345", ROOT = new URL("../..", import.meta.url).pathname;
+import { readFileSync, existsSync } from "node:fs";
+const BASE = "http://localhost:3100", ROOT = new URL("../..", import.meta.url).pathname;
+const _testEnv = {};
+try { const _p = new URL("../../.env", import.meta.url); if (existsSync(_p)) for (const _l of readFileSync(_p, "utf8").split("\n")) { const _m = _l.match(/^([A-Z_]+)=(.*)$/); if (_m) _testEnv[_m[1]] = _m[2].replace(/^["']|["']$/g, ""); } } catch {}
+const _pw = (n) => process.env[n] || _testEnv[n] || (() => { throw new Error(n + " belum di-set (env atau ../../.env)"); })();
+const PW = _pw("TEST_USER_PASSWORD"), NEW_PW = _pw("TEST_NEW_PASSWORD");
 const sql = (q) => execFileSync("docker", ["exec", "fuelcenter-db", "psql", "-U", "fuelcenter", "-d", "fuelcenter", "-Atc", q]).toString().trim();
 const fails = []; const check = (name, cond, detail = "") => { console.log((cond ? "  ok   " : "  FAIL ") + name + (!cond && detail !== "" ? `   [${String(detail).slice(0, 300)}]` : "")); if (!cond) fails.push(name); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

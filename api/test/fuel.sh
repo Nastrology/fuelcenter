@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # End-to-end test of /api/fuel + /api/reports/ledger. Uses date 2030-01-01 and TEST users; cleanup.sh removes everything.
 set -u
+if [ -f "$(dirname "$0")/../../.env" ]; then set -a; . "$(dirname "$0")/../../.env" >/dev/null 2>&1; set +a; fi
+: "${TEST_USER_PASSWORD:?TEST_USER_PASSWORD belum di-set di .env}"
+: "${TEST_NEW_PASSWORD:?TEST_NEW_PASSWORD belum di-set di .env}"
 A=${API:-localhost:3100}; D=2030-01-01
 q() { docker exec fuelcenter-db psql -U fuelcenter -d fuelcenter -Atc "$1"; }
 J='content-type: application/json'
-HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync("Test-Pass-12345",10))')
+HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync(process.env.TEST_USER_PASSWORD,10))')
 bash "$(dirname "$0")/cleanup.sh" >/dev/null 2>&1
 q "insert into users (nrp,nama,role,mode,password_hash,wajib_ganti_password) values
   ('TEST001','T ADMIN','ADMIN','GENERAL','$HASH',false),
   ('TEST002','T FM A','FUELMAN','TRANSFER','$HASH',false),
   ('TEST003','T FM B','FUELMAN','TRANSFER','$HASH',false),
   ('TEST004','T RECV','SCM','RECEIVING','$HASH',false)" >/dev/null
-tok() { curl -s -H "$J" -d "{\"nrp\":\"$1\",\"password\":\"Test-Pass-12345\"}" $A/api/auth/login | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])'; }
+tok() { curl -s -H "$J" -d "{\"nrp\":\"$1\",\"password\":\"$TEST_USER_PASSWORD\"}" $A/api/auth/login | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])'; }
 TA=$(tok TEST001); T2=$(tok TEST002); T3=$(tok TEST003); T4=$(tok TEST004)
 post() { curl -s -w ' [%{http_code}]' -H "$J" -H "authorization: Bearer $1" -d "$3" $A/api/fuel/$2 | sed 's/"saved":\[.*\]/"saved":[...]/' | cut -c1-150; }
 

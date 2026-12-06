@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """E2E for FT flowmeter photos: upload awal/akhir, status, fetch back, validation, permissions."""
 import json, os, subprocess, sys, urllib.request, urllib.error, base64
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 fails = []
 def sql(q): return subprocess.check_output(["docker","exec","fuelcenter-db","psql","-U","fuelcenter","-d","fuelcenter","-Atc",q]).decode().strip()

@@ -3,7 +3,8 @@
 (Original docstring: E2E for the field-app sync (/sync). Payloads are built exactly like the app's bundle does (fuel-web app.js v9.5): text/plain JSON
 {key, events:[{eid,type,record,photoB64?}], ask, device} and {key, action:"config", ft}. Cleans up after itself.)"""
 import base64, glob, json, os, subprocess, sys, urllib.request, urllib.error
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 KEY = dict(l.strip().split("=", 1) for l in open(f"{ROOT}/.env") if "=" in l)["SYNC_KEYS"].split(",")[0]
 fails = []

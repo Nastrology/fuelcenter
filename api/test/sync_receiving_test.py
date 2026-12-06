@@ -6,7 +6,8 @@ Runs on the live DB like the other suites: TEST00x users, TESTJALUR 96, truck TS
 field rows use REAL dates (today WITA) and are removed by cleanup.sh through created_by = TEST user.
 Foto yang tersimpan dihapus eksplisit di finally (cleanup.sh tidak menghapus data/photos/<tahun>/<bulan>)."""
 import base64, datetime, json, os, random, subprocess, sys, urllib.request, urllib.error
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 ENV = dict(l.strip().split("=", 1) for l in open(f"{ROOT}/.env") if "=" in l)
 KEY = ENV["SYNC_KEYS"].split(",")[0]

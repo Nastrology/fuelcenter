@@ -16,7 +16,8 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 ROOT = __file__.rsplit("/api/test/", 1)[0]; fails = []
 SHOTS = f"{ROOT}/dist/dataunit-screens"; os.makedirs(SHOTS, exist_ok=True)
 TMP = "/tmp/dataunit-test"; os.makedirs(TMP, exist_ok=True)

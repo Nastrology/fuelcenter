@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """E2E for the admin menu: dashboard overview (needs attention) and user management (list, reset password, unlock, activate)."""
 import json, subprocess, sys, urllib.request
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 fails = []
 def sql(q): return subprocess.check_output(["docker","exec","fuelcenter-db","psql","-U","fuelcenter","-d","fuelcenter","-Atc",q]).decode().strip()
@@ -52,7 +53,7 @@ try:
     check("reset returns a one-time password (8+ chars, URL-safe) shown once", rs["ok"] and len(rr["password"]) >= 8 and rr["nrp"] == "TEST003" and rr["nama"] == "T TARGET" and all(c.isalnum() or c in "-_" for c in rr["password"]), rs)
     check("the old password no longer works", not login("TEST003")["ok"])
     ln = login("TEST003", rr["password"]); check("the new one works, is marked 'must change', and the lock is cleared", ln["ok"] and ln["result"]["wajib_ganti_password"] is True, ln)
-    cp = rpc("apiChangePassword", ln["result"]["token"], rr["password"], "Password-Baru-99"); check("user changes it at first login", cp["ok"] and login("TEST003", "Password-Baru-99")["ok"], cp)
+    cp = rpc("apiChangePassword", ln["result"]["token"], rr["password"], NEW_PW); check("user changes it at first login", cp["ok"] and login("TEST003", NEW_PW)["ok"], cp)
     check("an audit row records who reset whose password (no password inside)", sql("select count(*) from audit_log where aksi='reset_password' and record_id='TEST003' and data::text not like '%%%s%%'" % rr["password"]) == "1")
     r2 = rpc("apiUserReset", TA, "TEST003"); check("a second reset gives a different password", r2["ok"] and r2["result"]["password"] != rr["password"])
     for bad in ("NOPE", "", "APK-SYNC"):

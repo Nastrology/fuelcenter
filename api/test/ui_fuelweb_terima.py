@@ -10,7 +10,8 @@ SS6 login). SS6 login was proven in fase 0 step 0.2.
 Screenshots: dist/fuelweb-terima-screens/*.png"""
 import base64, json, os, subprocess, sys, time, urllib.request, urllib.error
 from playwright.sync_api import sync_playwright
-A = "http://localhost:3100"; PW = "Test-Pass-12345"
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"
 STAGING = "https://dl.nastrology.my.id/fuel-web-staging/"
 ROOT = __file__.rsplit("/api/test/", 1)[0]
 SHOTS = f"{ROOT}/dist/fuelweb-terima-screens"; os.makedirs(SHOTS, exist_ok=True)

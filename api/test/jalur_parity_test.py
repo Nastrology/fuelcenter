@@ -5,7 +5,8 @@ accepts a jalur: /api/fuel/init + admin settings, the page lists (web TRANSFER f
 save, web receiving save, ticked-fuelman receiving, transfer-prep (Transfer-mode login), field-app config + sync event, jalur-last, reports/dashboard rows.
 Everything is restored/removed afterwards (TESTJALUR 90, TEST users, TS-PAR-* rows)."""
 import json, os, subprocess, sys, urllib.request, urllib.error, urllib.parse, datetime
-A = "http://localhost:3100"; PW = "Test-Pass-12345"; ROOT = __file__.rsplit("/api/test/", 1)[0]
+from _testenv import TEST_USER_PASSWORD as PW, TEST_NEW_PASSWORD as NEW_PW
+A = "http://localhost:3100"; ROOT = __file__.rsplit("/api/test/", 1)[0]
 KEY = dict(l.strip().split("=", 1) for l in open(f"{ROOT}/.env") if "=" in l)["SYNC_KEYS"].split(",")[0]
 fails = []; J = "TESTJALUR 90"
 def sql(q): return subprocess.check_output(["docker","exec","fuelcenter-db","psql","-U","fuelcenter","-d","fuelcenter","-Atc",q]).decode().strip()

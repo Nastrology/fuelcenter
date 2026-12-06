@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # E2E: DATA UNIT, receiving formulas, doc-number rules, calibration copy, modes, tera auto-fill, ledger. Cleans up after itself.
 set -u
+if [ -f "$(dirname "$0")/../../.env" ]; then set -a; . "$(dirname "$0")/../../.env" >/dev/null 2>&1; set +a; fi
+: "${TEST_USER_PASSWORD:?TEST_USER_PASSWORD belum di-set di .env}"
+: "${TEST_NEW_PASSWORD:?TEST_NEW_PASSWORD belum di-set di .env}"
 A=${API:-localhost:3100}; D=2030-01-01
 q() { docker exec fuelcenter-db psql -U fuelcenter -d fuelcenter -Atc "$1"; }
 J='content-type: application/json'
-HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync("Test-Pass-12345",10))')
+HASH=$(cd "$(dirname "$0")/.." && node --input-type=module -e 'import b from "bcryptjs";console.log(b.hashSync(process.env.TEST_USER_PASSWORD,10))')
 bash "$(dirname "$0")/cleanup.sh" >/dev/null 2>&1
 # row counts before the test (after removing leftovers of earlier runs): check 25 compares against these, not against constants
 CNT_SQL="select (select count(*) from receivings)||' '||(select count(*) from transport_trucks)||' '||(select count(*) from users)||' '||(select count(*) from storages)||' '||(select count(*) from tera_points)||' '||(select count(*) from purchase_orders)||' '||(select count(*) from jalur)"
@@ -14,7 +17,7 @@ q "insert into users (nrp,nama,role,mode,password_hash,wajib_ganti_password) val
 q "insert into jalur (kode,nama,aktif,urut,transfer,bongkar) values ('TESTJALUR 1','TESTJALUR 1',true,901,true,true),('TESTJALUR 3','TESTJALUR 3',true,903,true,false),('TESTJALUR 4','TESTJALUR 4',true,904,true,true),('TESTJALUR1','TESTJALUR1',true,905,true,true) on conflict do nothing" >/dev/null
 q "insert into storages (kode,jenis,keterangan,aktif,urut) values ('TST9','FT','test',true,99);
    insert into tera_points values ('TST9',0,1000),('TST9',0.1,2000),('TST9',0.2,4567)" >/dev/null
-tok() { curl -s -H "$J" -d "{\"nrp\":\"$1\",\"password\":\"Test-Pass-12345\"}" $A/api/auth/login | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])'; }
+tok() { curl -s -H "$J" -d "{\"nrp\":\"$1\",\"password\":\"$TEST_USER_PASSWORD\"}" $A/api/auth/login | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])'; }
 TA=$(tok TEST001); T2=$(tok TEST002); T4=$(tok TEST004)
 call() { curl -s -w ' [%{http_code}]' -H "$J" -H "authorization: Bearer $1" -X "${4:-POST}" ${3:+-d "$3"} $A$2; }
 field() { python3 -c "import json,sys;d=json.load(sys.stdin);r=(d['saved'][0] if isinstance(d['saved'],list) else d['saved']) if 'saved' in d else d;print($1)" 2>/dev/null; }

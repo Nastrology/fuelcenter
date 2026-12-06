@@ -21,7 +21,7 @@ test("sapR1: unit from Order (before -1201) or from Text (before first dot)", ()
 });
 
 const M = P.buildMaster(
-  [{ id: "u1", kode_standar: "DA48121", jenis: "DUMP TRUCK", owner: "PPA", tipe: "AROCS" }, { id: "u2", kode_standar: "LV-1611", jenis: "LV", owner: "PPA", tipe: "HILUX" }],
+  [{ id: "u1", kode_standar: "DA48121", jenis: "DUMP TRUCK", owner: "PPA", tipe: "AROCS", kategori1: "Truck 40T", kategori2: "A2B" }, { id: "u2", kode_standar: "LV-1611", jenis: "LV", owner: "PPA", tipe: "HILUX", kategori1: "Lowboy", kategori2: "A2S" }],
   [{ seq: 1, alias: "DA48121", kode_standar: "DA48121", catatan: "" }, { seq: 2, alias: "da 48121 x", kode_standar: "DA48121", catatan: "alias" }, { seq: 3, alias: "LV1611", kode_standar: "LV-1611", catatan: "" }]);
 
 test("master lookup: alias (case/space-insensitive), '-120B' stripping, unknown", () => {
@@ -29,6 +29,7 @@ test("master lookup: alias (case/space-insensitive), '-120B' stripping, unknown"
   assert.equal(P.lookupStd("ZZ-120B", M), "ZZ"); assert.equal(P.lookupStd("", M), "");
   assert.equal(P.resolveUnit("da48121", M), "u1"); assert.equal(P.resolveUnit("LV1611", M), "u2"); assert.equal(P.resolveUnit("UNKNOWN", M), null);
   assert.equal(P.inMaster("DA48121", M), true); assert.equal(P.inMaster("NOPE", M), false);
+  assert.deepEqual([M.rows[0].kat1, M.rows[0].kat2, M.rows[2].kat1, M.rows[2].kat2], ["Truck 40T", "A2B", "Lowboy", "A2S"]);
 });
 
 test("recommend: similar codes ranked, junk gives nothing", () => {

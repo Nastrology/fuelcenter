@@ -1334,7 +1334,7 @@ var UPF=[
   note:['Wajib: UNIT, TANGGAL, HM','UNIT + TANGGAL sama = di-update (bukan dobel)','HM ≥ 0, satu angka di belakang koma','SUMBER: MANUAL atau LAPANGAN (kosong = MANUAL)','Unit belum terdaftar tetap disimpan, tampil di UNIT PROBLEM','TANGGAL format yyyy-mm-dd atau tanggal Excel biasa'],
   skipBadRows:true,   // bad rows are dropped in build() with a per-row reason; they must not disable the Upload button
   build:function(R){ var valid=[], skipped=[];
-    R.forEach(function(r,i){ var n=i+2, unit=String(r.UNIT==null?'':r.UNIT).trim();
+    R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||'').trim();   // header UNIT dinormalisasi jadi FT oleh fuNormKey (FU_ALIAS); kirim ke server sebagai UNIT
       if(!unit){ skipped.push({baris:n,unit:'',alasan:'UNIT wajib diisi'}); return; }
       if(!fuRealDate(r.TANGGAL)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (yyyy-mm-dd)'}); return; }
       var hm=r.HM;
@@ -1342,7 +1342,7 @@ var UPF=[
       if(typeof hm==='number'){ if(!isFinite(hm)||hm<0){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; } }
       else { var s=String(hm).trim();
         if(!/^[()\-+0-9.,\s]+$/.test(s)||/^\(.*\)$/.test(s)||s.charAt(0)==='-'){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; } }
-      valid.push(r); });
+      valid.push({UNIT:unit, TANGGAL:r.TANGGAL, HM:r.HM, SUMBER:r.SUMBER, FUEL_TRUCK:r.FUEL_TRUCK, LOKASI:r.LOKASI}); });
     var out=[{t:'HM',rows:valid}]; out.skipped=skipped; return out; },
   save:function(rows,prog){ return run('apiHmUpload',S.token,rows).then(function(res){ prog(rows.length);
     var errors=(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; });

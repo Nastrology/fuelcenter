@@ -13,6 +13,10 @@ THREE sources are supported, detected from app.js / index.html:
   It does NOT re-apply #0-#21.
 - V92B2: the live build 92b2a0d97a52 (the VDC83 output). Applies ONLY patch #23 (stop the direct SS6 refuel
   submit while BBM is held). It does NOT re-apply #0-#22.
+- V4B74: the live build 4b7465e6f858 (the V92B2 output). Applies ONLY patch #24 (hide the Penerimaan tab
+  unconditionally — the tab is separated out; receiving moves to its own link https://fuel.nastrology.my.id/terima).
+  It does NOT re-apply #0-#23. The fcTerima screen itself is untouched, so PERBAIKI from the Data-tab
+  PENERIMAAN history (which calls l("terima")) still opens the form.
 Every replacement must match exactly once, else nothing is written. The input dir is never modified.
 
 Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
@@ -68,7 +72,8 @@ V96 = 'Kn="9.6"' in s and 'fc-build" content="e84b7d635e37"' in idx
 V3A72 = 'Kn="9.6"' in s and 'fc-build" content="3a723d1cccac"' in idx
 VDC83 = 'Kn="9.6"' in s and 'fc-build" content="dc837cc94c66"' in idx
 V92B2 = 'Kn="9.6"' in s and 'fc-build" content="92b2a0d97a52"' in idx
-assert VENDOR or V96 or V3A72 or VDC83 or V92B2, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52"
+V4B74 = 'Kn="9.6"' in s and 'fc-build" content="4b7465e6f858"' in idx
+assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V4B74, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 4b7465e6f858"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -288,6 +293,22 @@ elif VDC83:
     irep('sw.js?v=dc837cc94c66', f'sw.js?v={BUILD}')
     irep('fc-build" content="dc837cc94c66"', f'fc-build" content="{BUILD}"')
     irep("var B='dc837cc94c66'", f"var B='{BUILD}'")
+elif V4B74:
+    # ---- V4B74: hide the Penerimaan tab unconditionally (patch #24) ----
+    # Source is the live 4b7465e6f858 build (already contains #0-#23). The Penerimaan tab is
+    # separated out of fuel-web: receiving now lives at its own link https://fuel.nastrology.my.id/terima
+    # (the original /terima form, also opened by the APK Penerimaan button). Only the tab bar changes:
+    # "terima" is skipped always, not just while fcHold(fc) is true. The #21 grey + alert code stays
+    # (unreachable now, harmless). The fcTerima screen itself is NOT removed, so PERBAIKI from the
+    # Data-tab PENERIMAAN history (which calls l("terima")) still opens the form. tahanPenerimaan,
+    # the admin toggle, the Data-tab history and the /sync receiving path are all untouched.
+    rep('uC.map(([p,m,h])=>{if(p==="terima"&&fcHold(fc))return null;let g=a===p;return ',
+        'uC.map(([p,m,h])=>{if(p==="terima")return null;let g=a===p;return ')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    irep('app.js?v=4b7465e6f858', f'app.js?v={BUILD}')
+    irep('sw.js?v=4b7465e6f858', f'sw.js?v={BUILD}')
+    irep('fc-build" content="4b7465e6f858"', f'fc-build" content="{BUILD}"')
+    irep("var B='4b7465e6f858'", f"var B='{BUILD}'")
 else:
     # ---- V92B2: stop the direct SS6 refuel submit while BBM is held (patch #23) ----
     # Source is the live 92b2a0d97a52 build (already contains #0-#22). Only the refuel submit is gated:

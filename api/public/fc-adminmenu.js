@@ -18,7 +18,7 @@ function dashAdminTiles(ov) {
   return T.map(function (t) { return '<div data-go="' + t[4] + '" style="cursor:pointer">' + kpi(esc(t[0]), esc(t[1]), esc(t[2]), t[3]) + '</div>'; }).join('');
 }
 var ADMIN_SHORTCUTS = [['fu-setting', 'JALUR & TANDON', 'Jalur, tandon, aplikasi lapangan'], ['fu-users', 'PENGGUNA', 'Reset password, buka kunci'], ['fu-db', 'DATABASE', 'Lihat semua tabel, unduh CSV'], ['upload', 'UPLOAD DATA', 'SS6 dan SAP'],
-  ['master', 'MASTER UNIT', 'Kode unit standar'], ['fu-master', 'STOCK AWAL', 'Stock awal & master storage'], ['fu-unit', 'DATA UNIT DT', 'Truk transportir dan kalibrasi']];
+  ['master', 'MASTER UNIT', 'Kode unit standar'], ['fu-master', 'STOCK AWAL', 'Stock awal & master storage'], ['fu-unit', 'UNIT TRANSPORTIR', 'Truk transportir dan kalibrasi']];
 function dashAdminShortcuts(modeOkFn) {
   return ADMIN_SHORTCUTS.filter(function (x) { return !modeOkFn || modeOkFn(x[0]); }).map(function (x) { return '<button data-go="' + x[0] + '">' + x[1] + '<small>' + x[2] + '</small></button>'; }).join('');
 }

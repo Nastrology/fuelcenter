@@ -37,7 +37,7 @@ function optGroups(sel){
  ("""<select id="tFrom">'+opt(allCodes(),r.DARI)+'</select>""", """<select id="tFrom">'+optGroups(r.DARI)+'</select>"""),
  ("""<select id="tTo">'+opt(allCodes(),r.KE||(ftCodes(false)[0]))+'</select>""", """<select id="tTo">'+optGroups(r.KE||(ftCodes(false)[0]))+'</select>"""),
  # 9. admin screen JALUR & TANDON: menu entry (admin-only), page registration, and lists that follow the admin's settings
- ('<button data-p="fu-unit" data-m="fuel">DATA UNIT DT</button>', '<button data-p="fu-unit" data-m="fuel">DATA UNIT DT</button><button data-p="fu-setting" data-m="fuel" class="adm">JALUR &amp; TANDON</button>'),
+ ('<button data-p="fu-unit" data-m="fuel">UNIT TRANSPORTIR</button>', '<button data-p="fu-unit" data-m="fuel">UNIT TRANSPORTIR</button><button data-p="fu-setting" data-m="fuel" class="adm">JALUR &amp; TANDON</button>'),
  ("'fu-jalur':pgJalur})[", "'fu-jalur':pgJalur,'fu-setting':pgSetting})["),
  ("return run('apiFuelInit',S.token).then(function(r){F.init=r; return r;}); }", "return run('apiFuelInit',S.token).then(function(r){F.init=r; try{applyJalur(r);}catch(e){} return r;}); }"),
  ("$('#tJL').addEventListener('input',fl.load);", "$('#tJL').addEventListener('input',fl.load); FCjalurTandon($('#tJL'),$('#tFrom'),!r.ID,!!r.DARI);"),

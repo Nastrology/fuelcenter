@@ -28,7 +28,7 @@ const setUpdated = (q) => putSetting(q, "UPDATED", makassarStamp());
 
 /* ---------- master + unit resolution ---------- */
 export async function loadMaster(q) {
-  const units = (await q.query("SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2 FROM units ORDER BY seq")).rows;
+  const units = (await q.query("SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif FROM units ORDER BY seq")).rows;
   const aliases = (await q.query("SELECT a.seq::int AS seq, a.alias, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq")).rows;
   return P.buildMaster(units, aliases);
 }
@@ -232,7 +232,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/master", auth(), wrap(async (_req, res) => {
-    res.json({ rows: (await loadMaster(pool)).rows.map((x) => [x.row, x.jenis, x.owner, x.type, x.alias, x.std, x.note, x.kat1, x.kat2]) });
+    res.json({ rows: (await loadMaster(pool)).rows.map((x) => [x.row, x.jenis, x.owner, x.type, x.alias, x.std, x.note, x.kat1, x.kat2, x.aktif]) });
   }));
   r.get("/recommend", auth(), wrap(async (req, res) => res.json({ rows: P.recommend(req.query.code, await loadMaster(pool), 6) })));
 
@@ -242,6 +242,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!alias || !std) return bad(res, "KODE UNIT SS6 & SAP dan KODE UNIT STANDAR wajib diisi.");
     const jenis = String(d.jenis || "").trim().toUpperCase(), owner = String(d.owner || "").trim().toUpperCase(), tipe = String(d.type || "").trim();
     const kat1 = String(d.kat1 || "").trim(), kat2 = String(d.kat2 || "").trim();
+    const aktif = (d.aktif === undefined || d.aktif === null || d.aktif === "") ? null
+      : (d.aktif === true || d.aktif === 1 || d.aktif === "1" || String(d.aktif).toLowerCase() === "true" || String(d.aktif).toLowerCase() === "aktif");
     const client = await pool.connect(); let out;
     try {
       await client.query("BEGIN");
@@ -252,13 +254,13 @@ export function presisiRouter({ pool, auth, wrap }) {
       if (d.row) { const dup = all.find((x) => x.seq !== target.seq && P.norm(x.alias) === ka); if (dup) throw new Bad(`Kode "${alias}" sudah dipakai di baris ${dup.seq}.`); }
       const isNew = !target;
       let unit = (await client.query("SELECT id FROM units WHERE upper(regexp_replace(trim(kode_standar),'\\s+',' ','g')) = $1", [P.norm(std)])).rows[0];
-      if (unit) await client.query("UPDATE units SET jenis=$2, owner=$3, tipe=$4, kategori1=$5, kategori2=$6 WHERE id=$1", [unit.id, jenis || null, owner || null, tipe || null, kat1 || null, kat2 || null]);
-      else unit = (await client.query("INSERT INTO units (kode_standar, jenis, owner, tipe, kategori1, kategori2) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [std, jenis || null, owner || null, tipe || null, kat1 || null, kat2 || null])).rows[0];
+      if (unit) await client.query("UPDATE units SET jenis=$2, owner=$3, tipe=$4, kategori1=$5, kategori2=$6, aktif=COALESCE($7, aktif) WHERE id=$1", [unit.id, jenis || null, owner || null, tipe || null, kat1 || null, kat2 || null, aktif]);
+      else unit = (await client.query("INSERT INTO units (kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7, true)) RETURNING id", [std, jenis || null, owner || null, tipe || null, kat1 || null, kat2 || null, aktif])).rows[0];
       const note = String(d.note || (isNew ? (P.norm(alias) === P.norm(std) ? "Sesuai kode standar" : "Nama beda, disamakan") : "")).trim();
       const row = target
         ? (await client.query("UPDATE unit_aliases SET alias=$2, unit_id=$3, catatan=$4 WHERE seq=$1 RETURNING seq::int AS seq", [target.seq, alias, unit.id, note || null])).rows[0]
         : (await client.query("INSERT INTO unit_aliases (alias, unit_id, catatan) VALUES ($1,$2,$3) RETURNING seq::int AS seq", [alias, unit.id, note || null])).rows[0];
-      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'unit_aliases',$3,$4)", [req.user.id, isNew ? "TAMBAH" : "UBAH", String(row.seq), { alias, std, jenis, owner, tipe, kat1, kat2 }]);
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'unit_aliases',$3,$4)", [req.user.id, isNew ? "TAMBAH" : "UBAH", String(row.seq), { alias, std, jenis, owner, tipe, kat1, kat2, aktif }]);
       await client.query("COMMIT"); out = { row: row.seq, isNew, leftUnit: target && target.unit_id !== unit.id ? target.unit_id : null };
     } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); if (e.code === "23505") return bad(res, `Kode "${alias}" sudah ada di master.`, 409); throw e; }
     finally { client.release(); }

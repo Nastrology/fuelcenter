@@ -81,20 +81,20 @@ export function sapR1(order, text) {
 
 /**
  * Master unit lookup built from DB rows, same semantics as buildMaster_:
- *  units   = [{ id, kode_standar, jenis, owner, tipe, kategori1, kategori2 }] in master order
+ *  units   = [{ id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif }] in master order
  *  aliases = [{ seq, alias, kode_standar, catatan }]   in master order (first alias wins per normalised code)
  */
 export function buildMaster(units, aliases) {
   const M = { alias: {}, info: {}, list: [], rows: [] };
   for (const u of units) {
     const ks = norm(u.kode_standar);
-    if (ks && !(ks in M.info)) { M.info[ks] = { id: u.id, c: u.kode_standar, j: u.jenis || "", o: u.owner || "", t: u.tipe || "", k1: u.kategori1 || "", k2: u.kategori2 || "" }; M.list.push(ks); }
+    if (ks && !(ks in M.info)) { M.info[ks] = { id: u.id, c: u.kode_standar, j: u.jenis || "", o: u.owner || "", t: u.tipe || "", k1: u.kategori1 || "", k2: u.kategori2 || "", ak: u.aktif !== false }; M.list.push(ks); }
   }
   for (const a of aliases) {
     const ka = norm(a.alias);
     if (ka && !(ka in M.alias)) M.alias[ka] = a.kode_standar;
     const info = M.info[norm(a.kode_standar)] || {};
-    M.rows.push({ row: a.seq, jenis: info.j || "", owner: info.o || "", type: info.t || "", alias: a.alias, std: a.kode_standar, note: a.catatan || "", kat1: info.k1 || "", kat2: info.k2 || "" });
+    M.rows.push({ row: a.seq, jenis: info.j || "", owner: info.o || "", type: info.t || "", alias: a.alias, std: a.kode_standar, note: a.catatan || "", kat1: info.k1 || "", kat2: info.k2 || "", aktif: info.ak !== false });
   }
   return M;
 }

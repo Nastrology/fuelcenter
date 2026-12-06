@@ -1200,15 +1200,15 @@ function unitForm(init,opts){
     modal(opts.title||'Update Unit',
       (opts.info?'<div class="info">'+opts.info+'</div>':'')+
       '<div class="rec" id="recBox"'+(opts.noRec?' style="display:none"':'')+'><h4>Rekomendasi dari kode yang sudah pernah di-update</h4><div id="recList" class="empty">Mencari kode yang mirip…</div></div>'+
-      '<div class="grid5">'+f('fJ','JENIS UNIT',init.jenis,'dlJ')+f('fO','OWNER',init.owner,'dlO')+f('fT','TYPE/MODEL UNIT',init.type)+f('fA','KODE UNIT SS6 & SAP',init.alias)+f('fS','KODE UNIT STANDAR',init.std,'dlS','kode yang dipakai di Master Unit')+f('fK1','KATEGORI 1',init.kat1,'dlK1')+f('fK2','KATEGORI 2',init.kat2,'dlK2')+'</div>'+
+      '<div class="grid5">'+f('fJ','JENIS UNIT',init.jenis,'dlJ')+f('fO','OWNER',init.owner,'dlO')+f('fT','TYPE/MODEL UNIT',init.type)+f('fA','KODE UNIT SS6 & SAP',init.alias)+f('fS','KODE UNIT STANDAR',init.std,'dlS','kode yang dipakai di Master Unit')+f('fK1','KATEGORI 1',init.kat1,'dlK1')+f('fK2','KATEGORI 2',init.kat2,'dlK2')+'</div>'+'<div class="field"><label for="fA3">STATUS</label><select id="fA3"><option value="1">Aktif</option><option value="0">Tidak Aktif</option></select></div>'+
       '<div class="field"><label for="fN">CATATAN PENYESUAIAN</label><input id="fN" value="'+esc(init.note||'')+'" placeholder="opsional, mis. Nama beda di SAP"></div>'+
       '<div class="hint" id="stdHint"></div>'+dl('dlJ',js)+dl('dlO',os)+dl('dlS',std)+dl('dlK1',k1s)+dl('dlK2',k2s),
       '<button class="btn ghost" data-close>Batal</button><button class="btn" id="fSave">Simpan ke Master Unit</button>');
     var hint=function(){var k=$('#fS').value.trim().toUpperCase(); var r=std[k];
       $('#stdHint').innerHTML=!k?'Isi KODE UNIT STANDAR. Kalau sama dengan kode yang sudah ada, unit ini digabung jadi 1 unit di Master Unit.':
         (r?'✔ Kode standar <b>'+esc(k)+'</b> sudah ada ('+esc(r[1]||'-')+' · '+esc(r[2]||'-')+'). Kode <b>'+esc($('#fA').value)+'</b> akan digabung ke unit ini.':'➕ Kode standar baru — akan jadi unit baru di Master Unit.');};
-    $('#fS').addEventListener('input',function(){var r=std[this.value.trim().toUpperCase()]; if(r){ if(!$('#fJ').value) $('#fJ').value=r[1]; if(!$('#fO').value) $('#fO').value=r[2]; if(!$('#fT').value) $('#fT').value=r[3]; if(!$('#fK1').value) $('#fK1').value=r[7]||''; if(!$('#fK2').value) $('#fK2').value=r[8]||''; } hint();});
-    $('#fA').addEventListener('input',hint); hint();
+    $('#fS').addEventListener('input',function(){var r=std[this.value.trim().toUpperCase()]; if(r){ if(!$('#fJ').value) $('#fJ').value=r[1]; if(!$('#fO').value) $('#fO').value=r[2]; if(!$('#fT').value) $('#fT').value=r[3]; if(!$('#fK1').value) $('#fK1').value=r[7]||''; if(!$('#fK2').value) $('#fK2').value=r[8]||''; $('#fA3').value=(r[9]===false?'0':'1'); } hint();});
+    $('#fA').addEventListener('input',hint); hint(); $('#fA3').value=(init.aktif===false)?'0':'1';
     if(!opts.noRec) run('apiRecommend',S.token,init.alias).then(function(rec){
       $('#recList').innerHTML=!rec.length?'<div class="empty">Tidak ada kode yang mirip. Isi manual sebagai unit baru.</div>':
         '<table><thead><tr><th>KODE UNIT SS6 & SAP</th><th>KODE UNIT STANDAR</th><th>JENIS</th><th>OWNER</th><th>TYPE</th><th></th></tr></thead><tbody>'+rec.map(function(r,i){
@@ -1218,7 +1218,7 @@ function unitForm(init,opts){
         $('#fJ').value=r.jenis||''; $('#fO').value=r.owner||''; $('#fT').value=r.type||''; $('#fS').value=r.std; if(!$('#fN').value) $('#fN').value='Nama beda, disamakan ke '+r.std; hint(); toast('Rekomendasi dipakai: '+r.std);};});
     }).catch(function(e){$('#recList').innerHTML='<div class="err">'+esc(e.message)+'</div>';});
     $('#fSave').onclick=function(){
-      var d={jenis:$('#fJ').value,owner:$('#fO').value,type:$('#fT').value,alias:$('#fA').value,std:$('#fS').value,note:$('#fN').value,kat1:$('#fK1').value,kat2:$('#fK2').value,row:init.row||null};
+      var d={jenis:$('#fJ').value,owner:$('#fO').value,type:$('#fT').value,alias:$('#fA').value,std:$('#fS').value,note:$('#fN').value,kat1:$('#fK1').value,kat2:$('#fK2').value,aktif:$('#fA3').value==='1',row:init.row||null};
       if(!d.alias.trim()||!d.std.trim()){toast('KODE UNIT SS6 & SAP dan KODE UNIT STANDAR wajib diisi');return;}
       this.disabled=true;
       run('apiSaveUnit',S.token,d).then(function(r){
@@ -1244,12 +1244,12 @@ function pgMaster(){
 }
 function renderMaster(){
   var q=($('#mQ').value||'').trim().toUpperCase(), adm=S.user.role==='ADMIN';
-  var rows=S.master.filter(function(r){return !q||(r.slice(1).join(' ').toUpperCase().indexOf(q)>=0);});
-  $('#mTbl').innerHTML='<table><thead><tr><th>Baris</th><th>JENIS UNIT</th><th>OWNER</th><th>TYPE/MODEL UNIT</th><th>KODE UNIT SS6 & SAP</th><th>KODE UNIT STANDAR</th><th>KATEGORI 1</th><th>KATEGORI 2</th><th>CATATAN</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody>'+
-   rows.slice(0,600).map(function(r){return '<tr><td class="c num">'+r[0]+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td><td class="mono">'+esc(r[4])+'</td><td class="mono"><b>'+esc(r[5])+'</b></td><td>'+esc(r[7]||'')+'</td><td>'+esc(r[8]||'')+'</td><td>'+esc(r[6])+'</td>'+(adm?'<td class="c"><button class="btn ghost sm" data-m="'+r[0]+'">Edit</button></td>':'')+'</tr>';}).join('')+
+  var rows=S.master.filter(function(r){var hay=(r.slice(1).join(' ')+' '+(r[9]===false?'Tidak Aktif':'Aktif')).toUpperCase(); return !q||hay.indexOf(q)>=0;});
+  $('#mTbl').innerHTML='<table><thead><tr><th>Baris</th><th>JENIS UNIT</th><th>OWNER</th><th>TYPE/MODEL UNIT</th><th>KODE UNIT SS6 & SAP</th><th>KODE UNIT STANDAR</th><th>KATEGORI 1</th><th>KATEGORI 2</th><th>AKTIF</th><th>CATATAN</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody>'+
+   rows.slice(0,600).map(function(r){return '<tr><td class="c num">'+r[0]+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td><td class="mono">'+esc(r[4])+'</td><td class="mono"><b>'+esc(r[5])+'</b></td><td>'+esc(r[7]||'')+'</td><td>'+esc(r[8]||'')+'</td><td class="c">'+(r[9]===false?chip('Tidak Aktif','bad'):chip('Aktif','ok'))+'</td><td>'+esc(r[6])+'</td>'+(adm?'<td class="c"><button class="btn ghost sm" data-m="'+r[0]+'">Edit</button></td>':'')+'</tr>';}).join('')+
    '</tbody></table>'+(rows.length>600?'<div class="note">Menampilkan 600 dari '+rows.length+' baris. Persempit pencarian.</div>':'');
   $('#mTbl').querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){var r=S.master.filter(function(x){return x[0]===Number(b.dataset.m);})[0];
-    unitForm({row:r[0],jenis:r[1],owner:r[2],type:r[3],alias:r[4],std:r[5],note:r[6],kat1:r[7],kat2:r[8]},{title:'Edit Unit · baris '+r[0],noRec:true,onSaved:function(){if(S.page==='master') render();}});};});
+    unitForm({row:r[0],jenis:r[1],owner:r[2],type:r[3],alias:r[4],std:r[5],note:r[6],kat1:r[7],kat2:r[8],aktif:r[9]},{title:'Edit Unit · baris '+r[0],noRec:true,onSaved:function(){if(S.page==='master') render();}});};});
 }
 function bindMaster(){ $('#mQ').oninput=renderMaster; renderMaster();
   var a=$('#mAdd'); if(a) a.onclick=function(){unitForm({},{title:'Tambah Unit',noRec:true,onSaved:function(){if(S.page==='master') render();}});}; }

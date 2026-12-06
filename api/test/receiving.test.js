@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeReceiving, cleanReceiving } from "../src/receiving.js";
+import { computeReceiving, cleanReceiving, saveReceiving } from "../src/receiving.js";
 import { teraCode, teraQty, teraFill, teraTable } from "../src/tera.js";
 import { toNum, toTime, Bad } from "../src/util.js";
 
@@ -34,6 +34,14 @@ test("cleanReceiving: aliases, 'not sent = unchanged', formats", () => {
   assert.throws(() => cleanReceiving({ jam_start: "25:00" }), Bad);
   assert.throws(() => cleanReceiving({ kapasitas: "abc" }), Bad);
   assert.throws(() => cleanReceiving({ tanggal: "2026-13-40" }), Bad);
+});
+
+test("saveReceiving refuses new receivings while the admin hold is on", async () => {
+  const rec = { no_dokumen: "HOLD-1", tanggal: "2026-12-06", shift: 1 };
+  const held = { query: async (sql) => ({ rows: sql.includes("APP_CFG") ? [{ value: { tahanPenerimaan: true } }] : [] }) };
+  await assert.rejects(() => saveReceiving(held, rec, { id: "u1" }, {}), /ditahan/);
+  const open = { query: async (sql) => ({ rows: sql.includes("APP_CFG") ? [{ value: {} }] : [] }) };
+  await assert.rejects(() => saveReceiving(open, rec, { id: "u1" }, {}), /STORAGE/);   // passes the hold, fails later on the missing storage
 });
 
 test("number and time parsing", () => {

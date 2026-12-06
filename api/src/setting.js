@@ -106,7 +106,7 @@ export function settingRouter({ pool, auth, wrap }) {
       const m = (s) => +s.split(":")[0] * 60 + +s.split(":")[1];
       if (m(s1) >= m(s2)) throw new Bad("Jam mulai shift 1 harus lebih awal dari shift 2 (shift 2 berlangsung sampai shift 1 hari berikutnya).");
       // keep the other stored keys (maksMajuJam / maksMundurHari, sync.js clock limits): this form does not show them
-      const cfg = { ...cur, toleransi: tol, jedaKembar: jd, blokirKembar: b.blokirKembar === undefined ? cur.blokirKembar : flag(b.blokirKembar, false), shift: { s1, s2 } };
+      const cfg = { ...cur, toleransi: tol, jedaKembar: jd, blokirKembar: b.blokirKembar === undefined ? cur.blokirKembar : flag(b.blokirKembar, false), tahanPenerimaan: b.tahanPenerimaan === undefined ? cur.tahanPenerimaan : flag(b.tahanPenerimaan, false), shift: { s1, s2 } };
       await putSetting(pool, "APP_CFG", cfg);
       await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { APP_CFG: cfg }]);
       res.json(await appCfg(pool));

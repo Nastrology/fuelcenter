@@ -199,6 +199,7 @@ function pgSetting() {
       '<div class="tf-sec"><div class="tf-lb">Pengaturan yang dibaca aplikasi dan server</div><div class="tf-g3">' +
         fldH('apTol', 'Toleransi flowmeter vs tera (%)', c.toleransi, { num: 1 }) + fldH('apS1', 'Shift 1 mulai (JJ:MM)', s.s1 || '', { ph: '05:00' }) + fldH('apS2', 'Shift 2 mulai (JJ:MM)', s.s2 || '', { ph: '17:00' }) + '</div>' +
       '<div class="tf-g3 mt">' + fldH('apJd', 'Jeda deteksi kembar (menit)', c.jedaKembar, { num: 1 }) + segH('apBk', 'Blokir kiriman kembar', [['1', 'Ya'], ['0', 'Tidak']], c.blokirKembar ? '1' : '0') + '<div class="field"><label>&nbsp;</label><button class="btn" id="apSave">Simpan</button></div></div>' +
+      '<div class="tf-g3 mt">' + segH('apHold', 'Tahan input penerimaan', [['1', 'Ya'], ['0', 'Tidak']], c.tahanPenerimaan ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Bila Ya: tab Penerimaan di aplikasi lapangan nonaktif, dan server menolak semua input penerimaan baru dari web dan aplikasi. Data lama tetap bisa dilihat dan diedit.</p></div></div>' +
       '<p class="mu mt">Shift menentukan tanggal dan shift transfer dari jam di HP. Sebelum jam mulai shift 1, transfer dicatat sebagai shift 2 hari sebelumnya.</p></div>' +
       '<div class="tf-sec"><div class="tf-lb">Kiriman dari aplikasi</div><p class="mu">' + esc(k.events || 0) + ' event diterima · <b>' + esc(k.errors || 0) + '</b> tidak bisa diterapkan · ' + esc(k.notes || 0) + ' dengan catatan · ' + esc(k.devices || 0) + ' HP' + (k.last ? ' · terakhir ' + esc(k.last) : '') + '</p>' +
         ((d.problems || []).length ? '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Waktu</th><th>Jenis</th><th>Petugas</th><th>FT</th><th>Jalur</th><th>Masalah</th></tr></thead><tbody>' + settingProblemRows(d.problems) + '</tbody></table></div>'
@@ -206,7 +207,7 @@ function pgSetting() {
     $('#apBox').querySelectorAll('.seg').forEach(function (sg) { sg.onclick = function (e) { var bt = e.target.closest('button'); if (!bt) return; sg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === bt); }); var hi = $('#' + sg.dataset.for); if (hi) hi.value = bt.dataset.v; }; });
     $('#apSave').onclick = function () {
       var b = this; b.disabled = true;
-      run('apiSettingAppSave', S.token, { toleransi: $('#apTol').value, jedaKembar: $('#apJd').value, blokirKembar: $('#apBk').value, shift: { s1: $('#apS1').value, s2: $('#apS2').value } })
+      run('apiSettingAppSave', S.token, { toleransi: $('#apTol').value, jedaKembar: $('#apJd').value, blokirKembar: $('#apBk').value, tahanPenerimaan: $('#apHold').value, shift: { s1: $('#apS1').value, s2: $('#apS2').value } })
         .then(function () { toast('Pengaturan aplikasi tersimpan'); b.disabled = false; return loadApp(); })
         .catch(function (e) { b.disabled = false; toast('⚠ ' + e.message, 5000); });
     };

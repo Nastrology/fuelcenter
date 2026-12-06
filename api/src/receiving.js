@@ -3,6 +3,7 @@
 import { Router } from "express";
 import { Bad, isDate, toNum, toTime, code, text, uuidRe, makassarToday } from "./util.js";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
+import { appCfg } from "./appcfg.js";
 
 export const STAFF = ["ADMIN", "SCM", "GL"];   // accounts that may write receivings / DATA UNIT (VIEWER incl. APK-SYNC: read-only)
 
@@ -161,6 +162,9 @@ export async function saveReceiving(client, rec, user, { field = false, cek = fa
   if (field && byDoc) throw new Forbidden(`No dokumen ${o.no_dokumen} sudah ada (diinput ${byDoc.tanggal}). Penerimaan yang sudah ada hanya bisa diubah admin.`);
   if (old && byDoc && byDoc.id !== old.id) throw new Bad(`No dokumen ${o.no_dokumen} sudah dipakai penerimaan lain.`);
   if (!old && byDoc) old = byDoc;
+  // Tahan penerimaan (admin, APP_CFG.tahanPenerimaan): input BARU ditolak dari web dan aplikasi (/sync);
+  // edit data lama tetap bisa (review admin). Cek (?cek=1) ikut ditolak — form memang tidak bisa lanjut.
+  if (!old && (await appCfg(client)).tahanPenerimaan) throw new Forbidden("Penerimaan sedang ditahan oleh admin. Input penerimaan baru tidak bisa disimpan sekarang.");
   let truckId = old ? old.truck_id : null, calib = old ? { t2_depan: old.t2_depan, t2_belakang: old.t2_belakang, kepekaan_depan: old.kepekaan_depan, kepekaan_belakang: old.kepekaan_belakang } : {};
   if ("nopol" in o && o.nopol) {
     const t = (await client.query("SELECT * FROM transport_trucks WHERE nopol=$1", [o.nopol])).rows[0];

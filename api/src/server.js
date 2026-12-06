@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { fuelRouter, toLedgerInput, ledger } from "./fuel.js";
 import { unitsRouter, glRoute, canEnterReceiving } from "./receiving.js";
+import { appCfg } from "./appcfg.js";
 import { reportRouter } from "./report_routes.js";
 import { rpcRouter } from "./rpc.js";
 import { presisiRouter } from "./presisi.js";
@@ -176,7 +177,7 @@ app.post("/api/auth/exchange", wrap(async (req, res) => {
   forgetExchFail("ip:" + ip, hit);
   clearExchFails("nrp:" + v.nrp);
   await pool.query("INSERT INTO audit_log (user_id, aksi, data) VALUES ($1,'login',$2)", [u.id, { via: "SS6-TOKEN" }]);
-  res.json({ token: sign(u, mode), user: { nrp: u.nrp, nama: u.nama, jabatan: u.jabatan, role: u.role, mode, boleh_terima: u.boleh_terima, terima: canEnterReceiving({ ...u, mode }) } });
+  res.json({ token: sign(u, mode), user: { nrp: u.nrp, nama: u.nama, jabatan: u.jabatan, role: u.role, mode, boleh_terima: u.boleh_terima, terima: canEnterReceiving({ ...u, mode }), tahanPenerimaan: (await appCfg(pool)).tahanPenerimaan } });
 }));
 
 app.post("/api/auth/change-password", auth(), wrap(async (req, res) => {

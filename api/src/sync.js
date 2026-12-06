@@ -445,7 +445,7 @@ export async function buildConfig(pool, ft) {
     for (let i = 0; i < v.length; i++) if (v[i] === undefined) v[i] = null;
     teraWide[kode.toUpperCase()] = { s: -(koef ? koef.k : 0), d: 0.1, v };       // liters at cm = s + i*d  (our table adds the coefficient to the sounding)
   }
-  return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
+  return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
 }
 
 /* ---------- limits (in memory, per client address) ---------- */

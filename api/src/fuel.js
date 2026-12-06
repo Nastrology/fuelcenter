@@ -240,7 +240,7 @@ export async function toLedgerInput(pool) {
   const q = (s) => pool.query(s).then((x) => x.rows);
   const [trf, rec, ft, snd, lok, awal, sto] = await Promise.all([
     q("SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir FROM transfers WHERE deleted_at IS NULL"),
-    q("SELECT r.tanggal,r.shift,r.storage,r.flow_awal,r.flow_akhir,r.no_po,upper(po.supplier) AS supplier FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po WHERE r.deleted_at IS NULL"),
+    q("SELECT r.tanggal,r.shift,r.storage,r.transportir,r.flow_awal,r.flow_akhir,r.no_po,upper(po.supplier) AS supplier FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po WHERE r.deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,pengisian,ft,transfer_in,flow_awal,flow_akhir,groundtest,transfer_out,sounding,sounding_qty,keterangan FROM ft_reports WHERE deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,storage,sounding,qty,temp,terima_lain,keluar_lain,keterangan FROM fs_soundings WHERE deleted_at IS NULL"),
     q("SELECT tanggal,shift,ft,lokasi FROM ft_locations WHERE deleted_at IS NULL"),

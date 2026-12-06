@@ -35,6 +35,8 @@ export function devBefore(entry, d, shift) {
 
 const dec = (dev, prev) => (dev === "" ? "" : dev - (prev === "" ? 0 : prev));
 const supplierOf = (p) => code(p.SUPPLIER) || "LAINNYA";
+/** Monthly penerimaan split: by TRANSPORTIR from the PENERIMAAN menu, not the PO supplier. */
+const transporterOf = (p) => code(p.TRANSPORTIR) || "LAINNYA";
 
 /** Grid of FT reports and maintank soundings for one day + shift. */
 export function grid(D, L, day, shift) {
@@ -111,7 +113,7 @@ export function monthly(D, L, month, ss6, ss6s) {
     let awal = 0, aktual = 0, nAkt = 0;
     D.sto.forEach((st) => { const r = sum(L[st.kode], d); if (!r) return; awal += r.awal; if (r.qty !== "") { aktual += r.qty; nAkt++; } });
     const sup = {}; SUPPLIERS.forEach((x) => { sup[x] = 0; });
-    D.pen.forEach((p) => { if (p.TANGGAL === d) { const k = supplierOf(p); sup[k] = (sup[k] || 0) + flowQty(p.START_FLOW, p.END_FLOW); } });
+    D.pen.forEach((p) => { if (p.TANGGAL === d) { const k = transporterOf(p); sup[k] = (sup[k] || 0) + flowQty(p.START_FLOW, p.END_FLOW); } });
     const terima = Object.keys(sup).reduce((a, k) => a + sup[k], 0);
     const keluar = {}; let totKeluar = 0;
     ftCodes.forEach((c) => { const v = ss6[d + "|" + c] || 0; keluar[c] = v; totKeluar += v; perFt[c].ss6 += v; });

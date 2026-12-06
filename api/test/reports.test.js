@@ -7,8 +7,9 @@ const d = "2030-01-01";
 const D = {
   sto: [{ kode: "FS11", jenis: "MAINTANK", aktif: true }, { kode: "2505", jenis: "FT", aktif: true }],
   awal: [{ STORAGE: "FS11", TANGGAL: d, QTY: 10000 }, { STORAGE: "2505", TANGGAL: d, QTY: 0 }],
-  pen: [{ TANGGAL: d, SHIFT: 1, STORAGE: "FS11", START_FLOW: 0, END_FLOW: 5000, SUPPLIER: "PPN" },
-        { TANGGAL: d, SHIFT: 2, STORAGE: "FS11", START_FLOW: 0, END_FLOW: 1000, SUPPLIER: "BIB" }],
+  // TRANSPORTIR differs from SUPPLIER on purpose: monthly splits penerimaan by transportir, closing by supplier.
+  pen: [{ TANGGAL: d, SHIFT: 1, STORAGE: "FS11", START_FLOW: 0, END_FLOW: 5000, SUPPLIER: "PPN", TRANSPORTIR: "SADP" },
+        { TANGGAL: d, SHIFT: 2, STORAGE: "FS11", START_FLOW: 0, END_FLOW: 1000, SUPPLIER: "BIB", TRANSPORTIR: "PPI" }],
   trf: [{ TANGGAL: d, SHIFT: 1, PENGISIAN: 1, DARI: "FS11", KE: "2505", START_FLOW: 0, END_FLOW: 2000 },
         { TANGGAL: d, SHIFT: 2, PENGISIAN: 1, DARI: "FS11", KE: "2505", START_FLOW: 0, END_FLOW: 500 }],
   ft: [{ TANGGAL: d, SHIFT: 1, PENGISIAN: 1, FT: "2505", FLOW_AWAL: 0, FLOW_AKHIR: 1500, SOUNDING_QTY: 520, GROUNDTEST: 0 },
@@ -39,6 +40,7 @@ test("monthly: book from SS6 usage, validation flowmeter vs SS6 per shift", () =
   const m = R.monthly(D, Lm, m0, { [d + "|2505"]: 1800 }, { [d + "|1"]: 1100, [d + "|2"]: 700 });
   const r1 = m.rows[0];
   assert.deepEqual([r1.awal, r1.terima, r1.totKeluar, r1.akhir, r1.dev], [10000, 6000, 1800, 14200, ""]);
+  assert.deepEqual([r1.sup.SADP, r1.sup.PPI, r1.sup.PPN, r1.sup.BIB], [5000, 1000, 0, 0]);   // monthly splits by TRANSPORTIR, not SUPPLIER
   assert.equal(m.rows[1].awal, 14200);                         // next day opens at previous closing
   assert.deepEqual([m.validasi[0].f1, m.validasi[0].s1, m.validasi[0].f2, m.validasi[0].s2], [1500, 1100, 400, 700]);
   assert.deepEqual(m.perFt[0], { kode: "2505", flow: 1900, ss6: 1800 });

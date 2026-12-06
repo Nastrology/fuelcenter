@@ -426,7 +426,7 @@ export async function processEvent(pool, ev, ctx0) {
     if (foto) await client.query("UPDATE sync_events SET diproses=now(), error=$2, catatan=$3, foto_path=$4, payload=$5 WHERE eid=$1", [eid, error, error ? null : note, foto, { type, record: rec }]);
     else await client.query("UPDATE sync_events SET diproses=now(), error=$2, catatan=$3, payload=$4 WHERE eid=$1", [eid, error, error ? null : note, { type, record: rec }]);
     await client.query("COMMIT");
-    return error ? { ack: true, error } : { ack: true, queued: queuedEid };
+    return error ? { ack: true, error } : (queuedEid ? { ack: true, queued: queuedEid } : { ack: true });
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;

@@ -16,7 +16,7 @@ async function loadMasterSla(pool) {
   return buildMaster(units, aliases);
 }
 /** GENERAL mode only: ADMIN/SCM/GL/VIEWER pass, TRANSFER/RECEIVING get 403 (§8 v1, plan §7.2). */
-const generalOnly = (req, res) => {
+export const generalOnly = (req, res) => {
   if (req.user.mode !== "GENERAL") { res.status(403).json({ error: "Menu ini hanya untuk Mode General." }); return false; }
   return true;
 };
@@ -30,17 +30,23 @@ async function slaMeta(pool) {
   const upd = (await pool.query("SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches")).rows[0];
   return { months: (m.months || []).sort(), min: m.mn, max: m.mx, updated: upd.u || null };
 }
-/** from/to defaults: the full data range, capped at MAX_RANGE days ending at max. */
-function defaultRange(meta) {
-  let to = meta.max || makassarToday(), from = meta.min || to;
-  const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
-  if (days > MAX_RANGE) { const d = new Date(Date.parse(to) - (MAX_RANGE - 1) * 86400000); from = d.toISOString().slice(0, 10); }
-  return { from, to };
-}
 const cleanRow = (r) => {
   const { unitNorm, isDispenser, ...out } = r;
   return out;
 };
+
+/** Validate the /sla/range query (gran D/W/M, shift 1/2/empty, to >= from, max 93 days,
+ *  from/to must be YYYY-MM-DD). Returns an Indonesian error message, or null when valid. */
+export function validateSlaRangeQuery(q) {
+  const { from, to, gran = "D", shift = "" } = q || {};
+  if (!isDate(from) || !isDate(to)) return "from and to (YYYY-MM-DD) required";
+  if (to < from) return "to harus >= from";
+  const re = rangeError(from, to, MAX_RANGE);
+  if (re) return re;
+  if (!["D", "W", "M"].includes(gran)) return "gran harus D, W, atau M";
+  if (shift !== "" && !["1", "2"].includes(String(shift))) return "shift harus 1, 2, atau kosong";
+  return null;
+}
 
 /** SS6 / SAP per FT, as the old _REKAP_FT / _REKAP_FT_SHIFT sheets (validated against the workbook: 341 + 613 rows, 0 diff). */
 export async function loadRekap(pool, from, to) {
@@ -132,11 +138,8 @@ export function reportRouter({ pool, auth, wrap }) {
   r.get("/sla/range", auth(), wrap(async (req, res) => {
     if (!generalOnly(req, res)) return;
     let { from, to, gran = "D", kat1 = "", kat2 = "", jenis = "", owner = "", model = "", shift = "", ft = "", q = "", onlyHm = "" } = req.query;
-    if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
-    if (to < from) return bad(res, "to harus >= from");
-    if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
-    if (!["D", "W", "M"].includes(gran)) return bad(res, "gran harus D, W, atau M");
-    if (shift !== "" && !["1", "2"].includes(String(shift))) return bad(res, "shift harus 1, 2, atau kosong");
+    const vErr = validateSlaRangeQuery(req.query);
+    if (vErr) return bad(res, vErr);
     const [ss6, hm, master, meta] = await Promise.all([
       pool.query(S1_SQL, [from, to]).then((x) => x.rows),
       pool.query(S2_SQL, [from, to]).then((x) => x.rows),
@@ -145,12 +148,7 @@ export function reportRouter({ pool, auth, wrap }) {
     const out = SLA.computeRange(ss6, hm, master, { from, to, gran, shift: String(shift || ""), ft: String(ft || "") });
     // master-dimension filters + search + onlyHm apply to the computed rows (kat1/kat2 groups:
     // "" = any, "(tanpa kategori)" = empty value, "(belum terdaftar)" = unit_id null)
-    const dimMatch = (want, value, terdaftar) => {
-      if (!want) return true;
-      if (want === "(belum terdaftar)") return !terdaftar;
-      if (want === "(tanpa kategori)") return !value;
-      return value === want;
-    };
+    const dimMatch = SLA.dimMatch;
     const qn = SLA.normUnit(q);
     let rows = out.rows.filter((x) => {
       if (!dimMatch(kat1, x.kat1, x.terdaftar)) return false;
@@ -167,9 +165,8 @@ export function reportRouter({ pool, auth, wrap }) {
   }));
   r.get("/sla/unit/:unit/transactions", auth(), wrap(async (req, res) => {
     if (!generalOnly(req, res)) return;
-    const meta = await slaMeta(pool);
     let { from, to } = req.query;
-    if (!isDate(from) || !isDate(to)) ({ from, to } = defaultRange(meta));
+    if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
     if (to < from) return bad(res, "to harus >= from");
     if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
     const page = Math.max(1, parseInt(req.query.page, 10) || 1), perPage = 100;
@@ -201,9 +198,8 @@ export function reportRouter({ pool, auth, wrap }) {
   }));
   r.get("/sla/unit/:unit", auth(), wrap(async (req, res) => {
     if (!generalOnly(req, res)) return;
-    const meta = await slaMeta(pool);
     let { from, to } = req.query;
-    if (!isDate(from) || !isDate(to)) ({ from, to } = defaultRange(meta));
+    if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
     if (to < from) return bad(res, "to harus >= from");
     if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
     const want = SLA.normUnit(decodeURIComponent(req.params.unit));

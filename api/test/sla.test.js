@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as S from "../src/sla.js";
 import { buildMaster } from "../src/presisi_core.js";
+import { validateSlaRangeQuery, generalOnly } from "../src/report_routes.js";
 
 const rec = (tgl, jam, tid, vol, hm, fromHm = false) =>
   ({ key: `${tgl} ${jam} ${tid}`, tgl, vol, hm, fromHm });
@@ -169,5 +170,96 @@ test("periodKey in the browser matches the server (same function, two places —
   for (const [tgl, gran, want] of [["2026-12-05", "D", "2026-12-05"], ["2026-12-05", "W", "2026-11-30"], ["2026-12-07", "W", "2026-12-07"], ["2026-12-05", "M", "2026-12"]]) {
     assert.equal(browserFn(tgl, gran), want);
     assert.equal(S.periodKey(tgl, gran), want);
+  }
+});
+
+/* ---------- review fixes F9 (Dashboard Daily v2) ---------- */
+
+test("validateSlaRangeQuery: gran/shift/93-day/to<from errors, valid -> null (F9a)", () => {
+  const base = { from: "2026-12-01", to: "2026-12-05" };
+  assert.equal(validateSlaRangeQuery(base), null);
+  assert.equal(validateSlaRangeQuery({ ...base, gran: "X" }), "gran harus D, W, atau M");
+  assert.equal(validateSlaRangeQuery({ ...base, shift: "3" }), "shift harus 1, 2, atau kosong");
+  assert.equal(validateSlaRangeQuery({ ...base, shift: "1" }), null);
+  assert.equal(validateSlaRangeQuery({ from: "2026-09-01", to: "2026-12-05" }), "Rentang tanggal maksimal 93 hari.");
+  assert.equal(validateSlaRangeQuery({ from: "2026-12-05", to: "2026-12-01" }), "to harus >= from");
+  assert.equal(validateSlaRangeQuery({ to: "2026-12-05" }), "from and to (YYYY-MM-DD) required");
+  assert.equal(validateSlaRangeQuery({ from: "2026-12-05" }), "from and to (YYYY-MM-DD) required");
+});
+
+test("generalOnly: TRANSFER -> 403 + false, GENERAL -> true (F9a)", () => {
+  const mockRes = () => { const r = { statusCode: null, body: null, status(c) { r.statusCode = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
+  const r1 = mockRes();
+  assert.equal(generalOnly({ user: { mode: "TRANSFER" } }, r1), false);
+  assert.equal(r1.statusCode, 403);
+  assert.equal(r1.body.error, "Menu ini hanya untuk Mode General.");
+  const r2 = mockRes();
+  assert.equal(generalOnly({ user: { mode: "GENERAL" } }, r2), true);
+  assert.equal(r2.statusCode, null);
+  // NOTE: HTTP 401 (the auth() middleware in front of the routes) is NOT tested here —
+  // it needs supertest or a live app, neither of which the local harness has.
+});
+
+test("computeRange: HM fallback across two days gives a real delta (F9b)", () => {
+  const M = buildMaster([], []);
+  const ss6 = [
+    { transaction_id: "t1", unit_raw: "U1", unit_id: null, tanggal: "2026-12-05", shift: 1, jam: "08:00:00", volume: 100, hm: null, gas_station: "2545", lokasi: "", fuelman: "" },
+    { transaction_id: "t2", unit_raw: "U1", unit_id: null, tanggal: "2026-12-06", shift: 1, jam: "08:00:00", volume: 100, hm: null, gas_station: "2545", lokasi: "", fuelman: "" },
+  ];
+  const hm = [
+    { unit_raw: "U1", tanggal: "2026-12-05", shift: "D", hm_awal: 1000, hm_akhir: 1020 },
+    { unit_raw: "U1", tanggal: "2026-12-06", shift: "D", hm_awal: 1030, hm_akhir: 1050 },
+  ];
+  const out = S.computeRange(ss6, hm, M, { from: "2026-12-05", to: "2026-12-06", gran: "D" });
+  assert.equal(out.rows.length, 1);
+  assert.equal(out.rows[0].totalHm, 30); // fallback 1010 -> 1040
+  assert.equal(out.rows[0].dariHm, 2);
+});
+
+test("computeUnit: jump on the FIRST delta marks the first rec and keeps the rest (F9c)", () => {
+  // deltas 1000, 10, 10, 10 -> pos [10,10,10,1000], med = 10, limit = max(50, 100) = 100
+  const recs = [rec("2026-12-01", "08:00:00", "t1", 100, 100), rec("2026-12-01", "09:00:00", "t2", 100, 1100),
+    rec("2026-12-01", "10:00:00", "t3", 100, 1110), rec("2026-12-01", "11:00:00", "t4", 100, 1120),
+    rec("2026-12-01", "12:00:00", "t5", 100, 1130)];
+  const c = S.computeUnit(recs);
+  assert.equal(c.totalHm, 30);
+  assert.equal(c.hmAwal, 1100); assert.equal(c.hmAkhir, 1130);
+  assert.equal(c.dibuang, 1);
+  assert.equal(recs[0].jump, true);
+});
+
+// F9(d): NO test for "all deltas are jumps" — it cannot happen. med is the upper-median
+// element of the positive deltas, so med is itself one of the deltas; limit = max(50, med*10)
+// can only be beaten by a delta > 10x med, which would have to exceed 10x itself. The
+// single-point fallback branch is already covered by the "single point" test above.
+
+test("empty range: computeRange and computeUnit return empty, not null (F9e)", () => {
+  const out = S.computeRange([], [], buildMaster([], []), { from: "2026-12-05", to: "2026-12-05", gran: "D" });
+  assert.deepEqual(out.rows, []);
+  assert.equal(out.belumTerdaftar, 0);
+  assert.deepEqual(out.ft, []);
+  assert.equal(out.info.ftCount, 0);
+  const c = S.computeUnit([]);
+  assert.equal(c.n, 0); assert.equal(c.totalHm, 0); assert.equal(c.hmAwal, null);
+});
+
+test("dim in the browser matches SLA.dimMatch (F2 parity, incl. unregistered + '')", () => {
+  const html = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "index.html"), "utf8");
+  const m = html.match(/var dim=function\(want,val,ter\)\{[^}]*\};/);
+  assert.ok(m, "index.html must define dim in slaApply");
+  const browserDim = new Function(`return ${m[0].replace(/^var dim=/, "").replace(/;$/, "")}`)(); // eslint-disable-line no-new-func
+  const cases = [
+    ["", "X", true, true], ["", "", false, true],
+    ["(belum terdaftar)", "", false, true], ["(belum terdaftar)", "X", true, false],
+    ["(belum terdaftar)", "", true, false],
+    ["(tanpa kategori)", "", true, true],
+    ["(tanpa kategori)", "", false, false],   // F2: unregistered is NOT "tanpa kategori"
+    ["(tanpa kategori)", "X", true, false],
+    ["Truck 100T", "Truck 100T", true, true],
+    ["Truck 100T", "Truck 26T", true, false],
+  ];
+  for (const [want, val, ter, expected] of cases) {
+    assert.equal(browserDim(want, val, ter), expected, `browser dim(${want}, ${val}, ${ter})`);
+    assert.equal(S.dimMatch(want, val, ter), expected, `server dimMatch(${want}, ${val}, ${ter})`);
   }
 });

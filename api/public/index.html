@@ -2884,7 +2884,7 @@ function slaLoadRange(){
   body.innerHTML='<div class="empty">Memuat…</div>';
   runC('apiSlaRange',S.token,SLA.from,SLA.to,SLA.gran,{shift:SLA.f.shift,ft:SLA.f.ft}).then(function(b){
     if(S.page!=='fu-sla') return;
-    SLA.base=b; SLA.f.kat=''; SLA.f.kat1=''; SLA.f.kat2=''; SLA.f.model=''; SLA.f.owner=''; SLA.f.q=''; SLA.f.onlyHm=false; SLA.pg=1;
+    SLA.base=b; SLA.pg=1;
     slaBodyRender(); slaApply(true);
   }).catch(fail);
 }
@@ -2892,6 +2892,7 @@ function slaOpts(list,cur,all,extra){
   var o='<option value="">'+all+'</option>';
   (extra||[]).forEach(function(x){ o+='<option value="'+esc(x)+'"'+(cur===x?' selected':'')+'>'+esc(x)+'</option>'; });
   list.forEach(function(x){ o+='<option'+(cur===x?' selected':'')+'>'+esc(x)+'</option>'; });
+  if(cur && list.indexOf(cur)<0 && (extra||[]).indexOf(cur)<0) o+='<option value="'+esc(cur)+'" selected>'+esc(cur)+' (tidak ada di rentang ini)</option>';
   return o;
 }
 function slaBodyRender(){
@@ -2920,7 +2921,7 @@ function slaBodyRender(){
    '<span id="slaMirror" style="margin-left:14px">'+slaMirrorHtml()+'</span></div></div>'+
    '<div class="note">Data SS6 terakhir: <b>'+esc(b.dataMax||'-')+'</b>'+(b.updated?' · Upload terakhir: <b>'+esc(b.updated)+'</b>':'')+
    ' · Standar L/HM belum diisi — status OVER/OK aktif setelah standar diisi (lihat Master Unit).</div>'+
-   (b.belumTerdaftar?'<div class="note" style="background:#FFF7E6;border:1px solid #F0D9A0"><b>'+b.belumTerdaftar+' unit</b> pada periode ini belum terdaftar di Master Unit (model, owner, kategori kosong). '+
+   (b.belumTerdaftar?'<div class="note" style="background:#FFF7E6;border:1px solid #F0D9A0"><b>'+b.belumTerdaftar+' unit</b> pada periode ini belum terdaftar di Master Unit (model, owner, kategori kosong) (angka untuk seluruh rentang, sebelum filter dimensi). '+
    '<button class="btn ghost sm" id="slaUnregDl">Download daftar unit</button> <button class="btn ghost sm" id="slaUnregGo">Lihat di UNIT PROBLEM</button></div>':'')+
    '<div id="slaMain"></div>';
   $('#slaPreset').onchange=function(){ slaApplyPreset(this.value); };
@@ -2949,7 +2950,7 @@ function slaCmp(a,b){
 }
 function slaApply(resetPg){
   var f=SLA.f, b=SLA.base; if(!b) return;
-  var dim=function(want,val,ter){ if(!want) return true; if(want==='(belum terdaftar)') return !ter; if(want==='(tanpa kategori)') return !val; return val===want; };
+  var dim=function(want,val,ter){ if(!want) return true; if(want==='(belum terdaftar)') return !ter; if(want==='(tanpa kategori)') return ter&&!val; return val===want; };
   var q=slaNorm(f.q);
   var v=b.rows.filter(function(r){
     if(!dim(f.kat,r.kat,r.terdaftar)) return false;
@@ -2997,7 +2998,7 @@ function slaMainRender(){
    kpi('Jumlah Unit',n0(v.length),'unit')+kpi('Total Pengisian',n0(n),'kali')+kpi('Qty Total',n0(liter),'liter')+
    kpi('Total HM',slaF1(hmAll),'')+kpi('Rata-rata L/HM',slaF2(hmHm>0?literHm/hmHm:null),'')+
    kpi('Rata-rata HM/L',slaF3(literHm>0?hmHm/literHm:null),'')+'</div>'+
-   '<div class="note">'+(info.ftCount||0)+' FT aktif · Shift 1: <b>'+n0(s1.trx)+' trx / '+n0(s1.liter)+' L</b> · Shift 2: <b>'+n0(s2.trx)+' trx / '+n0(s2.liter)+' L</b> · Rata-rata <b>'+slaF2(info.avgPerTrx)+' L</b> per pengisian · '+n0(info.multiFt||0)+' unit ('+slaF2(info.multiFtPct||0)+'%) isi di lebih dari 1 FT — normal</div>'+
+   '<div class="note">'+(info.ftCount||0)+' FT aktif · Shift 1: <b>'+n0(s1.trx)+' trx / '+n0(s1.liter)+' L</b> · Shift 2: <b>'+n0(s2.trx)+' trx / '+n0(s2.liter)+' L</b> · Rata-rata <b>'+slaF2(info.avgPerTrx)+' L</b> per pengisian · '+n0(info.multiFt||0)+' unit ('+slaF2(info.multiFtPct||0)+'%) isi di lebih dari 1 FT — normal · Angka FT/shift ini untuk seluruh rentang (sebelum filter dimensi).</div>'+
    '<div class="ds-2"><div class="card"><h3>Qty total per '+(SLA.gran==='D'?'hari':SLA.gran==='W'?'minggu':'bulan')+' (liter)</h3><div class="pp-ch">'+svgBars(labels,[{name:'Qty total',color:'#2E6DA4',vals:litP}])+'</div></div>'+
    '<div class="card"><h3>L/HM per '+(SLA.gran==='D'?'hari':SLA.gran==='W'?'minggu':'bulan')+'</h3><div class="pp-ch">'+slaLine(labels,lhmP)+'</div><div class="note">HM harian 0 = satu pengisian/hari, normal — garis putus pada periode tanpa HM.</div></div></div>'+
    '<div class="card"><h3>Rata-rata L/HM per model unit <span class="hint" style="font-weight:500">klik baris = filter Model Unit</span></h3><div id="slaG3">'+(models.length?hBars(models.map(function(x){ return {l:x.l,v:x.v,max:g3Max}; }),function(r){ return slaF2(r.v); }):'<div class="empty">Belum ada model ber-HM pada periode ini</div>')+'</div></div>'+
@@ -3005,7 +3006,7 @@ function slaMainRender(){
    '<button class="btn ghost sm" id="slaPrev"'+(pg<=1?' disabled':'')+'>‹ Sebelumnya</button><span>Hal '+pg+' / '+pages+' ('+n0(total)+' unit)</span><button class="btn ghost sm" id="slaNext"'+(pg>=pages?' disabled':'')+'>Berikutnya ›</button></span></div>'+
    '<div class="tbl-wrap" style="max-height:520px"><table class="dense"><thead><tr>'+th+'</tr></thead><tbody>'+(rowsHtml||'<tr><td colspan="15" class="empty">Tidak ada unit sesuai filter</td></tr>')+'</tbody>'+
    '<tfoot><tr><td colspan="4">TOTAL ('+n0(total)+' unit)</td><td class="r num">'+n0(tN)+'</td><td class="r num">'+n0(tL)+'</td><td></td><td></td><td class="r num">'+slaF1(tH)+'</td><td colspan="6"></td></tr></tfoot></table></div></div>'+
-   '<div class="card"><h3>Ringkas per FT</h3><div class="tbl-wrap" style="max-height:320px"><table class="dense"><thead><tr><th>FT</th><th>Shift 1 (trx / liter)</th><th>Shift 2 (trx / liter)</th><th>Total liter</th><th>Unit berbeda</th><th>Fuelman berbeda</th><th>Isi terbesar</th><th>Jam pertama–terakhir</th></tr></thead><tbody>'+(ftRows||'<tr><td colspan="8" class="empty">Tidak ada data FT</td></tr>')+'</tbody></table></div></div>';
+   '<div class="card"><h3>Ringkas per FT (seluruh rentang)</h3><div class="tbl-wrap" style="max-height:320px"><table class="dense"><thead><tr><th>FT</th><th>Shift 1 (trx / liter)</th><th>Shift 2 (trx / liter)</th><th>Total liter</th><th>Unit berbeda</th><th>Fuelman berbeda</th><th>Isi terbesar</th><th>Jam pertama–terakhir</th></tr></thead><tbody>'+(ftRows||'<tr><td colspan="8" class="empty">Tidak ada data FT</td></tr>')+'</tbody></table></div></div>';
   el.querySelectorAll('th[data-s]').forEach(function(thx){ thx.onclick=function(){ var k=thx.dataset.s; SLA.sort={k:k,d:SLA.sort.k===k?-SLA.sort.d:(txtCols[k]?1:-1)}; slaApply(false); }; });
   el.querySelectorAll('tr[data-u]').forEach(function(tr){ tr.onclick=function(){ slaOpenUnit(tr.dataset.u); }; });
   $('#slaPerPg').onchange=function(){ SLA.per=+this.value; SLA.pg=1; slaApply(false); };

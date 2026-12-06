@@ -160,6 +160,19 @@ export function statusOf(lhm, std, totalHm, n, isDispenser = false) {
   return lhm > std ? "OVER" : "OK";
 }
 
+/**
+ * Dimension filter match (shared with the browser copy in index.html slaApply — see the
+ * parity test in test/sla.test.js): "" = any, "(belum terdaftar)" = unit_id null,
+ * "(tanpa kategori)" = a REGISTERED unit with an empty value. An unregistered unit is
+ * not "tanpa kategori", it is "belum terdaftar" (review finding F2).
+ */
+export function dimMatch(want, value, terdaftar) {
+  if (!want) return true;
+  if (want === "(belum terdaftar)") return !terdaftar;
+  if (want === "(tanpa kategori)") return terdaftar && !value;
+  return value === want;
+}
+
 /** Master info for a unit id (or null): { jenis, owner, tipe, kategori1, kategori2 }. */
 export function masterInfo(master, unitId) {
   if (!master || !unitId) return null;

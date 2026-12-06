@@ -299,7 +299,11 @@ app.get("/api/reports/harian", auth(), wrap(async (req, res) => {
   res.json({ rows });
 }));
 
+// GENERAL mode only (same helper as report_routes.js generalOnly): the only caller of
+// /api/reports/belum-terdaftar is the SLA page, which is GENERAL-only.
+const generalOnly = (req, res) => { if (req.user.mode !== "GENERAL") { res.status(403).json({ error: "Menu ini hanya untuk Mode General." }); return false; } return true; };
 app.get("/api/reports/belum-terdaftar", auth(), wrap(async (req, res) => {
+  if (!generalOnly(req, res)) return;
   const { from, to } = req.query;
   const hasRange = isDate(from) && isDate(to) && to >= from;
   const params = hasRange ? [from, to] : [];

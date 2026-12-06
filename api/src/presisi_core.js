@@ -154,3 +154,62 @@ export function parseSapRow(r) {
     header_text: s(12), user_name: s(13), order_no: s(17), doc_date: toDateKey(r[19]) || null, cost_center: s(21), text: s(22), reference: s(23),
     time_of_entry: toTimeStr(r[24]), entry_date: toDateKey(r[25]) || null, unit_raw: sapR1(r[17], r[22]).trim() };
 }
+
+/* ---------- HM (Hour Meter) snapshot upload: one HM per unit per day ---------- */
+/** HM upload: allowed SUMBER values (empty -> MANUAL). */
+export const HM_SUMBER = ["MANUAL", "LAPANGAN"];
+
+/** 'yyyy-MM-dd' that is a real calendar date (2026-02-30 and 2026-13-01 fail; toDateKey alone would pass them). */
+export function isRealDateKey(k) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(k || "")) return false;
+  const y = Number(k.slice(0, 4)), m = Number(k.slice(5, 7)), d = Number(k.slice(8, 10));
+  if (m < 1 || m > 12 || d < 1) return false;
+  return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * Raw cell -> number, or null when it is not a number at all.
+ * Unlike toNum (garbage -> 0), this rejects letters and malformed numbers, so "abc" never becomes HM 0.
+ * Accepts the same Indonesian formats as toNum: 1.234,5 / 1,234.5 / 210,0 / 12.5 / (100) (= -100).
+ */
+export function toNumStrict(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (v === null || v === undefined) return null;
+  let s = String(v).replace(/\s/g, "");
+  if (s === "") return null;
+  const neg = /^\(.*\)$/.test(s);
+  s = s.replace(/[()]/g, "");
+  if (!/^-?(\d{1,3}([.,]\d{3})+|\d+)([.,]\d+)?$/.test(s) && !/^-?[.,]\d+$/.test(s)) return null;
+  const n = toNum(v);
+  if (!Number.isFinite(n)) return null;
+  return neg ? -Math.abs(n) : n;
+}
+
+/**
+ * One HM upload row (browser keys UNIT/TANGGAL/HM/SUMBER/FUEL_TRUCK/LOKASI) -> DB-shaped object.
+ * Returns { row } or { error } (the row is skipped, with the reason). `M` is the master from buildMaster
+ * (null -> unit_id stays null); `today` is 'yyyy-MM-dd' (Makassar) for the future-date check.
+ * The raw HM is checked BEFORE toNum (which turns garbage into 0); HM 0 is accepted.
+ */
+export function parseHmRow(r, M, today) {
+  const unitRaw = norm(r.UNIT);
+  if (!unitRaw) return { error: "UNIT wajib diisi" };
+  const tanggal = toDateKey(r.TANGGAL);
+  if (!tanggal || !isRealDateKey(tanggal)) return { error: "TANGGAL tidak valid (yyyy-mm-dd)" };
+  if (today && tanggal > today) return { error: "TANGGAL tidak boleh di masa depan" };
+  const hm = toNumStrict(r.HM);
+  if (hm === null || hm < 0) return { error: "HM wajib angka ≥ 0" };
+  const sumberRaw = norm(r.SUMBER);
+  if (sumberRaw && !HM_SUMBER.includes(sumberRaw)) return { error: "SUMBER harus MANUAL atau LAPANGAN" };
+  const ft = r.FUEL_TRUCK === null || r.FUEL_TRUCK === undefined ? "" : String(r.FUEL_TRUCK).trim();
+  const lok = r.LOKASI === null || r.LOKASI === undefined ? "" : String(r.LOKASI).trim();
+  return { row: { unit_raw: unitRaw, unit_id: M ? resolveUnit(unitRaw, M) : null, tanggal,
+    hm: Math.round(hm * 10) / 10, sumber: sumberRaw || "MANUAL", fuel_truck: ft || null, lokasi: lok || null } };
+}
+
+/** Same unit_raw + tanggal twice in a file: the last row wins. */
+export function dedupHmRows(rows) {
+  const m = new Map();
+  for (const r of rows) m.set(r.unit_raw + "|" + r.tanggal, r);
+  return [...m.values()];
+}

@@ -37,7 +37,7 @@ export async function loadMaster(q) {
 export async function resolveUnitIds(pool) {
   const M = await loadMaster(pool);
   let changed = 0;
-  for (const tbl of ["ss6_transactions", "sap_movements"]) {
+  for (const tbl of ["ss6_transactions", "sap_movements", "hm_readings"]) {
     const raws = (await pool.query(`SELECT DISTINCT unit_raw FROM ${tbl} WHERE unit_raw IS NOT NULL`)).rows.map((r) => r.unit_raw);
     const ids = raws.map((r) => P.resolveUnit(r, M));
     const res = await pool.query(`UPDATE ${tbl} t SET unit_id = m.id FROM unnest($1::text[], $2::uuid[]) AS m(raw, id) WHERE t.unit_raw = m.raw AND t.unit_id IS DISTINCT FROM m.id`, [raws, ids]);
@@ -267,7 +267,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     await resolveUnitIds(pool);                                  // before cleanup so no row still points at an orphan unit
     // only the unit this alias row just moved away from may disappear (and only if nothing else uses it);
     // units that never had an alias row (duplicate-alias rows of the old master) must stay
-    if (out.leftUnit) await pool.query("DELETE FROM units u WHERE u.id=$1 AND NOT EXISTS (SELECT 1 FROM unit_aliases a WHERE a.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ss6_transactions s WHERE s.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM sap_movements p WHERE p.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ba_units b WHERE b.unit_id=u.id)", [out.leftUnit]).catch(() => {});
+    if (out.leftUnit) await pool.query("DELETE FROM units u WHERE u.id=$1 AND NOT EXISTS (SELECT 1 FROM unit_aliases a WHERE a.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ss6_transactions s WHERE s.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM sap_movements p WHERE p.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ba_units b WHERE b.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM hm_readings h WHERE h.unit_id=u.id)", [out.leftUnit]).catch(() => {});
     res.json({ row: out.row, isNew: out.isNew });
   }));
 
@@ -329,6 +329,60 @@ export function presisiRouter({ pool, auth, wrap }) {
     } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
     const { M } = await resolveUnitIds(pool); await setUpdated(pool);
     res.json({ ...(await rebuildSummary(pool, M)), baru: counts.inserted, diperbarui: counts.updated, dilewati: skipped + (raw.length - skipped - parsed.size) });
+  }));
+
+  /* ---------- HM (Hour Meter) snapshot upload: one HM per unit per day ---------- */
+  // Single POST (no staged start/chunk/finish, no upload_batches row — a batch here must not touch the presisi UPDATED stamp).
+  // Rows are parsed by P.parseHmRow (bad rows are skipped with a per-row reason); same unit_raw + tanggal twice in a
+  // file: last wins; HM below the previous day's reading is accepted with a warning, not blocked.
+  const HM_COLS = ["unit_raw", "unit_id", "tanggal", "hm", "sumber", "fuel_truck", "lokasi", "uploaded_by"];
+  r.post("/hm/upload", ...admin, wrap(async (req, res) => {
+    const rows = (req.body || {}).rows;
+    if (!Array.isArray(rows) || !rows.length) return bad(res, "rows wajib diisi");
+    const today = makassarToday(), M = await loadMaster(pool);
+    const parsed = [], errors = [];
+    rows.forEach((r, i) => {
+      const o = P.parseHmRow(r || {}, M, today);
+      if (o.error) errors.push({ baris: i + 2, unit: String((r || {}).UNIT ?? "").trim(), alasan: o.error });
+      else parsed.push({ ...o.row, baris: i + 2 });
+    });
+    const deduped = P.dedupHmRows(parsed);
+    // HM turun dari hari sebelumnya: compare against the latest reading before that date (DB history + earlier
+    // rows of this same file, in date order); accepted + warned, never blocked.
+    const units = [...new Set(deduped.map((r) => r.unit_raw))];
+    const hist = units.length ? (await pool.query("SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, hm::float hm FROM hm_readings WHERE unit_raw = ANY($1::text[]) ORDER BY unit_raw, tanggal", [units])).rows : [];
+    const byUnit = {};
+    hist.forEach((h) => (byUnit[h.unit_raw] || (byUnit[h.unit_raw] = [])).push([h.tanggal, h.hm]));
+    const peringatan = [];
+    [...deduped].sort((a, b) => (a.unit_raw < b.unit_raw ? -1 : a.unit_raw > b.unit_raw ? 1 : a.tanggal < b.tanggal ? -1 : 1)).forEach((r) => {
+      const list = byUnit[r.unit_raw] || (byUnit[r.unit_raw] = []);
+      let prev = null;
+      for (const [d, h] of list) { if (d < r.tanggal) prev = [d, h]; else break; }
+      if (prev && r.hm < prev[1]) peringatan.push({ baris: r.baris, unit: r.unit_raw, alasan: `HM turun dari ${prev[1]} (${prev[0]}) menjadi ${r.hm}` });
+      const at = list.findIndex(([d]) => d >= r.tanggal);   // same date (DB row being updated) -> replace; else insert in order
+      if (at >= 0 && list[at][0] === r.tanggal) list[at][1] = r.hm; else list.splice(at < 0 ? list.length : at, 0, [r.tanggal, r.hm]);
+    });
+    const now = new Date(), toSave = deduped.map(({ baris, ...r }) => ({ ...r, uploaded_by: req.user.id, updated_at: now }));
+    const client = await pool.connect(); let counts;
+    try {
+      await client.query("BEGIN");
+      // generic upsert() only SETs the passed columns, so updated_at refreshes on update (and defaults to now() on insert)
+      counts = await upsert(client, "hm_readings", [...HM_COLS, "updated_at"], ["unit_raw", "tanggal"], toSave);
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'upload','hm_readings',$2)",
+        [req.user.id, { rows: rows.length, baru: counts.inserted, diperbarui: counts.updated, dilewati: errors.length }]);
+      await client.query("COMMIT");
+    } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    res.json({ baru: counts.inserted, diperbarui: counts.updated, dilewati: errors.length, errors, peringatan });
+  }));
+
+  r.get("/hm", auth(), wrap(async (req, res) => {
+    let from = isDate(req.query.from) ? req.query.from : makassarToday().slice(0, 7) + "-01";
+    let to = isDate(req.query.to) ? req.query.to : makassarToday();
+    if (to < from) [from, to] = [to, from];
+    const { rows } = await pool.query(
+      "SELECT unit_raw, unit_id, to_char(tanggal,'YYYY-MM-DD') tanggal, hm::float hm, sumber, fuel_truck, lokasi, to_char(updated_at AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI') diperbarui FROM hm_readings WHERE tanggal BETWEEN $1 AND $2 ORDER BY tanggal DESC, unit_raw",
+      [from, to]);
+    res.json({ from, to, rows });
   }));
 
   r.get("/dashboard", auth(), wrap(async (req, res) => {

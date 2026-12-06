@@ -1278,7 +1278,7 @@ function pgUpload(){
 function upCode(v){ var s=String(v==null?'':v).trim().toUpperCase().replace(/\.0$/,''); if(/^FT[\s\-]*\w/.test(s)&&!/^FS/.test(s)) s=s.replace(/^FT[\s\-]*/,''); return s; }
 function upPick(r,keys){ var o={}; keys.forEach(function(k){ if(r[k]!==undefined&&r[k]!=='') o[k]=r[k]; }); return o; }
 function upIsNum(v){ if(v===''||v==null) return false; if(typeof v==='number') return isFinite(v); var n=Number(String(v).trim().replace(/\./g,'').replace(',','.')); return isFinite(n); }
-var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>'};
+var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>'};
 var UPF=[
  {id:'PEN',ic:'IN',t:'PENERIMAAN',d:'Ke sheet UNLOADING, per DO',table:'PENERIMAAN',cols:['TANGGAL','SHIFT','TRANSPORTIR','NAMA_DRIVER','NO_LAMBUNG','NO_POLISI','NO_DOKUMEN','NO_PO','KAPASITAS','TERA_SITE_DEPAN','TERA_SITE_BELAKANG','VISUAL','DENSITY','TEMP','JALUR','TANDON','JAM_START','JAM_STOP','FLOWMETER_AWAL','FLOWMETER_AKHIR','KETERANGAN','APPROVAL_GL','CATATAN_APPROVAL'],
   note:['Wajib: TANGGAL, SHIFT, NO_POLISI, TANDON','NO_POLISI harus sudah ada di DATA UNIT','NO_DOKUMEN sama = di-update','Kolom rumus (T2, kepekaan, selisih, volume tera, deviasi) tidak perlu diisi','JAM_START / JAM_STOP format 07:30'],
@@ -1329,7 +1329,25 @@ var UPF=[
     var next=function(i){ if(i>=rows.length) return Promise.resolve({saved:saved,errors:errors});
       return run('apiUnitSave',S.token,rows[i]).then(function(){ saved++; prog(saved); return next(i+1); })
         .catch(function(e){ errors.push('Baris '+(i+2)+': '+(e.message||e)); prog(i+1); return next(i+1); }); };
-    return next(0); }}
+    return next(0); }},
+ {id:'HM',ic:'HM',t:'HOUR METER',d:'HM unit per hari (snapshot)',cols:['UNIT','TANGGAL','HM','SUMBER','FUEL_TRUCK','LOKASI'],
+  note:['Wajib: UNIT, TANGGAL, HM','UNIT + TANGGAL sama = di-update (bukan dobel)','HM ≥ 0, satu angka di belakang koma','SUMBER: MANUAL atau LAPANGAN (kosong = MANUAL)','Unit belum terdaftar tetap disimpan, tampil di UNIT PROBLEM','TANGGAL format yyyy-mm-dd atau tanggal Excel biasa'],
+  skipBadRows:true,   // bad rows are dropped in build() with a per-row reason; they must not disable the Upload button
+  build:function(R){ var valid=[], skipped=[];
+    R.forEach(function(r,i){ var n=i+2, unit=String(r.UNIT==null?'':r.UNIT).trim();
+      if(!unit){ skipped.push({baris:n,unit:'',alasan:'UNIT wajib diisi'}); return; }
+      if(!fuRealDate(r.TANGGAL)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (yyyy-mm-dd)'}); return; }
+      var hm=r.HM;
+      if(hm===''||hm==null){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; }
+      if(typeof hm==='number'){ if(!isFinite(hm)||hm<0){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; } }
+      else { var s=String(hm).trim();
+        if(!/^[()\-+0-9.,\s]+$/.test(s)||/^\(.*\)$/.test(s)||s.charAt(0)==='-'){ skipped.push({baris:n,unit:unit,alasan:'HM wajib angka ≥ 0'}); return; } }
+      valid.push(r); });
+    var out=[{t:'HM',rows:valid}]; out.skipped=skipped; return out; },
+  save:function(rows,prog){ return run('apiHmUpload',S.token,rows).then(function(res){ prog(rows.length);
+    var errors=(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; });
+    var warnings=(res.peringatan||[]).map(function(w){ return 'Baris '+w.baris+': '+(w.unit?w.unit+' — ':'')+w.alasan; });
+    return {saved:(res.baru||0)+(res.diperbarui||0), errors:errors, warnings:warnings}; }); }}
 ];
 function upTemplate(d){
   var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet([d.cols]); ws['!cols']=d.cols.map(function(c){return {wch:Math.max(12,c.length+3)};});
@@ -1351,13 +1369,16 @@ function bindFuelUpload(){
           .filter(function(r){ return Object.keys(r).some(function(k){return r[k]!=='';}); });
         if(!R.length) throw new Error('File kosong');
         var hasDate=d.cols.indexOf('TANGGAL')>=0;
-        var badD=hasDate?R.filter(function(r){return !/^\d{4}-\d{2}-\d{2}$/.test(r.TANGGAL||'');}).length:0;
+        var badD=(hasDate&&!d.skipBadRows)?R.filter(function(r){return !/^\d{4}-\d{2}-\d{2}$/.test(r.TANGGAL||'');}).length:0;
         var vErr=d.validate?d.validate(R):'';
-        jobs=d.build(R).filter(function(j){return j.rows.length;});
+        var built=d.build(R);
+        jobs=built.filter(function(j){return j.rows.length;});
+        var sk=built.skipped||[];
         var ds=R.map(function(r){return r.TANGGAL;}).filter(function(x){return /^\d{4}-\d{2}-\d{2}$/.test(x);}).sort();
         var n=jobs.reduce(function(a,j){return a+j.rows.length;},0);
         info.innerHTML='<b>'+esc(file.name)+'</b> · '+n0(R.length)+' baris'+(ds.length?' · '+fdate(ds[0])+' – '+fdate(ds[ds.length-1]):'')+
-          (badD?'<br><span class="neg">'+badD+' baris tanggal tidak terbaca</span>':'')+(vErr?'<br><span class="neg">'+esc(vErr)+'</span>':'')+(n?'':'<br><span class="neg">Tidak ada data yang bisa diupload</span>');
+          (badD?'<br><span class="neg">'+badD+' baris tanggal tidak terbaca</span>':'')+(vErr?'<br><span class="neg">'+esc(vErr)+'</span>':'')+
+          (sk.length?'<br><span class="neg">'+sk.slice(0,5).map(function(x){ return esc('Baris '+x.baris+': '+(x.unit?x.unit+' — ':'')+x.alasan); }).join('<br>')+(sk.length>5?'<br>…dan '+(sk.length-5)+' baris lagi gagal':'')+'</span>':'')+(n?'':'<br><span class="neg">Tidak ada data yang bisa diupload</span>');
         jobs.range=ds.length?[ds[0],ds[ds.length-1]]:null; btn.disabled=!n||!!badD||!!vErr;
       }catch(err){ info.innerHTML='<span class="neg">'+esc(err.message)+'</span>'; } };
       fr.readAsArrayBuffer(file); };
@@ -1369,6 +1390,7 @@ function bindFuelUpload(){
       if(d.save){ var rows=jobs.reduce(function(a,j){ return a.concat(j.rows); },[]);
         d.save(rows,function(n){ bar.style.width=Math.round(n/total*100)+'%'; }).then(function(res){ bar.style.width='100%';
           if(res.saved) info.insertAdjacentHTML('beforeend','<br><span style="color:var(--ok)">\u2714 '+n0(res.saved)+' data tersimpan</span>');
+          if(res.warnings&&res.warnings.length){ info.insertAdjacentHTML('beforeend','<br><span style="color:var(--warn,#b45309)">'+res.warnings.slice(0,5).map(function(x){ return esc(x); }).join('<br>')+(res.warnings.length>5?'<br>…dan '+(res.warnings.length-5)+' peringatan lagi':'')+'</span>'); }
           if(res.errors.length){ info.insertAdjacentHTML('beforeend','<br><span class="neg">'+res.errors.slice(0,5).map(function(x){ return esc(x); }).join('<br>')+(res.errors.length>5?'<br>\u2026dan '+(res.errors.length-5)+' baris lagi gagal':'')+'</span>'); btn.disabled=false; btn.textContent='Coba lagi'; }
           else { info.insertAdjacentHTML('beforeend','<br><span style="color:var(--ok)">\u2714 '+n0(res.saved)+' data tersimpan</span>'); F.init=null; fuInit(); toast(d.t+' berhasil diupload'); jobs=null; }
         }).catch(function(e){ info.insertAdjacentHTML('beforeend','<br><span class="neg">Gagal: '+esc(e.message||e)+'</span>'); btn.disabled=false; btn.textContent='Coba lagi'; });
@@ -2859,6 +2881,8 @@ function fuDateKey(v){
   if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1]+'-'+p2(m[2])+'-'+p2(m[3]);
   if((m=s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/))) return m[3]+'-'+p2(m[2])+'-'+p2(m[1]);   // dd/mm/yyyy
   return s; }
+/** 'yyyy-MM-dd' that is a real calendar date (2026-02-30 fails; the regex alone would pass it). */
+function fuRealDate(s){ if(!/^\d{4}-\d{2}-\d{2}$/.test(s||'')) return false; var p=s.split('-'), d=new Date(+p[0],+p[1]-1,+p[2]); return d.getFullYear()===+p[0]&&d.getMonth()===+p[1]-1&&d.getDate()===+p[2]; }
 function fuImpTemplate(keys){
   keys=keys||['STOCK_AWAL','FT','LOKASI','SOUNDING'];
   var wb=XLSX.utils.book_new();

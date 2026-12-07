@@ -129,6 +129,31 @@ test("ledger: TRANSFER antar maintank + PASOK ke maintank dan ke FT", () => {
   assert.equal(ft.terima, 200); assert.equal(ft.akhir, 200);   // PASOK ke FT masuk sebagai transfer-in
 });
 
+test("toLedgerInput: baris Non-PO masuk ledger dengan kunci yang benar (TRANSPORTIR, bukan TRANSPORTER)", async () => {
+  const { toLedgerInput } = await import("../src/fuel.js");
+  const npoRows = [
+    { tanggal: d, shift: 1, jenis: "TRANSFER", dari: "FS11", ke: "FS12", flow_awal: null, flow_akhir: null, qty: 300, ke_jenis: "MAINTANK" },
+    { tanggal: d, shift: 1, jenis: "PASOK", dari: null, ke: "FS11", flow_awal: null, flow_akhir: null, qty: 1000, ke_jenis: "MAINTANK" },
+    { tanggal: d, shift: 1, jenis: "PASOK", dari: null, ke: "2505", flow_awal: null, flow_akhir: null, qty: 200, ke_jenis: "FT" },
+  ];
+  const fakePool = { query: async (sql) => {
+    if (/FROM non_po_movements/.test(sql)) return { rows: npoRows };
+    if (/FROM storages/.test(sql)) return { rows: D.sto.map((s) => ({ kode: s.kode, jenis: s.jenis, aktif: true, urut: 1 })) };
+    return { rows: [] };
+  } };
+  const inp = await toLedgerInput(fakePool);
+  assert.equal(inp.trf.length, 2);   // TRANSFER + PASOK-ke-FT (dari NONPO)
+  assert.deepEqual([inp.trf[0].DARI, inp.trf[0].KE, inp.trf[0].START_FLOW, inp.trf[0].END_FLOW], ["FS11", "FS12", 0, 300]);
+  assert.deepEqual([inp.trf[1].DARI, inp.trf[1].KE, inp.trf[1].END_FLOW], ["NONPO", "2505", 200]);
+  assert.equal(inp.pen.length, 2);
+  for (const p of inp.pen) { assert.equal(p.SUPPLIER, "NON-PO"); assert.equal(p.TRANSPORTIR, "NON-PO"); assert.equal(p.TRANSPORTER, undefined); }
+  assert.equal(inp.pen[0].STORAGE, "FS11"); assert.equal(inp.pen[0].END_FLOW, 1000);
+  // ujung ke ujung: monthly dari hasil toLedgerInput menampilkan kolom NON-PO
+  const m = R.monthly({ ...D, pen: inp.pen, trf: inp.trf }, ledger({ ...D, pen: inp.pen, trf: inp.trf }, "2030-01-01", "2030-01-31"), "2030-01", {}, {});
+  assert.ok(m.suppliers.includes("NON-PO"));
+  assert.equal(m.rows[4].sup["NON-PO"], 1200);
+});
+
 test("closing: split supplier NON-PO; monthly: kolom NON-PO + total terima ikut", () => {
   const c = R.closing(D, L, d);
   assert.equal(c.shifts[0].supplier["NON-PO"], 1200);   // 1000 (FS11) + 200 (FT 2505), shift 1

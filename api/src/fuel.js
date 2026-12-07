@@ -259,7 +259,7 @@ export async function toLedgerInput(pool) {
   for (const x of npo) {
     if (x.jenis === "TRANSFER") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.ke, start_flow: x.flow_awal ?? 0, end_flow: x.flow_akhir ?? x.qty }));
     else {
-      penNpo.push(up({ tanggal: x.tanggal, shift: x.shift, storage: x.ke, start_flow: 0, end_flow: x.qty, supplier: "NON-PO", transporter: "NON-PO" }));
+      penNpo.push(up({ tanggal: x.tanggal, shift: x.shift, storage: x.ke, start_flow: 0, end_flow: x.qty, supplier: "NON-PO", transportir: "NON-PO" }));
       if (x.ke_jenis !== "MAINTANK") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: "NONPO", ke: x.ke, start_flow: 0, end_flow: x.qty }));
     }
   }

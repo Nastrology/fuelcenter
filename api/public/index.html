@@ -1296,7 +1296,6 @@ function pgUpload(){
     '<div id="info'+t+'" class="hint"></div><div class="progress"><div id="prog'+t+'"></div></div>'+
     '<button class="btn" id="go'+t+'" disabled style="width:100%">Upload &amp; Ganti Data '+t+'</button></div>';};
   var fcard=function(d){return '<div class="up-card up2 up3"><div class="up-h"><div class="up-ic">'+UPIC[d.id]+'</div><div><h3>'+d.t+'</h3></div><button class="btn ghost sm" id="ftpl'+d.id+'">⬇ Template</button></div>'+
-    (d.id==='MST'?'<div class="hint" style="margin:2px 0 0">Kolom wajib: <b>KODE UNIT SS6 &amp; SAP</b> dan <b>KODE UNIT STANDAR</b>. Sel kosong = nilai lama dipertahankan. AKTIF: Aktif / Tidak Aktif, Ya / Tidak, 1 / 0.</div>':'')+
     '<label class="drop" id="fdrop'+d.id+'" for="ffile'+d.id+'">'+cloud+'<b>Klik atau tarik file</b></label><input type="file" id="ffile'+d.id+'" accept=".xlsx,.xls,.csv" class="hidden">'+
     '<div id="finfo'+d.id+'" class="hint"></div><div class="progress"><div id="fprog'+d.id+'"></div></div>'+
     '<button class="btn" id="fgo'+d.id+'" disabled style="width:100%">Upload '+d.t+'</button></div>';};

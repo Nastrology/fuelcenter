@@ -469,11 +469,30 @@ tfoot td{font-weight:700;background:#F0F3F7;position:sticky;bottom:0}
 .progress{height:8px;background:#EEF1F4;border-radius:4px;overflow:hidden;margin:10px 0}
 .progress>div{height:100%;background:var(--acc);width:0;transition:width .2s}
 .drop{border:1.5px dashed #B9C3CE;border-radius:10px;padding:18px;text-align:center;color:var(--muted);margin:10px 0}
-/* Pratinjau upload MASTER UNIT: kartu setengah lebar — tabel fixed + Keterangan wrap, tanpa scrollbar horizontal */
+/* Pratinjau upload MASTER UNIT: saat pratinjau tampil, kartu MST membentang selebar penuh grid
+   (bukan setengah lebar) supaya tabel 5 kolom terbaca bersih; kode & badge tidak patah di tengah kata.
+   Layar ponsel (<=640px): pratinjau jadi daftar bertumpuk per baris, tanpa scrollbar horizontal. */
+.up-grid3:has(table.mst-prev) .up-card:has(#finfoMST){grid-column:1/-1}
 #finfoMST table.mst-prev{table-layout:fixed;width:100%}
-#finfoMST table.mst-prev th,#finfoMST table.mst-prev td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
-#finfoMST table.mst-prev th:nth-child(1),#finfoMST table.mst-prev td:nth-child(1){width:42px}
-#finfoMST table.mst-prev th:nth-child(4),#finfoMST table.mst-prev td:nth-child(4){width:76px}
+#finfoMST table.mst-prev th,#finfoMST table.mst-prev td{white-space:normal;overflow-wrap:break-word;vertical-align:top}
+#finfoMST table.mst-prev th:nth-child(1),#finfoMST table.mst-prev td:nth-child(1){width:52px;white-space:nowrap}
+#finfoMST table.mst-prev th:nth-child(2),#finfoMST table.mst-prev td:nth-child(2){width:22%}
+#finfoMST table.mst-prev th:nth-child(3),#finfoMST table.mst-prev td:nth-child(3){width:22%}
+#finfoMST table.mst-prev th:nth-child(4),#finfoMST table.mst-prev td:nth-child(4){width:96px;white-space:nowrap}
+#finfoMST table.mst-prev td:nth-child(2),#finfoMST table.mst-prev td:nth-child(3){white-space:nowrap}
+@media (max-width:640px){
+#finfoMST table.mst-prev,#finfoMST table.mst-prev tbody,#finfoMST table.mst-prev tr,#finfoMST table.mst-prev td{display:block;width:auto!important}
+#finfoMST table.mst-prev thead{display:none}
+#finfoMST table.mst-prev tr{border:1px solid var(--line);border-radius:8px;margin:0 0 8px;padding:8px 10px}
+#finfoMST table.mst-prev td{border:0;padding:1px 0}
+#finfoMST table.mst-prev td:nth-child(1),#finfoMST table.mst-prev td:nth-child(2),#finfoMST table.mst-prev td:nth-child(3),#finfoMST table.mst-prev td:nth-child(4){white-space:normal}
+#finfoMST table.mst-prev td::before{font-weight:700;color:var(--muted);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+#finfoMST table.mst-prev td:nth-child(1)::before{content:"Baris "}
+#finfoMST table.mst-prev td:nth-child(2)::before{content:"Kode SS6 & SAP "}
+#finfoMST table.mst-prev td:nth-child(3)::before{content:"Kode standar "}
+#finfoMST table.mst-prev td:nth-child(4)::before{content:"Aksi "}
+#finfoMST table.mst-prev td:nth-child(5)::before{content:"Keterangan "}
+}
 @media (max-width:640px){main{padding:14px 12px 30px} header.top{padding:0 12px;gap:8px} .crumb{font-size:12px}}
 /* ===== MODE TV ===== */
 body.tv-on{overflow:hidden}

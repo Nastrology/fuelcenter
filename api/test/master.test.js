@@ -2,6 +2,9 @@
 // Wire keys are the fuNormKey-normalised headers the client build() sends.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import * as P from "../src/presisi_core.js";
 
 const M = P.buildMaster(
@@ -211,4 +214,22 @@ test("planMasterRows (F6): alias MAINTANK / bukan kode storage -> tanpa peringat
   const r = P.parseMasterRow({ KODE_UNIT_SS6_SAP: "MAINTANK", KODE_UNIT_STANDAR: "A25001", baris: 2 }).row;
   const { peringatan } = P.planMasterRows([r], M, new Set(), new Set(["FS11", "FS12"]));
   assert.deepEqual(peringatan, []);
+});
+
+test("pratinjau MST (layout): kartu membentang penuh + kode/badge tidak patah + ponsel bertumpuk", () => {
+  const html = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "index.html"), "utf8");
+  // Kartu MST membentang selebar penuh grid saat tabel pratinjau tampil.
+  assert.ok(html.includes(".up-grid3:has(table.mst-prev) .up-card:has(#finfoMST){grid-column:1/-1}"),
+    "kartu MST harus grid-column:1/-1 saat pratinjau tampil");
+  // Penyebab kata patah (overflow-wrap:anywhere) tidak boleh ada lagi di mana pun.
+  assert.ok(!html.includes("overflow-wrap:anywhere"), "overflow-wrap:anywhere harus hilang");
+  // Kode unit + badge Aksi tidak boleh membungkus di tengah kata.
+  assert.ok(html.includes("#finfoMST table.mst-prev td:nth-child(2),#finfoMST table.mst-prev td:nth-child(3){white-space:nowrap}"),
+    "kolom kode harus nowrap");
+  assert.ok(html.includes("#finfoMST table.mst-prev th:nth-child(4),#finfoMST table.mst-prev td:nth-child(4){width:96px;white-space:nowrap}"),
+    "kolom Aksi harus nowrap");
+  // Ponsel (<=640px): tabel jadi daftar bertumpuk berlabel, header disembunyikan.
+  assert.ok(html.includes('#finfoMST table.mst-prev td:nth-child(5)::before{content:"Keterangan "}'),
+    "mode ponsel harus punya label Keterangan per baris");
+  assert.ok(html.includes("#finfoMST table.mst-prev thead{display:none}"), "mode ponsel harus sembunyikan thead");
 });

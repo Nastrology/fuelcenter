@@ -435,13 +435,25 @@ export function planMasterRows(rows, M, dupNorms, storageCodes) {
   return { planned, errors, peringatan };
 }
 
-/** Counts + 20-row preview from planned rows and ALL rejected rows (parse + dedup + plan). */
-export function summarizeMasterUpload(planned, errors) {
+/**
+ * Counts + 20-row preview from planned rows and ALL rejected rows.
+ * `errors` = dedup + plan errors ("ditolak saat perencanaan");
+ * `parseErrors` = parse errors ("ditolak sebelum dikirim", rows the client
+ * could not even send as valid rows — the dry-run posts every file row, so
+ * the server sees both kinds). `dilewati` is the TOTAL of both, so the
+ * summary never disagrees with the preview's DITOLAK rows; the split is
+ * exposed as ditolakParse / ditolakRencana for the summary label.
+ */
+export function summarizeMasterUpload(planned, errors, parseErrors) {
+  const pe = parseErrors || [];
   const counts = { baru: new Set(planned.filter((p) => p.isNewUnit).map((p) => p.stdNorm)).size,
     baruAlias: planned.filter((p) => p.isNewAlias).length,
     diperbarui: new Set(planned.filter((p) => p.changed).map((p) => p.stdNorm)).size,
-    dilewati: errors.length };
+    dilewati: errors.length + pe.length,
+    ditolakParse: pe.length,
+    ditolakRencana: errors.length };
   const preview = [...planned.map((p) => ({ baris: p.baris, alias: p.alias, std: p.std, aksi: p.aksi, alasan: p.warn || "" })),
+    ...pe.map((e) => ({ baris: e.baris, alias: e.unit, std: "", aksi: "DITOLAK", alasan: e.alasan })),
     ...errors.map((e) => ({ baris: e.baris, alias: e.unit, std: "", aksi: "DITOLAK", alasan: e.alasan }))]
     .sort((a, b) => a.baris - b.baris).slice(0, 20);
   return { ...counts, preview };

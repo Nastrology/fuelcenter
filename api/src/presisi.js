@@ -414,7 +414,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       const { M, dup, storageCodes } = await masterUploadMaps(pool);
       const plan = P.planMasterRows(ded.rows, M, dup, storageCodes);
       const allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
-      const sum = P.summarizeMasterUpload(plan.planned, allErrors);
+      const sum = P.summarizeMasterUpload(plan.planned, [...ded.errors, ...plan.errors], parseErrors);
       return res.json({ ...sum, errors: allErrors, peringatan: plan.peringatan, unitIdDiperbarui: 0 });
     }
     const client = await pool.connect();
@@ -426,7 +426,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       const plan = P.planMasterRows(ded.rows, M, dup, storageCodes);
       allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
       peringatan = plan.peringatan;
-      counts = P.summarizeMasterUpload(plan.planned, allErrors);
+      counts = P.summarizeMasterUpload(plan.planned, [...ded.errors, ...plan.errors], parseErrors);
       delete counts.preview;
       // live maps for the write (norm -> row); the plan was simulated on the same snapshot
       const unitByNorm = new Map(units.map((u) => [P.norm(u.kode_standar), u]));

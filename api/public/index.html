@@ -469,6 +469,11 @@ tfoot td{font-weight:700;background:#F0F3F7;position:sticky;bottom:0}
 .progress{height:8px;background:#EEF1F4;border-radius:4px;overflow:hidden;margin:10px 0}
 .progress>div{height:100%;background:var(--acc);width:0;transition:width .2s}
 .drop{border:1.5px dashed #B9C3CE;border-radius:10px;padding:18px;text-align:center;color:var(--muted);margin:10px 0}
+/* Pratinjau upload MASTER UNIT: kartu setengah lebar — tabel fixed + Keterangan wrap, tanpa scrollbar horizontal */
+#finfoMST table.mst-prev{table-layout:fixed;width:100%}
+#finfoMST table.mst-prev th,#finfoMST table.mst-prev td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+#finfoMST table.mst-prev th:nth-child(1),#finfoMST table.mst-prev td:nth-child(1){width:42px}
+#finfoMST table.mst-prev th:nth-child(4),#finfoMST table.mst-prev td:nth-child(4){width:76px}
 @media (max-width:640px){main{padding:14px 12px 30px} header.top{padding:0 12px;gap:8px} .crumb{font-size:12px}}
 /* ===== MODE TV ===== */
 body.tv-on{overflow:hidden}
@@ -1272,6 +1277,7 @@ function pgUpload(){
     '<div id="info'+t+'" class="hint"></div><div class="progress"><div id="prog'+t+'"></div></div>'+
     '<button class="btn" id="go'+t+'" disabled style="width:100%">Upload &amp; Ganti Data '+t+'</button></div>';};
   var fcard=function(d){return '<div class="up-card up2 up3"><div class="up-h"><div class="up-ic">'+UPIC[d.id]+'</div><div><h3>'+d.t+'</h3></div><button class="btn ghost sm" id="ftpl'+d.id+'">⬇ Template</button></div>'+
+    (d.id==='MST'?'<div class="hint" style="margin:2px 0 0">Kolom wajib: <b>KODE UNIT SS6 &amp; SAP</b> dan <b>KODE UNIT STANDAR</b>. Sel kosong = nilai lama dipertahankan. AKTIF: Aktif / Tidak Aktif, Ya / Tidak, 1 / 0.</div>':'')+
     '<label class="drop" id="fdrop'+d.id+'" for="ffile'+d.id+'">'+cloud+'<b>Klik atau tarik file</b></label><input type="file" id="ffile'+d.id+'" accept=".xlsx,.xls,.csv" class="hidden">'+
     '<div id="finfo'+d.id+'" class="hint"></div><div class="progress"><div id="fprog'+d.id+'"></div></div>'+
     '<button class="btn" id="fgo'+d.id+'" disabled style="width:100%">Upload '+d.t+'</button></div>';};
@@ -1429,7 +1435,8 @@ function bindMasterUpload(){
   var info=$('#finfoMST'), btn=$('#fgoMST'), bar=$('#fprogMST'), dz=$('#fdropMST');
   if(!info||!btn||!dz) return;
   $('#ftplMST').onclick=function(){ upTemplate(d); };
-  var rows=null, skipped=[], fileName='', step='read';   // step: 'read' (pilih file) -> 'dry' (pratinjau) -> 'save' (simpan)
+  var rows=null, allRows=null, skipped=[], missingCols=[], fileName='', step='read';   // step: 'read' (pilih file) -> 'dry' (pratinjau) -> 'save' (simpan)
+  // rows = baris valid (yang dikirim saat Simpan); allRows = semua baris file (yang dikirim saat Pratinjau, supaya server menghitung total ditolak); missingCols = kolom template yang tidak ada di file (peringatan F4, harus tetap tampil di pratinjau)
   var reqCols=['KODE_UNIT_SS6_SAP','KODE_UNIT_STANDAR'];
   var mAktif=function(v){ if(v===''||v==null) return true; if(v===true||v===1) return true; if(v===false||v===0) return false;
     var s=String(v).trim().toLowerCase();
@@ -1458,7 +1465,7 @@ function bindMasterUpload(){
         if(!st){ skipped.push({baris:o.baris,unit:al,alasan:'KODE UNIT STANDAR wajib diisi'}); return; }
         if(!mAktif(o.AKTIF)){ skipped.push({baris:o.baris,unit:al,alasan:'AKTIF harus Aktif / Tidak Aktif / Ya / Tidak / 1 / 0'}); return; }
         valid.push(o); });
-      rows=valid; fileName=file.name;
+      rows=valid; allRows=R; missingCols=missing; fileName=file.name;
       info.innerHTML='<b>'+esc(file.name)+'</b> · '+n0(R.length)+' baris'+(missing.length?'<br><span class="neg">Kolom tidak ada (nilai lama dipertahankan): '+esc(missing.join(', '))+'</span>':'')+
         (skipped.length?'<br><span class="neg">'+errLines(skipped)+'</span>':'')+(valid.length?'':'<br><span class="neg">Tidak ada data yang bisa diupload</span>');
       btn.disabled=!valid.length; btn.textContent='Pratinjau Dampak'; step='dry';
@@ -1470,15 +1477,18 @@ function bindMasterUpload(){
   dz.addEventListener('drop',function(e){var f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) read(f);});
   btn.onclick=function(){ if(!rows) return; btn.disabled=true;
     if(step==='dry'){
-      run('apiMasterUpload',S.token,rows,true,fileName).then(function(res){
+      // Dry-run kirim SEMUA baris file (bukan hanya yang lolos cek client): server yang
+      // menghitung total ditolak (error parse + perencanaan) dan menaruh semua baris
+      // DITOLAK beserta alasannya di tabel pratinjau — tidak ada lagi teks merah terpisah.
+      run('apiMasterUpload',S.token,allRows||rows,true,fileName).then(function(res){
         var pv=res.preview||[];
         var chipA=function(a){ return a==='BARU'?chip('BARU','ok'):a==='DITOLAK'?chip('DITOLAK','bad'):'UPDATE'; };
         info.innerHTML='<b>'+esc(fileName)+'</b> · Pratinjau dampak (belum tersimpan):<br>'+
           'BARU: <b>'+n0(res.baru)+'</b> unit · ALIAS BARU: <b>'+n0(res.baruAlias)+'</b> · UPDATE: <b>'+n0(res.diperbarui)+'</b> · DITOLAK: <b>'+n0(res.dilewati)+'</b>'+
-          (skipped.length?'<br><span class="neg">Ditolak sebelum dikirim ('+skipped.length+'):<br>'+errLines(skipped)+'</span>':'')+
-          (pv.length?'<table style="margin-top:8px"><thead><tr><th>Baris</th><th>KODE UNIT SS6 &amp; SAP</th><th>KODE UNIT STANDAR</th><th>Aksi</th><th>Keterangan</th></tr></thead><tbody>'+
+          ((res.ditolakParse>0&&res.ditolakRencana>0)?' <span class="neg">('+n0(res.ditolakParse)+' sebelum dikirim · '+n0(res.ditolakRencana)+' saat perencanaan)</span>':'')+
+          (missingCols.length?'<br><span class="neg">Kolom tidak ada (nilai lama dipertahankan): '+esc(missingCols.join(', '))+'</span>':'')+
+          (pv.length?'<table class="mst-prev" style="margin-top:8px"><thead><tr><th>Baris</th><th>KODE UNIT SS6 &amp; SAP</th><th>KODE UNIT STANDAR</th><th>Aksi</th><th>Keterangan</th></tr></thead><tbody>'+
             pv.map(function(p){ return '<tr><td class="c num">'+p.baris+'</td><td class="mono">'+esc(p.alias||'')+'</td><td class="mono"><b>'+esc(p.std||'')+'</b></td><td class="c">'+chipA(p.aksi)+'</td><td>'+esc(p.alasan||'')+'</td></tr>'; }).join('')+'</tbody></table>':'')+
-          ((res.errors||[]).length?'<br><span class="neg">'+errLines(res.errors)+'</span>':'')+
           ((res.peringatan||[]).length?'<br><span style="color:var(--warn,#b45309)">'+errLines(res.peringatan)+'</span>':'');
         btn.disabled=false; btn.textContent='Simpan ke Master Unit'; step='save';
       }).catch(function(e){ info.insertAdjacentHTML('beforeend','<br><span class="neg">Gagal: '+esc(e.message||e)+'</span>'); btn.disabled=false; });

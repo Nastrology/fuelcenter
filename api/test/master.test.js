@@ -164,12 +164,28 @@ test("file uji 5 baris (plan §10): {baru: 1, baruAlias: 2, diperbarui: 1, dilew
   file.forEach((r) => { const o = P.parseMasterRow(r); if (o.error) parseErrors.push({ baris: r.baris, unit: r.KODE_UNIT_SS6_SAP, alasan: o.error }); else parsed.push(o.row); });
   const ded = P.dedupMasterRows(parsed);
   const plan = P.planMasterRows(ded.rows, M, new Set());
-  const allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
-  const sum = P.summarizeMasterUpload(plan.planned, allErrors);
+  // Hitungan total ditolak = error parse (baris 5, sebelum dikirim) + error perencanaan (baris 6, duplikat saat dedup).
+  const sum = P.summarizeMasterUpload(plan.planned, [...ded.errors, ...plan.errors], parseErrors);
   assert.deepEqual([sum.baru, sum.baruAlias, sum.diperbarui, sum.dilewati], [1, 2, 1, 2]);
+  assert.deepEqual([sum.ditolakParse, sum.ditolakRencana], [1, 1]);
   assert.deepEqual(sum.preview.map((p) => p.aksi), ["BARU", "BARU", "UPDATE", "DITOLAK", "DITOLAK"]);
-  assert.deepEqual(allErrors.map((e) => e.alasan),
+  assert.deepEqual(sum.preview.filter((p) => p.aksi === "DITOLAK").map((p) => p.alasan),
     ["KODE UNIT SS6 & SAP wajib diisi", "Alias duplikat di file ini"]);
+  assert.deepEqual([...parseErrors, ...ded.errors, ...plan.errors].map((e) => e.alasan),
+    ["KODE UNIT SS6 & SAP wajib diisi", "Alias duplikat di file ini"]);
+});
+
+test("summarizeMasterUpload: hanya ditolak saat perencanaan -> ditolakParse 0; tanpa error -> semua 0", () => {
+  const rows = [P.parseMasterRow({ ...FULL, baris: 2 }).row, P.parseMasterRow({ ...FULL, baris: 3 }).row];
+  const ded = P.dedupMasterRows(rows);
+  const plan = P.planMasterRows(ded.rows, M, new Set());
+  const sum = P.summarizeMasterUpload(plan.planned, [...ded.errors, ...plan.errors], []);
+  assert.deepEqual([sum.dilewati, sum.ditolakParse, sum.ditolakRencana], [1, 0, 1]);
+  assert.deepEqual(sum.preview.filter((p) => p.aksi === "DITOLAK").map((p) => p.alasan), ["Alias duplikat di file ini"]);
+  const ok = P.summarizeMasterUpload(plan.planned, [], []);   // tanpa penolakan apa pun
+  assert.deepEqual([ok.dilewati, ok.ditolakParse, ok.ditolakRencana], [0, 0, 0]);
+  const legacy = P.summarizeMasterUpload(plan.planned, ded.errors);   // panggil lama 2-arg tetap jalan (parse = 0)
+  assert.equal(legacy.dilewati, 1);
 });
 
 test("summarizeMasterUpload (F2): 2 baris ubah 2 field unit yang sama dihitung diperbarui: 1", () => {

@@ -4,6 +4,7 @@ import { ledger, MAINTANK } from "./ledger.js";
 import { Bad, isDate, toNum, uuidRe, makassarToday, STORAGE_CODE_RE } from "./util.js";
 import { teraFill, teraTable } from "./tera.js";
 import { receivingRouter } from "./receiving.js";
+import { nonpoRouter } from "./nonpo.js";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { transferPrep, transferEnforce, TRANSFER_META } from "./transfer.js";
 import { keyAdd } from "./ledger.js";
@@ -87,6 +88,7 @@ const same = (a, b) => String(a === null || a === undefined ? "" : a) === String
 export function fuelRouter({ pool, auth, wrap }) {
   const r = Router();
   r.use(receivingRouter({ pool, auth, wrap }));   // PENERIMAAN (must come before the generic /:table routes)
+  r.use(nonpoRouter({ pool, auth, wrap }));        // NON-PO (same: before the generic /:table routes)
   r.get("/tera/:code", auth(), wrap(async (req, res) => res.json(await teraTable(pool, req.params.code))));
   // last flow-akhir on the same jalur (transfer or receiving): becomes the next entry's flow-awal (port of apiJalurLast)
   r.get("/jalur-last", auth(), wrap(async (req, res) => {
@@ -238,7 +240,7 @@ export function fuelRouter({ pool, auth, wrap }) {
 /** DB rows -> the sheet-style objects the ported ledger expects. */
 export async function toLedgerInput(pool) {
   const q = (s) => pool.query(s).then((x) => x.rows);
-  const [trf, rec, ft, snd, lok, awal, sto] = await Promise.all([
+  const [trf, rec, ft, snd, lok, awal, sto, npo] = await Promise.all([
     q("SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir FROM transfers WHERE deleted_at IS NULL"),
     q("SELECT r.tanggal,r.shift,r.storage,r.transportir,r.flow_awal,r.flow_akhir,r.no_po,upper(po.supplier) AS supplier FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po WHERE r.deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,pengisian,ft,transfer_in,flow_awal,flow_akhir,groundtest,transfer_out,sounding,sounding_qty,keterangan FROM ft_reports WHERE deleted_at IS NULL"),
@@ -246,12 +248,24 @@ export async function toLedgerInput(pool) {
     q("SELECT tanggal,shift,ft,lokasi FROM ft_locations WHERE deleted_at IS NULL"),
     q("SELECT storage,tanggal,qty FROM stock_openings WHERE deleted_at IS NULL"),
     q("SELECT kode, jenis, aktif, urut FROM storages ORDER BY urut NULLS LAST, kode"),
+    // Non-PO: TRANSFER seperti transfer biasa; PASOK seperti penerimaan non-PO (supplier/transportir NON-PO).
+    // PASOK ke FT/FS10 masuk pen untuk split laporan DAN sebagai transfer dari 'NONPO' supaya stok FT ikut
+    // (penIn hanya dibaca ledger untuk maintank); PASOK ke maintank cukup lewat pen.
+    q("SELECT n.tanggal,n.shift,n.jenis,n.dari,n.ke,n.flow_awal,n.flow_akhir,n.qty,s.jenis AS ke_jenis FROM non_po_movements n JOIN storages s ON s.kode=n.ke WHERE n.deleted_at IS NULL"),
   ]);
   const nz = (v) => (v === null || v === undefined ? "" : v);
   const up = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toUpperCase(), nz(v)]));
+  const trfNpo = [], penNpo = [];
+  for (const x of npo) {
+    if (x.jenis === "TRANSFER") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.ke, start_flow: x.flow_awal ?? 0, end_flow: x.flow_akhir ?? x.qty }));
+    else {
+      penNpo.push(up({ tanggal: x.tanggal, shift: x.shift, storage: x.ke, start_flow: 0, end_flow: x.qty, supplier: "NON-PO", transporter: "NON-PO" }));
+      if (x.ke_jenis !== "MAINTANK") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: "NONPO", ke: x.ke, start_flow: 0, end_flow: x.qty }));
+    }
+  }
   return {
-    trf: trf.map((x) => up({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })),
-    pen: rec.map((x) => up({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })),
+    trf: [...trf.map((x) => up({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })), ...trfNpo],
+    pen: [...rec.map((x) => up({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })), ...penNpo],
     ft: ft.map(up), snd: snd.map(up), lok: lok.map(up), awal: awal.map(up), sto: sto.map((s) => ({ kode: s.kode, jenis: s.jenis, aktif: s.aktif, urut: s.urut })),
   };
 }

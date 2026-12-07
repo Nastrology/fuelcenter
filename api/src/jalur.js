@@ -17,7 +17,10 @@ export async function lastFlow(q, jalur, opts = {}) {
        SELECT 'T' k, id, tanggal, shift, flow_akhir, 'Transfer ' || dari || ' > ' || ke AS ref, jalur, coalesce(waktu_input, created_at) AS at FROM transfers WHERE deleted_at IS NULL
        UNION ALL
        SELECT 'R', r.id, r.tanggal, r.shift, r.flow_akhir, 'Bongkar ' || coalesce(t.nopol,'') || ' ' || coalesce(r.no_dokumen,''), r.jalur, r.created_at
-         FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id WHERE r.deleted_at IS NULL) x
+         FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id WHERE r.deleted_at IS NULL
+       UNION ALL
+       SELECT 'N', n.id, n.tanggal, n.shift, n.flow_akhir, 'Non-PO ' || coalesce(n.dari,'') || ' > ' || n.ke, n.jalur, n.created_at
+         FROM non_po_movements n WHERE n.deleted_at IS NULL) x
      WHERE flow_akhir IS NOT NULL AND substring(jalur from '(\\d+)')::int = $1::int
        AND ($2::uuid IS NULL OR id <> $2::uuid)
        AND ($3::date IS NULL OR tanggal < $3::date OR (tanggal = $3::date AND coalesce(shift,0) <= $4))

@@ -1,0 +1,197 @@
+// Non-PO movements (menu NON-PO): transfer antar storage + pasok tanpa PO.
+// Jenis TRANSFER: dari/ke storage (semua jenis aktif). Jenis PASOK: ke maintank/FT,
+// sumber BIB (dari luar, tanpa PO) atau UNIT (pengurasan dari unit tertentu, unit_sumber = kode master unit).
+// - TIDAK kena hold sama sekali (tahanPenerimaan maupun tahanBBM tidak berlaku di sini).
+// - Akses: ADMIN/SCM/GL mode GENERAL via aplikasi utama saja (FUELMAN/VIEWER/mode lain ditolak).
+// - Foto opsional, slot 1-2, pola receiving_photos (tabel non_po_photos, file di PHOTO_DIR/nonpo/).
+// - Bila jalur diisi, qty = flow akhir - flow awal (dihitung server) dan baris ikut rantai flow
+//   (lastFlow di jalur.js menggabung non_po_movements dengan transfers + receivings).
+import { Router } from "express";
+import path from "node:path";
+import fsp from "node:fs/promises";
+import { Bad, isDate, toNum, code, text, uuidRe } from "./util.js";
+import { resolveJalur } from "./jalur.js";
+
+const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
+
+export const NONPO_STAFF = ["ADMIN", "SCM", "GL"];   // siapa boleh input/edit/hapus Non-PO (Q5/Q10)
+/** ADMIN/SCM/GL mode GENERAL saja; FUELMAN/VIEWER dan mode TRANSFER/RECEIVING ditolak. */
+export const canWriteNonPo = (u) => !!u && u.mode === "GENERAL" && NONPO_STAFF.includes(u.role);
+export const refuseNonPo = (u) => (u.role === "FUELMAN" ? "Menu Non-PO hanya untuk ADMIN / SCM / GL (bukan input lapangan)."
+  : !NONPO_STAFF.includes(u.role) ? "Akun ini hanya bisa melihat data (tidak bisa input/ubah/hapus)."
+  : `Menu Non-PO hanya untuk Mode General (mode ${u.mode} tidak bisa).`);
+
+const SENT = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "flow_akhir", "qty",
+  "no_dokumen", "sumber", "unit_sumber", "alasan", "keterangan", "flow_prev", "rev_alasan", "rev_gl"];
+const NUMS = ["flow_awal", "flow_akhir", "qty", "flow_prev"];
+
+/** Normalise the fields that were actually sent ("not sent = unchanged", pola cleanReceiving). */
+export function cleanNonPo(rec0) {
+  const rec = {};
+  for (const [k, v] of Object.entries(rec0 || {})) rec[String(k).toLowerCase()] = v;
+  const o = {};
+  for (const k of SENT) {
+    if (!(k in rec) || rec[k] === undefined) continue;
+    const v = rec[k];
+    if (k === "tanggal") { const s = v === null ? "" : String(v).slice(0, 10); if (s && !isDate(s)) throw new Bad(`Tanggal tidak valid: ${v}`); o[k] = s || null; }
+    else if (k === "shift") { const x = toNum(v); o[k] = x === null ? null : Math.round(x); }
+    else if (NUMS.includes(k)) o[k] = toNum(v);
+    else if (k === "dari" || k === "ke") o[k] = code(v) || null;
+    else if (k === "jenis" || k === "sumber") o[k] = code(v) || null;
+    else if (k === "unit_sumber") o[k] = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim().toUpperCase() || null;
+    else o[k] = text(v);
+  }
+  return o;
+}
+
+const COLS = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "flow_akhir", "qty",
+  "no_dokumen", "sumber", "unit_sumber", "alasan", "keterangan", "flow_prev", "rev_alasan", "rev_gl"];
+
+const SELECT = `SELECT n.*, cu.nama AS created_by_name, uu.nama AS updated_by_name,
+  EXISTS (SELECT 1 FROM non_po_photos p WHERE p.non_po_id = n.id) AS foto_ada FROM non_po_movements n
+  LEFT JOIN users cu ON cu.id = n.created_by LEFT JOIN users uu ON uu.id = n.updated_by`;
+
+/** Simpan satu baris Non-PO (baru atau edit). Pemanggil memegang transaksi + advisory lock hashtext('non_po_movements'). */
+export async function saveNonPo(client, rec, user) {
+  const o = cleanNonPo(rec || {});
+  let old = null;
+  if (rec && rec.id && uuidRe.test(String(rec.id))) old = (await client.query("SELECT * FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [rec.id])).rows[0] || null;
+  const full = { ...(old || {}), ...o };
+  for (const k of ["tanggal", "jenis"]) if (full[k] === null || full[k] === undefined) throw new Bad(`Kolom ${k.toUpperCase()} wajib diisi.`);
+  if (full.shift !== 1 && full.shift !== 2) throw new Bad("Shift harus 1 atau 2.");
+  if (!["TRANSFER", "PASOK"].includes(full.jenis)) throw new Bad("Jenis harus TRANSFER atau PASOK.");
+  if (!full.alasan) throw new Bad("Kolom ALASAN wajib diisi.");
+  // jenis menentukan kolom yang berlaku: PASOK tidak punya storage asal, TRANSFER tidak punya sumber/unit
+  if (full.jenis === "PASOK") { full.dari = null; }
+  else { full.sumber = null; full.unit_sumber = null; }
+  // storage asal/tujuan harus ada; yang nonaktif ditolak kecuali nilainya tidak berubah dari baris lama
+  const checkStorage = async (kode, label, oldKode) => {
+    const s = (await client.query("SELECT kode, aktif FROM storages WHERE kode=$1", [kode])).rows[0];
+    if (!s) throw new Bad(`Storage ${kode} belum terdaftar.`);
+    if (!s.aktif && s.kode !== oldKode) throw new Bad(`Storage ${kode} sedang nonaktif.`);
+  };
+  if (full.jenis === "TRANSFER") {
+    if (!full.dari || !full.ke) throw new Bad("Kolom DARI dan KE wajib diisi untuk TRANSFER.");
+    if (full.dari === full.ke) throw new Bad("Dari dan Ke tidak boleh sama.");
+    await checkStorage(full.dari, "DARI", old ? old.dari : null);
+  } else {
+    if (!full.ke) throw new Bad("Kolom KE wajib diisi untuk PASOK.");
+  }
+  await checkStorage(full.ke, "KE", old ? old.ke : null);
+  if (full.jenis === "PASOK") {
+    if (!full.sumber || !["BIB", "UNIT"].includes(full.sumber)) throw new Bad("Sumber PASOK harus BIB (luar) atau UNIT (pengurasan).");
+    if (!full.no_dokumen) throw new Bad("No. BA (Berita Acara) wajib diisi untuk PASOK.");
+    if (full.sumber === "UNIT") {
+      if (!full.unit_sumber) throw new Bad("Pilih unit sumber untuk pengurasan.");
+      const u = (await client.query(
+        `SELECT 1 FROM units WHERE upper(regexp_replace(trim(kode_standar),'\\s+',' ','g')) = $1
+         UNION ALL SELECT 1 FROM unit_aliases WHERE upper(regexp_replace(trim(alias),'\\s+',' ','g')) = $1 LIMIT 1`, [full.unit_sumber])).rows[0];
+      if (!u) throw new Bad(`Unit ${full.unit_sumber} belum terdaftar di master unit.`);
+    } else full.unit_sumber = null;
+  }
+  full.jalur = await resolveJalur(client, full.jalur, "nonpo", old ? old.jalur : null);   // jalur 1-7 boleh, tanpa jalur juga boleh
+  if (full.jalur) {
+    if (full.flow_awal === null || full.flow_awal === undefined || full.flow_akhir === null || full.flow_akhir === undefined)
+      throw new Bad("Flowmeter awal dan akhir wajib diisi bila jalur diisi.");
+    if (Number(full.flow_akhir) < Number(full.flow_awal)) throw new Bad("Flowmeter akhir lebih kecil dari awal.");
+    full.qty = Number(full.flow_akhir) - Number(full.flow_awal);   // qty dihitung server, bukan diketik
+  } else {
+    full.flow_awal = null; full.flow_akhir = null;
+    if (full.qty === null || full.qty === undefined) throw new Bad("Kolom QTY wajib diisi (tanpa jalur, qty diisi langsung).");
+  }
+  if (!(Number(full.qty) > 0)) throw new Bad("Qty harus lebih dari 0.");
+  const vals = COLS.map((k) => (full[k] === undefined ? null : full[k]));
+  let row;
+  if (old) {
+    row = (await client.query(`UPDATE non_po_movements SET ${COLS.map((k, i) => `${k}=$${i + 1}`).join(",")}, updated_by=$${COLS.length + 1}, updated_at=now() WHERE id=$${COLS.length + 2} RETURNING id`,
+      [...vals, user.id, old.id])).rows[0];
+  } else {
+    row = (await client.query(`INSERT INTO non_po_movements (${COLS.join(",")}, created_by) VALUES (${COLS.map((_, i) => "$" + (i + 1)).join(",")}, $${COLS.length + 1}) RETURNING id`,
+      [...vals, user.id])).rows[0];
+  }
+  if (!row) throw new Error("INSERT/UPDATE non_po_movements tidak mengembalikan baris");
+  await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'non_po_movements',$3,$4)",
+    [user.id, old ? "UBAH" : "TAMBAH", row.id, o]);
+  return (await client.query(`${SELECT} WHERE n.id=$1`, [row.id])).rows[0];
+}
+
+export function nonpoRouter({ pool, auth, wrap }) {
+  const r = Router();
+  r.use(auth());
+
+  r.get("/NONPO", wrap(async (req, res) => {
+    const { from, to, jenis, q } = req.query;
+    if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: "from/to harus YYYY-MM-DD" });
+    const w = ["n.deleted_at IS NULL"], p = [];
+    if (from) { p.push(from); w.push(`n.tanggal >= $${p.length}`); }
+    if (to) { p.push(to); w.push(`n.tanggal <= $${p.length}`); }
+    if (jenis === "TRANSFER" || jenis === "PASOK") { p.push(jenis); w.push(`n.jenis = $${p.length}`); }
+    if (q) { p.push(`%${String(q).trim()}%`); w.push(`(n.no_dokumen ILIKE $${p.length} OR n.alasan ILIKE $${p.length} OR n.unit_sumber ILIKE $${p.length} OR n.dari ILIKE $${p.length} OR n.ke ILIKE $${p.length})`); }
+    const { rows } = await pool.query(`${SELECT} WHERE ${w.join(" AND ")} ORDER BY n.tanggal DESC, n.shift DESC, n.created_at DESC LIMIT 5000`, p);
+    res.json({ table: "NONPO", rows });
+  }));
+
+  r.post("/NONPO", wrap(async (req, res) => {
+    if (!canWriteNonPo(req.user)) return res.status(403).json({ error: refuseNonPo(req.user) });
+    const recs = Array.isArray(req.body) ? req.body : [req.body];
+    if (!recs.length || recs.length > 200) return res.status(400).json({ error: "1-200 record per kiriman" });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('non_po_movements'))");
+      const saved = [];
+      for (const rec of recs) saved.push(await saveNonPo(client, rec, req.user));
+      await client.query("COMMIT");
+      res.json({ saved });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      if (e instanceof Bad) return res.status(400).json({ error: e.message });
+      if (e.code === "23503") return res.status(400).json({ error: "Referensi tidak ditemukan (storage/jalur/unit belum terdaftar)." });
+      if (e.code === "23514") return res.status(400).json({ error: e.message });
+      throw e;
+    } finally { client.release(); }
+  }));
+
+  r.delete("/NONPO/:id", wrap(async (req, res) => {
+    if (!canWriteNonPo(req.user)) return res.status(403).json({ error: refuseNonPo(req.user) });
+    if (!uuidRe.test(req.params.id)) return res.status(404).json({ error: "Data tidak ditemukan" });
+    const hit = (await pool.query("UPDATE non_po_movements SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING id, tanggal, jenis, dari, ke, qty", [req.params.id])).rows[0];
+    if (!hit) return res.status(404).json({ error: "Data tidak ditemukan (mungkin sudah dihapus)." });
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'HAPUS','non_po_movements',$2,$3)", [req.user.id, hit.id, hit]);
+    res.json({ ok: true });
+  }));
+
+  // ---- foto opsional (slot 1-2, JPEG, pola ftphoto.js) ----
+  const slotOf = (v) => (v === "1" ? 1 : v === "2" ? 2 : 0);
+  r.post("/NONPO/:id/foto/:slot", wrap(async (req, res) => {
+    if (!canWriteNonPo(req.user)) return res.status(403).json({ error: refuseNonPo(req.user) });
+    const slot = slotOf(req.params.slot);
+    if (!slot || !uuidRe.test(req.params.id)) return res.status(400).json({ error: "Slot atau ID tidak valid." });
+    const buf = Buffer.from(String((req.body && req.body.image) || "").replace(/^data:image\/\w+;base64,/, ""), "base64");
+    if (buf.length < 100) return res.status(400).json({ error: "Foto rusak (terlalu kecil)." });
+    if (buf.length > 6 * 1024 * 1024) return res.status(413).json({ error: "Foto terlalu besar (maks 6 MB)." });
+    if (!(buf[0] === 0xff && buf[1] === 0xd8)) return res.status(400).json({ error: "Foto harus JPEG." });
+    const row = (await pool.query("SELECT tanggal::text AS t FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+    if (!row) return res.status(404).json({ error: "Data Non-PO tidak ditemukan." });
+    const rel = path.join("nonpo", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-${slot}.jpg`);
+    await fsp.mkdir(path.dirname(path.join(PHOTO_DIR, rel)), { recursive: true });
+    await fsp.writeFile(path.join(PHOTO_DIR, rel), buf);
+    await pool.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path",
+      [req.params.id, slot, rel]);
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'foto','non_po_movements',$2,$3)",
+      [req.user.id, req.params.id, { slot, path: rel, bytes: buf.length }]);
+    res.json({ ok: true, slot });
+  }));
+
+  r.get("/NONPO/:id/foto/:slot", wrap(async (req, res) => {
+    const slot = slotOf(req.params.slot);
+    if (!slot || !uuidRe.test(req.params.id)) return res.status(400).json({ error: "Slot atau ID tidak valid." });
+    const row = (await pool.query("SELECT foto_path AS f FROM non_po_photos WHERE non_po_id=$1 AND slot=$2", [req.params.id, slot])).rows[0];
+    if (!row || !row.f) return res.status(404).json({ error: "Belum ada foto." });
+    const file = path.join(PHOTO_DIR, row.f);
+    if (!file.startsWith(PHOTO_DIR + path.sep)) return res.status(404).json({ error: "Belum ada foto." });
+    res.set("Cache-Control", "private, max-age=300").type("image/jpeg");
+    res.sendFile(file, (e) => { if (e && !res.headersSent) res.status(404).json({ error: "File foto tidak ada." }); });
+  }));
+  return r;
+}

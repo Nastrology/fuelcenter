@@ -127,7 +127,8 @@ export function monthly(D, L, month, ss6, ss6s) {
     ftCodes.forEach((c) => (((L[c] || {}).slots) || []).forEach((o) => { if (o.d === d) { if (o.s === 1) f1 += o.qtyFlow; else f2 += o.qtyFlow; perFt[c].flow += o.qtyFlow; } }));
     val.push({ d, f1, s1: hasShift ? ss6s[d + "|1"] || 0 : "", f2, s2: hasShift ? ss6s[d + "|2"] || 0 : "" });
   }
-  return { month, ftCodes, suppliers: SUPPLIERS, rows, validasi: val, hasShift,
+  const hasNonPo = D.pen.some((p) => transporterOf(p) === "NON-PO");   // kolom NON-PO hanya bila ada baris non-PO di bulan itu
+  return { month, ftCodes, suppliers: hasNonPo ? [...SUPPLIERS, "NON-PO"] : SUPPLIERS, rows, validasi: val, hasShift,
     perFt: ftCodes.map((c) => ({ kode: c, flow: perFt[c].flow, ss6: perFt[c].ss6 })) };
 }
 

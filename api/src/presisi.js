@@ -417,7 +417,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       return res.json({ ...sum, errors: allErrors, peringatan: plan.peringatan, unitIdDiperbarui: 0 });
     }
     const client = await pool.connect();
-    let counts, allErrors, peringatan, changed;
+    let counts, allErrors, peringatan, changed, leftUnits = [];
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('master_unit'))");
@@ -430,7 +430,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       // live maps for the write (norm -> row); the plan was simulated on the same snapshot
       const unitByNorm = new Map(units.map((u) => [P.norm(u.kode_standar), u]));
       const aliasByNorm = new Map(aliases.map((a) => [P.norm(a.alias), a]));
-      const leftUnits = [];
+      leftUnits = [];
       const UNIT_COLS = [["jenis", "jenis"], ["owner", "owner"], ["tipe", "tipe"], ["kat1", "kategori1"], ["kat2", "kategori2"], ["aktif", "aktif"]];
       for (const p of plan.planned) {
         let unit = unitByNorm.get(p.stdNorm);

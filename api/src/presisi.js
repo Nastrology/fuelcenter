@@ -392,7 +392,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     const units = (await client.query("SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif FROM units ORDER BY seq")).rows;
     const aliases = (await client.query("SELECT a.seq::int AS seq, a.alias, a.unit_id, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq")).rows;
     const dup = new Set((await client.query("SELECT upper(regexp_replace(trim(kode_standar),'\\s+',' ','g')) n FROM units GROUP BY 1 HAVING count(*)>1")).rows.map((x) => x.n));
-    return { M: P.buildMaster(units, aliases), units, aliases, dup };
+    const storageCodes = new Set((await client.query("SELECT kode FROM storages")).rows.map((x) => P.norm(x.kode)));
+    return { M: P.buildMaster(units, aliases), units, aliases, dup, storageCodes };
   };
   r.post("/master/upload", ...admin, wrap(async (req, res) => {
     const body = req.body || {};
@@ -410,8 +411,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     });
     const ded = P.dedupMasterRows(parsed);
     if (dry) {
-      const { M, dup } = await masterUploadMaps(pool);
-      const plan = P.planMasterRows(ded.rows, M, dup);
+      const { M, dup, storageCodes } = await masterUploadMaps(pool);
+      const plan = P.planMasterRows(ded.rows, M, dup, storageCodes);
       const allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
       const sum = P.summarizeMasterUpload(plan.planned, allErrors);
       return res.json({ ...sum, errors: allErrors, peringatan: plan.peringatan, unitIdDiperbarui: 0 });
@@ -421,8 +422,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('master_unit'))");
-      const { M, units, aliases, dup } = await masterUploadMaps(client);
-      const plan = P.planMasterRows(ded.rows, M, dup);
+      const { M, units, aliases, dup, storageCodes } = await masterUploadMaps(client);
+      const plan = P.planMasterRows(ded.rows, M, dup, storageCodes);
       allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
       peringatan = plan.peringatan;
       counts = P.summarizeMasterUpload(plan.planned, allErrors);

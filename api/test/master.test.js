@@ -171,3 +171,28 @@ test("file uji 5 baris (plan §10): {baru: 1, baruAlias: 2, diperbarui: 1, dilew
   assert.deepEqual(allErrors.map((e) => e.alasan),
     ["KODE UNIT SS6 & SAP wajib diisi", "Alias duplikat di file ini"]);
 });
+
+test("summarizeMasterUpload (F2): 2 baris ubah 2 field unit yang sama dihitung diperbarui: 1", () => {
+  const rows = [
+    P.parseMasterRow({ KODE_UNIT_SS6_SAP: "A25001", KODE_UNIT_STANDAR: "A25001", KATEGORI_1: "Truck 26T UJI", baris: 2 }).row,
+    P.parseMasterRow({ KODE_UNIT_SS6_SAP: "A25001B", KODE_UNIT_STANDAR: "A25001", KATEGORI_2: "C2 UJI", baris: 3 }).row,
+  ];
+  const plan = P.planMasterRows(P.dedupMasterRows(rows).rows, M, new Set());
+  assert.equal(plan.planned.length, 2);
+  assert.deepEqual(plan.planned.map((p) => p.changed), [true, true]);
+  assert.equal(P.summarizeMasterUpload(plan.planned, []).diperbarui, 1);
+});
+
+test("planMasterRows (F6): alias sama dengan kode storage -> peringatan, tetap diproses", () => {
+  const r = P.parseMasterRow({ KODE_UNIT_SS6_SAP: "FS11", KODE_UNIT_STANDAR: "ZZUJI001", baris: 2 }).row;
+  const { planned, errors, peringatan } = P.planMasterRows([r], M, new Set(), new Set(["FS11", "FS12"]));
+  assert.deepEqual(errors, []);
+  assert.equal(planned.length, 1);
+  assert.match(peringatan[0].alasan, /sama dengan kode storage/);
+});
+
+test("planMasterRows (F6): alias MAINTANK / bukan kode storage -> tanpa peringatan storage", () => {
+  const r = P.parseMasterRow({ KODE_UNIT_SS6_SAP: "MAINTANK", KODE_UNIT_STANDAR: "A25001", baris: 2 }).row;
+  const { peringatan } = P.planMasterRows([r], M, new Set(), new Set(["FS11", "FS12"]));
+  assert.deepEqual(peringatan, []);
+});

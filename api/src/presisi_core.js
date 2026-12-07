@@ -330,7 +330,7 @@ export function dedupMasterRows(parsed) {
  * - changed: an existing unit's field value differs, or an existing alias row
  *   moves to another unit / gets a different catatan.
  */
-export function planMasterRows(rows, M, dupNorms) {
+export function planMasterRows(rows, M, dupNorms, storageCodes) {
   // Matching is norm() first, key() second: a file spelling that differs only by
   // spaces/dashes (file `BIB-MNK-FT-01`, DB `BIB-MNK-FT- 01`) merges into the DB
   // unit instead of creating a near-duplicate (Q7). A key that matches two
@@ -389,6 +389,10 @@ export function planMasterRows(rows, M, dupNorms) {
     const storedStd = u ? u.info.c : r.std;
     let warn = null;
     if (u && (u.viaKey || u.info.c !== r.std)) { warn = `Kode standar dieja ${r.std} di file, digabung ke unit ${u.info.c}`; peringatan.push({ baris: r.baris, unit: r.alias, alasan: warn }); }
+    if (storageCodes && storageCodes.has(canonAliasNorm)) {
+      const w = `Alias ${r.alias} sama dengan kode storage ${canonAliasNorm} (hanya peringatan, tetap diproses)`;
+      peringatan.push({ baris: r.baris, unit: r.alias, alasan: w }); warn = warn ? warn + "; " + w : w;
+    }
     const ex = a ? (curAlias[canonAliasNorm] ?? a.rec) : undefined;
     const isNewAlias = !ex;
     let aliasMoves = false, aliasChanged = false;
@@ -435,7 +439,7 @@ export function planMasterRows(rows, M, dupNorms) {
 export function summarizeMasterUpload(planned, errors) {
   const counts = { baru: new Set(planned.filter((p) => p.isNewUnit).map((p) => p.stdNorm)).size,
     baruAlias: planned.filter((p) => p.isNewAlias).length,
-    diperbarui: planned.filter((p) => p.changed).length,
+    diperbarui: new Set(planned.filter((p) => p.changed).map((p) => p.stdNorm)).size,
     dilewati: errors.length };
   const preview = [...planned.map((p) => ({ baris: p.baris, alias: p.alias, std: p.std, aksi: p.aksi, alasan: p.warn || "" })),
     ...errors.map((e) => ({ baris: e.baris, alias: e.unit, std: "", aksi: "DITOLAK", alasan: e.alasan }))]

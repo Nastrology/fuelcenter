@@ -1459,7 +1459,7 @@ function bindMasterUpload(){
         if(!mAktif(o.AKTIF)){ skipped.push({baris:o.baris,unit:al,alasan:'AKTIF harus Aktif / Tidak Aktif / Ya / Tidak / 1 / 0'}); return; }
         valid.push(o); });
       rows=valid; fileName=file.name;
-      info.innerHTML='<b>'+esc(file.name)+'</b> · '+n0(R.length)+' baris'+(missing.length?'<br><span class="neg">Kolom tidak ada (diisi kosong): '+esc(missing.join(', '))+'</span>':'')+
+      info.innerHTML='<b>'+esc(file.name)+'</b> · '+n0(R.length)+' baris'+(missing.length?'<br><span class="neg">Kolom tidak ada (nilai lama dipertahankan): '+esc(missing.join(', '))+'</span>':'')+
         (skipped.length?'<br><span class="neg">'+errLines(skipped)+'</span>':'')+(valid.length?'':'<br><span class="neg">Tidak ada data yang bisa diupload</span>');
       btn.disabled=!valid.length; btn.textContent='Pratinjau Dampak'; step='dry';
     }catch(err){ info.innerHTML='<span class="neg">'+esc(err.message)+'</span>'; } };
@@ -1538,7 +1538,7 @@ function parseFile(t,file){
         rows.forEach(function(x){var v=String(x[di]||''); if(v) dates[v]=1;});
         var dk=Object.keys(dates).sort();
         info.innerHTML='<b>'+esc(file.name)+'</b> · '+nf.format(rows.length)+' baris'+(dk.length?' · tanggal '+esc(dk[0])+' s/d '+esc(dk[dk.length-1]):'')+
-          (missing.length?'<br><span class="neg">Kolom tidak ada (diisi kosong): '+esc(missing.join(', '))+'</span>':'<br><span style="color:var(--ok)">✔ Semua kolom cocok</span>');
+          (missing.length?'<br><span class="neg">Kolom tidak ada (nilai lama dipertahankan): '+esc(missing.join(', '))+'</span>':'<br><span style="color:var(--ok)">✔ Semua kolom cocok</span>');
         $('#go'+t).disabled=!rows.length;
       }catch(err){info.innerHTML='<span class="neg">'+esc(err.message)+'</span>';}
     };

@@ -235,3 +235,210 @@ export function dedupHmRows(rows) {
   }
   return [...m.values()];
 }
+
+/* ---------- Master unit mass upload: one file row = one alias row ---------- */
+/** AKTIF cell -> true / false / null (empty = keep the old value) / undefined (not recognised). */
+export function parseAktif(v) {
+  if (v === "" || v === null || v === undefined) return null;
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  const s = String(v).trim().toLowerCase();
+  if (s === "aktif" || s === "ya" || s === "1" || s === "true") return true;
+  if (s === "tidak aktif" || s === "tidak" || s === "0" || s === "false") return false;
+  return undefined;
+}
+export const AKTIF_ERR = "AKTIF harus Aktif / Tidak Aktif / Ya / Tidak / 1 / 0";
+
+/**
+ * One master-upload file row (wire keys are the fuNormKey-normalised headers:
+ * KODE_UNIT_SS6_SAP, KODE_UNIT_STANDAR, JENIS_UNIT, OWNER, TYPE_MODEL_UNIT,
+ * KATEGORI_1, KATEGORI_2, AKTIF, CATATAN) -> DB-shaped object, or { error }.
+ * Empty cell = keep the old value (null here; the writer only SETs non-null
+ * fields) — unlike POST /unit, where an empty cell overwrites with NULL (R1).
+ * `baris` (file row number, header counted) rides along when the client sends it.
+ */
+export function parseMasterRow(r) {
+  const txt = (v) => (v === null || v === undefined ? "" : String(v).trim());
+  const collapse = (v) => txt(v).replace(/\s+/g, " ");
+  const val = (v) => { const s = txt(v); return s === "" ? null : s; };
+  const up = (v) => { const s = val(v); return s === null ? null : s.toUpperCase(); };
+  const alias = collapse(r.KODE_UNIT_SS6_SAP ?? r.ALIAS);
+  if (!alias) return { error: "KODE UNIT SS6 & SAP wajib diisi" };
+  const std = collapse(r.KODE_UNIT_STANDAR ?? r.STD).toUpperCase();
+  if (!std) return { error: "KODE UNIT STANDAR wajib diisi" };
+  const aktif = parseAktif(r.AKTIF);
+  if (aktif === undefined) return { error: AKTIF_ERR };
+  return { row: { alias, aliasNorm: norm(alias), std, stdNorm: norm(std),
+    jenis: up(r.JENIS_UNIT), owner: up(r.OWNER), tipe: val(r.TYPE_MODEL_UNIT ?? r.TYPE),
+    kat1: val(r.KATEGORI_1), kat2: val(r.KATEGORI_2), aktif, catatan: val(r.CATATAN),
+    baris: Number(r.baris) || undefined } };
+}
+
+const MASTER_UNIT_FIELDS = ["jenis", "owner", "tipe", "kat1", "kat2", "aktif"];
+/**
+ * File-level dedup (runs on already-parsed rows, in file order):
+ * - same alias (norm) twice -> 2nd+ rejected ("Alias duplikat di file ini")
+ * - same std (norm) spelled two ways -> 2nd+ rejected ("Kode standar dieja dua cara di file ini")
+ * - same std twice with different non-empty unit field values -> 2nd+ rejected
+ *   ("Nilai bentrok di file ini"); otherwise the later row only adds its alias
+ *   (first non-empty value wins per field, tracked in the merged record).
+ * Returns { rows, errors } (errors: {baris, unit, alasan}).
+ */
+export function dedupMasterRows(parsed) {
+  const seenAlias = new Set(), merged = new Map(); // stdNorm -> merged first-non-null unit field values
+  const seenStdKey = new Map(); // key(stdNorm) -> first std spelling (two spellings of one code in one file = file error)
+  const rows = [], errors = [];
+  for (const r of parsed) {
+    if (seenAlias.has(r.aliasNorm)) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Alias duplikat di file ini" }); continue; }
+    const m = merged.get(r.stdNorm);
+    if (m && m.std !== r.std) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Kode standar dieja dua cara di file ini" }); continue; }
+    const k = key(r.stdNorm), firstSpelling = seenStdKey.get(k);
+    if (firstSpelling !== undefined && firstSpelling !== r.std) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Kode standar dieja dua cara di file ini" }); continue; }
+    if (m) {
+      const clash = MASTER_UNIT_FIELDS.find((f) => r[f] !== null && r[f] !== undefined && m[f] !== null && m[f] !== undefined && r[f] !== m[f]);
+      if (clash) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Nilai bentrok di file ini" }); continue; }
+      MASTER_UNIT_FIELDS.forEach((f) => { if ((m[f] === null || m[f] === undefined) && r[f] !== null && r[f] !== undefined) m[f] = r[f]; });
+    } else {
+      const first = { std: r.std };
+      MASTER_UNIT_FIELDS.forEach((f) => { first[f] = r[f]; });
+      merged.set(r.stdNorm, first);
+    }
+    seenAlias.add(r.aliasNorm);
+    if (!seenStdKey.has(k)) seenStdKey.set(k, r.std);
+    rows.push(r);
+  }
+  return { rows, errors };
+}
+
+/**
+ * Match deduped rows against the master (M from buildMaster) and the set of
+ * norm-duplicate stds in the DB. Simulates the whole upload against in-memory
+ * state, so `changed` stays right when two rows of one file touch the same unit:
+ * the first row's values are the baseline for the second.
+ * Matching is norm() first, key() second: a file spelling that differs only by
+ * spaces/dashes (file `BIB-MNK-FT-01`, DB `BIB-MNK-FT- 01`) merges into the DB
+ * unit instead of creating a near-duplicate (Q7). A key that matches two
+ * different units (or an alias key pointing at two units) is ambiguous and the
+ * row is rejected until the master is cleaned up.
+ * Returns { planned, errors, peringatan }.
+ * planned row: {...row, std (spelling to use: the DB spelling when the unit
+ * exists), stdNorm + aliasNorm (canonical norms: the DB row's when matched by
+ * key, else the file's — the writer looks rows up by these), aksi:
+ * 'BARU'|'UPDATE', isNewUnit, isNewAlias, changed, aliasMoves,
+ * fields (only the provided non-null unit values — a missing KATEGORI column
+ * never clears kat1/kat2, R1), warn (per-row warning text or null)}.
+ * - changed: an existing unit's field value differs, or an existing alias row
+ *   moves to another unit / gets a different catatan.
+ */
+export function planMasterRows(rows, M, dupNorms) {
+  // Matching is norm() first, key() second: a file spelling that differs only by
+  // spaces/dashes (file `BIB-MNK-FT-01`, DB `BIB-MNK-FT- 01`) merges into the DB
+  // unit instead of creating a near-duplicate (Q7). A key that matches two
+  // different units (or an alias key pointing at two units) is ambiguous and the
+  // row is rejected until the master is cleaned up.
+  const unitByNorm = M.info;   // norm -> info
+  const unitKey = {}, unitKeyDup = new Set();   // key -> norm (first wins); dup when one key maps to two norms
+  Object.keys(M.info).forEach((n) => {
+    const k = key(n);
+    if (k in unitKey && unitKey[k] !== n) unitKeyDup.add(k);
+    else if (!(k in unitKey)) unitKey[k] = n;
+  });
+  const aliasByNorm = {};   // aliasNorm -> {stdNorm, note}
+  const aliasKey = {}, aliasKeyDup = new Set();   // key -> aliasNorm (first wins); dup when one key maps to aliases of two units
+  (M.rows || []).forEach((a) => {
+    const an = norm(a.alias), sn = norm(a.std);
+    if (!(an in aliasByNorm)) aliasByNorm[an] = { stdNorm: sn, note: a.note || "" };
+    const k = key(an);
+    if (k in aliasKey) { const prev = aliasByNorm[aliasKey[k]]; if (prev && prev.stdNorm !== sn) aliasKeyDup.add(k); }
+    else aliasKey[k] = an;
+  });
+  const resolveUnit = (stdNorm) => {
+    if (stdNorm in unitByNorm) return { norm: stdNorm, info: unitByNorm[stdNorm] };
+    const k = key(stdNorm);
+    if (unitKeyDup.has(k)) return { dup: true };
+    if (k in unitKey) return { norm: unitKey[k], info: unitByNorm[unitKey[k]], viaKey: true };
+    return null;
+  };
+  const resolveAlias = (aliasNorm) => {
+    if (aliasNorm in aliasByNorm) return { norm: aliasNorm, rec: aliasByNorm[aliasNorm] };
+    const k = key(aliasNorm);
+    if (aliasKeyDup.has(k)) return { dup: true };
+    if (k in aliasKey) return { norm: aliasKey[k], rec: aliasByNorm[aliasKey[k]], viaKey: true };
+    return null;
+  };
+  const curAlias = {};   // canonical aliasNorm -> {stdNorm, note}
+  const curUnit = {};    // canonical stdNorm -> {exists, j, o, t, k1, k2, ak} (created lazily, then updated per row)
+  const unitState = (stdNorm, info) => {
+    if (!(stdNorm in curUnit)) {
+      curUnit[stdNorm] = info ? { exists: true, j: info.j || "", o: info.o || "", t: info.t || "", k1: info.k1 || "", k2: info.k2 || "", ak: info.ak !== false }
+                              : { exists: false, j: "", o: "", t: "", k1: "", k2: "", ak: true };
+    }
+    return curUnit[stdNorm];
+  };
+  const planned = [], errors = [], peringatan = [];
+  for (const r of rows) {
+    if (dupNorms && dupNorms.has(r.stdNorm)) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Kode standar ganda di master, perbaiki dulu di halaman Master Unit" }); continue; }
+    const u = resolveUnit(r.stdNorm);
+    if (u && u.dup) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Kode standar ganda di master, perbaiki dulu di halaman Master Unit" }); continue; }
+    const a = resolveAlias(r.aliasNorm);
+    if (a && a.dup) { errors.push({ baris: r.baris, unit: r.alias, alasan: "Alias ganda di master, perbaiki dulu di halaman Master Unit" }); continue; }
+    const canonStdNorm = u ? u.norm : r.stdNorm;
+    const canonAliasNorm = a ? a.norm : r.aliasNorm;
+    const st = unitState(canonStdNorm, u ? u.info : null);
+    const isNewUnit = !u;   // not in the DB before this upload (the simulated st.exists is only for change comparison)
+    const storedStd = u ? u.info.c : r.std;
+    let warn = null;
+    if (u && (u.viaKey || u.info.c !== r.std)) { warn = `Kode standar dieja ${r.std} di file, digabung ke unit ${u.info.c}`; peringatan.push({ baris: r.baris, unit: r.alias, alasan: warn }); }
+    const ex = a ? (curAlias[canonAliasNorm] ?? a.rec) : undefined;
+    const isNewAlias = !ex;
+    let aliasMoves = false, aliasChanged = false;
+    if (ex) {
+      if (ex.stdNorm !== canonStdNorm) {
+        aliasMoves = true; aliasChanged = true;
+        const w = `Alias ${r.alias} pindah dari unit ${M.info[ex.stdNorm] ? M.info[ex.stdNorm].c : ex.stdNorm} ke ${storedStd}`;
+        peringatan.push({ baris: r.baris, unit: r.alias, alasan: w }); warn = warn ? warn + "; " + w : w;
+      } else if (r.catatan !== null && r.catatan !== ex.note) aliasChanged = true;
+    }
+    const fields = {};
+    if (r.jenis !== null) fields.jenis = r.jenis;
+    if (r.owner !== null) fields.owner = r.owner;
+    if (r.tipe !== null) fields.tipe = r.tipe;
+    if (r.kat1 !== null) fields.kat1 = r.kat1;
+    if (r.kat2 !== null) fields.kat2 = r.kat2;
+    if (r.aktif !== null) fields.aktif = r.aktif;
+    let unitChanged = false;
+    if (st.exists) {
+      unitChanged = (fields.jenis !== undefined && norm(fields.jenis) !== norm(st.j))
+        || (fields.owner !== undefined && norm(fields.owner) !== norm(st.o))
+        || (fields.tipe !== undefined && fields.tipe !== st.t)
+        || (fields.kat1 !== undefined && fields.kat1 !== st.k1)
+        || (fields.kat2 !== undefined && fields.kat2 !== st.k2)
+        || (fields.aktif !== undefined && fields.aktif !== st.ak);
+    }
+    // apply this row to the simulated state, so a later row of the same file compares against it
+    if (!st.exists) st.exists = true;
+    if (fields.jenis !== undefined) st.j = fields.jenis;
+    if (fields.owner !== undefined) st.o = fields.owner;
+    if (fields.tipe !== undefined) st.t = fields.tipe;
+    if (fields.kat1 !== undefined) st.k1 = fields.kat1;
+    if (fields.kat2 !== undefined) st.k2 = fields.kat2;
+    if (fields.aktif !== undefined) st.ak = fields.aktif;
+    curAlias[canonAliasNorm] = { stdNorm: canonStdNorm, note: r.catatan !== null ? r.catatan : (ex ? ex.note : "") };
+    planned.push({ ...r, std: storedStd, stdNorm: canonStdNorm, aliasNorm: canonAliasNorm,
+      aksi: isNewUnit ? "BARU" : "UPDATE", isNewUnit, isNewAlias,
+      changed: unitChanged || aliasChanged, aliasMoves, fields, warn });
+  }
+  return { planned, errors, peringatan };
+}
+
+/** Counts + 20-row preview from planned rows and ALL rejected rows (parse + dedup + plan). */
+export function summarizeMasterUpload(planned, errors) {
+  const counts = { baru: new Set(planned.filter((p) => p.isNewUnit).map((p) => p.stdNorm)).size,
+    baruAlias: planned.filter((p) => p.isNewAlias).length,
+    diperbarui: planned.filter((p) => p.changed).length,
+    dilewati: errors.length };
+  const preview = [...planned.map((p) => ({ baris: p.baris, alias: p.alias, std: p.std, aksi: p.aksi, alasan: p.warn || "" })),
+    ...errors.map((e) => ({ baris: e.baris, alias: e.unit, std: "", aksi: "DITOLAK", alasan: e.alasan }))]
+    .sort((a, b) => a.baris - b.baris).slice(0, 20);
+  return { ...counts, preview };
+}

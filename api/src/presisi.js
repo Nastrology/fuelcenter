@@ -380,6 +380,94 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json({ baru: counts.inserted, diperbarui: counts.updated, dilewati: errors.length, errors, peringatan });
   }));
 
+  /* ---------- Master unit mass upload (POST /api/presisi/master/upload) ---------- */
+  // One POST {rows, dry, namaFile}: rows are the wire objects the client build()
+  // sends (fuNormKey-normalised headers + baris = file row number). Dry-run parses
+  // + matches against the master and returns counts + preview without writing
+  // anything. The real run writes in one transaction under the same advisory lock
+  // as POST /unit, then resolveUnitIds(); it never touches the presisi UPDATED
+  // stamp (the page shows the dirty bar instead, like POST /unit).
+  const MASTER_MAX_ROWS = 2000;
+  const masterUploadMaps = async (client) => {
+    const units = (await client.query("SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif FROM units ORDER BY seq")).rows;
+    const aliases = (await client.query("SELECT a.seq::int AS seq, a.alias, a.unit_id, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq")).rows;
+    const dup = new Set((await client.query("SELECT upper(regexp_replace(trim(kode_standar),'\\s+',' ','g')) n FROM units GROUP BY 1 HAVING count(*)>1")).rows.map((x) => x.n));
+    return { M: P.buildMaster(units, aliases), units, aliases, dup };
+  };
+  r.post("/master/upload", ...admin, wrap(async (req, res) => {
+    const body = req.body || {};
+    const rows = body.rows;
+    if (!Array.isArray(rows) || !rows.length) return bad(res, "rows wajib diisi");
+    if (rows.length > MASTER_MAX_ROWS) return bad(res, `Terlalu banyak baris (maks. ${MASTER_MAX_ROWS})`);
+    const dry = body.dry === true;
+    // parse + file dedup (pure; baris defaults to i+2 when the client sends none)
+    const parsed = [], parseErrors = [];
+    rows.forEach((r, i) => {
+      const withBaris = { ...(r || {}), baris: Number((r || {}).baris) || i + 2 };
+      const o = P.parseMasterRow(withBaris);
+      if (o.error) parseErrors.push({ baris: withBaris.baris, unit: String((r || {}).KODE_UNIT_SS6_SAP ?? (r || {}).ALIAS ?? "").trim(), alasan: o.error });
+      else parsed.push(o.row);
+    });
+    const ded = P.dedupMasterRows(parsed);
+    if (dry) {
+      const { M, dup } = await masterUploadMaps(pool);
+      const plan = P.planMasterRows(ded.rows, M, dup);
+      const allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
+      const sum = P.summarizeMasterUpload(plan.planned, allErrors);
+      return res.json({ ...sum, errors: allErrors, peringatan: plan.peringatan, unitIdDiperbarui: 0 });
+    }
+    const client = await pool.connect();
+    let counts, allErrors, peringatan, changed;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('master_unit'))");
+      const { M, units, aliases, dup } = await masterUploadMaps(client);
+      const plan = P.planMasterRows(ded.rows, M, dup);
+      allErrors = [...parseErrors, ...ded.errors, ...plan.errors];
+      peringatan = plan.peringatan;
+      counts = P.summarizeMasterUpload(plan.planned, allErrors);
+      delete counts.preview;
+      // live maps for the write (norm -> row); the plan was simulated on the same snapshot
+      const unitByNorm = new Map(units.map((u) => [P.norm(u.kode_standar), u]));
+      const aliasByNorm = new Map(aliases.map((a) => [P.norm(a.alias), a]));
+      const leftUnits = [];
+      const UNIT_COLS = [["jenis", "jenis"], ["owner", "owner"], ["tipe", "tipe"], ["kat1", "kategori1"], ["kat2", "kategori2"], ["aktif", "aktif"]];
+      for (const p of plan.planned) {
+        let unit = unitByNorm.get(p.stdNorm);
+        if (!unit) {
+          unit = (await client.query("INSERT INTO units (kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif",
+            [p.std, p.fields.jenis ?? null, p.fields.owner ?? null, p.fields.tipe ?? null, p.fields.kat1 ?? null, p.fields.kat2 ?? null, p.fields.aktif ?? true])).rows[0];
+          unitByNorm.set(p.stdNorm, unit);
+        } else if (Object.keys(p.fields).length) {
+          // only SET provided fields; the rest keep their stored value (R1)
+          const sets = [], params = [unit.id];
+          for (const [f, c] of UNIT_COLS) if (p.fields[f] !== undefined) { params.push(p.fields[f]); sets.push(`${c}=$${params.length}`); }
+          if (sets.length) await client.query(`UPDATE units SET ${sets.join(",")} WHERE id=$1`, params);
+        }
+        const ex = aliasByNorm.get(p.aliasNorm);
+        const note = p.catatan !== null && p.catatan !== undefined ? p.catatan
+          : (ex ? ex.catatan : (p.aliasNorm === p.stdNorm ? "Sesuai kode standar" : "Nama beda, disamakan"));
+        if (!ex) {
+          const row = (await client.query("INSERT INTO unit_aliases (alias, unit_id, catatan) VALUES ($1,$2,$3) RETURNING seq::int AS seq, alias, unit_id, catatan", [p.alias, unit.id, note || null])).rows[0];
+          aliasByNorm.set(p.aliasNorm, { ...row, kode_standar: unit.kode_standar });
+        } else if (ex.alias !== p.alias || ex.unit_id !== unit.id || (ex.catatan || null) !== (note || null)) {
+          if (ex.unit_id !== unit.id) leftUnits.push(ex.unit_id);
+          await client.query("UPDATE unit_aliases SET alias=$2, unit_id=$3, catatan=$4 WHERE seq=$1", [ex.seq, p.alias, unit.id, note || null]);
+          aliasByNorm.set(p.aliasNorm, { ...ex, alias: p.alias, unit_id: unit.id, catatan: note || null });
+        }
+      }
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'upload','units',$2)",
+        [req.user.id, { rows: rows.length, baru: counts.baru, baruAlias: counts.baruAlias, diperbarui: counts.diperbarui, dilewati: counts.dilewati, namaFile: String(body.namaFile || "") }]);
+      await client.query("COMMIT");
+    } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    const r2 = await resolveUnitIds(pool); changed = r2.changed;
+    // an alias that moved away may leave an orphan unit behind (same rule as POST /unit)
+    for (const id of [...new Set(leftUnits)]) {
+      await pool.query("DELETE FROM units u WHERE u.id=$1 AND NOT EXISTS (SELECT 1 FROM unit_aliases a WHERE a.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ss6_transactions s WHERE s.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM sap_movements p WHERE p.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM ba_units b WHERE b.unit_id=u.id) AND NOT EXISTS (SELECT 1 FROM hm_readings h WHERE h.unit_id=u.id)", [id]).catch(() => {});
+    }
+    res.json({ ...counts, errors: allErrors, peringatan, unitIdDiperbarui: changed });
+  }));
+
   r.get("/hm", auth(), wrap(async (req, res) => {
     let from = isDate(req.query.from) ? req.query.from : makassarToday().slice(0, 7) + "-01";
     let to = isDate(req.query.to) ? req.query.to : makassarToday();

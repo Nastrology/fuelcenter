@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/ledger.test.js test/receiving.test.js test/reports.test.js test/presisi.test.js test/web_patch.test.js test/fc_admin.test.js test/fc_adminmenu.test.js test/sync.test.js test/ss6auth.test.js test/audit_fixes.test.js test/review.test.js test/hm.test.js test/sla.test.js test/nonpo.test.js"
+    "test": "node --test test/ledger.test.js test/receiving.test.js test/reports.test.js test/presisi.test.js test/web_patch.test.js test/fc_admin.test.js test/fc_adminmenu.test.js test/sync.test.js test/ss6auth.test.js test/audit_fixes.test.js test/review.test.js test/hm.test.js test/sla.test.js test/nonpo.test.js test/master.test.js"
   },
   "dependencies": {
     "bcryptjs": "2.4.3",

@@ -147,6 +147,7 @@ const H = {
   async apiUploadChunk([t, type, startIndex, rows]) { return api("POST", "/api/presisi/upload/chunk", t, { type, startIndex, rows }); },
   async apiUploadFinish([t, type]) { return api("POST", "/api/presisi/upload/finish", t, { type }); },
   async apiHmUpload([t, rows]) { return api("POST", "/api/presisi/hm/upload", t, { rows }); },
+  async apiMasterUpload([t, rows, dry, namaFile]) { return api("POST", "/api/presisi/master/upload", t, { rows, dry: !!dry, namaFile: namaFile || "" }); },
   async apiDashboard([t, from, to]) { return api("GET", `/api/presisi/dashboard${qs({ from, to })}`, t); },
   async apiDashCfgSave([t, cfg]) { return api("POST", "/api/presisi/dashboard/config", t, cfg || {}); },
 

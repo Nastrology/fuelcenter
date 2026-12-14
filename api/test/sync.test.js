@@ -211,7 +211,7 @@ test("fix 14: a reading from an NRP that is not a registered active user is a Ba
 test("BBM hold: queued id is the record id, not the sync event eid (app eids look like r:<id>:TERINPUT)", async () => {
   const { pool } = fakePool(baseHandler);
   const ctx = { device: "HP", cfg: { ...APP_DEFAULT, tahanBBM: true }, now: Date.parse("2026-11-20T04:00:00Z") };
-  const o = await processEvent(pool, { eid: "r:TEST123:TERINPUT", type: "refuel", record: { id: "TEST123", nrp: "81230150", ft: "FS10", cn: "UJI-1", lokasi: "BIB", hm: 100, volume: 50, waktuIsi: "2026-11-20 06:30:00" } }, ctx);
+  const o = await processEvent(pool, { eid: "r:TEST123:TERINPUT", type: "refuel", record: { id: "TEST123", nrp: "00000000", ft: "FS10", cn: "UJI-1", lokasi: "BIB", hm: 100, volume: 50, waktuIsi: "2026-11-20 06:30:00" } }, ctx);
   assert.equal(o.ack, true);
   assert.equal(o.queued, "TEST123");   // was the event eid "r:TEST123:TERINPUT": forwardToSheet then found no bbm_review row and silently skipped, so held rows never reached the sheet
 });

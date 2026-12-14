@@ -1,7 +1,7 @@
 // Fuel input tables (port of FUEL.TABLES / fuClean_ / fuSaveMany_ / apiFuel* from Fuel.gs.txt)
 import { Router } from "express";
 import { ledger, MAINTANK } from "./ledger.js";
-import { Bad, isDate, toNum, uuidRe, makassarToday, STORAGE_CODE_RE } from "./util.js";
+import { Bad, isDate, toNum, uuidRe, makassarToday, STORAGE_CODE_RE, blockReceivingMode } from "./util.js";
 import { teraFill, teraTable } from "./tera.js";
 import { receivingRouter } from "./receiving.js";
 import { nonpoRouter } from "./nonpo.js";
@@ -85,11 +85,152 @@ const roleDenied = (role) => (role === "FUELMAN" ? "Akun fuelman hanya boleh inp
 export function transferModeDateOk(tanggal, today = makassarToday()) { return tanggal === today || tanggal === keyAdd(today, -1); }
 const same = (a, b) => String(a === null || a === undefined ? "" : a) === String(b === null || b === undefined ? "" : b);
 
+/** HTTP 409 for a duplicate that application logic (not a DB unique index) now guards. */
+export class Conflict extends Error { constructor(message) { super(message); this.status = 409; } }
+
+const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+/** Upload-transfer replace key: tanggal + FT (ke) + total qty + flow awal + flow akhir.
+ *  Flow columns are numeric(14,2), so compare at the stored 2-decimal precision. */
+export function transferUploadKey(o) {
+  if (!o || !o.tanggal || !o.ke || o.flow_awal === null || o.flow_awal === undefined || o.flow_akhir === null || o.flow_akhir === undefined) return null;
+  const flowAwal = round2(o.flow_awal), flowAkhir = round2(o.flow_akhir);
+  return { tanggal: String(o.tanggal).slice(0, 10), ke: String(o.ke).trim().toUpperCase(), totalQty: round2(flowAkhir - flowAwal), flowAwal, flowAkhir };
+}
+export const sameTransferUploadKey = (a, b) => !!a && !!b && a.tanggal === b.tanggal && a.ke === b.ke &&
+  a.totalQty === b.totalQty && a.flowAwal === b.flowAwal && a.flowAkhir === b.flowAkhir;
+
+/** All active rows matching the upload key, oldest first. The caller replaces [0] and reports the rest. */
+export async function findTransferUploadMatches(client, o) {
+  const k = transferUploadKey(o);
+  if (!k) return [];
+  const { rows } = await client.query(
+    `SELECT * FROM transfers
+      WHERE tanggal=$1 AND upper(ke)=$2 AND deleted_at IS NULL
+        AND flow_awal IS NOT NULL AND flow_akhir IS NOT NULL
+        AND round(flow_awal,2)=$3::numeric AND round(flow_akhir,2)=$4::numeric
+        AND round(flow_akhir-flow_awal,2)=$5::numeric
+      ORDER BY created_at ASC, id ASC`,
+    [k.tanggal, k.ke, k.flowAwal, k.flowAkhir, k.totalQty]);
+  return rows;
+}
+
+/** Old manual/sync duplicate key. The DB unique index was retired for upload replace (db/020),
+ *  so non-upload paths enforce it here while holding the transfers advisory lock. */
+export async function findTransferNaturalKeyMatch(client, o, excludeId = null) {
+  if (!o || o.flow_awal === null || o.flow_awal === undefined) return null;
+  const { rows } = await client.query(
+    `SELECT * FROM transfers
+      WHERE tanggal=$1 AND dari=$2 AND jalur IS NOT DISTINCT FROM $3
+        AND round(flow_awal,2)=$4::numeric AND deleted_at IS NULL
+        AND ($5::uuid IS NULL OR id <> $5::uuid)
+      ORDER BY created_at ASC, id ASC LIMIT 1`,
+    [o.tanggal, o.dari, o.jalur || null, round2(o.flow_awal), excludeId]);
+  return rows[0] || null;
+}
+
+/** Save one already-authorised batch inside the caller's transaction (advisory lock held by caller).
+ *  opts.upload=true is only for spreadsheet upload: TRANSFER then replaces by tanggal+KE+total qty+flow awal+akhir
+ *  instead of the old manual natural key. Manual/Transfer-mode behaviour is unchanged. */
+export async function saveFuelBatch(client, user, name, recs, { upload = false } = {}) {
+  const t = T[name];
+  const summary = { inserted: 0, replaced: 0, skipped: 0, failed: 0, multiMatch: 0, warnings: [] };
+  let cur = null;
+  const saved = [];
+  try {
+    const tmode = user.mode === "TRANSFER";                      // Transfer-mode session (all fuelmen; staff may choose it)
+    const uploadTransfer = upload && name === "TRANSFER" && !tmode; // spreadsheet upload only; manual form keeps old key
+    const tftTable = tmode && (name === "FT" || name === "LOKASI");   // the FT the login picked is the only FT it may write
+    for (const rec0 of recs) {
+      let rec = rec0 && typeof rec0 === "object" ? rec0 : {};
+      // a Transfer-mode login only chooses the jalur and the readings; everything else is decided here
+      if (name === "TRANSFER" && tmode) rec = await transferEnforce(client, user, rec);
+      if (tftTable) {
+        if (!user.ft) throw new Bad("Pilih FT dulu (tombol Ganti FT di pojok kanan atas).");
+        const sent = String(rec.ft === undefined || rec.ft === null ? "" : rec.ft).trim().toUpperCase();
+        if (sent && sent !== user.ft) throw new Bad(`Mode Transfer hanya bisa mengisi FT ${user.ft} (FT yang dipilih saat login). Ganti FT dulu bila perlu.`);
+        rec = { ...rec, ft: user.ft };
+      }
+      const meta = rec[TRANSFER_META];                              // only ever set by transferEnforce, never by the request body
+      const o = clean(name, rec);
+      if (meta && meta.waktu) o.waktu_input = meta.waktu;          // the real moment of entry (not typed by the user)
+      if (meta && meta.manualShift) o.keterangan = ("[shift dipilih manual] " + (o.keterangan || "")).trim();
+      if (tftTable && !transferModeDateOk(o.tanggal)) throw new Bad("Mode Transfer hanya bisa mengisi data hari ini atau kemarin.");
+      // same jalur spelling as the master before matching the natural key (resolveJalur below still validates it)
+      if (name === "TRANSFER" && o.jalur) { const j = (await client.query("SELECT kode FROM jalur WHERE lower(kode) = lower($1)", [o.jalur])).rows[0]; if (j) o.jalur = j.kode; }
+      // find existing: by id/pk, else upload-transfer replace key, else natural key (empty optional part = new row).
+      // A NEW Transfer-mode transfer is always inserted: it may never overwrite an existing row through the natural key.
+      let old = null, uploadMatches = [];
+      const idv = t.pk ? o[t.pk] : rec.id;
+      if (t.pk) old = (await client.query(`SELECT * FROM ${t.table} WHERE ${t.pk}=$1`, [idv])).rows[0];
+      else if (rec.id && uuidRe.test(String(rec.id))) old = (await client.query(`SELECT * FROM ${t.table} WHERE id=$1 ${t.soft ? "AND deleted_at IS NULL" : ""}`, [rec.id])).rows[0];
+      if (uploadTransfer) {
+        uploadMatches = await findTransferUploadMatches(client, o);
+        if (!old && uploadMatches.length) old = uploadMatches[0]; // oldest wins; extras are reported, never silently deleted
+        const extras = uploadMatches.filter((x) => !old || x.id !== old.id);
+        if (extras.length) {
+          summary.multiMatch += extras.length;
+          summary.warnings.push(`Kunci replace ${o.tanggal} ke ${o.ke} flow ${o.flow_awal}–${o.flow_akhir} cocok dengan ${uploadMatches.length} baris aktif; baris tertua (${old.id}) di-replace, ${extras.length} baris lain tidak diubah (${extras.map((x) => x.id).join(", ")}).`);
+        }
+      }
+      const nullable = t.keyNullable || [];
+      if (!old && !uploadTransfer && t.key && !(name === "TRANSFER" && tmode) && !(t.keyOptional && t.key.some((k) => o[k] === null && !nullable.includes(k)))) {
+        const vals = [];
+        const cond = t.key.map((k) => (o[k] === null ? `${k} IS NULL` : (vals.push(o[k]), `${k}=$${vals.length}`))).join(" AND ");
+        old = (await client.query(`SELECT * FROM ${t.table} WHERE ${cond} ${t.soft ? "AND deleted_at IS NULL" : ""}`, vals)).rows[0];
+      }
+      if (tftTable && old && (old.ft !== user.ft || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${user.ft} hari ini atau kemarin.`);
+      // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
+      if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
+      await teraFill(client, name, rec, o);                       // liters from sounding when not sent
+      if (name === "TRANSFER") o.jalur = await resolveJalur(client, o.jalur, "transfer", old ? old.jalur : null);   // only the admin's registered, active jalur
+      // Non-upload paths keep the old duplicate key (tanggal+dari+jalur+flow_awal). Upload may create a
+      // different-key row beside it; manual new entries and edits may not collide with another active row.
+      if (name === "TRANSFER" && !uploadTransfer && (tmode || old)) {
+        const keyChanged = !old || String(old.tanggal).slice(0, 10) !== o.tanggal || old.dari !== o.dari ||
+          (old.jalur || null) !== (o.jalur || null) || round2(old.flow_awal ?? NaN) !== round2(o.flow_awal ?? NaN);
+        const dup = keyChanged ? await findTransferNaturalKeyMatch(client, o, old ? old.id : null) : null;
+        if (dup) throw new Conflict(`Transfer ${o.dari}${o.jalur ? " " + o.jalur : ""} tanggal ${o.tanggal} dengan flow awal ${o.flow_awal} sudah ada (mungkin sudah diinput). Muat ulang data lalu ubah transfer yang ada.`);
+      }
+      // Transfer mode: rows entered by someone else can only be changed by that person or in General mode.
+      // The FT form re-sends the other pengisian slot unchanged: such an untouched row is passed over instead of refused.
+      if (tmode && FLOWMETER_TABLES.includes(name) && old && old.created_by && old.created_by !== user.id) {
+        if (name !== "TRANSFER" && Object.keys(t.cols).every((c) => same(o[c], old[c]))) {
+          saved.push(t.audit ? (await client.query(`SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM ${t.table} x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.id=$1`, [old.id])).rows[0] : old);
+          summary.skipped++;
+          continue;
+        }
+        throw new Bad("Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");
+      }
+      cur = { name, o };
+      const cols = Object.keys(o);
+      let row;
+      if (old) {
+        const sets = cols.map((c, i) => `${c}=$${i + 1}`); const vals = cols.map((c) => o[c]);
+        if (t.audit) { sets.push(`updated_by=$${vals.length + 1}`, "updated_at=now()"); vals.push(user.id); }
+        vals.push(t.pk ? old[t.pk] : old.id);
+        row = (await client.query(`UPDATE ${t.table} SET ${sets.join(",")} WHERE ${t.pk || "id"}=$${vals.length} RETURNING *`, vals)).rows[0];
+      } else {
+        const c2 = [...cols], v2 = cols.map((c) => o[c]);
+        if (t.audit || t.owner) { c2.push("created_by"); v2.push(user.id); }
+        row = (await client.query(`INSERT INTO ${t.table} (${c2.join(",")}) VALUES (${c2.map((_, i) => "$" + (i + 1)).join(",")}) RETURNING *`, v2)).rows[0];
+      }
+      if (t.audit) row = (await client.query(`SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM ${t.table} x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.id=$1`, [row.id])).rows[0];
+      const auditData = uploadTransfer ? { ...o, _upload: true, _upload_action: old ? "replace" : "insert",
+        _upload_key: transferUploadKey(o), _upload_multi_match_extra: Math.max(0, uploadMatches.length - 1) } : o;
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,$3,$4,$5)",
+        [user.id, old ? "UBAH" : "TAMBAH", t.table, String(row[t.pk || "id"]), auditData]);
+      if (old) summary.replaced++; else summary.inserted++;
+      saved.push(row);
+    }
+  } catch (e) { e.cur = cur; summary.failed = recs.length; e.summary = summary; throw e; }
+  return { saved, summary };
+}
+
 export function fuelRouter({ pool, auth, wrap }) {
   const r = Router();
   r.use(receivingRouter({ pool, auth, wrap }));   // PENERIMAAN (must come before the generic /:table routes)
   r.use(nonpoRouter({ pool, auth, wrap }));        // NON-PO (same: before the generic /:table routes)
-  r.get("/tera/:code", auth(), wrap(async (req, res) => res.json(await teraTable(pool, req.params.code))));
+  r.get("/tera/:code", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await teraTable(pool, req.params.code)); }));
   // last flow-akhir on the same jalur (transfer or receiving): becomes the next entry's flow-awal (port of apiJalurLast)
   r.get("/jalur-last", auth(), wrap(async (req, res) => {
     const ex = uuidRe.test(String(req.query.exclude || "")) ? req.query.exclude : null;
@@ -119,6 +260,8 @@ export function fuelRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/:table", auth(), wrap(async (req, res) => {
+    // PENERIMAAN/NONPO ditangani router khusus sebelum rute generik ini; tabel lain menu tersembunyi untuk RECEIVING.
+    if (blockReceivingMode(req, res)) return;
     const name = String(req.params.table).toUpperCase(), t = tableOr404(req, res); if (!t) return;
     const { from, to } = req.query;
     if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: "from/to harus YYYY-MM-DD" });
@@ -139,79 +282,17 @@ export function fuelRouter({ pool, auth, wrap }) {
     const recs = Array.isArray(req.body) ? req.body : [req.body];
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
     const client = await pool.connect();
-    let cur = null;   // the record being written (for a readable conflict message)
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [t.table]);
-      const saved = [];
-      const tmode = req.user.mode === "TRANSFER";                      // Transfer-mode session (all fuelmen; staff may choose it)
-      const tftTable = tmode && (name === "FT" || name === "LOKASI");   // the FT the login picked is the only FT it may write
-      for (const rec0 of recs) {
-        let rec = rec0 && typeof rec0 === "object" ? rec0 : {};
-        // a Transfer-mode login only chooses the jalur and the readings; everything else is decided here
-        if (name === "TRANSFER" && tmode) rec = await transferEnforce(client, req.user, rec);
-        if (tftTable) {
-          if (!req.user.ft) throw new Bad("Pilih FT dulu (tombol Ganti FT di pojok kanan atas).");
-          const sent = String(rec.ft === undefined || rec.ft === null ? "" : rec.ft).trim().toUpperCase();
-          if (sent && sent !== req.user.ft) throw new Bad(`Mode Transfer hanya bisa mengisi FT ${req.user.ft} (FT yang dipilih saat login). Ganti FT dulu bila perlu.`);
-          rec = { ...rec, ft: req.user.ft };
-        }
-        const meta = rec[TRANSFER_META];                              // only ever set by transferEnforce, never by the request body
-        const o = clean(name, rec);
-        if (meta && meta.waktu) o.waktu_input = meta.waktu;          // the real moment of entry (not typed by the user)
-        if (meta && meta.manualShift) o.keterangan = ("[shift dipilih manual] " + (o.keterangan || "")).trim();
-        if (tftTable && !transferModeDateOk(o.tanggal)) throw new Bad("Mode Transfer hanya bisa mengisi data hari ini atau kemarin.");
-        // same jalur spelling as the master before matching the natural key (resolveJalur below still validates it)
-        if (name === "TRANSFER" && o.jalur) { const j = (await client.query("SELECT kode FROM jalur WHERE lower(kode) = lower($1)", [o.jalur])).rows[0]; if (j) o.jalur = j.kode; }
-        // find existing: by id/pk, else by natural key (an empty optional key part always means a new row).
-        // A NEW Transfer-mode transfer is always inserted: it may never overwrite an existing row through the natural key.
-        let old = null;
-        const idv = t.pk ? o[t.pk] : rec.id;
-        if (t.pk) old = (await client.query(`SELECT * FROM ${t.table} WHERE ${t.pk}=$1`, [idv])).rows[0];
-        else if (rec.id && uuidRe.test(String(rec.id))) old = (await client.query(`SELECT * FROM ${t.table} WHERE id=$1 ${t.soft ? "AND deleted_at IS NULL" : ""}`, [rec.id])).rows[0];
-        const nullable = t.keyNullable || [];
-        if (!old && t.key && !(name === "TRANSFER" && tmode) && !(t.keyOptional && t.key.some((k) => o[k] === null && !nullable.includes(k)))) {
-          const vals = [];
-          const cond = t.key.map((k) => (o[k] === null ? `${k} IS NULL` : (vals.push(o[k]), `${k}=$${vals.length}`))).join(" AND ");
-          old = (await client.query(`SELECT * FROM ${t.table} WHERE ${cond} ${t.soft ? "AND deleted_at IS NULL" : ""}`, vals)).rows[0];
-        }
-        if (tftTable && old && (old.ft !== req.user.ft || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${req.user.ft} hari ini atau kemarin.`);
-        // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
-        if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
-        await teraFill(client, name, rec, o);                       // liters from sounding when not sent
-        if (name === "TRANSFER") o.jalur = await resolveJalur(client, o.jalur, "transfer", old ? old.jalur : null);   // only the admin's registered, active jalur
-        // Transfer mode: rows entered by someone else can only be changed by that person or in General mode.
-        // The FT form re-sends the other pengisian slot unchanged: such an untouched row is passed over instead of refused.
-        if (tmode && FLOWMETER_TABLES.includes(name) && old && old.created_by && old.created_by !== req.user.id) {
-          if (name !== "TRANSFER" && Object.keys(t.cols).every((c) => same(o[c], old[c]))) {
-            saved.push(t.audit ? (await client.query(`SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM ${t.table} x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.id=$1`, [old.id])).rows[0] : old);
-            continue;
-          }
-          throw new Bad("Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");
-        }
-        cur = { name, o };
-        const cols = Object.keys(o);
-        let row;
-        if (old) {
-          const sets = cols.map((c, i) => `${c}=$${i + 1}`); const vals = cols.map((c) => o[c]);
-          if (t.audit) { sets.push(`updated_by=$${vals.length + 1}`, "updated_at=now()"); vals.push(req.user.id); }
-          vals.push(t.pk ? old[t.pk] : old.id);
-          row = (await client.query(`UPDATE ${t.table} SET ${sets.join(",")} WHERE ${t.pk || "id"}=$${vals.length} RETURNING *`, vals)).rows[0];
-        } else {
-          const c2 = [...cols], v2 = cols.map((c) => o[c]);
-          if (t.audit || t.owner) { c2.push("created_by"); v2.push(req.user.id); }
-          row = (await client.query(`INSERT INTO ${t.table} (${c2.join(",")}) VALUES (${c2.map((_, i) => "$" + (i + 1)).join(",")}) RETURNING *`, v2)).rows[0];
-        }
-        if (t.audit) row = (await client.query(`SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM ${t.table} x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.id=$1`, [row.id])).rows[0];
-        await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,$3,$4,$5)",
-          [req.user.id, old ? "UBAH" : "TAMBAH", t.table, String(row[t.pk || "id"]), o]);
-        saved.push(row);
-      }
+      const result = await saveFuelBatch(client, req.user, name, recs, { upload: req.query.upload === "1" });
       await client.query("COMMIT");
-      res.json({ saved });
+      res.json(result);
     } catch (e) {
       await client.query("ROLLBACK");
-      if (e instanceof Bad) return res.status(400).json({ error: e.message });
+      const cur = e.cur || null;
+      if (e instanceof Conflict) return res.status(409).json({ error: e.message, summary: e.summary });
+      if (e instanceof Bad) return res.status(400).json({ error: e.message, summary: e.summary });
       if (e.code === "23505" && cur && cur.name === "TRANSFER") { const x = cur.o; return res.status(409).json({ error: `Transfer ${x.dari}${x.jalur ? " " + x.jalur : ""} tanggal ${x.tanggal} dengan flow awal ${x.flow_awal} sudah ada (mungkin sudah diinput). Muat ulang data lalu ubah transfer yang ada.` }); }
       if (e.code === "23505") return res.status(409).json({ error: "Data dengan kunci yang sama sudah ada." });
       if (e.code === "23503") return res.status(400).json({ error: "Referensi tidak ditemukan (storage/jalur/PO belum terdaftar)." });

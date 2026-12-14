@@ -10,10 +10,10 @@ const srv = http.createServer((req, res) => {
     if (req.url.endsWith("/api/home/validate")) {
       let j = {}; try { j = JSON.parse(b || "{}"); } catch { /* not JSON */ }
       seen.push({ path: req.url, ct: req.headers["content-type"], token: j.token });
-      if (j.token === "valid-token") return send(200, { data: { nrp: "81230150", nama: "Test Nama" } });
-      if (j.token === "bare-nrp") return send(200, { nrp: "81230150", nama: "Test Nama" });
+      if (j.token === "valid-token") return send(200, { data: { nrp: "00000000", nama: "Test Nama" } });
+      if (j.token === "bare-nrp") return send(200, { nrp: "00000000", nama: "Test Nama" });
       if (j.token === "no-nrp") return send(200, { data: {} });
-      if (j.token === "slow-token") return setTimeout(() => send(200, { data: { nrp: "81230150", nama: "x" } }), 500);
+      if (j.token === "slow-token") return setTimeout(() => send(200, { data: { nrp: "00000000", nama: "x" } }), 500);
       if (j.token === "boom-token") return send(500, { message: "boom" });
       return send(401, { message: "Token tidak diterima" });
     }
@@ -54,13 +54,13 @@ test("SS6 fallback only for FUELMAN accounts that are not blocked after an admin
 // ---- ss6ValidateToken (fase 1, 1.1) ----
 test("validate: valid token -> { nrp, nama }, JSON to /api/home/validate", async () => {
   seen = [];
-  assert.deepEqual(await ss6ValidateToken("valid-token", { url }), { nrp: "81230150", nama: "Test Nama" });
+  assert.deepEqual(await ss6ValidateToken("valid-token", { url }), { nrp: "00000000", nama: "Test Nama" });
   assert.equal(seen[0].path, "/refueling-api/api/home/validate");
   assert.match(seen[0].ct, /application\/json/);
   assert.equal(seen[0].token, "valid-token");
 });
 test("validate: bare { nrp } body (no data wrapper) also accepted", async () => {
-  assert.deepEqual(await ss6ValidateToken("bare-nrp", { url }), { nrp: "81230150", nama: "Test Nama" });
+  assert.deepEqual(await ss6ValidateToken("bare-nrp", { url }), { nrp: "00000000", nama: "Test Nama" });
 });
 test("validate: refused token -> false", async () => { assert.equal(await ss6ValidateToken("bad-token", { url }), false); });
 test("validate: empty token -> false without calling SS6", async () => {

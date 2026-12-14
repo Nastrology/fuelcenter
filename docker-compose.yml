@@ -32,7 +32,7 @@ services:
     working_dir: /app
     command: ["node", "src/index.js"]
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_URL: postgres://fuelcenter:${POSTGRES_PASSWORD}@db:5432/fuelcenter
       JWT_SECRET: ${JWT_SECRET}
       SYNC_KEYS: ${SYNC_KEYS:-}
       SYNC_ACCEPT_LEGACY: ${SYNC_ACCEPT_LEGACY:-0}

@@ -107,7 +107,7 @@ function pgUsers() {
   var userForm = function () {
     modal('TAMBAH PENGGUNA',
       '<div class="tf"><div class="tf-sec"><div class="tf-g2">' +
-        fldH('uNrp', 'NRP', '', { ph: 'contoh 81230150' }) + fldH('uNama', 'Nama', '', { ph: 'nama lengkap' }) + '</div>' +
+        fldH('uNrp', 'NRP', '', { ph: 'contoh 00000000' }) + fldH('uNama', 'Nama', '', { ph: 'nama lengkap' }) + '</div>' +
       '<div class="tf-g2 mt">' + fldH('uJab', 'Jabatan', '', { ph: 'kosong bila tidak ada' }) +
         '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], 'FUELMAN') + '</select></div></div>' +
       '<div class="tf-g2 mt"><div class="field"><label for="uMode">Mode</label><select id="uMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], 'GENERAL') + '</select></div>' +

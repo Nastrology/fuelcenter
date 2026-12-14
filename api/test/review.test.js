@@ -8,7 +8,7 @@ const fakeClient = (selectRows) => {
   const calls = [];
   return { calls, query: async (sql, params) => { calls.push({ sql, params }); return { rows: /SELECT status FROM bbm_review/.test(sql) ? selectRows : [] }; } };
 };
-const rec = (over = {}) => ({ id: "RF-TEST-1", waktuIsi: "2026-12-06 06:30:00", nrp: "81230150", nama: "UJI", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, cara: "Aplikasi", ...over });
+const rec = (over = {}) => ({ id: "RF-TEST-1", waktuIsi: "2026-12-06 06:30:00", nrp: "00000000", nama: "UJI", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, cara: "Aplikasi", ...over });
 const ctx = { device: "HP-UJI", cfg: { shift: { s1: "05:00", s2: "17:00" } } };
 
 test("queueBbm inserts a new refuel row and asks for a sheet forward", async () => {
@@ -50,7 +50,7 @@ test("queueBbm closes a waiting row on hapus (no delete is sent to SS6)", async 
 });
 
 test("forwardToSheet refuses a script older than the review version and records the error", async () => {
-  const row = { client_id: "RF-TEST-1", tipe: "refuel", record: rec(), nrp: "81230150", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, tanggal: "2026-12-06", shift: 1, waktu_isi: "2026-12-06 06:30:00+08", status: "MENUNGGU" };
+  const row = { client_id: "RF-TEST-1", tipe: "refuel", record: rec(), nrp: "00000000", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, tanggal: "2026-12-06", shift: 1, waktu_isi: "2026-12-06 06:30:00+08", status: "MENUNGGU" };
   const pool = { query: async (sql) => { if (/SELECT \* FROM bbm_review/.test(sql)) return { rows: [row] }; return { rows: [] }; } };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, version: 20, done: ["RF-TEST-1"] }) });
@@ -62,7 +62,7 @@ test("forwardToSheet refuses a script older than the review version and records 
 });
 
 test("forwardToSheet marks the row sent when the script confirms it", async () => {
-  const row = { client_id: "RF-TEST-1", tipe: "refuel", record: rec(), nrp: "81230150", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, tanggal: "2026-12-06", shift: 1, waktu_isi: "2026-12-06 06:30:00+08", status: "MENUNGGU" };
+  const row = { client_id: "RF-TEST-1", tipe: "refuel", record: rec(), nrp: "00000000", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, tanggal: "2026-12-06", shift: 1, waktu_isi: "2026-12-06 06:30:00+08", status: "MENUNGGU" };
   const updates = [];
   const pool = { query: async (sql, params) => { if (/SELECT \* FROM bbm_review/.test(sql)) return { rows: [row] }; updates.push({ sql, params }); return { rows: [] }; } };
   const realFetch = globalThis.fetch;

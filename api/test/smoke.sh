@@ -30,7 +30,7 @@ echo "7  /me after change, new token (expect 200): $(curl -s -w ' %{http_code}' 
 echo "7b /me with the old token (expect 401):      $(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $T_OLD" $A/api/me)"
 echo "8  harian 1-2 Nov (expect 685967/685967/-51765 and 366004/366004/-51742):"
 curl -s -H "authorization: Bearer $T" "$A/api/reports/harian?from=2026-11-01&to=2026-11-02"; echo
-echo "9  old public sync key (expect 200 {ok:false,Kode aplikasi sudah tidak berlaku...}): $(post /sync -d '{"key":"SS6-FUEL-RESYNC","events":[]}')"
+echo "9  old public sync key (expect 200 {ok:false,Kode aplikasi sudah tidak berlaku...}): $(post /sync -d '{"key":"<SHEETS_SCRIPT_KEY>","events":[]}')"
 # locked accounts answer exactly like a wrong password (401 "invalid credentials", no account enumeration)
 echo "10 lockout, 6 wrong tries (expect 401x6): $(for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -d '{"nrp":"TEST001","password":"salah"}' $A/api/auth/login; done)"
 echo "11 correct pw while locked (expect 401 invalid credentials): $(post /api/auth/login -d '{"nrp":"TEST001","password":"'"$TEST_NEW_PASSWORD"'"}')"

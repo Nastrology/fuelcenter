@@ -2,7 +2,7 @@
 // Port of apiBa* from Fuel.gs.txt. BA_DOC's JSON-in-6-cells trick is gone: the body is one jsonb column.
 import { Router } from "express";
 import * as P from "./presisi_core.js";
-import { Bad, isDate, uuidRe } from "./util.js";
+import { Bad, isDate, uuidRe, blockReceivingMode } from "./util.js";
 import { loadMaster } from "./presisi.js";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
@@ -35,10 +35,11 @@ export function baRouter({ pool, auth, wrap }) {
   const unitsOf = async (key) => (await pool.query("SELECT owner, kode_unit AS code, std, jenis FROM ba_units WHERE key=$1 ORDER BY urut", [key]))
     .rows.map((x) => ({ owner: x.owner || "", code: x.code || "", std: x.std || "", jenis: x.jenis || "" }));
 
-  r.get("/units", auth(), wrap(async (req, res) => res.json({ rows: await unitsOf(String(req.query.key || "")) })));
+  r.get("/units", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json({ rows: await unitsOf(String(req.query.key || "")) }); }));
 
   // check codes against the master: ok = found (canonical code), bad = not found + suggestions
   r.post("/units/check", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const M = await loadMaster(pool), ok = [], badRows = [];
     for (const row of Array.isArray((req.body || {}).rows) ? req.body.rows : []) {
       const code = String(row.code === null || row.code === undefined ? "" : row.code).trim();
@@ -71,6 +72,7 @@ export function baRouter({ pool, auth, wrap }) {
 
   // SS6 / SAP per unit per day for a list of standard codes; SARANA mode also returns the raw SS6 transactions
   r.post("/data", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const { stds, from, to, mode } = req.body || {};
     const out = { grid: {}, trx: [] };
     if (!Array.isArray(stds) || !isDate(from) || !isDate(to)) return res.json(out);
@@ -88,6 +90,7 @@ export function baRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/docs", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const { rows } = await pool.query("SELECT * FROM ba_documents WHERE key=$1 ORDER BY created_at DESC, nomor DESC", [String(req.query.key || "")]);
     res.json({ rows: rows.map(docOut) });
   }));

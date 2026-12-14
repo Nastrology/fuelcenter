@@ -1,8 +1,9 @@
 // Tests the patched page's transfer-form dropdown grouping by running the page's own functions against a fake storage list.
 import test from "node:test";
+import { pageSource } from "./page_source.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const html = pageSource();
 function grab(name) {                       // extract "function name(...) {...}" by brace matching
   const i = html.indexOf("function " + name + "("); assert.ok(i >= 0, name + " missing in the page");
   let d = 0, j = html.indexOf("{", i);

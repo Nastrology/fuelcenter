@@ -3,7 +3,7 @@
 // (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
 import { Router } from "express";
 import * as P from "./presisi_core.js";
-import { Bad, isDate, uuidRe, rangeError } from "./util.js";
+import { Bad, isDate, uuidRe, rangeError, blockReceivingMode } from "./util.js";
 import { toLedgerInput } from "./fuel.js";
 import { ledger, keyAdd } from "./ledger.js";
 import { flowReport } from "./report_routes.js";
@@ -133,13 +133,34 @@ const SS6_COLS = ["transaction_id", "unit_raw", "material", "tanggal", "shift", 
 const SAP_COLS = ["material_document", "doc_item", "material", "plant", "sloc", "mvt_type", "posting_date", "qty", "uom", "amount", "header_text", "user_name", "order_no", "doc_date", "cost_center", "text", "reference", "time_of_entry", "entry_date", "unit_raw", "batch_id"];
 
 /* ---------- dashboard ---------- */
-const DASH_DEFAULT = (codes) => ({ pakai: 680000, cap: Object.fromEntries(codes.map((k) => [k, 545000])) });
+const DASH_DEFAULT_PAKAI = 680000, DASH_DEFAULT_CAP = 545000;
+const DASH_DEFAULT = (codes) => ({ pakai: DASH_DEFAULT_PAKAI, cap: Object.fromEntries(codes.map((k) => [k, DASH_DEFAULT_CAP])) });
+/**
+ * Dashboard config plus provenance. The built-in 680k/day and 545k/tank are
+ * placeholders, not official figures: a value only counts as official when
+ * an admin saved it through the dashboard/tandon settings (meta flags), or
+ * when a stored value differs from the placeholder. Coverage, empty space,
+ * capacity % and plan order must stay marked invalid until then.
+ */
 export async function dashCfg(q) {
-  const def = DASH_DEFAULT(await maintankCodes(q)), v = (await getSetting(q, "DASH_CFG")) || {};
+  const codes = await maintankCodes(q), def = DASH_DEFAULT(codes);
+  const raw = await getSetting(q, "DASH_CFG"), v = raw && typeof raw === "object" ? raw : {};
+  const meta = v.meta && typeof v.meta === "object" ? v.meta : {};
+  const metaCap = meta.capResmi && typeof meta.capResmi === "object" ? meta.capResmi : {};
   if (v.pakai) def.pakai = Number(v.pakai);
   if (v.cap) Object.keys(v.cap).forEach((k) => { def.cap[k] = Number(v.cap[k]) || 0; });
+  const pakaiResmi = meta.pakaiResmi === true ||
+    (v.pakai !== undefined && Number(v.pakai) > 0 && Number(v.pakai) !== DASH_DEFAULT_PAKAI);
+  const capResmi = Object.fromEntries(codes.map((k) => [k,
+    metaCap[k] === true || !!(v.cap && v.cap[k] !== undefined && Number(v.cap[k]) > 0 && Number(v.cap[k]) !== DASH_DEFAULT_CAP)]));
+  def.meta = { pakaiResmi, capResmi };
+  def.validity = { pakaiResmi, capResmi,
+    kapasitasResmi: codes.length > 0 && codes.every((k) => capResmi[k] && def.cap[k] > 0),
+    sumber: raw ? "DASH_CFG tersimpan" : "default sistem (belum ada DASH_CFG)" };
   return def;
 }
+/** Strip computed validity before persisting DASH_CFG (meta provenance is kept). */
+export function dashCfgForSave(c) { const { validity, ...out } = c || {}; return out; }
 
 const DASH_MAX_DAYS = 400;
 /** user (U1): pemanggil non-STAFF/non-VIEWER hanya melihat pen miliknya (filter server-side, sebelum toSheet). */
@@ -165,7 +186,8 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
     const at = sl.filter((o) => o.d === pd && o.s === ps); if (!at.length) return;
     const last = at[at.length - 1]; let q = ""; at.forEach((o) => { if (o.qty !== "" && o.qty !== null) q = o.qty; });
     if (!st.aktif && !last.akhir && q === "") return;
-    snap.push({ kode: st.kode, jenis: st.jenis, admin: last.akhir, snd: q, cap: MT[st.kode] ? cfg.cap[st.kode] || 0 : 0 });
+    snap.push({ kode: st.kode, jenis: st.jenis, admin: last.akhir, snd: q, cap: MT[st.kode] ? cfg.cap[st.kode] || 0 : 0,
+      capValid: MT[st.kode] ? !!(cfg.validity && cfg.validity.capResmi[st.kode]) : false });
   });
   /* period */
   const Lp = ledger(D, fromKey, toKey), days = [];
@@ -185,10 +207,11 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
     mov.push(r);
     if (!MT[st.kode] && (flow || gt)) perFt.push({ kode: st.kode, flow, ground: gt });
   });
-  const po = Object.fromEntries((await pool.query("SELECT no_po, upper(supplier) s FROM purchase_orders")).rows.map((r) => [r.no_po.toUpperCase(), r.s]));
   const mineId = user && !STAFF.includes(user.role) && user.role !== "VIEWER" ? user.id : null;  // VIEWER seperti STAFF (V4)
   const pen = (await listReceivings(pool, fromKey, toKey, mineId)).map((r) => {
-    const x = toSheet("PENERIMAAN", r); x.SUP = po[String(r.no_po || "").toUpperCase()] || "LAINNYA";
+    // One definition everywhere: transportir on the receiving transaction
+    // (same as Monthly / Dashboard Penerimaan), not the PO supplier master.
+    const x = toSheet("PENERIMAAN", r); x.SUP = String(r.transportir || "").trim().toUpperCase() || "LAINNYA";
     const i = dayIdx[r.tanggal]; if (i !== undefined) inDay[i] += flowQty(r.flow_awal, r.flow_akhir);
     return x;
   });
@@ -210,7 +233,25 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   const expired = (await pool.query("SELECT nopol, no_lambung, masa_valid FROM transport_trucks WHERE masa_valid < $1::date ORDER BY masa_valid", [today]))
     .rows.map((u) => ({ nopol: u.nopol, lambung: u.no_lambung, valid: u.masa_valid }));
   const nd1 = Object.keys(o1d).length, avg1 = nd1 ? Object.keys(o1d).reduce((a, k) => a + o1d[k], 0) / nd1 : 0;
-  return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, pen, trf, flow: flowm, pre, expired };
+  /* Headline validity: coverage / empty space / capacity % / plan order are
+     only meaningful on a reconciled (non-negative) book stock with official
+     daily usage + maintank capacities. Until then the page must mark them
+     invalid instead of presenting e.g. -0,6 hari or a 6,4 jt L plan order. */
+  const adminTotal = snap.reduce((a, o) => a + o.admin, 0);
+  const maintankAdmin = snap.filter((o) => o.jenis === "MAINTANK").reduce((a, o) => a + o.admin, 0);
+  const reasons = [];
+  if (adminTotal < 0) reasons.push("stok administrasi total negatif (belum rekonsiliasi)");
+  if (maintankAdmin < 0) reasons.push("stok administrasi maintank negatif (belum rekonsiliasi)");
+  if (!cfg.validity.pakaiResmi) reasons.push("pemakaian harian masih default sistem, belum resmi");
+  if (!cfg.validity.kapasitasResmi) reasons.push("kapasitas maintank masih default sistem, belum resmi");
+  const headlineValid = reasons.length === 0;
+  const maxDate = (rows, k) => rows.reduce((a, r) => (r[k] && r[k] > a ? r[k] : a), "");
+  return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, pen, trf, flow: flowm, pre, expired,
+    validity: { valid: headlineValid, coverageValid: headlineValid, planValid: headlineValid, emptyValid: headlineValid,
+      reasons, adminTotal, maintankAdmin, pakaiResmi: cfg.validity.pakaiResmi, kapasitasResmi: cfg.validity.kapasitasResmi },
+    context: { pos: { d: pd, s: ps }, from: fromKey, to: toKey,
+      penMax: maxDate(pen, "TANGGAL"), trfMax: maxDate(trf, "TANGGAL"),
+      source: "Posisi stok = ledger s/d sounding terakhir; analisa periode = penerimaan flowmeter per transportir, pengeluaran flowmeter FT, transfer stock" } };
 }
 
 /* ---------- router ---------- */
@@ -220,9 +261,10 @@ export function presisiRouter({ pool, auth, wrap }) {
   const admin = [auth("ADMIN", "SCM", "GL"), (req, res, next) => (req.user.mode !== "GENERAL" ? res.status(403).json({ error: "Login dengan Mode General untuk melakukan ini." }) : next())];
   const bad = (res, m, c = 400) => res.status(c).json({ error: m });
 
-  r.get("/month", auth(), wrap(async (req, res) => res.json(await monthData(pool, req.query.month))));
+  r.get("/month", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await monthData(pool, req.query.month)); }));
 
   r.get("/transactions", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const { std, day } = req.query;
     if (!std || !isDate(day)) return bad(res, "std and day (YYYY-MM-DD) required");
     const info = (await loadMaster(pool)).info[P.norm(std)];
@@ -233,10 +275,11 @@ export function presisiRouter({ pool, auth, wrap }) {
       sap: b.map((x) => [x.material_document, x.mvt_type || "", x.sloc || "", x.order_no || "", x.text || "", x.reference || "", x.t || "", x.q]) });
   }));
 
-  r.get("/master", auth(), wrap(async (_req, res) => {
+  r.get("/master", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     res.json({ rows: (await loadMaster(pool)).rows.map((x) => [x.row, x.jenis, x.owner, x.type, x.alias, x.std, x.note, x.kat1, x.kat2, x.aktif]) });
   }));
-  r.get("/recommend", auth(), wrap(async (req, res) => res.json({ rows: P.recommend(req.query.code, await loadMaster(pool), 6) })));
+  r.get("/recommend", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json({ rows: P.recommend(req.query.code, await loadMaster(pool), 6) }); }));
 
   r.post("/unit", ...admin, wrap(async (req, res) => {
     const d = req.body || {};
@@ -470,6 +513,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/hm", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     let from = isDate(req.query.from) ? req.query.from : makassarToday().slice(0, 7) + "-01";
     let to = isDate(req.query.to) ? req.query.to : makassarToday();
     if (to < from) [from, to] = [to, from];
@@ -480,15 +524,18 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/dashboard", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     try { res.json(await dashboard(pool, req.query.from, req.query.to, req.user)); } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }
   }));
   r.post("/dashboard/config", ...admin, wrap(async (req, res) => {
     const cfg = req.body || {}, c = await dashCfg(pool);
-    if (cfg.pakai !== undefined) { const p = P.toNum(cfg.pakai); if (!(p > 0)) return bad(res, "Pemakaian per hari harus lebih dari 0."); c.pakai = p; }
-    if (cfg.cap) { const mtc = await maintankCodes(pool); Object.keys(cfg.cap).forEach((k) => { if (mtc.includes(k)) c.cap[k] = P.toNum(cfg.cap[k]) || 0; }); }
-    await putSetting(pool, "DASH_CFG", c);
-    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { DASH_CFG: c }]);
-    res.json(c);
+    c.meta = c.meta || { pakaiResmi: false, capResmi: {} }; c.meta.capResmi = c.meta.capResmi || {};
+    if (cfg.pakai !== undefined) { const p = P.toNum(cfg.pakai); if (!(p > 0)) return bad(res, "Pemakaian per hari harus lebih dari 0."); c.pakai = p; c.meta.pakaiResmi = true; }
+    if (cfg.cap) { const mtc = await maintankCodes(pool); Object.keys(cfg.cap).forEach((k) => { if (mtc.includes(k)) { c.cap[k] = P.toNum(cfg.cap[k]) || 0; c.meta.capResmi[k] = c.cap[k] > 0; } }); }
+    const saved = dashCfgForSave(c);
+    await putSetting(pool, "DASH_CFG", saved);
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { DASH_CFG: saved }]);
+    res.json(await dashCfg(pool));
   }));
   return r;
 }

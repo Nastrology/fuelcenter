@@ -75,7 +75,7 @@ def patch_bundle(s, VER, APP_KEY):
         "a.default.createElement(n.Text,{style:[g.label,{marginBottom:6,marginLeft:4}]},\"Tangki yang ditera: FT \"+s.profile.ft+\" (dari login)\"),")
     rep("e.APP_VERSION='9.4'", "e.APP_VERSION='" + VER + "'")
     # 7. sync target automatic + SPREADSHEET menu hidden
-    rep("e.DEFAULT_SHEET_URL='https://script.google.com/macros/s/AKfycbxqd8aJ17f0ZwuVh2EYVBx5rgohHV6PEh7Xf6GeAhxn90HxyAIbixtj_lD6wdciwKSTgQ/exec',e.DEFAULT_SHEET_KEY='SS6-FUEL-RESYNC'",
+    rep("e.DEFAULT_SHEET_URL='<APPS_SCRIPT_URL>',e.DEFAULT_SHEET_KEY='<SHEETS_SCRIPT_KEY>'",
         "e.DEFAULT_SHEET_URL='" + SYNC_URL + "',e.DEFAULT_SHEET_KEY='" + APP_KEY + "'")
     rep("c.meta.sheetUrl||(c.meta.sheetUrl=_r(_d[6]).DEFAULT_SHEET_URL),c.meta.sheetKey||(c.meta.sheetKey=_r(_d[6]).DEFAULT_SHEET_KEY)",
         "c.meta.sheetUrl=_r(_d[6]).DEFAULT_SHEET_URL,c.meta.sheetKey=_r(_d[6]).DEFAULT_SHEET_KEY")

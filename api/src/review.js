@@ -10,8 +10,8 @@ import { Bad } from "./util.js";
 import { shiftOf, parseWaktu } from "./appcfg.js";
 
 export const REVIEW_SCRIPT_VERSION = 21;   // Apps Script must be at least this version to accept reviewBbm events
-const SCRIPT_URL = () => process.env.SHEETS_SCRIPT_URL || "https://script.google.com/macros/s/AKfycbxqd8aJ17f0ZwuVh2EYVBx5rgohHV6PEh7Xf6GeAhxn90HxyAIbixtj_lD6wdciwKSTgQ/exec";
-const SCRIPT_KEY = () => process.env.SHEETS_SCRIPT_KEY || "SS6-FUEL-RESYNC";
+const SCRIPT_URL = () => process.env.SHEETS_SCRIPT_URL || "<APPS_SCRIPT_URL>";
+const SCRIPT_KEY = () => process.env.SHEETS_SCRIPT_KEY || "<SHEETS_SCRIPT_KEY>";
 
 const str = (v) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };

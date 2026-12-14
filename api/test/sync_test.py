@@ -42,7 +42,7 @@ try:
     print("A. protocol basics, auth, CORS")
     j, hd = post({}, raw=b"", key=None); check("empty request -> readable error, not a crash", j["ok"] is False, j)
     check("wrong key -> {ok:false,error:'Kode rahasia salah'}", post({"events": []}, key="salah")[0] == {"ok": False, "error": "Kode rahasia salah"})
-    check("the old public key SS6-FUEL-RESYNC is refused (only the new secret works)", post({"events": []}, key="SS6-FUEL-RESYNC")[0]["ok"] is False and post({"events": []})[0]["ok"] is True)
+    check("the old public key <SHEETS_SCRIPT_KEY> is refused (only the new secret works)", post({"events": []}, key="<SHEETS_SCRIPT_KEY>")[0]["ok"] is False and post({"events": []})[0]["ok"] is True)
     check("no key at all is refused", post({"events": []}, key=None)[0]["ok"] is False)
     j, hd = post({"events": []}); check("CORS header present (iPhone web build is on another origin); text/plain works", hd.get("Access-Control-Allow-Origin") == "*" and j == {"ok": True, "done": [], "statuses": {}}, (hd, j))
     pre = urllib.request.Request(A + "/sync", method="OPTIONS", headers={"Origin": "https://dl.nastrology.my.id", "Access-Control-Request-Method": "POST"})

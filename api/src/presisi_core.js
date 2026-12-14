@@ -459,31 +459,40 @@ export function summarizeMasterUpload(planned, errors, parseErrors) {
   return { ...counts, preview };
 }
 
-/* ---------- export transaksi per unit: SS6 + SAP + ringkasan ---------- */
+/* ---------- export transaksi: SUMMARY + DETAIL SS6 + DETAIL SAP ---------- */
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
 /** Same rule as the screen (stChip): presisi when SS6 and SAP round to the same liter. */
 export function presisiStatus(s, a) { if (!s && !a) return "-"; return Math.round(s - a) === 0 ? "PRESISI" : "TIDAK PRESISI"; }
+export const TX_SHEETS = ["SUMMARY", "DETAIL SS6", "DETAIL SAP"];
+const periode = (from, to) => (from === to ? from : `${from} s/d ${to}`);
+const ss6Head = ["Tanggal", "Transaction ID", "Unit (SS6)", "Shift", "Jam", "Vol (L)", "HM", "Gas Station", "Lokasi", "FM"];
+const ss6Cells = (x) => [x.d, x.id, x.raw || "", x.shift ?? "", x.jam || "", r2(x.v), x.hm ?? "", x.gs || "", x.lokasi || "", x.fm || ""];
+const sapHead = ["Tanggal", "Material Doc", "Item", "Mvt", "SLoc", "Order", "Text", "Reference", "Jam entry", "Qty (L)"];
+const sapCells = (x) => [x.d, x.doc, x.item || "", x.mvt || "", x.sloc || "", x.order || "", x.text || "", x.ref || "", x.t || "", r2(x.q)];
+function sums(ss6, sap, keyOf) {
+  const g = {}; const G = (k) => g[k] || (g[k] = { trx: 0, s: 0, doc: 0, a: 0 });
+  ss6.forEach((x) => { const v = G(keyOf(x)); v.trx++; v.s += Number(x.v) || 0; });
+  sap.forEach((x) => { const v = G(keyOf(x)); v.doc++; v.a += Number(x.q) || 0; });
+  return g;
+}
 
 /**
- * Workbook content for one unit over a date range: sheets RINGKASAN, SS6 and SAP (array of rows each).
+ * Workbook content for one unit over a date range: sheets SUMMARY, DETAIL SS6 and DETAIL SAP (array of rows each).
  * unit = {c, j, o, t}; ss6 rows {d, id, raw, shift, jam, v, hm, gs, lokasi, fm}; sap rows {d, doc, item, mvt, sloc, order, text, ref, t, q}
- * (q = liters out, already sign-flipped like the screen). Totals per day use only dates that have SS6 or SAP.
+ * (q = liters out, already sign-flipped like the screen). The per-day table lists only dates that have SS6 or SAP.
  */
 export function txExportSheets({ unit, from, to, ss6, sap, dibuat }) {
-  const day = {};
-  const D = (d) => day[d] || (day[d] = { trx: 0, s: 0, doc: 0, a: 0 });
-  ss6.forEach((x) => { const g = D(x.d); g.trx++; g.s += Number(x.v) || 0; });
-  sap.forEach((x) => { const g = D(x.d); g.doc++; g.a += Number(x.q) || 0; });
+  const day = sums(ss6, sap, (x) => x.d);
   const T = { trx: 0, s: 0, doc: 0, a: 0, bad: 0 };
   const perDay = Object.keys(day).sort().map((d) => {
     const g = day[d]; T.trx += g.trx; T.s += g.s; T.doc += g.doc; T.a += g.a;
     const st = presisiStatus(g.s, g.a); if (st === "TIDAK PRESISI") T.bad++;
     return [d, g.trx, r2(g.s), g.doc, r2(g.a), r2(g.s - g.a), st];
   });
-  const RINGKASAN = [
-    ["RINGKASAN TRANSAKSI SS6 vs SAP"],
+  const SUMMARY = [
+    ["SUMMARY TRANSAKSI SS6 vs SAP"],
     ["Unit", unit.c || ""], ["Jenis", unit.j || ""], ["Owner", unit.o || ""], ["Type/Model", unit.t || ""],
-    ["Periode", from === to ? from : `${from} s/d ${to}`], ["Dibuat", dibuat || ""],
+    ["Periode", periode(from, to)], ["Dibuat", dibuat || ""],
     [],
     ["", "Jumlah baris", "Liter"],
     ["SS6", T.trx, r2(T.s)],
@@ -496,11 +505,53 @@ export function txExportSheets({ unit, from, to, ss6, sap, dibuat }) {
     ...perDay,
     ["TOTAL", T.trx, r2(T.s), T.doc, r2(T.a), r2(T.s - T.a), presisiStatus(T.s, T.a)],
   ];
-  const SS6 = [["Tanggal", "Transaction ID", "Unit (SS6)", "Shift", "Jam", "Vol (L)", "HM", "Gas Station", "Lokasi", "FM"],
-    ...ss6.map((x) => [x.d, x.id, x.raw || "", x.shift ?? "", x.jam || "", r2(x.v), x.hm ?? "", x.gs || "", x.lokasi || "", x.fm || ""]),
-    ["TOTAL", `${T.trx} transaksi`, "", "", "", r2(T.s)]];
-  const SAP = [["Tanggal", "Material Doc", "Item", "Mvt", "SLoc", "Order", "Text", "Reference", "Jam entry", "Qty (L)"],
-    ...sap.map((x) => [x.d, x.doc, x.item || "", x.mvt || "", x.sloc || "", x.order || "", x.text || "", x.ref || "", x.t || "", r2(x.q)]),
-    ["TOTAL", `${T.doc} baris`, "", "", "", "", "", "", "", r2(T.a)]];
-  return { RINGKASAN, SS6, SAP };
+  return {
+    SUMMARY,
+    "DETAIL SS6": [ss6Head, ...ss6.map(ss6Cells), ["TOTAL", `${T.trx} transaksi`, "", "", "", r2(T.s)]],
+    "DETAIL SAP": [sapHead, ...sap.map(sapCells), ["TOTAL", `${T.doc} baris`, "", "", "", "", "", "", "", r2(T.a)]],
+  };
+}
+
+/**
+ * Same three sheets for a list of units (the Presisi per unit list as filtered on screen).
+ * units = [{id, c, j, o, t}] in screen order; ss6/sap rows as above plus unit_id. SUMMARY has one line per unit;
+ * the detail sheets start with the unit columns and follow the units' order, then date and time.
+ */
+export function txExportUnitsSheets({ units, from, to, ss6, sap, dibuat }) {
+  const pos = {}; units.forEach((u, i) => { pos[u.id] = i; });
+  const mine = (x) => x.unit_id in pos;
+  ss6 = ss6.filter(mine); sap = sap.filter(mine);
+  const byUnit = sums(ss6, sap, (x) => x.unit_id), byUnitDay = sums(ss6, sap, (x) => `${x.unit_id}|${x.d}`);
+  const badDays = {}; Object.keys(byUnitDay).forEach((k) => { const g = byUnitDay[k];
+    if (presisiStatus(g.s, g.a) === "TIDAK PRESISI") { const id = k.slice(0, k.indexOf("|")); badDays[id] = (badDays[id] || 0) + 1; } });
+  const T = { trx: 0, s: 0, doc: 0, a: 0, bad: 0 };
+  const lines = units.map((u, i) => {
+    const g = byUnit[u.id] || { trx: 0, s: 0, doc: 0, a: 0 }; T.trx += g.trx; T.s += g.s; T.doc += g.doc; T.a += g.a;
+    const st = presisiStatus(g.s, g.a); if (st === "TIDAK PRESISI") T.bad++;
+    return [i + 1, u.c || "", u.j || "", u.o || "", u.t || "", g.trx, r2(g.s), g.doc, r2(g.a), r2(g.s - g.a), badDays[u.id] || 0, st];
+  });
+  const SUMMARY = [
+    ["SUMMARY PRESISI PER UNIT · SS6 vs SAP"],
+    ["Periode", periode(from, to)], ["Jumlah unit", units.length], ["Dibuat", dibuat || ""],
+    [],
+    ["", "Jumlah baris", "Liter"],
+    ["SS6", T.trx, r2(T.s)],
+    ["SAP", T.doc, r2(T.a)],
+    ["DEV (SS6 - SAP)", "", r2(T.s - T.a)],
+    ["Unit tidak presisi", T.bad],
+    [],
+    ["NO", "CODE UNIT", "JENIS UNIT", "OWNER", "TYPE/MODEL", "Trx SS6", "SS6 (L)", "Baris SAP", "SAP (L)", "DEV (L)", "Hari selisih", "Status"],
+    ...lines,
+    ["TOTAL", "", "", "", "", T.trx, r2(T.s), T.doc, r2(T.a), r2(T.s - T.a), "", presisiStatus(T.s, T.a)],
+  ];
+  const order = (a, b) => pos[a.unit_id] - pos[b.unit_id] || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const unitCells = (x) => { const u = units[pos[x.unit_id]]; return [u.c || "", u.j || "", u.o || ""]; };
+  const uHead = ["CODE UNIT", "JENIS UNIT", "OWNER"];
+  return {
+    SUMMARY,
+    "DETAIL SS6": [uHead.concat(ss6Head), ...ss6.slice().sort(order).map((x) => unitCells(x).concat(ss6Cells(x))),
+      ["TOTAL", "", "", "", `${T.trx} transaksi`, "", "", "", r2(T.s)]],
+    "DETAIL SAP": [uHead.concat(sapHead), ...sap.slice().sort(order).map((x) => unitCells(x).concat(sapCells(x))),
+      ["TOTAL", "", "", "", `${T.doc} baris`, "", "", "", "", "", "", "", r2(T.a)]],
+  };
 }

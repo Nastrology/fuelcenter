@@ -54,7 +54,7 @@ test("parseSapRow: ids as numbers, qty, dates, R_1 from Text", () => {
   assert.equal(P.idStr("4915276065.0"), "4915276065"); assert.equal(P.parseSapRow(new Array(26).fill("")), null);
 });
 
-test("txExportSheets: RINGKASAN, SS6 and SAP sheets with per-day totals and status", () => {
+test("txExportSheets: SUMMARY, DETAIL SS6 and DETAIL SAP with per-day totals and status", () => {
   const ss6 = [
     { d: "2026-12-01", id: "T1", raw: "LV-1611", shift: 1, jam: "07:10:00", v: 50, hm: 1200, gs: "FT01", lokasi: "PIT A", fm: "Budi" },
     { d: "2026-12-01", id: "T2", raw: "LV-1611", shift: 2, jam: "19:00:00", v: 30.25, hm: null, gs: "FT02", lokasi: null, fm: null },
@@ -65,8 +65,9 @@ test("txExportSheets: RINGKASAN, SS6 and SAP sheets with per-day totals and stat
     { d: "2026-12-03", doc: "4900002", item: "1", mvt: "261", sloc: "FT01", order: "", text: "", ref: "", t: "10:00:00", q: 10 },
   ];
   const X = P.txExportSheets({ unit: { c: "LV-1611", j: "LV", o: "PPA", t: "HILUX" }, from: "2026-12-01", to: "2026-12-31", ss6, sap, dibuat: "2026-12-15 08:00 WITA" });
-  assert.deepEqual(Object.keys(X), ["RINGKASAN", "SS6", "SAP"]);
-  const R = X.RINGKASAN, row = (label) => R.find((r) => r[0] === label);
+  assert.deepEqual(Object.keys(X), P.TX_SHEETS);
+  assert.deepEqual(P.TX_SHEETS, ["SUMMARY", "DETAIL SS6", "DETAIL SAP"]);
+  const R = X.SUMMARY, row = (label) => R.find((r) => r[0] === label);
   assert.deepEqual(row("Unit"), ["Unit", "LV-1611"]);
   assert.deepEqual(row("Periode"), ["Periode", "2026-12-01 s/d 2026-12-31"]);
   assert.deepEqual(row("SS6"), ["SS6", 3, 120.25]);
@@ -74,38 +75,76 @@ test("txExportSheets: RINGKASAN, SS6 and SAP sheets with per-day totals and stat
   assert.deepEqual(row("DEV (SS6 - SAP)"), ["DEV (SS6 - SAP)", "", 30]);
   assert.deepEqual(row("Status"), ["Status", "TIDAK PRESISI"]);
   assert.deepEqual(row("Hari tidak presisi"), ["Hari tidak presisi", 2]);
-  // one line per date that has SS6 or SAP, sorted, then TOTAL
   assert.deepEqual(row("2026-12-01"), ["2026-12-01", 2, 80.25, 1, 80.25, 0, "PRESISI"]);
   assert.deepEqual(row("2026-12-02"), ["2026-12-02", 1, 40, 0, 0, 40, "TIDAK PRESISI"]);
   assert.deepEqual(row("2026-12-03"), ["2026-12-03", 0, 0, 1, 10, -10, "TIDAK PRESISI"]);
   assert.deepEqual(R[R.length - 1], ["TOTAL", 3, 120.25, 2, 90.25, 30, "TIDAK PRESISI"]);
-  // raw rows keep every transaction, with a TOTAL line
-  assert.equal(X.SS6.length, 1 + 3 + 1);
-  assert.deepEqual(X.SS6[2], ["2026-12-01", "T2", "LV-1611", 2, "19:00:00", 30.25, "", "FT02", "", ""]);
-  assert.deepEqual(X.SS6[4], ["TOTAL", "3 transaksi", "", "", "", 120.25]);
-  assert.equal(X.SAP.length, 1 + 2 + 1);
-  assert.deepEqual(X.SAP[1], ["2026-12-01", "4900001", "1", "261", "FT01", "LV-1611-1201", "LV-1611.KM", "", "09:00:00", 80.25]);
-  assert.deepEqual(X.SAP[3], ["TOTAL", "2 baris", "", "", "", "", "", "", "", 90.25]);
+  const S6 = X["DETAIL SS6"], SP = X["DETAIL SAP"];
+  assert.equal(S6.length, 1 + 3 + 1);
+  assert.deepEqual(S6[2], ["2026-12-01", "T2", "LV-1611", 2, "19:00:00", 30.25, "", "FT02", "", ""]);
+  assert.deepEqual(S6[4], ["TOTAL", "3 transaksi", "", "", "", 120.25]);
+  assert.equal(SP.length, 1 + 2 + 1);
+  assert.deepEqual(SP[1], ["2026-12-01", "4900001", "1", "261", "FT01", "LV-1611-1201", "LV-1611.KM", "", "09:00:00", 80.25]);
+  assert.deepEqual(SP[3], ["TOTAL", "2 baris", "", "", "", "", "", "", "", 90.25]);
 });
 
 test("txExportSheets: one day, no data -> status '-' and empty sheets keep their headers", () => {
   const X = P.txExportSheets({ unit: { c: "D85-162" }, from: "2026-12-05", to: "2026-12-05", ss6: [], sap: [] });
-  assert.deepEqual(X.RINGKASAN.find((r) => r[0] === "Periode"), ["Periode", "2026-12-05"]);
-  assert.deepEqual(X.RINGKASAN.find((r) => r[0] === "Status"), ["Status", "-"]);
-  assert.equal(X.SS6[0][1], "Transaction ID"); assert.equal(X.SAP[0][1], "Material Doc");
+  assert.deepEqual(X.SUMMARY.find((r) => r[0] === "Periode"), ["Periode", "2026-12-05"]);
+  assert.deepEqual(X.SUMMARY.find((r) => r[0] === "Status"), ["Status", "-"]);
+  assert.equal(X["DETAIL SS6"][0][1], "Transaction ID"); assert.equal(X["DETAIL SAP"][0][1], "Material Doc");
   assert.equal(P.presisiStatus(100.4, 100), "PRESISI"); assert.equal(P.presisiStatus(100.6, 100), "TIDAK PRESISI");
 });
 
-test("Export transaksi: route, RPC and the unit modal use one combined file", async () => {
+test("txExportUnitsSheets: one SUMMARY line per unit in screen order, details grouped by unit", () => {
+  const units = [{ id: "u2", c: "DT-02", j: "DT", o: "PPA", t: "HD785" }, { id: "u1", c: "LV-01", j: "LV", o: "BUMA", t: "" }, { id: "u3", c: "GD-03", j: "GD", o: "PPA", t: "" }];
+  const ss6 = [
+    { unit_id: "u1", d: "2026-12-01", id: "A1", raw: "LV-01", shift: 1, jam: "07:00:00", v: 40, gs: "FT01" },
+    { unit_id: "u2", d: "2026-12-01", id: "B1", raw: "DT 02", shift: 1, jam: "08:00:00", v: 300, gs: "FT01" },
+    { unit_id: "u2", d: "2026-12-02", id: "B2", raw: "DT 02", shift: 2, jam: "20:00:00", v: 250, gs: "FT02" },
+    { unit_id: "zz", d: "2026-12-02", id: "X9", raw: "OTHER", shift: 1, jam: "09:00:00", v: 999, gs: "FT01" },   // not in the list: left out
+  ];
+  const sap = [
+    { unit_id: "u2", d: "2026-12-01", doc: "49A", item: "1", q: 300 },
+    { unit_id: "u2", d: "2026-12-02", doc: "49B", item: "1", q: 200 },
+    { unit_id: "u1", d: "2026-12-01", doc: "49C", item: "1", q: 40 },
+  ];
+  const X = P.txExportUnitsSheets({ units, from: "2026-12-01", to: "2026-12-15", ss6, sap, dibuat: "x" });
+  assert.deepEqual(Object.keys(X), ["SUMMARY", "DETAIL SS6", "DETAIL SAP"]);
+  const R = X.SUMMARY, row = (label) => R.find((r) => r[0] === label);
+  assert.deepEqual(row("Jumlah unit"), ["Jumlah unit", 3]);
+  assert.deepEqual(row("SS6"), ["SS6", 3, 590]);
+  assert.deepEqual(row("SAP"), ["SAP", 3, 540]);
+  assert.deepEqual(row("Unit tidak presisi"), ["Unit tidak presisi", 1]);
+  assert.deepEqual(row(1), [1, "DT-02", "DT", "PPA", "HD785", 2, 550, 2, 500, 50, 1, "TIDAK PRESISI"]);
+  assert.deepEqual(row(2), [2, "LV-01", "LV", "BUMA", "", 1, 40, 1, 40, 0, 0, "PRESISI"]);
+  assert.deepEqual(row(3), [3, "GD-03", "GD", "PPA", "", 0, 0, 0, 0, 0, 0, "-"]);
+  assert.deepEqual(R[R.length - 1], ["TOTAL", "", "", "", "", 3, 590, 3, 540, 50, "", "TIDAK PRESISI"]);
+  const S6 = X["DETAIL SS6"];
+  assert.deepEqual(S6[0].slice(0, 5), ["CODE UNIT", "JENIS UNIT", "OWNER", "Tanggal", "Transaction ID"]);
+  assert.deepEqual(S6.slice(1, 4).map((r) => r[4]), ["B1", "B2", "A1"]);   // DT-02 first (screen order), then by date
+  assert.deepEqual(S6[S6.length - 1], ["TOTAL", "", "", "", "3 transaksi", "", "", "", 590]);
+  const SP = X["DETAIL SAP"];
+  assert.deepEqual(SP.slice(1, 4).map((r) => [r[0], r[4]]), [["DT-02", "49A"], ["DT-02", "49B"], ["LV-01", "49C"]]);
+  assert.equal(SP[SP.length - 1][12], 540);
+});
+
+test("Export transaksi: routes, RPC and buttons use one combined file", async () => {
   const fs = await import("node:fs");
   const src = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  assert.match(src("src/presisi.js"), /r\.get\("\/transactions\/export"/);
-  assert.match(src("src/presisi.js"), /rangeError\(from, to, 62\)/);
+  const pre = src("src/presisi.js");
+  assert.match(pre, /r\.get\("\/transactions\/export"/);
+  assert.match(pre, /r\.post\("\/transactions\/export-units"/);
+  assert.equal(pre.match(/rangeError\(from, to, 62\)/g).length, 2);
   assert.match(src("src/rpc.js"), /apiTransactionsExport\(\[t, std, from, to\]\)/);
+  assert.match(src("src/rpc.js"), /apiTransactionsExportUnits\(\[t, from, to, units\]\)/);
   const main = src("public/js/main.js");
   assert.match(main, /run\('apiTransactionsExport',S\.token,code,from,to\)/);
-  assert.match(main, /\['RINGKASAN','SS6','SAP'\]\.forEach/);
-  assert.match(main, /txXls\(u\.c,dayKey\(1\),dayKey\(S\.N\)\)/);   // whole month from the unit modal
+  assert.match(main, /run\('apiTransactionsExportUnits',S\.token,r\[0\],r\[1\],rows\.map/);
+  assert.match(main, /\['SUMMARY','DETAIL SS6','DETAIL SAP'\]\.forEach/);
+  assert.match(main, /txXls\(u\.c,dayKey\(1\),dayKey\(S\.N\)\)/);   // whole month from the unit window
   assert.match(main, /txXls\(code,dayKey\(k\),dayKey\(k\)\)/);       // one day from the Transaksi box
-  assert.match(main, /c\.hasAttribute\('data-noxp'\)/);              // the day's SS6/SAP cards lose their single-sheet Export
+  assert.match(main, /\$\('#unXlsAll'\)\.onclick=txXlsUnits/);       // the Daftar unit Export on Presisi per unit
+  assert.match(main, /id="unXlsAll"/); assert.match(main, /class="btn ghost sm xp" id="unXlsAll"/);   // .xp: no extra single-sheet Export
+  assert.match(main, /c\.hasAttribute\('data-noxp'\)/);
 });

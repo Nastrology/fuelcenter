@@ -295,6 +295,30 @@ export function presisiRouter({ pool, auth, wrap }) {
       sheets: P.txExportSheets({ unit: info, from, to, ss6: a, sap: b, dibuat }) });
   }));
 
+  // the Presisi per unit list (units as filtered on screen) over a range: SUMMARY + DETAIL SS6 + DETAIL SAP for every unit
+  r.post("/transactions/export-units", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const { from } = req.body || {}, to = (req.body || {}).to || from, codes = (req.body || {}).units;
+    if (!isDate(from) || !isDate(to)) return bad(res, "from dan to (YYYY-MM-DD) wajib diisi");
+    if (to < from) return bad(res, "Tanggal akhir tidak boleh sebelum tanggal awal.");
+    const re = rangeError(from, to, 62); if (re) return bad(res, re);
+    if (!Array.isArray(codes) || !codes.length) return bad(res, "Tidak ada unit untuk di-export.");
+    if (codes.length > 5000) return bad(res, "Maksimal 5000 unit sekali export.");
+    const M = await loadMaster(pool), seen = new Set(), units = [];
+    codes.forEach((c) => { const info = M.info[P.norm(c)]; if (info && !seen.has(info.id)) { seen.add(info.id); units.push(info); } });
+    if (!units.length) return bad(res, "Unit tidak ada di Master Unit.", 404);
+    const ids = units.map((u) => u.id);
+    const a = (await pool.query(`SELECT unit_id::text, to_char(tanggal,'YYYY-MM-DD') d, transaction_id id, unit_raw raw, shift, to_char(jam,'HH24:MI:SS') jam,
+      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3
+      ORDER BY tanggal, jam, transaction_id`, [ids, from, to])).rows;
+    const b = (await pool.query(`SELECT unit_id::text, to_char(doc_date,'YYYY-MM-DD') d, material_document doc, doc_item item, mvt_type mvt, sloc, order_no "order", text,
+      reference ref, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id = ANY($1::uuid[]) AND doc_date BETWEEN $2 AND $3
+      ORDER BY doc_date, material_document, doc_item`, [ids, from, to])).rows;
+    const dibuat = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") + " WITA";
+    res.json({ nama: `PRESISI_PER_UNIT_${from === to ? from : `${from}_sd_${to}`}`,
+      sheets: P.txExportUnitsSheets({ units: units.map((u) => ({ ...u, id: String(u.id) })), from, to, ss6: a, sap: b, dibuat }) });
+  }));
+
   r.get("/master", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     res.json({ rows: (await loadMaster(pool)).rows.map((x) => [x.row, x.jenis, x.owner, x.type, x.alias, x.std, x.note, x.kat1, x.kat2, x.aktif]) });

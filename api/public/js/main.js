@@ -360,7 +360,9 @@ function openUnit(i){
     rows+='<tr><td>'+dayLabel(k)+'</td><td class="r num">'+n0(v[0])+'</td><td class="r num">'+n0(v[1])+'</td><td class="r">'+dev(v[0]-v[1])+'</td><td class="c">'+stChip(v[0],v[1])+'</td><td class="c"><button class="btn ghost sm" data-tx="'+k+'">Transaksi</button></td></tr>';}
   modal(u.c+' · '+(u.j||'-')+' · '+(u.o||'-'),
     '<div class="kpis">'+kpi('SS6',n0(tS),'liter sebulan')+kpi('SAP',n0(tA),'liter sebulan')+kpi('DEV',n0(tS-tA),'',Math.round(tS-tA)?'bad':'ok')+kpi('Type',esc(u.t||'-'),'')+'</div>'+
-    '<div class="tbl-wrap u-h300"><table><thead><tr><th>Tanggal</th><th>SS6</th><th>SAP</th><th>DEV</th><th>Status</th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="empty">Tidak ada transaksi bulan ini</td></tr>')+'</tbody></table></div><div id="txBox"></div>');
+    '<div class="tbl-wrap u-h300"><table><thead><tr><th>Tanggal</th><th>SS6</th><th>SAP</th><th>DEV</th><th>Status</th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="empty">Tidak ada transaksi bulan ini</td></tr>')+'</tbody></table></div><div id="txBox"></div>',
+    '<span class="sp"></span><button type="button" class="btn acc" id="unXls" title="Satu file: RINGKASAN, SS6, SAP">⬇ Export transaksi sebulan</button>');
+  $('#unXls').onclick=function(){ txXls(u.c,dayKey(1),dayKey(S.N)); };
   $('#modalRoot').querySelectorAll('[data-tx]').forEach(function(b){b.onclick=function(){loadTx(u.c,Number(b.dataset.tx));};});
 }
 function loadTx(code,k){
@@ -368,9 +370,20 @@ function loadTx(code,k){
   run('apiTransactions',S.token,code,dayKey(k)).then(function(r){
     var a=r.ss6.map(function(x){return '<tr><td class="mono">'+esc(x[0])+'</td><td>'+esc(x[1])+'</td><td class="c">'+esc(x[2])+'</td><td class="c">'+esc(x[3])+'</td><td class="r num">'+n0(x[4])+'</td><td class="c">'+esc(x[5])+'</td><td>'+esc(x[6])+'</td></tr>';}).join('');
     var b=r.sap.map(function(x){return '<tr><td class="mono">'+esc(x[0])+'</td><td class="c">'+esc(x[1])+'</td><td class="c">'+esc(x[2])+'</td><td>'+esc(x[3])+'</td><td>'+esc(x[4])+'</td><td>'+esc(x[5])+'</td><td class="c">'+esc(x[6])+'</td><td class="r num">'+n0(x[7])+'</td></tr>';}).join('');
-    box.innerHTML='<div class="card u-mt14"><h3>SS6 · '+dayLabel(k)+' ('+r.ss6.length+')</h3><div class="tbl-wrap u-h220"><table><thead><tr><th>Transaction ID</th><th>Unit</th><th>Shift</th><th>Time</th><th>Vol</th><th>Gas Station</th><th>FM</th></tr></thead><tbody>'+(a||'<tr><td colspan="7" class="empty">-</td></tr>')+'</tbody></table></div></div>'+
-     '<div class="card"><h3>SAP · '+dayLabel(k)+' ('+r.sap.length+')</h3><div class="tbl-wrap u-h220"><table><thead><tr><th>Material Doc</th><th>Mvt</th><th>SLoc</th><th>Order</th><th>Text</th><th>Reference</th><th>Time</th><th>Qty</th></tr></thead><tbody>'+(b||'<tr><td colspan="8" class="empty">-</td></tr>')+'</tbody></table></div></div>';
+    box.innerHTML='<div class="xp-bar u-mt14"><button type="button" class="btn ghost sm" id="txXls" title="Satu file: RINGKASAN, SS6, SAP">⬇ Export '+dayLabel(k)+' (SS6 + SAP + ringkasan)</button></div>'+
+     '<div class="card" data-noxp><h3>SS6 · '+dayLabel(k)+' ('+r.ss6.length+')</h3><div class="tbl-wrap u-h220"><table><thead><tr><th>Transaction ID</th><th>Unit</th><th>Shift</th><th>Time</th><th>Vol</th><th>Gas Station</th><th>FM</th></tr></thead><tbody>'+(a||'<tr><td colspan="7" class="empty">-</td></tr>')+'</tbody></table></div></div>'+
+     '<div class="card" data-noxp><h3>SAP · '+dayLabel(k)+' ('+r.sap.length+')</h3><div class="tbl-wrap u-h220"><table><thead><tr><th>Material Doc</th><th>Mvt</th><th>SLoc</th><th>Order</th><th>Text</th><th>Reference</th><th>Time</th><th>Qty</th></tr></thead><tbody>'+(b||'<tr><td colspan="8" class="empty">-</td></tr>')+'</tbody></table></div></div>';
+    $('#txXls').onclick=function(){ txXls(code,dayKey(k),dayKey(k)); };
   }).catch(function(e){box.innerHTML='<div class="err">'+esc(e.message)+'</div>';});
+}
+/* Export transaksi of one unit: one file with sheets RINGKASAN, SS6 and SAP (built by the server, see txExportSheets) */
+function txXls(code,from,to){
+  loading(true,'Menyiapkan export transaksi…');
+  run('apiTransactionsExport',S.token,code,from,to).then(function(r){
+    var wb=XLSX.utils.book_new(), W={RINGKASAN:[22,14,14,12,14,12,16],SS6:[12,22,16,7,10,10,10,14,16,18],SAP:[12,14,8,7,8,16,26,16,10,10]};
+    ['RINGKASAN','SS6','SAP'].forEach(function(n){ var ws=XLSX.utils.aoa_to_sheet(r.sheets[n]); ws['!cols']=W[n].map(function(w){return {wch:w};}); XLSX.utils.book_append_sheet(wb,ws,n); });
+    XLSX.writeFile(wb,r.nama+'.xlsx'); loading(false); toast('Export: '+r.nama+'.xlsx');
+  }).catch(fail);
 }
 
 /* ================== UNIT BELUM DI LIST ================== */
@@ -795,7 +808,7 @@ function exportCard(c){
   XLSX.writeFile(wb,nm+'.xlsx'); toast('Export: '+nm+'.xlsx');
 }
 function addExports(root){ if(!root) return;
-  root.querySelectorAll('.card').forEach(function(c){ if(c.querySelector('.xp')||!c.querySelector('table')) return;
+  root.querySelectorAll('.card').forEach(function(c){ if(c.hasAttribute('data-noxp')||c.querySelector('.xp')||!c.querySelector('table')) return;
     var b=document.createElement('button'); b.type='button'; b.className='btn ghost sm xp'; b.textContent='⬇ Export';
     b.onclick=function(e){e.stopPropagation(); exportCard(c);};
     var bar=c.querySelector(':scope > .tb-bar'), h=c.querySelector(':scope > h3');

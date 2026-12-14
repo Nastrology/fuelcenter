@@ -142,6 +142,7 @@ const H = {
     return { ...d, user: { name: me.nama, role: pageRole(me.role), jabatan: me.jabatan || "" } };
   },
   async apiTransactions([t, std, day]) { return api("GET", `/api/presisi/transactions${qs({ std, day })}`, t); },
+  async apiTransactionsExport([t, std, from, to]) { return api("GET", `/api/presisi/transactions/export${qs({ std, from, to })}`, t); },
   async apiMaster([t]) { return (await api("GET", "/api/presisi/master", t)).rows; },
   async apiRecommend([t, code]) { return (await api("GET", `/api/presisi/recommend${qs({ code })}`, t)).rows; },
   async apiSaveUnit([t, d]) { return api("POST", "/api/presisi/unit", t, d || {}); },

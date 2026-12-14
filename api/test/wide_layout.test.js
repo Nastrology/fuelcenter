@@ -45,3 +45,16 @@ test("narrow gauge cards stack value under label", () => {
   assert.match(css, /\.gauge\{container-type:inline-size\}/);
   assert.match(css, /@container \(max-width:260px\)\{\s*\.gauge dl\{grid-template-columns:auto/);
 });
+
+test("fields shrink to their grid column and inputs fill it", () => {
+  assert.match(css, /\.field\{min-width:0\}/);
+  assert.match(css, /\.field>:is\(input,select,textarea\)\{width:100%;min-width:0\}/);
+});
+
+test("dialogs fit the window and grow with tables and form grids on desktop", () => {
+  const block = css.slice(css.lastIndexOf("@media screen and (min-width:901px){"));
+  assert.match(block, /\.modal\{max-height:calc\(100vh - 48px\)/);
+  assert.match(block, /\.modal \.mb\{flex:1 1 auto;min-height:0;overflow:auto\}/);
+  assert.match(block, /\.modal:not\(\.m-sm,\.m-lg\):is\(:has\(\.grid4\),:has\(\.grid5\),:has\(\.tf-g4\)\)\{width:min\(880px/);
+  assert.match(block, /\.modal:not\(\.m-sm\):is\(:has\(table\)/);
+});

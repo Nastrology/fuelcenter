@@ -1325,3 +1325,25 @@ details.mini .note{padding:8px 0}
   main{padding-left:clamp(32px,2.2vw,56px);padding-right:clamp(32px,2.2vw,56px)}
   .ptabs{padding-left:clamp(32px,2.2vw,56px);padding-right:clamp(32px,2.2vw,56px)}
 }
+
+/* =====================================================================
+   dialogs (Update Unit, Data Unit, SLA unit detail, day/unit details …): every part stays in view.
+   Before: a form grid in the 560px box pushed inputs past its edge, tables and charts were squeezed,
+   and on a short screen the Save button was below the fold.
+   ===================================================================== */
+@media screen{
+  /* a field shrinks to its grid column and its input fills it (an input is ~20 characters wide by default) */
+  .field{min-width:0}
+  .field>:is(input,select,textarea){width:100%;min-width:0}
+  :is(.grid4,.grid5,.tf-g2,.tf-g3,.tf-g3w,.tf-g4,.pair-in)>*{min-width:0}
+}
+@media screen and (min-width:901px){
+  /* the box grows with what it holds: a form grid of 4+ columns, or a table, chart or KPI tiles */
+  .modal:not(.m-sm,.m-lg):is(:has(.grid4),:has(.grid5),:has(.tf-g4)){width:min(880px,calc(100vw - 48px))}
+  .modal:not(.m-sm):is(:has(table),:has(.kpis),:has(.ds-2)){width:min(1100px,calc(100vw - 48px))}
+  /* the box fits the window: title and buttons stay in view, only the middle scrolls */
+  .modal-bg{padding:24px}
+  .modal{max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);display:flex;flex-direction:column}
+  .modal .mh,.modal .mf{flex:none}
+  .modal .mb{flex:1 1 auto;min-height:0;overflow:auto}
+}

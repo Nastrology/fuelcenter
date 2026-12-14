@@ -344,7 +344,7 @@ function openFT(gs){
 /* ================== PER UNIT ================== */
 function pgUnit(){
   return pageH('Presisi per unit · '+monthName(S.data.month),'SS6 vs SAP per unit. Klik baris untuk rincian dan transaksi.',rngTool('un'))+
-    '<div class="card tc'+tcCls('un')+'"><h3><span>Daftar unit</span><span class="tools">'+tcBtn('un')+'</span></h3><div class="tb-bar">'+unitTools('un')+'</div><div class="tbl-wrap" id="unTbl"></div></div>';
+    '<div class="card tc'+tcCls('un')+'"><h3><span>Daftar unit</span><span class="tools">'+tcBtn('un')+'<button type="button" class="btn ghost sm xp" id="unXlsAll" title="Satu file: SUMMARY, DETAIL SS6, DETAIL SAP untuk unit di daftar ini">⬇ Export</button></span></h3><div class="tb-bar">'+unitTools('un')+'</div><div class="tbl-wrap" id="unTbl"></div></div>';
 }
 function renderUnit(){
   var rows=filterUnits('un',function(u){ return sumRng(u.days); });
@@ -361,7 +361,7 @@ function openUnit(i){
   modal(u.c+' · '+(u.j||'-')+' · '+(u.o||'-'),
     '<div class="kpis">'+kpi('SS6',n0(tS),'liter sebulan')+kpi('SAP',n0(tA),'liter sebulan')+kpi('DEV',n0(tS-tA),'',Math.round(tS-tA)?'bad':'ok')+kpi('Type',esc(u.t||'-'),'')+'</div>'+
     '<div class="tbl-wrap u-h300"><table><thead><tr><th>Tanggal</th><th>SS6</th><th>SAP</th><th>DEV</th><th>Status</th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="6" class="empty">Tidak ada transaksi bulan ini</td></tr>')+'</tbody></table></div><div id="txBox"></div>',
-    '<span class="sp"></span><button type="button" class="btn acc" id="unXls" title="Satu file: RINGKASAN, SS6, SAP">⬇ Export transaksi sebulan</button>');
+    '<span class="sp"></span><button type="button" class="btn acc" id="unXls" title="Satu file: SUMMARY, DETAIL SS6, DETAIL SAP">⬇ Export transaksi sebulan</button>');
   $('#unXls').onclick=function(){ txXls(u.c,dayKey(1),dayKey(S.N)); };
   $('#modalRoot').querySelectorAll('[data-tx]').forEach(function(b){b.onclick=function(){loadTx(u.c,Number(b.dataset.tx));};});
 }
@@ -370,20 +370,30 @@ function loadTx(code,k){
   run('apiTransactions',S.token,code,dayKey(k)).then(function(r){
     var a=r.ss6.map(function(x){return '<tr><td class="mono">'+esc(x[0])+'</td><td>'+esc(x[1])+'</td><td class="c">'+esc(x[2])+'</td><td class="c">'+esc(x[3])+'</td><td class="r num">'+n0(x[4])+'</td><td class="c">'+esc(x[5])+'</td><td>'+esc(x[6])+'</td></tr>';}).join('');
     var b=r.sap.map(function(x){return '<tr><td class="mono">'+esc(x[0])+'</td><td class="c">'+esc(x[1])+'</td><td class="c">'+esc(x[2])+'</td><td>'+esc(x[3])+'</td><td>'+esc(x[4])+'</td><td>'+esc(x[5])+'</td><td class="c">'+esc(x[6])+'</td><td class="r num">'+n0(x[7])+'</td></tr>';}).join('');
-    box.innerHTML='<div class="xp-bar u-mt14"><button type="button" class="btn ghost sm" id="txXls" title="Satu file: RINGKASAN, SS6, SAP">⬇ Export '+dayLabel(k)+' (SS6 + SAP + ringkasan)</button></div>'+
+    box.innerHTML='<div class="xp-bar u-mt14"><button type="button" class="btn ghost sm" id="txXls" title="Satu file: SUMMARY, DETAIL SS6, DETAIL SAP">⬇ Export '+dayLabel(k)+' (summary + SS6 + SAP)</button></div>'+
      '<div class="card" data-noxp><h3>SS6 · '+dayLabel(k)+' ('+r.ss6.length+')</h3><div class="tbl-wrap u-h220"><table><thead><tr><th>Transaction ID</th><th>Unit</th><th>Shift</th><th>Time</th><th>Vol</th><th>Gas Station</th><th>FM</th></tr></thead><tbody>'+(a||'<tr><td colspan="7" class="empty">-</td></tr>')+'</tbody></table></div></div>'+
      '<div class="card" data-noxp><h3>SAP · '+dayLabel(k)+' ('+r.sap.length+')</h3><div class="tbl-wrap u-h220"><table><thead><tr><th>Material Doc</th><th>Mvt</th><th>SLoc</th><th>Order</th><th>Text</th><th>Reference</th><th>Time</th><th>Qty</th></tr></thead><tbody>'+(b||'<tr><td colspan="8" class="empty">-</td></tr>')+'</tbody></table></div></div>';
     $('#txXls').onclick=function(){ txXls(code,dayKey(k),dayKey(k)); };
   }).catch(function(e){box.innerHTML='<div class="err">'+esc(e.message)+'</div>';});
 }
-/* Export transaksi of one unit: one file with sheets RINGKASAN, SS6 and SAP (built by the server, see txExportSheets) */
+/* Export transaksi: one file with sheets SUMMARY, DETAIL SS6 and DETAIL SAP, built by the server
+   (txExportSheets for one unit, txExportUnitsSheets for the Presisi per unit list) */
+function txWrite(r){
+  var wb=XLSX.utils.book_new();
+  ['SUMMARY','DETAIL SS6','DETAIL SAP'].forEach(function(n){ var aoa=r.sheets[n], ws=XLSX.utils.aoa_to_sheet(aoa), w=[];
+    aoa.forEach(function(row){ row.forEach(function(v,i){ var l=String(v==null?'':v).length; w[i]=Math.min(40,Math.max(w[i]||8,l+2)); }); });
+    ws['!cols']=w.map(function(x){return {wch:x};}); XLSX.utils.book_append_sheet(wb,ws,n); });
+  XLSX.writeFile(wb,r.nama+'.xlsx'); loading(false); toast('Export: '+r.nama+'.xlsx'); }
 function txXls(code,from,to){
   loading(true,'Menyiapkan export transaksi…');
-  run('apiTransactionsExport',S.token,code,from,to).then(function(r){
-    var wb=XLSX.utils.book_new(), W={RINGKASAN:[22,14,14,12,14,12,16],SS6:[12,22,16,7,10,10,10,14,16,18],SAP:[12,14,8,7,8,16,26,16,10,10]};
-    ['RINGKASAN','SS6','SAP'].forEach(function(n){ var ws=XLSX.utils.aoa_to_sheet(r.sheets[n]); ws['!cols']=W[n].map(function(w){return {wch:w};}); XLSX.utils.book_append_sheet(wb,ws,n); });
-    XLSX.writeFile(wb,r.nama+'.xlsx'); loading(false); toast('Export: '+r.nama+'.xlsx');
-  }).catch(fail);
+  run('apiTransactionsExport',S.token,code,from,to).then(txWrite).catch(fail);
+}
+/* the Daftar unit list of Presisi per unit: the units as filtered on screen, for the chosen range */
+function txXlsUnits(){
+  var rows=filterUnits('un',function(u){ return sumRng(u.days); }), r=curRng();
+  if(!rows.length){ toast('Tidak ada unit sesuai filter'); return; }
+  loading(true,'Menyiapkan export '+rows.length+' unit…');
+  run('apiTransactionsExportUnits',S.token,r[0],r[1],rows.map(function(x){ return x.u.c; })).then(txWrite).catch(fail);
 }
 
 /* ================== UNIT BELUM DI LIST ================== */
@@ -836,7 +846,7 @@ function bindPage(p){
   var el=$('#page'); el.onclick=null;
   bindPM();
   if(p==='bulanan'){ ['blQ','blJ','blO','blS'].forEach(function(id){$('#'+id).addEventListener('input',renderBl);}); bindRng('bl',renderBl); renderBl(); }
-  if(p==='unit'){ ['unQ','unJ','unO','unS'].forEach(function(id){$('#'+id).addEventListener('input',renderUnit);}); bindRng('un',renderUnit); renderUnit(); }
+  if(p==='unit'){ ['unQ','unJ','unO','unS'].forEach(function(id){$('#'+id).addEventListener('input',renderUnit);}); bindRng('un',renderUnit); renderUnit(); $('#unXlsAll').onclick=txXlsUnits; }
   if(p==='ft'){ bindRng('ft',renderFT); renderFT(); }
   if(p==='daily'){ tcOpt(el.querySelector('.tc table'),[2,3,9,10]); el.querySelectorAll('tr[data-d]').forEach(function(tr){tr.onclick=function(){openDay(Number(tr.dataset.d));};}); }
   if(p==='belum'){ el.querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){var g=S.B[Number(b.dataset.b)];

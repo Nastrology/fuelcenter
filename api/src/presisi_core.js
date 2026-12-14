@@ -521,7 +521,7 @@ export function txExportUnitsSheets({ units, from, to, ss6, sap, dibuat }) {
   const pos = {}; units.forEach((u, i) => { pos[u.id] = i; });
   const mine = (x) => x.unit_id in pos;
   ss6 = ss6.filter(mine); sap = sap.filter(mine);
-  const byUnit = sums(ss6, sap, (x) => x.unit_id), byUnitDay = sums(ss6, sap, (x) => `${x.unit_id}|${x.d}`);
+  const byUnit = sums(ss6, sap, (x) => x.unit_id), byUnitDay = sums(ss6, sap, (x) => `${x.unit_id}|${x.d}`), byDay = sums(ss6, sap, (x) => x.d);
   const badDays = {}; Object.keys(byUnitDay).forEach((k) => { const g = byUnitDay[k];
     if (presisiStatus(g.s, g.a) === "TIDAK PRESISI") { const id = k.slice(0, k.indexOf("|")); badDays[id] = (badDays[id] || 0) + 1; } });
   const T = { trx: 0, s: 0, doc: 0, a: 0, bad: 0 };
@@ -539,7 +539,13 @@ export function txExportUnitsSheets({ units, from, to, ss6, sap, dibuat }) {
     ["SAP", T.doc, r2(T.a)],
     ["DEV (SS6 - SAP)", "", r2(T.s - T.a)],
     ["Unit tidak presisi", T.bad],
+    ["Catatan", "Hanya unit yang ada di Master Unit"],
     [],
+    ["PER TANGGAL"],
+    ["Tanggal", "Trx SS6", "SS6 (L)", "Baris SAP", "SAP (L)", "DEV (L)", "Status"],
+    ...Object.keys(byDay).sort().map((d) => { const g = byDay[d]; return [d, g.trx, r2(g.s), g.doc, r2(g.a), r2(g.s - g.a), presisiStatus(g.s, g.a)]; }),
+    [],
+    ["PER UNIT"],
     ["NO", "CODE UNIT", "JENIS UNIT", "OWNER", "TYPE/MODEL", "Trx SS6", "SS6 (L)", "Baris SAP", "SAP (L)", "DEV (L)", "Hari selisih", "Status"],
     ...lines,
     ["TOTAL", "", "", "", "", T.trx, r2(T.s), T.doc, r2(T.a), r2(T.s - T.a), "", presisiStatus(T.s, T.a)],

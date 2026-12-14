@@ -390,10 +390,17 @@ function txXls(code,from,to){
 }
 /* the Daftar unit list of Presisi per unit: the units as filtered on screen, for the chosen range */
 function txXlsUnits(){
-  var rows=filterUnits('un',function(u){ return sumRng(u.days); }), r=curRng();
-  if(!rows.length){ toast('Tidak ada unit sesuai filter'); return; }
-  loading(true,'Menyiapkan export '+rows.length+' unit…');
-  run('apiTransactionsExportUnits',S.token,r[0],r[1],rows.map(function(x){ return x.u.c; })).then(txWrite).catch(fail);
+  txXlsList(filterUnits('un',function(u){ return sumRng(u.days); }).map(function(x){ return x.u.c; }));
+}
+/* Berita Acara > Presisi pengeluaran SAP SS6 (unit): every unit with SS6 or SAP in the chosen range */
+function txXlsPP(){
+  txXlsList(S.U.filter(function(u){ var v=sumRng(u.days); return v[0]||v[1]; }).map(function(u){ return u.c; }));
+}
+function txXlsList(codes){
+  var r=curRng();
+  if(!codes.length){ toast('Tidak ada unit sesuai filter'); return; }
+  loading(true,'Menyiapkan export '+codes.length+' unit…');
+  run('apiTransactionsExportUnits',S.token,r[0],r[1],codes).then(txWrite).catch(fail);
 }
 
 /* ================== UNIT BELUM DI LIST ================== */
@@ -1010,10 +1017,10 @@ function pgPP(){
   var k=rngK(), US=[]; S.U.forEach(function(u){ var s=0,a=0,dd=0; for(var d=k[0];d<=k[1];d++){ var v=u.days[d]; if(v){ s+=v[0]; a+=v[1]; if(Math.round(v[0]-v[1])) dd++; } } if(dd) US.push({c:u.c,j:u.j,o:u.o,dev:s-a,dd:dd}); });
   US.sort(function(a,b){return Math.abs(b.dev)-Math.abs(a.dev)||b.dd-a.dd;});
   var trend=D.rows.filter(function(r){return r.has;}).map(function(r){ var act=0,ok=0; S.U.forEach(function(u){ var v=u.days[r.d]; if(v&&(v[0]||v[1])){act++; if(Math.round(v[0]-v[1])===0) ok++;} }); return {d:r.d,p:act?ok/act:1}; });
-  el.innerHTML=pageH('Presisi pengeluaran SS6 vs SAP (unit)','Berita Acara presisi unit: data harian dan unit selisih pada rentang ini',rngTool('pp')+'<button class="btn" id="ppBa">🖨 Cetak BA</button>')+
+  el.innerHTML=pageH('Presisi pengeluaran SS6 vs SAP (unit)','Berita Acara presisi unit: data harian dan unit selisih pada rentang ini',rngTool('pp')+'<button type="button" class="btn acc" id="ppXls" title="Satu file: SUMMARY, DETAIL SS6, DETAIL SAP">⬇ Export Excel</button><button class="btn" id="ppBa">🖨 Cetak BA</button>')+
     '<div class="pp-top"><div class="card pp-dn">'+svgDonut(pu,'UNIT PRESISI')+'<div class="pp-dn-t"><b>Presisi MTD</b>'+svgSpark(trend)+'<span class="sp-l">tren harian</span></div></div>'+
       '<div class="kpis pp-k">'+kpi('Total SS6',n0(T.s),'liter')+kpi('Total SAP',n0(T.a),'liter · '+pct(T.a,T.s)+' dari SS6')+kpi('GAP',n0(T.s-T.a),'SS6 − SAP',Math.round(T.s-T.a)?'bad':'ok')+kpi('Hari presisi',T.ok+' / '+T.act,'hari ada transaksi',T.ok===T.act?'ok':'bad')+kpi('Transaksi SS6',n0(T.trx),'total transaksi')+kpi('Unit selisih',n0(US.length)+' unit',US.length?'perlu dicek SS6 / SAP':'semua unit presisi',US.length?'bad':'ok')+'</div></div>'+
-    '<div class="pp-g2"><div class="card pp-rep"><h3>Report harian</h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>No</th><th>Tanggal</th><th>SS6</th><th>SAP</th><th>Dev</th><th>Status</th></tr></thead><tbody>'+
+    '<div class="pp-g2"><div class="card pp-rep" data-noxp><h3>Report harian</h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>No</th><th>Tanggal</th><th>SS6</th><th>SAP</th><th>Dev</th><th>Status</th></tr></thead><tbody>'+
         D.rows.map(function(r,i){ return '<tr'+(r.has?'':' class="off"')+'><td class="c">'+(i+1)+'</td><td>'+fdate(r.key)+'</td><td class="r num">'+n0(r.s)+'</td><td class="r num">'+n0(r.a)+'</td><td class="r">'+(r.pres?'<span class="mu">-</span>':dev(r.dev))+'</td><td class="c">'+(!r.has?chip('-','mute'):r.pres?chip('PRESISI','ok'):chip('TIDAK PRESISI','bad'))+'</td></tr>'; }).join('')+
         '</tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="r num">'+n0(T.s)+'</td><td class="r num">'+n0(T.a)+'</td><td class="r">'+dev(T.s-T.a)+'</td><td class="c">'+T.ok+' / '+T.act+'</td></tr></tfoot></table></div></div>'+
       '<div class="pp-col"><div class="card"><h3>Unit input SS6 vs SAP per hari</h3><div class="pp-ch">'+svgBars(labels,[{name:'Unit SS6',cls:'ch-s1',vals:CR.map(function(r){return r.us;})},{name:'Unit SAP',cls:'ch-s2',vals:CR.map(function(r){return r.ua;})}])+'</div></div>'+
@@ -1029,6 +1036,7 @@ function pgPP(){
   $('#ppSort').onchange=function(){F.ppSort=this.value; drawVol();}; $('#ppTop').onchange=function(){F.ppTop=this.value; drawVol();};
   drawVol(); bindRng('pp',pgPP);
   $('#ppBa').onclick=function(){ baDialog(D); };
+  $('#ppXls').onclick=txXlsPP;
 }
 
 /* ---------- Cetak Berita Acara ---------- */

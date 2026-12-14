@@ -275,6 +275,26 @@ export function presisiRouter({ pool, auth, wrap }) {
       sap: b.map((x) => [x.material_document, x.mvt_type || "", x.sloc || "", x.order_no || "", x.text || "", x.reference || "", x.t || "", x.q]) });
   }));
 
+  // one unit's SS6 + SAP rows over a range, plus a summary: the sheets of "Export transaksi"
+  r.get("/transactions/export", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const { std, from } = req.query, to = req.query.to || from;
+    if (!std || !isDate(from) || !isDate(to)) return bad(res, "std, from dan to (YYYY-MM-DD) wajib diisi");
+    if (to < from) return bad(res, "Tanggal akhir tidak boleh sebelum tanggal awal.");
+    const re = rangeError(from, to, 62); if (re) return bad(res, re);
+    const info = (await loadMaster(pool)).info[P.norm(std)];
+    if (!info) return bad(res, "Unit tidak ada di Master Unit.", 404);
+    const a = (await pool.query(`SELECT to_char(tanggal,'YYYY-MM-DD') d, transaction_id id, unit_raw raw, shift, to_char(jam,'HH24:MI:SS') jam,
+      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE unit_id=$1 AND tanggal BETWEEN $2 AND $3
+      ORDER BY tanggal, jam, transaction_id`, [info.id, from, to])).rows;
+    const b = (await pool.query(`SELECT to_char(doc_date,'YYYY-MM-DD') d, material_document doc, doc_item item, mvt_type mvt, sloc, order_no "order", text,
+      reference ref, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id=$1 AND doc_date BETWEEN $2 AND $3
+      ORDER BY doc_date, material_document, doc_item`, [info.id, from, to])).rows;
+    const dibuat = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") + " WITA";
+    res.json({ nama: `TRANSAKSI_${info.c}_${from === to ? from : `${from}_sd_${to}`}`.replace(/[^A-Za-z0-9_-]+/g, "_"),
+      sheets: P.txExportSheets({ unit: info, from, to, ss6: a, sap: b, dibuat }) });
+  }));
+
   r.get("/master", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     res.json({ rows: (await loadMaster(pool)).rows.map((x) => [x.row, x.jenis, x.owner, x.type, x.alias, x.std, x.note, x.kat1, x.kat2, x.aktif]) });

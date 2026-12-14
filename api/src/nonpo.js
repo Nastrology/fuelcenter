@@ -9,7 +9,7 @@
 import { Router } from "express";
 import path from "node:path";
 import fsp from "node:fs/promises";
-import { Bad, isDate, toNum, code, text, uuidRe } from "./util.js";
+import { Bad, isDate, toNum, code, text, uuidRe, blockReceivingMode } from "./util.js";
 import { resolveJalur } from "./jalur.js";
 
 const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
@@ -120,6 +120,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
   r.use(auth());
 
   r.get("/NONPO", wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const { from, to, jenis, q } = req.query;
     if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: "from/to harus YYYY-MM-DD" });
     const w = ["n.deleted_at IS NULL"], p = [];
@@ -184,6 +185,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/NONPO/:id/foto/:slot", wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const slot = slotOf(req.params.slot);
     if (!slot || !uuidRe.test(req.params.id)) return res.status(400).json({ error: "Slot atau ID tidak valid." });
     const row = (await pool.query("SELECT foto_path AS f FROM non_po_photos WHERE non_po_id=$1 AND slot=$2", [req.params.id, slot])).rows[0];

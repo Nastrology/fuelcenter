@@ -1,17 +1,20 @@
 /* FuelCenter: the ONE receiving input.
  * The main page's PENERIMAAN form (recvForm in index.html) is used by everybody: ADMIN/SCM/GL (full rights) and by FUELMAN accounts the admin
  * ticked (users.boleh_terima) who log in in Receiving mode ("field receivers"; the server enforces their create-only / today-yesterday /
- * flow-chain / GL-approval rules in api/src/receiving.js). The old /terima page is only a redirect to "/?terima=1" (installed 9.4.3 apps
- * still open that URL): the login screen then offers Receiving mode only and a successful login lands directly on the receiving page.
+ * flow-chain / GL-approval rules in api/src/receiving.js). In the main app a Receiving session sees only Dashboard Tangki and lands
+ * there. The old /terima page is only a redirect to "/?terima=1" (installed 9.4.3 apps still open that URL): that entry is the
+ * receiving-input exception — the login screen offers Receiving mode only and a successful login lands on the receiving page.
  * Everything used here (S, F, run, modal, toast, recvForm, fuInit, goPage, ...) is global in the page and called at use time. */
 
 var FCTERIMA = false, FCAUTO = false;
-try { FCTERIMA = /(^|[?&])terima=1(&|$)/.test(location.search); } catch (e) { /* no location */ }
+/** entry lewat /terima (?terima=1): satu-satunya pintu input penerimaan di aplikasi utama */
+function FCterimaUrl() { try { return /(^|[?&])terima=1(&|$)/.test(location.search); } catch (e) { return false; } }
+FCTERIMA = FCterimaUrl();
 
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
-/** pages a mode may open: field receivers get only the receiving page */
-function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv'] : base; }
+/** pages a mode may open: field receivers get Dashboard Tangki only, except via /terima where they get the receiving page */
+function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : ['fu-tangki']) : base; }
 /** field receivers reuse the phone layout of Transfer mode (full-screen modal, sticky buttons, no sidebar) */
 function FCbodyClasses() {
   var f = FCfieldRecv();
@@ -39,13 +42,20 @@ function FCterimaDeny(u) {
   var e = document.querySelector('#lerr'); if (e) { e.style.color = ''; e.textContent = msg; }
   return true;
 }
-/** enterApp hook: field receivers and "?terima=1" logins land on the receiving page. Returns true when it took over. */
+/** enterApp hook: "?terima=1" logins land on the receiving page (input); a field receiver in the main app lands on
+ *  Dashboard Tangki, the only menu of mode Receiving. Returns true when it took over. */
 function FCrecvEnter() {
-  var field = FCfieldRecv();
-  if (!field && !FCTERIMA) return false;
-  FCTERIMA = false; FCAUTO = field;
-  fuInit().then(function () { goPage('fu-recv'); }).catch(fail);
-  if (!field) setTimeout(function () { loadMonth('').catch(function () {}); }, 400);   // the dashboard data the normal entry loads
+  var field = FCfieldRecv(), terima = FCterimaUrl();
+  if (!field && !terima) return false;
+  FCTERIMA = false;
+  if (terima) {
+    FCAUTO = field;
+    fuInit().then(function () { goPage('fu-recv'); }).catch(fail);
+    if (!field && S.mode === 'GENERAL') setTimeout(function () { loadMonth('').catch(function () {}); }, 400);   // dashboard data, General only
+    return true;
+  }
+  FCAUTO = false;
+  fuInit().then(function () { goPage('fu-tangki'); }).catch(fail);
   return true;
 }
 

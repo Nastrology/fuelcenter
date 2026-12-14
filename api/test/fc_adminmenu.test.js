@@ -1,9 +1,10 @@
 // Tests of public/fc-adminmenu.js (dashboard admin card + users screen helpers) and of the patches wiring it into the page.
 import test from "node:test";
+import { pageSource } from "./page_source.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const src = fs.readFileSync(new URL("../public/fc-adminmenu.js", import.meta.url), "utf8");
-const page = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const page = pageSource();
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const kpi = (l, v, s, cls) => `<div class="kpi ${cls || ""}"><b>${esc(v)}</b>${esc(l)}${esc(s)}</div>`;
 const m = new Function("esc", "kpi", `${src}; return { dashAdminTiles, dashAdminShortcuts, settingUserRows, userFilter, terimaCell };`)(esc, kpi);
@@ -55,7 +56,7 @@ test("penerimaan column: tick box only for FUELMAN, 'selalu' for ADMIN/SCM/GL, f
   assert.deepEqual(m.userFilter(L, "", "terima").map((u) => u.nrp), ["81230003"]);
 });
 test("build wires menu into page", () => {
-  assert.match(page, /<script src="\/fc-adminmenu\.js"><\/script>/);
+  assert.match(page, /<script src="\/fc-adminmenu\.js(\?v=[^"]*)?"><\/script>/);
   assert.match(page, /data-p="fu-users"/);
   assert.match(page, /'fu-users':pgUsers/);
   // dashboard starts at POSISI STOCK: no MENU ADMIN card and no quick buttons on top

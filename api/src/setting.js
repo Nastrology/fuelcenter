@@ -2,8 +2,8 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { Bad, toNum } from "./util.js";
-import { putSetting, dashCfg } from "./presisi.js";
+import { Bad, toNum, blockReceivingMode } from "./util.js";
+import { putSetting, dashCfg, dashCfgForSave } from "./presisi.js";
 import { toNum as toNumId } from "./presisi_core.js";
 import { appCfg, syncKeys, validHm } from "./sync.js";
 import { fmAwalFor } from "./jalur.js";   // understands 545.000 / 545,000 (Indonesian thousands), as the old dashboard did
@@ -24,7 +24,8 @@ export async function loadSetting(q) {
   const tandon = (await q.query(`SELECT s.kode, s.keterangan, s.aktif, s.urut, s.kode_tera,
       (SELECT count(*)::int FROM tera_points p WHERE p.kode_tera = coalesce(s.kode_tera, s.kode)) AS tera_titik
     FROM storages s WHERE s.jenis = 'MAINTANK' ORDER BY s.urut NULLS LAST, s.kode`)).rows
-    .map((t) => ({ ...t, kapasitas: cfg.cap[t.kode] ?? 0, jalur: jalur.filter((j) => j.tandon === t.kode && j.aktif).map((j) => j.kode) }));
+    .map((t) => ({ ...t, kapasitas: cfg.cap[t.kode] ?? 0, kapasitasResmi: !!(cfg.validity && cfg.validity.capResmi[t.kode]),
+      jalur: jalur.filter((j) => j.tandon === t.kode && j.aktif).map((j) => j.kode) }));
   return { jalur, tandon };
 }
 
@@ -34,7 +35,7 @@ export function settingRouter({ pool, auth, wrap }) {
   // like the other admin actions: ADMIN/SCM/GL accounts, General mode only
   const admin = [auth("ADMIN", "SCM", "GL"), (req, res, next) => (req.user.mode !== "GENERAL" ? bad(res, "Login dengan Mode General untuk mengubah pengaturan.", 403) : next())];
 
-  r.get("/", auth(), wrap(async (_req, res) => res.json(await loadSetting(pool))));
+  r.get("/", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await loadSetting(pool)); }));
 
   r.post("/jalur", ...admin, wrap(async (req, res) => {
     const b = req.body || {}, client = await pool.connect();
@@ -284,7 +285,10 @@ export function settingRouter({ pool, auth, wrap }) {
       const row = old
         ? (await client.query("UPDATE storages SET keterangan=$2, aktif=$3, kode_tera=$4, urut=COALESCE($5, urut) WHERE kode=$1 RETURNING *", [old.kode, ket, aktif, tera, u])).rows[0]
         : (await client.query("INSERT INTO storages (kode, jenis, keterangan, aktif, kode_tera, urut) VALUES ($1,'MAINTANK',$2,$3,$4, COALESCE($5, (SELECT coalesce(max(urut),0)+1 FROM storages WHERE jenis='MAINTANK'))) RETURNING *", [kode, ket, aktif, tera, u])).rows[0];
-      if (cap !== null) { const c = await dashCfg(client); c.cap[row.kode] = cap; await putSetting(client, "DASH_CFG", c); }
+      if (cap !== null) { const c = await dashCfg(client); c.cap[row.kode] = cap;
+        c.meta = c.meta || { pakaiResmi: false, capResmi: {} }; c.meta.capResmi = c.meta.capResmi || {};
+        c.meta.capResmi[row.kode] = cap > 0;
+        await putSetting(client, "DASH_CFG", dashCfgForSave(c)); }
       await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'storages',$3,$4)", [req.user.id, old ? "UBAH" : "TAMBAH", row.kode, { keterangan: ket, aktif, kode_tera: tera, kapasitas: cap }]);
       await client.query("COMMIT");
       res.json({ saved: (await loadSetting(pool)).tandon.find((t) => t.kode === row.kode) });

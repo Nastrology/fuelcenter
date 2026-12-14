@@ -1,4 +1,5 @@
 import test from "node:test";
+import { pageSource } from "./page_source.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -163,7 +164,7 @@ test("computeRange: fallback dariHm, unregistered, FT summary, shift split, mult
 });
 
 test("periodKey in the browser matches the server (same function, two places — §3.5)", () => {
-  const html = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "index.html"), "utf8");
+  const html = pageSource();
   const m = html.match(/function slaPeriodKey\(tgl, gran\) \{[\s\S]*?\n\}/);
   assert.ok(m, "index.html must define slaPeriodKey");
   const browserFn = new Function(`${m[0].replace("function slaPeriodKey", "function __pk")}; return __pk;`)(); // eslint-disable-line no-new-func
@@ -244,7 +245,7 @@ test("empty range: computeRange and computeUnit return empty, not null (F9e)", (
 });
 
 test("dim in the browser matches SLA.dimMatch (F2 parity, incl. unregistered + '')", () => {
-  const html = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "index.html"), "utf8");
+  const html = pageSource();
   const m = html.match(/var dim=function\(want,val,ter\)\{[^}]*\};/);
   assert.ok(m, "index.html must define dim in slaApply");
   const browserDim = new Function(`return ${m[0].replace(/^var dim=/, "").replace(/;$/, "")}`)(); // eslint-disable-line no-new-func

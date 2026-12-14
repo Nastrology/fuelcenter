@@ -15,7 +15,8 @@ import { syncRouter } from "./sync.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
 import { dbviewRouter } from "./dbview.js";
-import { clientIp, rangeError } from "./util.js";
+import { clientIp, rangeError, blockReceivingMode } from "./util.js";
+import { pageAssetHandler } from "./page_assets.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -286,6 +287,7 @@ app.post("/api/presisi/upload", auth("ADMIN", "GL", "SCM"), wrap(async (req, res
 // ---------- reports ----------
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 app.get("/api/reports/harian", auth(), wrap(async (req, res) => {
+  if (blockReceivingMode(req, res)) return;
   const { from, to } = req.query;
   if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
   const { rows } = await pool.query(
@@ -335,6 +337,7 @@ app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 
 app.get("/api/reports/ledger", auth(), wrap(async (req, res) => {
+  if (blockReceivingMode(req, res)) return;
   const { from, to } = req.query;
   if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
   if (rangeError(from, to)) return bad(res, rangeError(from, to));
@@ -342,12 +345,17 @@ app.get("/api/reports/ledger", auth(), wrap(async (req, res) => {
   res.json({ ledger: ledger(await toLedgerInput(pool), from, to) });
 }));
 
-// ---------- web front-end (the old Index.html, patched by tools/build_web.py) ----------
+// ---------- web front-end (shell index.html + css/ js/ img/ assets) ----------
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 // The page is one file with inline scripts/handlers, so it needs 'unsafe-inline'; everything else stays locked to this origin.
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const sendPage = (file) => (_req, res) => { res.set({ "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-cache" }); res.sendFile(path.join(PUBLIC, file), (e) => { if (e && !res.headersSent) res.status(404).end(); }); };
 app.get(["/", "/index.html"], sendPage("index.html"));
+// split assets: one level, plain names only, same CSP/cache headers as the page (page_assets.js)
+const pageAsset = pageAssetHandler(PUBLIC, { "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-cache" });
+app.get("/css/:file", pageAsset("css"));
+app.get("/js/:file", pageAsset("js"));
+app.get("/img/:file", pageAsset("img"));
 app.get("/fc-adapter.js", sendPage("fc-adapter.js"));
 app.get("/fc-admin.js", sendPage("fc-admin.js"));
 app.get("/fc-adminmenu.js", sendPage("fc-adminmenu.js"));

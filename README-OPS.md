@@ -8,13 +8,16 @@
 | Database | container `fuelcenter-db` (postgres:16-alpine), 127.0.0.1:5433, volume `fuelcenter_fuelcenter_pg` |
 | Secrets | `.env` (chmod 600): `POSTGRES_PASSWORD`, `JWT_SECRET`; tunnel credentials `~/.cloudflared/e7aec490-….json` |
 | Tunnel | user service `cloudflared-fuelcenter` (`systemctl --user status cloudflared-fuelcenter`), config `~/.cloudflared/config-fuelcenter.yml` |
-| Original files | `source/` (Index.html, xlsx, Apps Script exports) |
+| Original files | `source/` (old Apps Script Index.html, xlsx, Apps Script exports): history only, the page no longer comes from them |
+| Main page | `api/public/index.html` (page shell) + `css/main.css`, `css/theme.css`, `js/main.js`, `js/theme.js`, `img/`, `vendor/`: edit these files directly, no build step |
+| Menu & look | Sidebar of 19 entries (Dashboard; Input incl. Dashboard Tangki; Laporan Fuel incl. Dashboard Penerimaan; Presisi; Berita Acara; Data & Admin). Pages of one group (Harian, Presisi, Berita Acara, Pengaturan) show as tabs on top of the page (`#ptabs`). Colours and fonts are variables in `css/theme.css` (the phase 2 block at the end wins over the earlier styles; `:root` light, `html[data-theme=dark]` dark; the switch is at the bottom of the sidebar and is kept per browser; login, TV screen, field modes and print always stay light). Berita Acara shows all 16 BA pages as tabs. Menu search (Ctrl+K) also finds the tab pages. |
 | Backups | `tools/backup.sh`, **nightly cron 02:15** (`crontab -l`, log `backups/backup.log`) -> `backups/` (chmod 700): `fuelcenter-<date>.sql.gz` (DB) + `files-<date>.tgz` (`keys/`, `.env`, `data/photos`, `data/app-version.json`); keeps 7 of each. No off-server copy yet. |
 | Containers | both have log rotation (json-file, 10 MB x 3) and healthchecks (`pg_isready`; API `GET /health`) — `docker ps` shows `(healthy)` |
 
 ## Everyday commands
 - Restart API after code changes: `cd ~/fuelcenter && docker compose restart api`
-- Rebuild the web page after changing `source/Index.html`: `python3 tools/build_web.py` (fails loudly if a patch no longer matches)
+- Web page changes: edit `api/public/index.html`, `api/public/css/*.css` or `api/public/js/*.js` directly. New files in `css/`, `js/` or `img/` are served without a new route; restart the API after changing `server.js`. (`tools/build_web.py` was retired on 14 Dec 2026: the page had been edited directly for a long time, so a rebuild from `source/Index.html` would have dropped later features.)
+- Tests: `bash tools/test_all.sh` runs the unit tests; `bash tools/test_all.sh --e2e` (or `cd api && npm run test:all`) also runs every suite below one at a time and then `cleanup.sh`.
 - Tests (run them one at a time, they share the TEST users): unit `cd api && npm test`; end-to-end `python3 api/test/X_test.py` for X in rpc, presisi, ba, exposure, settings, sync, transfer, public, admin, ftphoto, fmawal, dbview, terima; `bash api/test/{smoke,fuel,receiving,reports,upload}.sh`; page tests `node api/test/{ui_transfer,ui_admin,ui_ftphoto}.mjs` (need `npm i --no-save jsdom`) and `python3 api/test/ui_data.py`, `python3 api/test/ui_terima.py`. Finish with `bash api/test/cleanup.sh`.
   They run against the LIVE database: they create TEST00x users, `TESTJALUR …` jalur, 2029/2030-dated rows and — because Transfer mode only accepts today/yesterday — some rows on real dates for an FT that has no data on those days. `cleanup.sh` deletes only TEST-marked rows and rows created by TEST users (plus their photo files); it never touches real rows. Each suite checks the counts are back to what they were. Never run them against a DB you cannot restore from `backups/`.
 - Probe the public link: `tools/probe_public.sh`
@@ -31,15 +34,15 @@
 - Report date ranges: FT / flow reports max 93 days per request, dashboard max 400 days, years 2020-2100 only (clear 400 message otherwise).
 - Uploads add/update rows by key (old months stay), unlike the old "replace the sheet".
 
-## Admin: jalur & tandon (menu MASTER DATA > JALUR & TANDON, admin only)
+## Admin: jalur & tandon (menu Data & Admin > Pengaturan > Jalur & Tandon, admin only)
 - **Tandon** = storages with jenis MAINTANK. The admin adds/edits/deactivates them (code, description, capacity, tera code, order). Stock ledger, reports, dashboard and the SAP rekap all follow this list (no fixed FS11-FS15 any more). A new tandon still needs its *Stock awal* and a tera table.
 - **Jalur**: code is permanent (data references it); name, default tandon, "used for transfer", "used for bongkar", order and active flag are editable. Forms only accept registered, active jalur of the right kind (editing an old row that already has a now-inactive jalur is still allowed). At least one active jalur of each kind must remain.
 - New transfer: choosing a jalur pre-selects that jalur's default tandon in "Dari".
-- API: `GET /api/setting`, `POST /api/setting/jalur`, `POST /api/setting/tandon`; page code in `api/public/fc-admin.js`; rebuild page after changing `tools/build_web.py`.
+- API: `GET /api/setting`, `POST /api/setting/jalur`, `POST /api/setting/tandon`; page code in `api/public/fc-admin.js`.
 
 ## Field app (Fuel SS6) connected to FuelCenter
 - Endpoint `POST https://fuel.nastrology.my.id/sync` speaks the app's own protocol (read from its bundle): `config`, `status`, and events `transfer`, `fm` (+ photo), `refuel/pending/terinput/hapus`, `master`. Code: `api/src/sync.js`.
-- **Phones need no new APK**: the app has a "Spreadsheet" dialog (URL Web App + Kode rahasia + TES & SIMPAN). Enter the URL and the secret shown in the admin screen (MASTER DATA > JALUR & TANDON > "Aplikasi lapangan"). The secret is `SYNC_KEYS` in `.env`; the old public key `SS6-FUEL-RESYNC` is refused (`SYNC_ACCEPT_LEGACY=1` would re-enable it, don't).
+- **Phones need no new APK**: the app has a "Spreadsheet" dialog (URL Web App + Kode rahasia + TES & SIMPAN). Enter the URL and the secret shown in the admin screen (Data & Admin > Pengaturan > Jalur & Tandon > "Aplikasi lapangan"). The secret is `SYNC_KEYS` in `.env`; the old public key `<SHEETS_SCRIPT_KEY>` is refused (`SYNC_ACCEPT_LEGACY=1` would re-enable it, don't).
 - Rules (proven on the real SS6 data): shift 1 = 05:00-16:59, shift 2 = 17:00-04:59, times before 05:00 are dated to the previous day (admin can change the hours). Tandon = source (Dari), FT = destination (Ke). Fill number (pengisian) = order of transfers into that FT in the shift.
 - The app only lists jalur that are active, for transfer, and have an active default tandon. Its "FM awal" per jalur = last flow akhir stored.
 - Bad data is never lost: the event is acknowledged (retrying cannot fix it), kept in `sync_events` with the reason, and listed in the admin card. FM akhir fills the running FT report slot only if its flow akhir is empty (manual entries are never overwritten). Photos: `data/photos/yyyy/mm/<id>.jpg`.

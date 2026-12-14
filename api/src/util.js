@@ -50,6 +50,17 @@ export function clientIp(req) {
 /** Today's date (YYYY-MM-DD) in Asia/Makassar (WITA, UTC+8, no DST). */
 export const makassarToday = (now = Date.now()) => new Date(now + 8 * 3600e3).toISOString().slice(0, 10);
 
+/** Mode RECEIVING di aplikasi utama khusus Dashboard Tangki (penerima lapangan);
+ *  input penerimaan tetap lewat /terima (POST/GET PENERIMAAN, /init, /units, /gl, /jalur-last tidak diblokir di sini).
+ *  Endpoint menu tersembunyi lain menolak mode ini; GENERAL/TRANSFER tidak berubah. */
+export const receivingModeBlocked = (u) => !!u && u.mode === "RECEIVING";
+/** Returns true (and sends 403) when the session is mode RECEIVING. */
+export function blockReceivingMode(req, res) {
+  if (!receivingModeBlocked(req.user)) return false;
+  res.status(403).json({ error: "Mode Receiving hanya untuk Dashboard Tangki dan input penerimaan lewat /terima. Login Mode General untuk menu ini." });
+  return true;
+}
+
 /** Storage (tandon / FT) codes: same rule as the JALUR & TANDON screen. */
 export const STORAGE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,11}$/;
 

@@ -5,25 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FuelCenter Data</title>
 <link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/vendor/tabulator_simple.min.css">
 <style>
-:root{--navy:#173B5F;--ink:#1B2430;--muted:#66707C;--line:#D9DEE5;--bg:#F4F6F9;--card:#fff;--acc:#0E7C86;--bad:#B42318;--sel:#E8F1FB}
-@media (prefers-color-scheme:dark){:root{--ink:#E6EAF0;--muted:#9AA4B1;--line:#2E3642;--bg:#12161C;--card:#1A2029;--sel:#22344A}}
+:root{--navy:#0F2745;--ink:#17202B;--muted:#47566A;--line:#E2E8F0;--bg:#F7F8FA;--card:#fff;--acc:#1F4E78;--bad:#B42318;--sel:#EAF1F8;--focus:#1F6FEB}
+@media (prefers-color-scheme:dark){:root{--ink:#E6ECF3;--muted:#A9B8C9;--line:#263242;--bg:#10161F;--card:#171F2B;--sel:#1E2C3F;--acc:#5B93C9}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+body{font:13px "Plus Jakarta Sans",system-ui,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--navy);color:#fff;flex-wrap:wrap}
 header b{font-size:15px;letter-spacing:.3px}
 header .sp{flex:1}
-header input{height:30px;border-radius:6px;border:0;padding:0 10px;font-size:13px;min-width:160px;flex:1;max-width:320px}
-button{height:30px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:inherit;cursor:pointer}
+header input{height:36px;border-radius:6px;border:0;padding:0 10px;font-size:13px;min-width:160px;flex:1;max-width:320px}
+button{min-height:36px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;font:inherit;cursor:pointer}
 header button{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 #info{font-size:12px;opacity:.85;white-space:nowrap}
 #gridWrap{flex:1;min-height:0;background:var(--card)}
 #grid{height:100%;border:0;font-size:12.5px;background:var(--card)}
 #tabs{display:flex;gap:2px;overflow-x:auto;padding:0 6px;background:var(--bg);border-top:1px solid var(--line);flex:none;scrollbar-width:thin}
-#tabs button{border:1px solid var(--line);border-top:0;border-radius:0 0 6px 6px;height:30px;white-space:nowrap;background:var(--bg);color:var(--muted)}
+#tabs button{border:1px solid var(--line);border-top:0;border-radius:0 0 6px 6px;min-height:36px;white-space:nowrap;background:var(--bg);color:var(--muted)}
 #tabs button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--acc)}
 #tabs small{opacity:.7;margin-left:4px}
 .tabulator{background:var(--card)}
@@ -45,6 +47,9 @@ button:disabled{opacity:.5;cursor:default}
 #login button{width:100%;height:40px;margin-top:16px;background:var(--navy);color:#fff;border:0;font-weight:600}
 #lerr{color:var(--bad);min-height:18px;margin-top:10px}
 .hidden{display:none!important}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media print{header,#tabs{display:none!important}#gridWrap{height:auto}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>

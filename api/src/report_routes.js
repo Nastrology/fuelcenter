@@ -2,9 +2,11 @@ import { Router } from "express";
 import { toLedgerInput } from "./fuel.js";
 import { ledger, keyAdd } from "./ledger.js";
 import * as R from "./reports.js";
-import { isDate, rangeError, makassarToday } from "./util.js";
+import { isDate, rangeError, makassarToday, blockReceivingMode } from "./util.js";
 import * as SLA from "./sla.js";
 import { buildMaster } from "./presisi_core.js";
+import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js";
+import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from "./tangki_dashboard.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
 const MAX_RANGE = 93;   // days per ft / flow request (the page asks month-to-date by default); every day is computed in memory
@@ -79,12 +81,14 @@ export function reportRouter({ pool, auth, wrap }) {
   };
 
   r.get("/grid", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     if (!isDate(req.query.day)) return bad(res, "day (YYYY-MM-DD) required");
     if (rangeError(req.query.day, req.query.day)) return bad(res, rangeError(req.query.day, req.query.day));
     const { D, L } = await withLedger(req.query.day, req.query.day);
     res.json(R.grid(D, L, req.query.day, req.query.shift));
   }));
   r.get("/ft", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     let { code, from, to } = req.query;
     if (!code || !isDate(from)) return bad(res, "Pilih FT dan tanggal.");
     if (!isDate(to)) to = from; if (to < from) [from, to] = [to, from];
@@ -93,18 +97,21 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json(R.ftRange(D, L, code, from, to));
   }));
   r.get("/daily", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     if (!isDate(req.query.day)) return bad(res, "day (YYYY-MM-DD) required");
     if (rangeError(req.query.day, req.query.day)) return bad(res, rangeError(req.query.day, req.query.day));
     const { D, L } = await withLedger(req.query.day, req.query.day);
     res.json(R.daily(D, L, req.query.day));
   }));
   r.get("/closing", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     if (!isDate(req.query.day)) return bad(res, "day (YYYY-MM-DD) required");
     if (rangeError(req.query.day, req.query.day)) return bad(res, rangeError(req.query.day, req.query.day));
     const { D, L } = await withLedger(req.query.day, req.query.day);
     res.json(R.closing(D, L, req.query.day));
   }));
   r.get("/stock", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const { code, month } = req.query;
     if (!code || !isMonth(month)) return bad(res, "code and month (YYYY-MM) required");
     if (rangeError(`${month}-01`, `${month}-01`)) return bad(res, rangeError(`${month}-01`, `${month}-01`));
@@ -114,6 +121,7 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json(out);
   }));
   r.get("/monthly", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     const { month } = req.query;
     if (!isMonth(month)) return bad(res, "month (YYYY-MM) required");
     if (rangeError(`${month}-01`, `${month}-01`)) return bad(res, rangeError(`${month}-01`, `${month}-01`));
@@ -123,6 +131,7 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json(R.monthly(D, L, month, ss6, ss6s));
   }));
   r.get("/flow", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
     let { from, to } = req.query;
     if (!isDate(from)) return bad(res, "Pilih tanggal.");
     if (!isDate(to)) to = from; if (to < from) [from, to] = [to, from];
@@ -231,6 +240,26 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json({ unit: row.unit, tipe: row.tipe, model: row.model, owner: row.owner, kat: row.kat,
       kat1: row.kat1, kat2: row.kat2, std: row.std, status: row.status, terdaftar: row.terdaftar, daily, monthly });
   }));
+  /* ---------- Dashboard Penerimaan: agregat penerimaan + kualitas (GENERAL saja) ---------- */
+  r.get("/penerimaan", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const vErr = validateRecvDashQuery(req.query);
+    if (vErr) return bad(res, vErr);
+    res.json(await computeRecvDashboard(pool, req.query));
+  }));
+
+  /* ---------- Dashboard Tangki Maintank: guard §3 plan dashboard-tangki ----------
+     fieldReceiver (FUELMAN RECEIVING boleh_terima) atau GENERAL ADMIN/SCM/GL/VIEWER.
+     FUELMAN TRANSFER dan STAFF/VIEWER mode RECEIVING kena 403. */
+  r.get("/tangki", auth(), wrap(async (req, res) => {
+    if (!bolehLihatTangki(req.user)) return res.status(403).json({ error: "Menu ini hanya untuk penerima lapangan (Mode Receiving) atau Mode General." });
+    const vErr = validateRecvDashQuery(req.query);
+    if (vErr) return bad(res, vErr);
+    const fErr = tangkiFieldRangeError(req.user, req.query);
+    if (fErr) return bad(res, fErr);
+    res.json(await computeTangkiDashboard(pool, req.query));
+  }));
+
   /* ---------- Fase 4: mirror hari itu (v1 §8.3) ---------- */
   r.get("/daily-mirror", auth(), wrap(async (req, res) => {
     if (!generalOnly(req, res)) return;

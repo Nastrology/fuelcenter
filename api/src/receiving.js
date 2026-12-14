@@ -1,7 +1,7 @@
 // Receiving (penerimaan / sheet UNLOADING), truck master (DATA UNIT) and GL list.
 // Ports fuUnl* / apiUnit* / apiGlList from Fuel.gs.txt. Formulas that lived in the sheet are computed here.
 import { Router } from "express";
-import { Bad, isDate, toNum, toTime, code, text, uuidRe, makassarToday } from "./util.js";
+import { Bad, isDate, toNum, toTime, code, text, uuidRe, makassarToday, blockReceivingMode } from "./util.js";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { appCfg } from "./appcfg.js";
 
@@ -282,6 +282,7 @@ export function unitsRouter({ pool, auth, wrap }) {
   }));
 
   r.post("/", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;   // edit DATA UNIT lewat Mode General; GET di atas tetap untuk form penerimaan
     if (req.user.mode === "TRANSFER" || req.user.role === "FUELMAN") return res.status(403).json({ error: "Mode TRANSFER tidak bisa mengubah DATA UNIT." });
     if (!STAFF.includes(req.user.role)) return res.status(403).json({ error: "Akun ini hanya bisa melihat data (tidak bisa input/ubah/hapus)." });
     try {

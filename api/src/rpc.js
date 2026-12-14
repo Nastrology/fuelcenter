@@ -70,7 +70,7 @@ const unitIn = (r) => ({ id: r._row, nopol: r.NOPOL, no_lambung: r.NO_LAMBUNG, u
 
 // The old page shows admin tools only for role ADMIN. Accounts that may upload/administer map to it.
 const pageRole = (role) => (["ADMIN", "SCM", "GL"].includes(role) ? "ADMIN" : role);
-const userOut = (u, token, extra = {}) => ({ token, name: u.nama, jabatan: u.jabatan || "", role: pageRole(u.role), mode: u.mode, nrp: u.nrp, ft: u.ft || "", ...extra });
+const userOut = (u, token, extra = {}) => ({ token, name: u.nama, jabatan: u.jabatan || "", role: pageRole(u.role), mode: u.mode, nrp: u.nrp, ft: u.ft || "", boleh_terima: u.boleh_terima === true, ...extra });
 
 // the REST layer answers in English for generic cases; the page is Indonesian
 const ID_MSG = { "too many failed attempts": "Terlalu banyak percobaan login yang gagal dari alamat ini. Coba lagi dalam beberapa menit.", "invalid credentials": "NRP atau password salah. Akun baru memakai password awal dari admin (bukan NRP).", "account temporarily locked": "Akun terkunci sementara karena terlalu banyak percobaan. Coba lagi 15 menit lagi.",
@@ -101,10 +101,13 @@ const H = {
     const r = await api("GET", `/api/fuel/${encodeURIComponent(table)}${qs({ from, to })}`, t);
     return r.rows.map((x) => toSheet(table, x));
   },
-  async apiFuelSave([t, table, recs]) {
+  async apiFuelSave([t, table, recs, opts]) {
     const list = (Array.isArray(recs) ? recs : [recs]).map((x) => fromSheet(table, x));
-    const r = await api("POST", `/api/fuel/${encodeURIComponent(table)}`, t, list);
-    return r.saved.map((x) => toSheet(table, x));
+    const upload = !!(opts && opts.upload);
+    const r = await api("POST", `/api/fuel/${encodeURIComponent(table)}${upload ? "?upload=1" : ""}`, t, list);
+    const rows = r.saved.map((x) => toSheet(table, x));
+    // Upload callers need insert/replace counts; every other caller keeps the old array shape.
+    return upload ? { rows, summary: r.summary } : rows;
   },
   async apiFuelDelete([t, table, id]) { await api("DELETE", `/api/fuel/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, t); return true; },
   async apiFuelTera([t, code]) { return api("GET", `/api/fuel/tera/${encodeURIComponent(code)}`, t); },
@@ -130,6 +133,8 @@ const H = {
   async apiSlaUnit([t, unit, from, to]) { return api("GET", `/api/reports/sla/unit/${encodeURIComponent(unit)}${qs({ from, to })}`, t); },
   async apiSlaUnitTx([t, unit, from, to, page]) { return api("GET", `/api/reports/sla/unit/${encodeURIComponent(unit)}/transactions${qs({ from, to, page })}`, t); },
   async apiDailyMirror([t, day]) { return api("GET", `/api/reports/daily-mirror${qs({ day })}`, t); },
+  async apiRecvDash([t, f]) { return api("GET", `/api/reports/penerimaan${qs(f || {})}`, t); },
+  async apiTangkiDash([t, f]) { return api("GET", `/api/reports/tangki${qs(f || {})}`, t); },
 
   // presisi + dashboard
   async apiMonthData([t, month]) {

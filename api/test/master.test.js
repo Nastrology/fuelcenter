@@ -1,6 +1,7 @@
 // Master unit mass upload: pure parser + file dedup + match against the master (presisi_core.js).
 // Wire keys are the fuNormKey-normalised headers the client build() sends.
 import test from "node:test";
+import { pageSource } from "./page_source.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -217,7 +218,7 @@ test("planMasterRows (F6): alias MAINTANK / bukan kode storage -> tanpa peringat
 });
 
 test("pratinjau MST (layout): kartu membentang penuh + kode/badge tidak patah + ponsel bertumpuk", () => {
-  const html = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "index.html"), "utf8");
+  const html = pageSource();
   // Kartu MST membentang selebar penuh grid saat tabel pratinjau tampil.
   assert.ok(html.includes(".up-grid3:has(table.mst-prev) .up-card:has(#finfoMST){grid-column:1/-1}"),
     "kartu MST harus grid-column:1/-1 saat pratinjau tampil");

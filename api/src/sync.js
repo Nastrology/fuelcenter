@@ -19,6 +19,7 @@ import { fieldReceiver, refuseReceiving, saveReceiving } from "./receiving.js";
 import { tableCode } from "./tera.js";
 import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
 import { queueBbm, forwardToSheet } from "./review.js";
+import { findTransferNaturalKeyMatch } from "./fuel.js";
 
 const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
 export const PHOTO_MAX = 6 * 1024 * 1024;          // decoded bytes
@@ -27,7 +28,7 @@ const BODY_LIMIT = "12mb";                          // > a max photo in base64 (
 /* ---------- settings + time rules live in appcfg.js ---------- */
 export { APP_DEFAULT, appCfg, validHm, parseWaktu, shiftOf } from "./appcfg.js";
 export const syncKeys = () => String(process.env.SYNC_KEYS || "").split(",").map((k) => k.trim()).filter(Boolean);
-const LEGACY_KEY = "SS6-FUEL-RESYNC";
+const LEGACY_KEY = process.env.SYNC_LEGACY_KEY || "";
 const h256 = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const keyIn = (key, ks) => { const given = h256(key === undefined || key === null ? "" : key); return ks.reduce((ok, k) => crypto.timingSafeEqual(given, h256(k)) || ok, false); };  // constant time
 const keyOk = (key) => { const ks = syncKeys(); if (process.env.SYNC_ACCEPT_LEGACY === "1") ks.push(LEGACY_KEY); return keyIn(key, ks); };
@@ -187,6 +188,10 @@ async function applyTransfer(client, rec, ctx) {
   else if (sa !== null || sb !== null) notes.push(`sounding tandon ${tera || dari}: ${sa ?? "-"} -> ${sb ?? "-"} cm`);
   const [lat, lon, akurasi] = gps(rec);
   const ket = ["[APK" + (rec.appVersion ? " v" + str(rec.appVersion) : "") + "]"].concat(notes.length ? [notes.join("; ")] : []).join(" ");
+  // db/020 retired the DB unique index so spreadsheet upload can replace by its new key;
+  // field sync keeps the old duplicate rule here, under the same transfers advisory lock.
+  if (await findTransferNaturalKeyMatch(client, { tanggal: when.tanggal, dari, jalur, flow_awal: fa }))
+    throw new Bad(`Duplikat: sudah ada transfer ${dari}${jalur ? " " + jalur : ""} pada ${when.tanggal} dengan flow awal ${fa} (mungkin sudah diinput manual)`);
   let row;
   try {
     row = (await client.query(
@@ -195,7 +200,7 @@ async function applyTransfer(client, rec, ctx) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'APK',$14,$15,$16,$17,$18,$19,($20 || '+08')::timestamptz) ON CONFLICT (client_id) DO NOTHING RETURNING id`,
       [when.tanggal, when.shift, pengisian, dari, ke, jalur, fa, fk, snd.a, snd.qa, snd.b, snd.qb, ket, id, ctx.deviceId, lat, lon, akurasi, ctx.user.id, when.ts])).rows[0];
   } catch (e) {
-    // the duplicate key is (tanggal, dari, jalur, flow_awal): same day, same tandon, same pipeline, same starting reading
+    // legacy DBs may still have the old unique index until db/020 is applied
     if (e.code === "23505" && /transfers_kunci/.test(e.constraint || e.message)) throw new Bad(`Duplikat: sudah ada transfer ${dari}${jalur ? " " + jalur : ""} pada ${when.tanggal} dengan flow awal ${fa} (mungkin sudah diinput manual)`);
     if (e.code === "23514") throw new Bad("Data transfer melanggar aturan (cek angka flowmeter)");
     throw e;

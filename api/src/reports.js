@@ -12,15 +12,42 @@ export function lastDayKey(month) {   // 'YYYY-MM' -> 'YYYY-MM-DD' of the last d
   return `${month}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Latest sounding available at the end of a date (or one shift).
+ * A later empty slot must not erase an earlier sounding: on the current day,
+ * shift 2 often has no sounding yet while shift 1 does. The returned slot
+ * keeps its own date/shift so callers can label carried values honestly.
+ */
+export function latestSounding(entry, d, shift) {
+  const all = entry ? (entry.prev ? [entry.prev] : []).concat(entry.slots) : [];
+  let best = null;
+  for (const o of all) {
+    if (o.d > d || (o.d === d && shift && o.s > shift)) break;
+    if (o.qty !== "" && o.qty !== null && o.qty !== undefined) best = o;
+  }
+  return best;
+}
+
 /** Summarise one storage's slots for a date (or one shift). entry = { slots, prev }. */
 export function sum(entry, d, shift) {
   const L = (entry ? entry.slots : []).filter((o) => o.d === d && (!shift || o.s === shift));
   if (!L.length) return null;
-  const last = L[L.length - 1];
-  const r = { awal: L[0].awal, terima: 0, keluar: 0, flow: 0, transfer: 0, akhir: last.akhir, qty: last.qty, dev: last.dev };
+  const last = L[L.length - 1], snd = latestSounding(entry, d, shift);
+  const r = { awal: L[0].awal, terima: 0, keluar: 0, flow: 0, transfer: 0, akhir: last.akhir,
+    qty: snd ? snd.qty : "", dev: snd ? snd.qty - last.akhir : "", devSounding: snd ? snd.dev : "",
+    qtyDate: snd ? snd.d : "", qtyShift: snd ? snd.s : "",
+    qtyCarried: !!snd && (snd.d < d || snd.s < (shift || 2)) };
   L.forEach((o) => { r.terima += o.terima; r.flow += o.qtyFlow !== undefined ? o.qtyFlow : o.keluar; r.transfer += N(o.transferOut); r.keluar += o.keluar; });
   return r;
 }
+
+const soundingContext = (rows) => {
+  const withQty = rows.filter((r) => r.qty !== "" && r.qty !== null && r.qty !== undefined);
+  const keys = withQty.map((r) => `${r.qtyDate}|${r.qtyShift}`).sort();
+  return { count: withQty.length, total: rows.length,
+    oldest: keys.length ? keys[0] : "", latest: keys.length ? keys[keys.length - 1] : "",
+    carried: withQty.some((r) => r.qtyCarried) };
+};
 
 /** Deviation at the end of the last slot before (date, shift): basis for per-day / per-shift deviation. */
 export function devBefore(entry, d, shift) {
@@ -34,8 +61,7 @@ export function devBefore(entry, d, shift) {
 }
 
 const dec = (dev, prev) => (dev === "" ? "" : dev - (prev === "" ? 0 : prev));
-const supplierOf = (p) => code(p.SUPPLIER) || "LAINNYA";
-/** Monthly penerimaan split: by TRANSPORTIR from the PENERIMAAN menu, not the PO supplier. */
+/** One receiving definition everywhere: TRANSPORTIR from the PENERIMAAN transaction, not the PO supplier master. */
 const transporterOf = (p) => code(p.TRANSPORTIR) || "LAINNYA";
 
 /** Grid of FT reports and maintank soundings for one day + shift. */
@@ -61,12 +87,15 @@ export function daily(D, L, day) {
   D.sto.forEach((st) => {
     const e = L[st.kode], r = sum(e, day);
     if (!r) return;
-    const perDay = dec(r.dev, devBefore(e, day, 0));
-    const row = { kode: st.kode, aktif: st.aktif, awal: r.awal, terima: r.terima, keluar: r.flow, transfer: r.transfer, akhir: r.akhir, qty: r.qty, dev: r.dev, perDay };
+    const perDay = dec(r.devSounding, devBefore(e, day, 0));
+    const row = { kode: st.kode, aktif: st.aktif, awal: r.awal, terima: r.terima, keluar: r.flow, transfer: r.transfer, akhir: r.akhir,
+      qty: r.qty, qtyDate: r.qtyDate, qtyShift: r.qtyShift, qtyCarried: r.qtyCarried, dev: r.dev, perDay };
     if (st.jenis === "MAINTANK") { row.transfer = 0; g.MAINTANK.push(row); }
     else if (st.jenis === "FS10") g.FS10.push(row); else g.FT.push(row);
   });
-  return { day, groups: g };
+  const rows = [...g.FT, ...g.FS10, ...g.MAINTANK];
+  return { day, groups: g, context: { day, shift: "1–2", source: "Ledger stok; aktual = sounding terakhir tersedia s/d akhir tanggal",
+    sounding: soundingContext(rows) } };
 }
 
 export function closing(D, L, day) {
@@ -76,13 +105,16 @@ export function closing(D, L, day) {
       const e = L[st.kode], r = sum(e, day, s);
       if (!r) return;
       rows.push({ kode: st.kode, jenis: st.jenis, awal: r.awal, inn: r.terima, out: r.keluar, akhir: r.akhir, qty: r.qty,
-        akum: r.dev, shiftDev: dec(r.dev, devBefore(e, day, s)) });
+        qtyDate: r.qtyDate, qtyShift: r.qtyShift, qtyCarried: r.qtyCarried,
+        akum: r.dev, shiftDev: dec(r.devSounding, devBefore(e, day, s)) });
     });
     const sup = {}; SUPPLIERS.forEach((x) => { sup[x] = 0; });
-    D.pen.forEach((p) => { if (p.TANGGAL === day && p.SHIFT === s) { const k = supplierOf(p); sup[k] = (sup[k] || 0) + flowQty(p.START_FLOW, p.END_FLOW); } });
-    return { shift: s, rows, supplier: sup };
+    D.pen.forEach((p) => { if (p.TANGGAL === day && p.SHIFT === s) { const k = transporterOf(p); sup[k] = (sup[k] || 0) + flowQty(p.START_FLOW, p.END_FLOW); } });
+    return { shift: s, rows, transportir: sup, supplier: sup,
+      context: { day, shift: s, source: "Ledger stok per shift; penerimaan per transportir transaksi; aktual = sounding terakhir tersedia s/d shift ini",
+        sounding: soundingContext(rows) } };
   });
-  return { day, shifts };
+  return { day, shifts, context: { day, shift: "1–2", source: "Ledger stok per shift; penerimaan per transportir transaksi" } };
 }
 
 /** Per-shift/pengisian detail of one storage for a month (STOCK FT / STOCK FS). L must be computed for that storage only. */
@@ -93,9 +125,13 @@ export function stock(D, L, c, month) {
   const e = L[c], days = [];
   for (let d = from; d <= to; d = keyAdd(d, 1)) {
     const r = sum(e, d); if (!r) continue;
-    days.push({ d, awal: r.awal, terima: r.terima, keluar: r.keluar, akhir: r.akhir, qty: r.qty, dev: r.dev, perDay: dec(r.dev, devBefore(e, d, 0)) });
+    days.push({ d, awal: r.awal, terima: r.terima, keluar: r.keluar, akhir: r.akhir, qty: r.qty,
+      qtyDate: r.qtyDate, qtyShift: r.qtyShift, qtyCarried: r.qtyCarried, dev: r.dev,
+      perDay: dec(r.devSounding, devBefore(e, d, 0)) });
   }
-  return { code: c, jenis: st.jenis, month, start: e.start, days, slots: e.slots };
+  return { code: c, jenis: st.jenis, month, start: e.start, days, slots: e.slots,
+    context: { month, source: "Ledger stok satu storage; aktual harian = sounding terakhir tersedia s/d akhir tanggal",
+      sounding: soundingContext(days.map((x) => ({ qty: x.qty, qtyDate: x.qtyDate, qtyShift: x.qtyShift, qtyCarried: x.qtyCarried }))) } };
 }
 
 /**
@@ -108,10 +144,13 @@ export function monthly(D, L, month, ss6, ss6s) {
   const hasShift = Object.keys(ss6s).length > 0;
   const rows = [], val = [], perFt = {};
   ftCodes.forEach((c) => { perFt[c] = { flow: 0, ss6: 0 }; });
-  let prevAkhir = null, prevDev = "";
+  let prevAkhir = null, prevDevSounding = "";
   for (let d = from; d <= to; d = keyAdd(d, 1)) {
-    let awal = 0, aktual = 0, nAkt = 0;
-    D.sto.forEach((st) => { const r = sum(L[st.kode], d); if (!r) return; awal += r.awal; if (r.qty !== "") { aktual += r.qty; nAkt++; } });
+    let awal = 0, aktual = 0, nAkt = 0, devSounding = 0;
+    const sndRows = [];
+    D.sto.forEach((st) => { const r = sum(L[st.kode], d); if (!r) return; awal += r.awal; sndRows.push(r);
+      if (r.qty !== "") { aktual += r.qty; nAkt++; devSounding += r.devSounding === "" ? 0 : r.devSounding; } });
+    const sndCtx = soundingContext(sndRows);
     const sup = {}; SUPPLIERS.forEach((x) => { sup[x] = 0; });
     D.pen.forEach((p) => { if (p.TANGGAL === d) { const k = transporterOf(p); sup[k] = (sup[k] || 0) + flowQty(p.START_FLOW, p.END_FLOW); } });
     const terima = Object.keys(sup).reduce((a, k) => a + sup[k], 0);
@@ -120,16 +159,24 @@ export function monthly(D, L, month, ss6, ss6s) {
     const stAwal = prevAkhir === null ? awal : prevAkhir;
     const akhir = stAwal + terima - totKeluar;
     const dev = nAkt ? aktual - akhir : "";
-    rows.push({ d, awal: stAwal, sup, terima, keluar, totKeluar, akhir, aktual: nAkt ? aktual : "", dev, perDay: dec(dev, prevDev) });
-    if (dev !== "") prevDev = dev;
+    const [aktualOldestDate, aktualOldestShift] = sndCtx.oldest ? sndCtx.oldest.split("|") : ["", ""];
+    const [aktualDate, aktualShift] = sndCtx.latest ? sndCtx.latest.split("|") : ["", ""];
+    rows.push({ d, awal: stAwal, sup, terima, keluar, totKeluar, akhir, aktual: nAkt ? aktual : "", dev,
+      perDay: nAkt ? dec(devSounding, prevDevSounding) : "",
+      aktualDate, aktualShift: aktualShift ? Number(aktualShift) : "", aktualOldestDate,
+      aktualOldestShift: aktualOldestShift ? Number(aktualOldestShift) : "",
+      aktualCount: nAkt, aktualTotal: sndRows.length, aktualCarried: sndCtx.carried });
+    if (nAkt) prevDevSounding = devSounding;
     prevAkhir = akhir;
     let f1 = 0, f2 = 0;
     ftCodes.forEach((c) => (((L[c] || {}).slots) || []).forEach((o) => { if (o.d === d) { if (o.s === 1) f1 += o.qtyFlow; else f2 += o.qtyFlow; perFt[c].flow += o.qtyFlow; } }));
     val.push({ d, f1, s1: hasShift ? ss6s[d + "|1"] || 0 : "", f2, s2: hasShift ? ss6s[d + "|2"] || 0 : "" });
   }
   const hasNonPo = D.pen.some((p) => transporterOf(p) === "NON-PO");   // kolom NON-PO hanya bila ada baris non-PO di bulan itu
-  return { month, ftCodes, suppliers: hasNonPo ? [...SUPPLIERS, "NON-PO"] : SUPPLIERS, rows, validasi: val, hasShift,
-    perFt: ftCodes.map((c) => ({ kode: c, flow: perFt[c].flow, ss6: perFt[c].ss6 })) };
+  const transportirs = hasNonPo ? [...SUPPLIERS, "NON-PO"] : SUPPLIERS;
+  return { month, ftCodes, transportirs, suppliers: transportirs, rows, validasi: val, hasShift,
+    perFt: ftCodes.map((c) => ({ kode: c, flow: perFt[c].flow, ss6: perFt[c].ss6 })),
+    context: { month, source: "Penerimaan flowmeter per transportir transaksi; pengeluaran SS6; aktual = sounding terakhir tersedia per storage s/d akhir tanggal" } };
 }
 
 /** Flowmeter per FT over a range (first flow-awal .. last flow-akhir) compared with SS6 and SAP. recs = ft_reports rows; ss6/sap = {FT: liters}. */

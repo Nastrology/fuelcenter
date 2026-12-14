@@ -1,9 +1,10 @@
 // Tests of public/fc-admin.js (pure helpers + form glue) and of the patches that wire it into the built page.
 import test from "node:test";
+import { pageSource } from "./page_source.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const src = fs.readFileSync(new URL("../public/fc-admin.js", import.meta.url), "utf8");
-const page = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const page = pageSource();
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const mk = () => new Function("esc", "n0", `var JALUR_ALL=['Jalur 1','Jalur 2'], JALUR_TRF=JALUR_ALL, JALUR_RCV=['Jalur 2'];
   ${src}; return { applyJalur, FCjalurOpts, FCjalurVal, FCjalurShow, FCjalurRep, FCjalurDefault, FCjalurTag, jalurTandonOf, FCjalurTandon, settingTandonRows, settingJalurRows, settingProblemRows, trfPrepText, lists: () => ({ ALL: JALUR_ALL, TRF: JALUR_TRF, RCV: JALUR_RCV }) };`)(esc, (v) => Number(v).toLocaleString("en-US"));
@@ -94,7 +95,7 @@ test("built page: menu entry is admin-only, page registered, init applies the li
   assert.match(page, /'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb\}\)\[/);
   assert.match(page, /F\.init=r; try\{applyJalur\(r\);\}catch\(e\)\{\} return r;/);
   assert.match(page, /\$\('#tJL'\)\.addEventListener\('input',fl\.load\); FCjalurTandon\(\$\('#tJL'\),\$\('#tFrom'\),!r\.ID,!!r\.DARI\);/);
-  assert.match(page, /<script src="\/fc-admin\.js"><\/script>/);
+  assert.match(page, /<script src="\/fc-admin\.js(\?v=[^"]*)?"><\/script>/);
   assert.match(page, /applyMode\(\); FCftHeader\(\);/);                                 // FT shown in the header
   assert.match(page, /FCjalurTandon\(\$\('#tJL'\),\$\('#tFrom'\),!r\.ID,!!r\.DARI\); FCtrfSimple\(r\);/);   // locked Transfer form
   assert.match(page, /\.then\(function\(sv\)\{ var s0=sv&&sv\[0\]; if\(s0\)\{ rec\.TANGGAL=s0\.TANGGAL/);   // list follows the server-decided date

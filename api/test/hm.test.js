@@ -13,14 +13,14 @@ const M = P.buildMaster(
 const TODAY = "2026-12-06";
 // One real-file-style row (BS-1208 row 1 of SS6_HM_DATA, unit swapped for a master unit).
 // Keys are the wire keys the client build() sends (browser fuNormKey already turned 'HM Start' -> HM_START).
-const FILE_ROW = { UNIT: "DA48121", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "12043750", "NAMA_KARYAWAN": "KAMARUDIN",
+const FILE_ROW = { UNIT: "DA48121", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "00000000", "NAMA_KARYAWAN": "KARYAWAN DUMMY A",
   DEPT: "HCG", "HM_START": "272569.00", "HM_STOP": "272658.00", "HM_DIFF": "89.00", ACTIVITY: "Overburden Transportation(LV&Bus)", PARKING: "-" };
 
 test("parseHmRow: baris file asli (dd-mm-yyyy, HM Start/Stop 2 desimal, HM Diff/Parking diabaikan)", () => {
   const { row, error } = P.parseHmRow(FILE_ROW, M, TODAY);
   assert.equal(error, undefined);
   assert.deepEqual([row.unit_raw, row.unit_id, row.tanggal, row.shift, row.nrp, row.nama, row.dept, row.activity],
-    ["DA48121", "u1", "2026-12-05", "D", "12043750", "KAMARUDIN", "HCG", "Overburden Transportation(LV&Bus)"]);
+    ["DA48121", "u1", "2026-12-05", "D", "00000000", "KARYAWAN DUMMY A", "HCG", "Overburden Transportation(LV&Bus)"]);
   assert.deepEqual([row.hm_awal, row.hm_akhir], [272569, 272658]);
   assert.equal(row.sumber, null);   // SUMBER tidak ada di file -> NULL, jangan paksa MANUAL
   assert.equal("hm_diff" in row, false);
@@ -111,16 +111,16 @@ test("parseHmRow: kunci lama HM / HM AWAL / HM AKHIR tetap diterima", () => {
 test("dedupHmRows: Stop kosong tidak pernah menghapus Stop yang sudah ada (tertutup -> terbuka)", () => {
   // 5 dari 12 pasang duplikat di file justru tertutup dulu, terbuka belakangan (mis. SRT079 baris 497 lalu 760).
   // Last-wins polos akan membuang nilai Stop 3405.30; gabungan menyimpan Stop tertutup itu.
-  const closed = P.parseHmRow({ UNIT: "SRT079", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "20001040", "HM_START": "3402.30", "HM_STOP": "3405.30" }, null, TODAY).row;
-  const open = P.parseHmRow({ UNIT: "SRT079", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "20001040", "HM_START": "3402.30", "HM_STOP": "" }, null, TODAY).row;
+  const closed = P.parseHmRow({ UNIT: "SRT079", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "11111111", "HM_START": "3402.30", "HM_STOP": "3405.30" }, null, TODAY).row;
+  const open = P.parseHmRow({ UNIT: "SRT079", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "11111111", "HM_START": "3402.30", "HM_STOP": "" }, null, TODAY).row;
   const out = P.dedupHmRows([closed, open]);
   assert.equal(out.length, 1);
   assert.equal(out[0].hm_akhir, 3405.3);
 });
 
 test("dedupHmRows: pasangan terbuka -> tertutup (BS-1256) jadi satu baris, terakhir menang", () => {
-  const open = P.parseHmRow({ UNIT: "BS-1256", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "12084846", "NAMA_KARYAWAN": "PITER KURNIANTO", DEPT: "HCG", "HM_START": "209267.00", "HM_STOP": "", ACTIVITY: "Overburden Transportation(LV&Bus)" }, null, TODAY).row;
-  const closed = P.parseHmRow({ UNIT: "BS-1256", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "12084846", "NAMA_KARYAWAN": "PITER KURNIANTO", DEPT: "HCG", "HM_START": "209267.00", "HM_STOP": "209354.00", ACTIVITY: "Overburden Transportation(LV&Bus)" }, null, TODAY).row;
+  const open = P.parseHmRow({ UNIT: "BS-1256", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "22222222", "NAMA_KARYAWAN": "KARYAWAN DUMMY B", DEPT: "HCG", "HM_START": "209267.00", "HM_STOP": "", ACTIVITY: "Overburden Transportation(LV&Bus)" }, null, TODAY).row;
+  const closed = P.parseHmRow({ UNIT: "BS-1256", TANGGAL: "05-12-2026", SHIFT: "D", NRP: "22222222", "NAMA_KARYAWAN": "KARYAWAN DUMMY B", DEPT: "HCG", "HM_START": "209267.00", "HM_STOP": "209354.00", ACTIVITY: "Overburden Transportation(LV&Bus)" }, null, TODAY).row;
   assert.equal(open.hm_akhir, null);
   const out = P.dedupHmRows([open, closed]);
   assert.equal(out.length, 1);

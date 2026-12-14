@@ -78,7 +78,7 @@ function pgUsers() {
         run('apiUserReset', S.token, u.nrp).then(function (r) {
           loading(false);
           modal('PASSWORD AWAL BARU', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
-            '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:#f1f5f9;border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
+            '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
             '<p class="mu">Ketuk/blok angka di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
           $('#modalRoot .modal').classList.add('m-sm'); load();
         }).catch(fail);
@@ -131,7 +131,7 @@ function pgUsers() {
         .then(function (r) {
           loading(false);
           modal('PASSWORD AWAL', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
-            '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:#f1f5f9;border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
+            '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
             '<p class="mu">Ketuk/blok angka di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
           $('#modalRoot .modal').classList.add('m-sm'); load();
         }).catch(function (e) { b.disabled = false; fail(e); });

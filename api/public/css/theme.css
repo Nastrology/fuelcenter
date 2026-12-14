@@ -329,7 +329,6 @@ main{max-width:none;width:100%;margin:0;padding:24px}
 .rd-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
 .rd-chip{border:1px solid var(--border);background:var(--surface-muted);color:var(--text);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .rd-meta{padding:0 16px 12px;color:var(--text-muted);font-size:12px}
-.rd-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
 .rd-click{cursor:pointer}
 .rd-click:focus-visible,tr.clk:focus-visible,.rd-chip:focus-visible,.rd-presets button:focus-visible{outline:2px solid var(--focus,#1F6FEB);outline-offset:2px}
 .rd-banner{border:1px solid var(--danger);background:var(--danger-bg,#FDE8E6);color:var(--danger);border-radius:var(--r-md);padding:12px 16px;margin-bottom:16px;font-weight:600}
@@ -351,11 +350,7 @@ main{max-width:none;width:100%;margin:0;padding:24px}
 .rd-skel{animation:rdPulse 1.2s ease-in-out infinite}
 @keyframes rdPulse{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.rd-skel{animation:none}}
-@media (max-width:1280px){.rd-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:640px){.rd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rd-filter>*{flex:1 1 140px}.rd-presets{flex-basis:100%}}
-.rd-context{color:var(--text-2);font-size:13px;font-weight:600;margin:0 0 10px}
-.rd-spark{display:flex;align-items:flex-end;gap:2px;height:24px;margin-top:8px}
-.rd-spark i{display:block;flex:1;min-width:3px;background:var(--primary,#1F4E78);border-radius:2px 2px 0 0}
+@media (max-width:640px){.rd-filter>*{flex:1 1 140px}.rd-presets{flex-basis:100%}}
 .rd-meter{position:relative;height:10px;background:var(--surface-muted);border:1px solid var(--border);border-radius:999px;margin:8px 0 4px;overflow:visible}
 .rd-meter i{display:block;height:100%;background:var(--warning,#9A5B00);border-radius:999px}
 .rd-meter em{position:absolute;top:-3px;width:2px;height:14px;background:var(--text)}
@@ -1022,9 +1017,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--acc)}
 svg.bars text,svg.donut text,svg.gauge-s text{font-family:var(--fc-mono)}
 /* colours that the older layers still wrote as hex */
 .al.warn i{background:var(--warn)}
-.tg-bar.warn i{background:var(--warn)}
 .rd-chart .line-do{stroke:var(--ch-4)}
-.rd-spark i{background:var(--ch-1)}
 .rd-stack button{color:var(--ink)}
 .rd-stack button.ch-s1{background:var(--ch-1)} .rd-stack button.ch-s2{background:var(--ch-2)} .rd-stack button.ch-s3{background:var(--ch-3)}
 .rd-stack button.ch-s4{background:var(--ch-4)} .rd-stack button.ch-s5{background:var(--ch-5)}

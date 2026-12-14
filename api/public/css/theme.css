@@ -1293,3 +1293,35 @@ details.mini .note{padding:8px 0}
 .tp-ph .empty{padding:36px 16px}
 .tc>h3 .tools input.q{min-width:200px}
 @media (max-width:900px){ .tc>h3 .tools input.q{min-width:0;flex:1 1 100%} }
+
+/* =====================================================================
+   wide screens: the page fills the monitor and short labels stay on one line.
+   Screen only; print keeps its own rules. Phones and tablets keep the rules above.
+   ===================================================================== */
+@media screen{
+  /* no 1400px cap: page tabs and page content use the full width next to the sidebar */
+  main,.ptabs{max-width:none;margin-left:0;margin-right:0}
+  /* card header: when the title and its tools don't fit on one line, the tools move under the title
+     (before, the title was squeezed and its words broke onto the next line) */
+  .card h3{flex-wrap:wrap;row-gap:8px}
+  .mf{flex-wrap:wrap}
+  /* gauges: each card measures its own width; a card under 260px puts each value under its label
+     ("Ruang kosong" / "12.345 L") instead of breaking the label or the value in two */
+  .gauge{container-type:inline-size}
+}
+@container (max-width:260px){
+  .gauge dl{grid-template-columns:auto;gap:0;text-align:center;justify-content:stretch}
+  .gauge dd{text-align:center;margin-bottom:4px}
+}
+@media screen and (min-width:1024px){
+  /* page tabs line up with the page content */
+  .ptabs{padding-left:var(--s4);padding-right:var(--s4)}
+  /* buttons in the page header, tool rows, card headers and dialog footers, and the date presets,
+     keep their words on one line; the rows they sit in wrap, so a button moves down instead of breaking */
+  :is(.page-h,.tools,.tb-bar,.card h3,.mf,.rd-filter) .btn,.rd-presets button{white-space:nowrap}
+}
+/* big monitors: a little more room at the page edges */
+@media screen and (min-width:1600px){
+  main{padding-left:clamp(32px,2.2vw,56px);padding-right:clamp(32px,2.2vw,56px)}
+  .ptabs{padding-left:clamp(32px,2.2vw,56px);padding-right:clamp(32px,2.2vw,56px)}
+}

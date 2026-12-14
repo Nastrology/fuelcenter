@@ -34,7 +34,7 @@
 var SCRIPT_VERSION = 21;
 // Kode site di kolom Site sheet MASTER untuk unit SS6 (cek nilainya dulu). Kosong = semua unit dari MASTER.
 var UNIT_SITE = '';
-var SECRET = 'SS6-FUEL-RESYNC'; // harus sama dengan "Kode rahasia" di aplikasi
+var SECRET = '<SHEETS_SCRIPT_KEY>'; // harus sama dengan "Kode rahasia" di aplikasi
 
 var SH = {
   RF: 'REFUELING', PEND: 'PENDING 5 JAM', DONE: 'TERINPUT', TF: 'TRANSFER', FM: 'FM AKHIR FT',

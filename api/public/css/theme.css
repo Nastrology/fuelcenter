@@ -587,3 +587,413 @@ td.sel-diff,th.sel-diff{background:var(--primary-soft)}
 .rd-chart .point{cursor:pointer;stroke:var(--surface);stroke-width:1.5}
 .rd-chart .point:focus{outline:none;stroke:var(--focus);stroke-width:2.5}
 .rd-axis-label{font-size:11px;font-weight:700}
+
+/* =====================================================================
+   Phase 2 look (14 Dec 2026), layered on top of the styles above.
+   It comes later in this file, so where both style the same thing, this part wins.
+   ===================================================================== */
+/* FuelCenter theme layer: loaded AFTER the page's own css/app.css and overrides it.
+   Look follows the design preview shown on 14 Dec 2026 (warm grey page, white cards, orange accent, Fira Sans + JetBrains Mono numbers, light/dark).
+   Design tokens, 8px scale, cards, touch targets (>=44px on touch), 16px inputs (no iOS zoom),
+   safe-area insets, sticky header, bottom tab bar on phones (js/theme.js), centred content on desktop. */
+:root{
+  color-scheme:light;
+  --fc-font:"Fira Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --fc-mono:"JetBrains Mono",ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --s1:8px; --s2:16px; --s3:24px; --s4:32px;
+  --r-sm:12px; --r-md:18px; --r-lg:22px;
+  --sh-1:0 1px 2px rgba(38,38,43,.04);
+  --sh-2:0 6px 20px rgba(38,38,43,.07);
+  --sh-3:0 20px 50px rgba(20,20,24,.24);
+  /* one set of colours; dark mode swaps them below (html[data-theme=dark]) */
+  --bg:#F1F0EE; --card:#FFFFFF; --soft:#F6F5F3; --soft-2:#ECEAE6; --line:#E7E4DF; --line-2:#D6D2CB;
+  --ink:#26262B; --muted:#77767D; --navy:#26262B; --navy-2:#26262B; --strong:#26262B; --on-strong:#FFFFFF;
+  --acc:#E4572E; --acc-2:#C9461F; --acc-bg:#FCEAE4;
+  --ok:#1E8A55; --ok-bg:#E2F3E9; --bad:#C8352B; --bad-bg:#FBE7E4; --bad-line:#F1C5C0; --warn:#A86400; --warn-bg:#FDF0D8; --warn-line:#EFD6A6;
+  --th-bg:#F6F5F3; --th-ink:#5F5E66; --glass:rgba(241,240,238,.86);
+  --focus:rgba(228,87,46,.45);
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+  --tabbar-h:60px; --top-h:64px; --side-w:264px;
+}
+html[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#161618; --card:#212124; --soft:#29292D; --soft-2:#323236; --line:#34343A; --line-2:#46464D;
+  --ink:#ECECEE; --muted:#A3A2AA; --navy:#ECECEE; --navy-2:#ECECEE; --strong:#ECECEE; --on-strong:#1A1A1D;
+  --acc:#F06A43; --acc-2:#E4572E; --acc-bg:#3A2420;
+  --ok:#4CC38A; --ok-bg:#1D3529; --bad:#F2766B; --bad-bg:#3D2321; --bad-line:#6A3430; --warn:#F2B04E; --warn-bg:#3A2E1A; --warn-line:#6A5228;
+  --th-bg:#29292D; --th-ink:#B9B8C0; --glass:rgba(22,22,24,.86);
+  --sh-1:none; --sh-2:0 6px 20px rgba(0,0,0,.35);
+}
+/* The login and TV screens, and the field modes (Transfer, field receiving), stay light in dark mode:
+   their own colours are fixed light ones, and field users have no sidebar to reach the theme switch. */
+html[data-theme=dark] #login,html[data-theme=dark] #tv,html[data-theme=dark] body.md-trf{
+  color-scheme:light;
+  --bg:#F1F0EE; --card:#FFFFFF; --soft:#F6F5F3; --soft-2:#ECEAE6; --line:#E7E4DF; --line-2:#D6D2CB;
+  --ink:#26262B; --muted:#77767D; --navy:#26262B; --navy-2:#26262B; --strong:#26262B; --on-strong:#FFFFFF;
+  --acc:#E4572E; --acc-2:#C9461F; --acc-bg:#FCEAE4;
+  --ok:#1E8A55; --ok-bg:#E2F3E9; --bad:#C8352B; --bad-bg:#FBE7E4; --bad-line:#F1C5C0; --warn:#A86400; --warn-bg:#FDF0D8; --warn-line:#EFD6A6;
+  --th-bg:#F6F5F3; --th-ink:#5F5E66; --glass:rgba(241,240,238,.86);
+  --sh-1:0 1px 2px rgba(38,38,43,.04); --sh-2:0 6px 20px rgba(38,38,43,.07);
+}
+/* The new look's colours also feed the names the earlier VPS styles use, so toasts, search, modals and print follow light/dark too. */
+:root,html[data-theme=dark] #login,html[data-theme=dark] #tv,html[data-theme=dark] body.md-trf{
+  --surface:var(--card); --surface-muted:var(--soft); --border:var(--line); --border-strong:var(--line-2);
+  --text:var(--ink); --text-2:var(--muted); --text-muted:var(--muted);
+  --primary:var(--acc); --primary-hover:var(--acc-2); --primary-active:var(--acc-2); --primary-soft:var(--acc-bg);
+  --sidebar-bg:var(--card); --sidebar-text:var(--ink); --sidebar-muted:var(--muted);
+  --success:var(--ok); --success-bg:var(--ok-bg); --warning:var(--warn); --warning-bg:var(--warn-bg);
+  --danger:var(--bad); --danger-bg:var(--bad-bg); --shadow-overlay:var(--sh-3);
+}
+html[data-theme=dark]{--info:#7AA7F5; --info-bg:#1E2A3D}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{font-family:var(--fc-font)!important;font-size:14px;line-height:1.45;background:var(--bg);-webkit-font-smoothing:antialiased;
+  padding-left:var(--sal);padding-right:var(--sar)}
+button,input,select,textarea{font-family:inherit}
+.num,.mono,.mt-sum b,.mt-card dd,.tf-qty b,.tf-sum b,.pg-f b,.u-info b,.an b,.an-b b,.hl-c>b,.hl-sp b,.fc span,.calc,td.calc-c,.po-r b,.hb-v,.bchip b,.tk-i div,.ds-tdn b{font-family:var(--fc-mono)!important}
+.lg-wm h1,.lg-wm .tag,.tv-fc b,.tv-ttl b{font-family:var(--fc-font)!important}
+
+/* ---------- focus / pressed ---------- */
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:var(--r-sm)}
+.field input:focus,.field select:focus,.gi:focus{outline:3px solid var(--focus);outline-offset:0;border-color:var(--navy-2)}
+button:not(:disabled){transition:transform .08s ease,background-color .15s,box-shadow .15s,filter .15s,border-color .15s}
+button:not(:disabled):active{transform:scale(.97);filter:brightness(.94)}
+.qk button:active,.sb-nav .sub button:active,.sb-nav .grp:active,.sb-nav .sb-top:active{transform:none;filter:none}
+.qk button:active{background:var(--soft)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important}}
+
+/* ---------- buttons ---------- */
+.btn{min-height:40px;border-radius:var(--r-sm);padding:9px 16px;font-weight:600;letter-spacing:.005em;box-shadow:var(--sh-1);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{filter:none;background:var(--acc-2)}
+.btn.ghost{background:var(--card);color:var(--navy-2);border:1px solid var(--line-2);box-shadow:none}
+.btn.ghost:hover{background:var(--soft)}
+.btn.acc:hover{background:var(--acc-2)}
+.btn.sm{min-height:32px;padding:5px 12px;border-radius:8px}
+.btn.block{min-height:48px}
+.btn:disabled,.btn[disabled]{opacity:.45}
+.btn-add{border-radius:var(--r-sm);min-height:44px}
+.x{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;margin:-8px -10px -8px 0;color:var(--muted)}
+.x:hover{background:var(--soft)}
+
+/* ---------- inputs ---------- */
+:where(input,select,textarea):not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]){
+  border-radius:var(--r-sm);min-height:40px;color:var(--ink)}
+.field input,.field select,.tools input,.tools select,.tb-bar input,.tb-bar select,.rng input,.top select,.fform input,.tf textarea{border-color:var(--line-2);border-radius:var(--r-sm)}
+.field label{font-size:11.5px;letter-spacing:.05em}
+.field input::placeholder,.tools input::placeholder{color:var(--muted)}
+/* inline validation (class-based hooks + native :user-invalid) */
+.field.err input,.field.err select,.field.bad input,.field.bad select,input.err,input.bad,select.err,select.bad,input[aria-invalid="true"],select[aria-invalid="true"],
+.field input:user-invalid,.field select:user-invalid{border-color:var(--bad)!important;background:var(--bad-bg);box-shadow:0 0 0 3px rgba(180,35,24,.12)}
+.field.ok input,input.ok{border-color:var(--ok)}
+.field .msg,.field .err-t,.field-err{font-size:12px;color:var(--bad);font-weight:600}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--navy-2)}
+
+/* ---------- surfaces ---------- */
+.card,.kpi,.up-card,.mt-card,.mt-sum div,.rec,.pg-card,.ana,.qk button,.u-info,.fl-info,.apr,.bau-bad{border-radius:var(--r-md)}
+.card,.kpi,.up-card,.mt-card,.mt-sum div,.qk button{border-color:var(--line);box-shadow:var(--sh-1)}
+.card{margin-bottom:var(--s2)}
+.card h3{padding:14px 16px;font-size:14.5px;font-weight:700;color:var(--navy)}
+.kpi{padding:16px;border-top-width:3px}
+.kpi .l{letter-spacing:.05em}
+.kpi .v{font-size:24px;letter-spacing:-.01em}
+.qk button{min-height:64px;padding:14px 16px}
+.qk button:hover{box-shadow:var(--sh-2);border-color:var(--line-2)}
+.dhl{border-radius:var(--r-lg)}
+.page-h{margin-bottom:var(--s2)}
+.page-h h2{font-size:24px!important;font-weight:750;letter-spacing:-.015em;line-height:1.2}
+.page-h p{font-size:13.5px}
+.empty{padding:40px 24px}
+.chip,.bq{font-weight:650}
+.pill{border-radius:999px;padding:2px 10px}
+
+/* ---------- tables ---------- */
+th{background:var(--navy-2);font-size:12px;letter-spacing:.02em;padding:11px 12px}
+td{padding:10px 12px;border-bottom:1px solid var(--line)}
+tbody tr:hover{background:var(--soft)}
+tbody tr:last-child td{border-bottom:0}
+.tbl-wrap{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+tfoot td{background:var(--soft)}
+
+/* ---------- header / shell ---------- */
+header.top{height:calc(var(--top-h) + var(--sat));padding-top:var(--sat);background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(16,41,74,.03)}
+.ham{width:44px;height:44px;border-radius:var(--r-sm)}
+.crumb{font-size:13px}
+.top .user .btn{min-height:40px}
+.av{box-shadow:0 0 0 2px #fff,0 0 0 3px var(--line-2)}
+main{max-width:1400px;padding:var(--s3) var(--s3) var(--s2)}
+.side{height:100vh;height:100dvh;padding-left:var(--sal)}
+.sb-brand{flex:none;height:calc(var(--top-h) + var(--sat));padding-top:var(--sat)}
+.sb-nav .grp,.sb-nav .sb-top{min-height:44px;border-radius:0}
+.sb-nav .sub button{min-height:40px;font-size:13px}
+.sb-nav .sub button.on{border-radius:0 var(--r-sm) var(--r-sm) 0;margin-right:12px;width:calc(100% - 12px)}
+.sb-foot{padding-bottom:calc(16px + var(--sab))}
+.ft-foot{padding-bottom:var(--s4)}
+#toast{border-radius:var(--r-sm);box-shadow:var(--sh-3);bottom:calc(18px + var(--sab));font-weight:500}
+.bar{padding-bottom:calc(10px + var(--sab))}
+.sticky-save{padding-bottom:calc(10px + var(--sab))}
+
+/* ---------- modal ---------- */
+.modal-bg{background:rgba(12,22,38,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.modal{border-radius:var(--r-lg);box-shadow:var(--sh-3)}
+.modal .mh{padding:16px 20px;position:sticky;top:0;background:var(--card);z-index:2;border-radius:var(--r-lg) var(--r-lg) 0 0}
+.modal .mh h3{font-size:16px;font-weight:700;color:var(--navy)}
+.modal .mb{padding:20px}
+.modal .mf{padding:14px 20px;background:var(--soft);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.seg,.mt-tg,.lg-mode{border-radius:var(--r-sm)}
+.seg button,.mt-tg button,.jl-seg button,.lg-mode button{border-radius:8px}
+.seg button.on,.mt-tg button.on{box-shadow:var(--sh-1)}
+
+/* ---------- login ---------- */
+#login{padding-bottom:var(--sab)}
+.lg-shell{padding-top:calc(28px + var(--sat))}
+.lg-card{border-radius:var(--r-lg)}
+.lg-in input{font-size:16px;border-radius:var(--r-md)}
+.lg-in input:focus{outline:3px solid var(--focus);outline-offset:0;border-color:var(--navy-2)}
+.lg-mode button,#lpEye,#lRem{min-height:44px}
+.lg-row label{min-height:44px;display:inline-flex;align-items:center;gap:8px}
+#lForgot{display:inline-flex;align-items:center;min-height:44px}
+.lg-btn{min-height:52px}
+
+/* ---------- bottom tab bar (built by fc-theme.js; phones only) ---------- */
+#fcTabbar{display:none}
+
+/* ============ DESKTOP >=1024 ============ */
+@media (min-width:1024px){
+  main{padding:var(--s4) var(--s4) var(--s3)}
+  .btn:hover,.btn-add:hover{box-shadow:var(--sh-2)}
+  .kpi:hover,.card:hover{box-shadow:var(--sh-2)}
+  .card,.kpi{transition:box-shadow .2s}
+}
+
+/* ============ TABLET/PHONE <=900 ============ */
+@media (max-width:900px){
+  body{font-size:15px}
+  .side{box-shadow:none;visibility:hidden;transition:margin .22s ease,visibility 0s .22s;width:min(86vw,300px);margin-left:calc(-1 * min(86vw,300px) - 20px)}
+  #app.sb-on .side{visibility:visible;transition:margin .22s ease,visibility 0s;margin-left:0;box-shadow:var(--sh-3)}
+  .sb-nav .sub button{min-height:44px}
+  .sb-nav .grp,.sb-nav .sb-top{min-height:48px}
+  main{padding:var(--s2) calc(var(--s2) + 0px) calc(var(--tabbar-h) + var(--sab) + var(--s3))}
+  header.top{padding-left:calc(var(--s2));padding-right:var(--s2);gap:var(--s1)}
+  .page-h h2{font-size:22px!important}
+  .tools{width:100%}
+  .tools>*{flex:1 1 auto}
+  .tools input.q,.tb-bar input.q{width:100%}
+  /* 16px+ inputs: iOS Safari zooms the page on focus below 16px */
+  :where(input,select,textarea):not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]){font-size:16px!important;min-height:44px}
+  .gi,.fform input{font-size:16px!important;min-height:40px}
+  .field input,.field select,.tf .field input,.tf .field select,.tf-qty,.seg,.mt-tg{height:auto;min-height:44px}
+  .seg,.mt-tg{height:46px}
+  .seg button,.mt-tg button,.jl-seg button{min-height:38px;font-size:14px}
+  .btn{min-height:44px}
+  .btn.sm{min-height:40px;padding:6px 14px}
+  .x{width:44px;height:44px}
+  .ham,.top .user .btn{min-height:44px}
+  .top .user{padding-left:var(--s1);gap:var(--s1)}
+  .ft-foot{padding-bottom:var(--s2)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .v{font-size:21px}
+  .card h3{flex-wrap:wrap}
+  .tb-bar{padding:12px}
+  .tb-bar>*{flex:1 1 140px}
+  .tb-bar .sp{display:none}
+  .rng{display:flex;flex:1 1 100%;min-width:0;gap:var(--s1)}
+  .rng input{flex:1 1 0;min-width:0;width:0}
+  td,th{padding:10px 12px}
+  /* tables scroll sideways with a soft edge hint instead of squashing */
+  .tbl-wrap,.ds-scroll,.ds-ch{background:linear-gradient(90deg,var(--card) 30%,transparent) left center/32px 100% no-repeat local,
+    linear-gradient(270deg,var(--card) 30%,transparent) right center/32px 100% no-repeat local,
+    linear-gradient(90deg,rgba(16,41,74,.14),rgba(16,41,74,0)) left center/10px 100% no-repeat scroll,
+    linear-gradient(270deg,rgba(16,41,74,.14),rgba(16,41,74,0)) right center/10px 100% no-repeat scroll}
+  /* modal becomes a bottom sheet */
+  .modal-bg{padding:calc(var(--sat) + 12px) 0 0;align-items:flex-start;overflow-y:auto}
+  .modal{margin-top:auto}
+  .modal,.modal.m-lg,.modal.m-sm{max-width:none;border-radius:var(--r-lg) var(--r-lg) 0 0;min-height:0;box-shadow:0 -10px 40px rgba(10,22,40,.25)}
+  .modal .mh{padding:16px}
+  .modal .mb{padding:16px}
+  .modal .mf{border-radius:0;position:sticky;bottom:0;padding:12px 16px calc(12px + var(--sab));gap:var(--s1);z-index:2;box-shadow:0 -1px 0 var(--line)}
+  .modal .mf .btn{flex:1}
+  .modal .mf .sp{display:none}
+  .tf-g4,.tf-g3w,.tf-g3,.pg-grid,.tf-g2{grid-template-columns:1fr 1fr}
+  .tf-g3>.field:first-child,.tf-qty{grid-column:1/-1}
+  .pg-grid{grid-template-columns:1fr}
+  #toast{bottom:calc(var(--tabbar-h) + var(--sab) + 12px)}
+  .bar{bottom:calc(var(--tabbar-h) + var(--sab))}
+  .sticky-save{bottom:calc(var(--tabbar-h) + var(--sab))}
+  /* transfer mode (fuelman) has its own single-page layout without the tab bar */
+  body.md-trf main{padding-bottom:calc(var(--s4) + var(--sab))}
+  body.md-trf #toast{bottom:calc(18px + var(--sab))}
+  body.md-trf .bar,body.md-trf .sticky-save{bottom:0}
+  .mt-new{min-height:56px;border-radius:var(--r-md)}
+  .mt-bar input[type=date]{height:46px;padding:0 12px}
+
+  #fcTabbar{position:fixed;left:0;right:0;bottom:0;z-index:24;display:none;grid-auto-flow:column;grid-auto-columns:1fr;
+    height:calc(var(--tabbar-h) + var(--sab));padding:0 var(--sal) var(--sab) var(--sar);
+    background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(16px);backdrop-filter:saturate(180%) blur(16px);
+    border-top:1px solid var(--line);box-shadow:0 -4px 20px rgba(16,41,74,.06)}
+  #app:not(.hidden) ~ #fcTabbar{display:grid}
+  body.md-trf #fcTabbar,body.tv-on #fcTabbar{display:none!important}
+  #fcTabbar button{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:44px;cursor:pointer;
+    font:600 11px/1.1 var(--fc-font);color:var(--muted);position:relative;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+  #fcTabbar button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #fcTabbar button.on{color:var(--navy-2)}
+  #fcTabbar button.on:before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--navy-2)}
+  #fcTabbar button:active{background:rgba(31,78,120,.08)}
+  #fcTabbar button:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+  #fcTabbar .hid{display:none}
+}
+@media (max-width:420px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .tf-g4,.tf-g3w,.tf-g3,.tf-g2{grid-template-columns:1fr 1fr}
+  .qk{grid-template-columns:1fr 1fr}
+  .qk button{padding:12px}
+}
+@media print{#fcTabbar{display:none!important}}
+
+/* =====================================================================
+   FuelCenter look (phase 2, 14 Dec 2026): menu, page tabs, shared page parts, dark mode.
+   Every colour comes from the variables at the top of this file.
+   ===================================================================== */
+body{background:var(--bg);color:var(--ink)}
+#login,#tv{color-scheme:light}
+.num,.mono,.kpi .v{font-variant-numeric:tabular-nums}
+.kpi .v{font-family:var(--fc-mono)!important}
+
+/* ---------- sidebar: pill menu, active item dark ---------- */
+.side{width:var(--side-w);background:var(--bg);color:var(--ink);border-right:1px solid var(--line)}
+#app.sb-off .side{margin-left:calc(-1 * var(--side-w))}
+.sb-brand{background:transparent;border:0;height:auto;min-height:calc(var(--top-h) + var(--sat));padding:calc(14px + var(--sat)) 18px 8px}
+.sb-brand b{color:var(--ink);font-weight:700;font-size:17px}
+.sb-brand small{color:var(--muted)}
+.sb-nav{padding:4px 12px 16px;overflow-y:auto}
+.sb-nav .lb{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:16px 14px 6px}
+.sb-nav .sb-it{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;margin:1px 0;padding:9px 14px;border:0;border-left:0;border-radius:999px;background:none;
+  color:var(--ink);font:500 14px/1.25 var(--fc-font);letter-spacing:0;text-align:left;cursor:pointer}
+.sb-nav .sb-it:hover{background:var(--soft-2)}
+.sb-nav .sb-it.on,.sb-nav .tg.cur>.tg-h{background:var(--strong);color:var(--on-strong)}
+.sb-nav .sb-it svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;opacity:.85}
+.sb-nav .sb-it .badge{margin-left:auto}
+.sb-nav .tg-pages{display:none}
+.nv-off{display:none!important}
+.sb-foot{border-top:1px solid var(--line);color:var(--muted);padding:12px 16px calc(14px + var(--sab))}
+.sb-foot b{color:var(--ink)}
+.sb-theme{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;margin:0 0 10px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:500 13px var(--fc-font);cursor:pointer}
+.sb-theme svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.sb-theme:hover{background:var(--soft-2)}
+
+/* ---------- header ---------- */
+header.top{background:var(--glass);color:var(--ink);border-bottom:1px solid var(--line);box-shadow:none}
+.ham{background:var(--card);border-color:var(--line);color:var(--ink)}
+.crumb{color:var(--muted)}
+.crumb b{color:var(--ink);font-weight:600}
+.top select{background:var(--card);color:var(--ink);border-color:var(--line-2)}
+.top .user{border-left-color:var(--line)}
+.av{background:var(--strong);color:var(--on-strong);box-shadow:none}
+
+/* ---------- tabs inside a page (one menu item, several tabs) ---------- */
+.ptabs{display:flex;gap:6px;flex-wrap:wrap;width:100%;max-width:1400px;margin:0 auto;padding:var(--s3) var(--s3) 0}
+.ptabs button{min-height:38px;padding:7px 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:500 13.5px var(--fc-font);cursor:pointer;white-space:nowrap}
+.ptabs button:hover{background:var(--soft-2)}
+.ptabs button.on{background:var(--strong);border-color:var(--strong);color:var(--on-strong)}
+.ptabs .badge{margin-left:6px}
+.ptabs:not(.hidden)+main{padding-top:var(--s2)}
+
+/* ---------- shared page parts: header, cards, tables ---------- */
+.page-h h2{color:var(--ink);font-weight:600!important;letter-spacing:-.015em}
+.page-h p{color:var(--muted)}
+.card,.kpi,.up-card,.mt-card,.mt-sum div,.qk button,.rec,.pg-card,.ana{background:var(--card);border:1px solid var(--line);box-shadow:none}
+.card,.kpi,.up-card{border-radius:var(--r-lg)}
+.card h3{color:var(--ink);font-weight:600;font-size:15px;border-bottom-color:var(--line)}
+.kpi,.kpi.bad,.kpi.ok{border-top:1px solid var(--line)!important}
+.kpi{padding:18px 20px}
+.kpi .l{text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--muted)}
+.kpi .v{font-size:26px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.kpi.ok .v{color:var(--ok)} .kpi.bad .v{color:var(--bad)}
+.kpi .s{color:var(--muted)}
+.dash-sec{color:var(--muted)}
+.qk button{color:var(--ink)}
+.qk button:hover{border-color:var(--line-2);box-shadow:var(--sh-2)}
+.qk button:active{background:var(--soft)}
+th{background:var(--th-bg);color:var(--th-ink);font-weight:600;border-bottom:1px solid var(--line)}
+td{border-bottom-color:var(--line)}
+tbody tr:hover{background:var(--soft)}
+tfoot td{background:var(--soft);color:var(--ink)}
+.fform th{background:var(--th-bg);color:var(--th-ink)}
+.mu{color:var(--muted)}
+
+/* ---------- buttons, chips, inputs ---------- */
+.btn{background:var(--strong);color:var(--on-strong);border-radius:999px;box-shadow:none}
+.btn:hover{background:var(--strong);filter:brightness(1.18)}
+html[data-theme=dark] .btn:hover{filter:brightness(.9)}
+.btn.acc{background:var(--acc);color:#fff}
+.btn.acc:hover{background:var(--acc-2);filter:none}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line-2)}
+.btn.ghost:hover{background:var(--soft);filter:none}
+.btn.sm{border-radius:999px}
+.chip,.bq{border-radius:999px}
+.chip.mute,.bq{background:var(--soft-2);color:var(--muted)}
+.pill{background:var(--soft-2);color:var(--ink)}
+.badge{background:var(--acc);color:#fff;border-radius:999px}
+.seg,.mt-tg,.lg-mode{background:var(--soft-2)}
+.seg button.on,.mt-tg button.on{background:var(--card);color:var(--ink)}
+:where(input,select,textarea):not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]){background-color:var(--card);color:var(--ink);border-color:var(--line-2)}
+input[type=checkbox],input[type=radio]{accent-color:var(--acc)}
+.field input:focus,.field select:focus,.gi:focus{border-color:var(--acc)}
+.calc,td.calc-c{background:var(--soft);color:var(--ink)}
+.empty{color:var(--muted)}
+
+/* ---------- modal, toast, footer ---------- */
+.modal,.modal .mh{background:var(--card);color:var(--ink)}
+.modal .mh h3{color:var(--ink)}
+.modal .mf{background:var(--soft);border-top-color:var(--line)}
+#toast{background:var(--strong);color:var(--on-strong)}
+.ft-foot{color:var(--muted)}
+
+/* ---------- phones ---------- */
+@media (max-width:900px){
+  .side{background:var(--card)}
+  .ptabs{flex-wrap:nowrap;overflow-x:auto;padding:var(--s2) var(--s2) 0;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .ptabs::-webkit-scrollbar{display:none}
+  .ptabs button{min-height:42px}
+  .sb-nav .sb-it{min-height:46px}
+  #fcTabbar button{color:var(--muted)}
+  #fcTabbar button.on{color:var(--acc)}
+  #fcTabbar button.on:before{background:var(--acc)}
+}
+@media print{.ptabs{display:none!important}}
+
+/* ---------- Utility classes (phase 2) ----------
+   These replace the inline style="" attributes that js/app.js used to write.
+   !important keeps the old priority of an inline style over page rules. */
+.u-m0{margin:0!important}.u-m004{margin:0 0 4px!important}.u-m0010{margin:0 0 10px!important}
+.u-mt6{margin-top:6px!important}.u-mt8{margin-top:8px!important}.u-mt10{margin-top:10px!important}
+.u-mt12{margin-top:12px!important}.u-mt14{margin-top:14px!important}.u-mb10{margin-bottom:10px!important}
+.u-ml14{margin-left:14px!important}
+.u-h220{max-height:220px!important}.u-h236{max-height:236px!important}.u-h240{max-height:240px!important}
+.u-h300{max-height:300px!important}.u-h320{max-height:320px!important}.u-h340{max-height:340px!important}
+.u-h420{max-height:420px!important}.u-h520{max-height:520px!important}.u-hnone{max-height:none!important}
+.u-mh90{min-height:90px!important}.u-w100{width:100%!important}.u-f1{flex:1!important}
+.u-fs11{font-size:11px!important}.u-fs12{font-size:12px!important}.u-fs125{font-size:12.5px!important}
+.u-fw5{font-weight:500!important}.u-ffi{font-family:inherit!important}.u-va2{vertical-align:-2px!important}
+.u-plain{font-weight:500!important;letter-spacing:0!important;text-transform:none!important}
+.u-sub{font-weight:500!important;font-size:15px!important;color:var(--muted)!important}
+.u-ok{color:var(--ok)!important}.u-warn{color:var(--warn)!important}
+.u-note{background:var(--warn-bg)!important;border:1px solid var(--warn-line)!important}
+.u-bt{border-top:1px solid var(--line)!important}.u-ptr{cursor:pointer!important}
+.u-row{display:flex!important;gap:6px;align-items:center;flex-wrap:wrap}
+.u-row12{margin-bottom:12px!important;display:flex!important;gap:12px;align-items:center}
+.u-span3{grid-column:span 3!important}.u-full{grid-column:1/-1!important}
+
+/* ---------- print: always light, whatever the screen theme ---------- */
+@media print{
+  html[data-theme=dark]{
+  color-scheme:light;
+  --bg:#F1F0EE; --card:#FFFFFF; --soft:#F6F5F3; --soft-2:#ECEAE6; --line:#E7E4DF; --line-2:#D6D2CB;
+  --ink:#26262B; --muted:#77767D; --navy:#26262B; --navy-2:#26262B; --strong:#26262B; --on-strong:#FFFFFF;
+  --acc:#E4572E; --acc-2:#C9461F; --acc-bg:#FCEAE4;
+  --ok:#1E8A55; --ok-bg:#E2F3E9; --bad:#C8352B; --bad-bg:#FBE7E4; --bad-line:#F1C5C0; --warn:#A86400; --warn-bg:#FDF0D8; --warn-line:#EFD6A6;
+  --th-bg:#F6F5F3; --th-ink:#5F5E66; --glass:rgba(241,240,238,.86);
+  --sh-1:0 1px 2px rgba(38,38,43,.04); --sh-2:0 6px 20px rgba(38,38,43,.07);
+  }
+  body{background:#fff!important}
+  .card,.kpi{box-shadow:none!important}
+}

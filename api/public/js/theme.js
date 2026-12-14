@@ -1,7 +1,22 @@
+/* FuelCenter theme helper: light/dark mode (button in the menu, saved in this browser) and the bottom tab bar for phones.
+   Dark mode is set here, in <head>, before the page draws, so the page never flashes light first. */
+(function(){
+  var K='fc-theme', root=document.documentElement;
+  function saved(){ try{ return localStorage.getItem(K); }catch(e){ return null; } }
+  function apply(t){ if(t==='dark') root.setAttribute('data-theme','dark'); else root.removeAttribute('data-theme');
+    var m=document.querySelector('meta[name=theme-color]'); if(m) m.setAttribute('content',t==='dark'?'#161618':'#F1F0EE');
+    var b=document.getElementById('themeBtn'); if(b){ var s=b.querySelector('span'); if(s) s.textContent=t==='dark'?'Mode terang':'Mode gelap'; b.setAttribute('aria-pressed',t==='dark'?'true':'false'); } }
+  apply(saved()==='dark'?'dark':'light');
+  window.FCtheme={ get:function(){ return root.getAttribute('data-theme')==='dark'?'dark':'light'; },
+    set:function(t){ t=t==='dark'?'dark':'light'; try{ localStorage.setItem(K,t); }catch(e){} apply(t); } };
+  function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
+  ready(function(){ apply(window.FCtheme.get()); var b=document.getElementById('themeBtn');
+    if(b) b.addEventListener('click',function(){ window.FCtheme.set(window.FCtheme.get()==='dark'?'light':'dark'); }); });
+})();
 /* FuelCenter theme helper (redesign Tahap 2): bottom tab bar HP, label menu ALL CAPS via CSS,
    keadaan buka/tutup grup diingat, pencarian menu (Ctrl+K / "/"), breadcrumb Title Case.
    Hanya MENGKLIK tombol sidebar yang ada — permission, mode login, dan registrasi halaman
-   tetap persis seperti keputusan halaman. Inlined oleh tools/build_web.py. */
+   tetap persis seperti keputusan halaman. */
 (function(){
   function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
   var KEEP={SS6:1,SAP:1,BA:1,PO:1,FT:1,KPI:1,SLA:1,HM:1,GPS:1,ID:1,PT:1,SCM:1,GL:1,LV:1,BIB:1,ENG:1,SES:1,AMM:1,TV:1};
@@ -69,10 +84,11 @@
       var out=[];
       tabs.querySelectorAll('button[data-p]').forEach(function(b){
         if(b.classList.contains('hidden')||b.closest('.hidden')) return;
-        var name=(b.dataset.l?titleCase(b.dataset.l):'');
+        var name=(b.dataset.l?titleCase(b.dataset.l):(b.dataset.t||''));
         if(!name){ var t=''; b.childNodes.forEach(function(n){ if(n.nodeType===3) t+=n.textContent; }); name=t.trim(); }
         var parts=[], ng=b.closest('.ng');
         if(ng&&ng.dataset.l) parts.push(titleCase(ng.dataset.l));
+        var tg=b.closest('.tg'); if(tg&&tg.dataset.l) parts.push(tg.dataset.l);
         if(b.dataset.s) parts.push(titleCase(b.dataset.s));
         out.push({btn:b,name:name,ctx:parts.join(' / ')});
       });
@@ -134,7 +150,7 @@
       ft:'<svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
       menu:'<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
     };
-    var TABS=[['dash','Dashboard','dash'],['fu-recv','Penerimaan','recv'],['fu-trf','Transfer','trf'],['fu-ft','FT Report','ft'],['','Menu','menu']];
+    var TABS=[['dash','Dashboard','dash'],['fu-recv','Penerimaan','recv'],['fu-trf','Transfer','trf'],['fu-ft','Fuel Truck','ft'],['','Menu','menu']];
     var bar=document.createElement('nav'); bar.id='fcTabbar'; bar.setAttribute('aria-label','Navigasi utama');
     bar.innerHTML=TABS.map(function(t){ return '<button type="button" data-t="'+t[0]+'" aria-label="'+t[1]+'">'+IC[t[2]]+'<span>'+t[1]+'</span></button>'; }).join('');
     app.parentNode.insertBefore(bar,app.nextSibling);

@@ -542,10 +542,6 @@ td.sel-diff,th.sel-diff{background:var(--primary-soft)}
 }
 
 /* Dashboard Penerimaan — empat fokus analisis */
-.rd-focus{margin:22px 0 10px;display:flex;align-items:flex-start;gap:12px}
-.rd-focus-n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;margin-top:1px}
-.rd-focus h2{font-size:18px;line-height:1.25;margin:0;color:var(--text);font-weight:700}
-.rd-focus p{margin:3px 0 0;color:var(--text-muted);font-size:13px;line-height:1.45}
 .rd-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:0 0 14px}
 .rd-compare>div{border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);padding:12px 14px}
 .rd-compare small{display:block;color:var(--text-muted);font-size:12px;font-weight:600}
@@ -578,7 +574,7 @@ td.sel-diff,th.sel-diff{background:var(--primary-soft)}
 .rd-heat td.heat-none{background:var(--surface-muted);color:var(--text-muted)}
 .rd-matrix td{min-width:132px;vertical-align:top}
 .rd-row-actions{white-space:nowrap}
-@media (max-width:640px){.rd-chart{min-width:620px}.rd-focus h2{font-size:16px}.rd-stack button{font-size:11px;padding:0 5px}}
+@media (max-width:640px){.rd-chart{min-width:620px}.rd-stack button{font-size:11px;padding:0 5px}}
 
 .rd-metric-summary{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 .rd-chart .line-actual{fill:none;stroke:var(--warning);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
@@ -1226,10 +1222,13 @@ details.mini .note{padding:8px 0}
 .rp-how{margin:-4px 2px 14px}
 .rp-how-b{font-size:13px;line-height:1.55;color:var(--muted);max-width:110ch}
 .rp-how-b p{margin:4px 0 6px}
-.rd-meta .chip,.cl-meta .chip{margin-left:6px;vertical-align:1px}
+#dMeta .chip,#stMeta .chip,.cl-meta .chip{margin-left:6px;vertical-align:1px}
 /* columns inside a header group (colspan) cannot use display:none without breaking the group,
-   so idle ones are squeezed to zero width until "Kolom lengkap"; the cells stay for Export */
-.tc:not(.tc-full) .tbl-wrap table .optc{width:0;min-width:0;max-width:0;padding:0;border:0;box-shadow:none;overflow:hidden;font-size:0;line-height:0;color:transparent;white-space:nowrap}
+   so idle ones are squeezed to zero width until "Kolom lengkap"; the cells stay for Export.
+   Screen only: in print the cells keep their normal padding, borders and text (an override could not restore them) */
+@media screen{
+  .tc:not(.tc-full) .tbl-wrap table .optc{width:0;min-width:0;max-width:0;padding:0;border:0;box-shadow:none;overflow:hidden;font-size:0;line-height:0;color:transparent;white-space:nowrap}
+}
 /* closing: the % column is Dev. shift ÷ aktual sounding; say so on screen (the cell text stays "%" for Export) */
 .cl-pct::after{content:" dev. shift"}
 .cl-meta{padding:8px 16px 4px;font-size:12.5px;color:var(--muted)}
@@ -1243,14 +1242,18 @@ details.mini .note{padding:8px 0}
   .cl-grid{grid-template-columns:minmax(0,1fr)}
   .jl-c .tools .mu{display:none}
 }
-/* print: report pages print every row and column and the original notes, as before the redesign */
+/* print: report pages print every row and column and the original notes, as before the redesign.
+   Each rule below repeats the screen rule that hides the rows/columns, with "body" in front, so it is MORE specific
+   than that screen rule (a media query adds no specificity). The squeezed .optc columns are hidden in @media screen
+   only, so they print as normal cells. api/test/print_css.test.js checks every rule that hides .opt / .optc / tr.zr. */
 .pr-only{display:none}
 @media print{
   .pr-only{display:block}
   .rp-how,.cl-meta,.fbar-more>summary{display:none}
-  .mv-c tr.zr{display:table-row}
-  .tc .opt{display:table-cell}
-  .tc .tbl-wrap table .optc{width:auto;max-width:none;padding:6px 8px;font-size:inherit;line-height:inherit;color:inherit;border:revert;box-shadow:revert}
+  /* the report filter bars (date/storage inputs) are not printed; their meta line carries the date */
+  .fbar.rp-fb .rd-filter{display:none}
+  body .mv-c:not(.show-zero) tr.zr{display:table-row}
+  body .tc:not(.tc-full) .opt{display:table-cell}
   .cl-pct::after{content:none}
 }
 

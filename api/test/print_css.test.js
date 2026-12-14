@@ -112,3 +112,37 @@ test("every rule that hides .opt / .optc / .zr is undone for print", () => {
   }
   assert.deepEqual(problems, []);
 });
+
+// The CSS checks above only protect the folds that go through .opt inside .tc and tr.zr inside .mv-c. Round 3 added
+// "Kolom lengkap" (tcOpt) on the input, presisi, tp-4, master and fu-unit tables, and hidden empty days on the presisi
+// daily page. This checks in main.js that every fold still goes through those classes, so the print rules cover it.
+const MAIN = fs.readFileSync(path.join(here, "..", "public", "js", "main.js"), "utf8");
+const fnAt = (i) => { const a = MAIN.lastIndexOf("\nfunction ", i), b = MAIN.indexOf("\nfunction ", i); return MAIN.slice(a, b < 0 ? MAIN.length : b); };
+
+test("tcOpt marks folded cells with the class .opt only", () => {
+  const body = fnAt(MAIN.indexOf("function tcOpt("));
+  assert.match(body, /classList\.add\('opt'\)/);
+  assert.doesNotMatch(body, /style\.|\.hidden|setAttribute\('hidden'|'zr'|optc/, "tcOpt must not hide cells any other way");
+});
+
+test("every tcOpt table sits in a .tc card, so print shows its folded columns", () => {
+  const calls = [...MAIN.matchAll(/tcOpt\(([^,]+),\[/g)].map((m) => m[1].trim()).filter((t) => t !== "t");
+  assert.ok(calls.length >= 11, "expected the round 3 tcOpt calls, found " + calls.length);
+  for (const t of calls) {
+    if (/querySelector\('\.tc table'\)/.test(t)) continue;
+    const id = (t.match(/^\$\('#([\w-]+) table'\)$/) || [])[1];
+    assert.ok(id, "unexpected tcOpt target " + t);
+    const line = MAIN.split("\n").find((l) => l.includes('id="' + id + '"'));
+    assert.ok(line && /class="card tc'\+tcCls\(/.test(line.slice(0, line.indexOf('id="' + id + '"'))), "#" + id + " is not inside a .tc card");
+  }
+});
+
+test("every row marked .zr is rendered inside an .mv-c card", () => {
+  const hits = [...MAIN.matchAll(/\?' zr'|class="zr"/g)];
+  assert.ok(hits.length >= 5, "expected the .zr row emitters, found " + hits.length);
+  // repRows only builds rows and hands nZr back; repTable adds .mv-c to the card when x.nZr is set
+  for (const h of hits) {
+    const body = fnAt(h.index);
+    assert.ok(/mv-c/.test(body) || (/nZr/.test(body) && /\.nZr\?' mv-c'/.test(MAIN)), "a .zr row near offset " + h.index + " has no .mv-c card");
+  }
+});

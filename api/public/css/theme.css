@@ -1286,7 +1286,13 @@ details.mini .note{padding:8px 0}
 .lvl i{display:block;height:100%;border-radius:3px}
 .chip.run .run-v{display:none}
 .chip.run::after{content:"Hari berjalan"}
-@media print{ .chip.run .run-v{display:inline} .chip.run::after{content:none} }
+@media print{ .chip.run .run-v{display:inline} .chip.run::after{content:none} .chip.mute.run{background:var(--bad-bg);color:var(--bad)} }
+/* a folded (.opt) first column leaves no column pinned on horizontal scroll: pin the next cell instead (screen only) */
+@media screen{
+  .tc:not(.tc-full) .tbl-wrap :is(th,td).opt:first-child+:is(th,td){position:sticky;left:0;z-index:1;background:var(--surface)}
+  .tc:not(.tc-full) .tbl-wrap thead th.opt:first-child+th{z-index:4;background:var(--surface-muted)}
+  .tc:not(.tc-full) .tbl-wrap tfoot td.opt:first-child+td{background:var(--surface-muted)}
+}
 /* Data & Admin */
 #usTbl .sep{font-size:0;margin-right:4px}
 .kpi .s .att-go{min-height:0;padding:0;margin-left:4px;font-size:inherit}

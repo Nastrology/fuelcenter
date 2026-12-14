@@ -997,3 +997,194 @@ input[type=checkbox],input[type=radio]{accent-color:var(--acc)}
   body{background:#fff!important}
   .card,.kpi{box-shadow:none!important}
 }
+
+/* =====================================================================
+   phase 3 (14 Dec 2026): shared blocks for the redesigned menu pages.
+   Chart colours, page header, filter bar, KPI row, chart card, table card,
+   gauge, "Perlu perhatian" list, folded details. Colours only through the
+   variables above, so light and dark both work. Comes last, so it wins.
+   ===================================================================== */
+/* chart colours: aliases only (no new colours). Declared on the same elements as the
+   light/dark sets above, so #login, #tv and the field modes keep their light values. */
+:root,html[data-theme=dark] #login,html[data-theme=dark] #tv,html[data-theme=dark] body.md-trf{
+  --ch-1:var(--strong); --ch-2:var(--acc); --ch-3:var(--warn); --ch-4:var(--muted); --ch-5:var(--line-2);
+  --ch-in:var(--acc); --ch-out:var(--strong); --ch-ok:var(--ok); --ch-bad:var(--bad); --ch-warn:var(--warn);
+  --ch-grid:var(--line); --ch-axis:var(--muted); --ch-track:var(--soft-2);
+}
+/* series colour: fill for SVG shapes, background for legend dots and bars made of HTML */
+.ch-s1{fill:var(--ch-1);background:var(--ch-1)} .ch-s2{fill:var(--ch-2);background:var(--ch-2)}
+.ch-s3{fill:var(--ch-3);background:var(--ch-3)} .ch-s4{fill:var(--ch-4);background:var(--ch-4)}
+.ch-s5{fill:var(--ch-5);background:var(--ch-5)}
+.ch-sin{fill:var(--ch-in);background:var(--ch-in)} .ch-sout{fill:var(--ch-out);background:var(--ch-out)}
+.ch-sok{fill:var(--ch-ok);background:var(--ch-ok)} .ch-sbad{fill:var(--ch-bad);background:var(--ch-bad)} .ch-swarn{fill:var(--ch-warn);background:var(--ch-warn)}
+/* line / outline colour */
+.ch-l1{stroke:var(--ch-1)} .ch-l2{stroke:var(--ch-2)} .ch-l3{stroke:var(--ch-3)} .ch-l4{stroke:var(--ch-4)}
+.ch-lok{stroke:var(--ch-ok)} .ch-lbad{stroke:var(--ch-bad)} .ch-lwarn{stroke:var(--ch-warn)}
+.ch-grid{stroke:var(--ch-grid)} .ch-ax{fill:var(--ch-axis)} .ch-lbl{fill:var(--ink)} .ch-trk{stroke:var(--ch-track)} .ch-dot{fill:var(--card)}
+.ch-tok{fill:var(--ok)} .ch-tbad{fill:var(--bad)} .ch-twarn{fill:var(--warn)}
+.t-ok{color:var(--ok)} .t-bad{color:var(--bad)} .t-warn{color:var(--warn)}
+svg.bars text,svg.donut text,svg.gauge-s text{font-family:var(--fc-mono)}
+/* colours that the older layers still wrote as hex */
+.al.warn i{background:var(--warn)}
+.tg-bar.warn i{background:var(--warn)}
+.rd-chart .line-do{stroke:var(--ch-4)}
+.rd-spark i{background:var(--ch-1)}
+.rd-stack button{color:var(--ink)}
+.rd-stack button.ch-s1{background:var(--ch-1)} .rd-stack button.ch-s2{background:var(--ch-2)} .rd-stack button.ch-s3{background:var(--ch-3)}
+.rd-stack button.ch-s4{background:var(--ch-4)} .rd-stack button.ch-s5{background:var(--ch-5)}
+.rd-stack button.ch-s1,.rd-stack button.ch-s2,.rd-stack button.ch-s3,.rd-stack button.ch-s4{color:var(--on-strong)}
+.rd-pad{padding:0 16px 14px}
+
+/* ---------- page header ---------- */
+.page-h p{max-width:90ch}
+.page-h .tools{align-items:center}
+
+/* ---------- filter bar (.rd-filter family, alias .fbar) ---------- */
+.fbar{padding:0}
+.fbar .rd-filter{align-items:flex-end;padding:14px 16px 10px}
+.fbar .rd-meta{padding:0 16px 12px}
+.fbar-tools{display:flex;gap:8px;align-items:flex-end;margin-left:auto}
+.fbar-more{align-self:flex-end}
+.fbar-more>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid var(--line-2);border-radius:999px;
+  background:var(--card);color:var(--ink);font-weight:600;font-size:13px;white-space:nowrap}
+.fbar-more>summary::-webkit-details-marker{display:none}
+.fbar-more>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);margin-left:2px}
+.fbar-more[open]{flex-basis:100%}
+.fbar-more[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+.fbar-in{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:10px}
+.fbar-in label.chk{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:13px;color:var(--ink)}
+
+/* ---------- KPI row: at most 4 tiles ---------- */
+.kpis.k4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.kpi .v small.u{font-family:var(--fc-font);font-size:13px;font-weight:500;color:var(--muted);margin-left:5px;letter-spacing:0}
+.kpi.warn .v{color:var(--warn)}
+.kpi .s{line-height:1.45}
+.kpi .s .chip{vertical-align:1px}
+.dlt.up{color:var(--ok);font-weight:600} .dlt.down{color:var(--bad);font-weight:600}
+
+/* ---------- chart card ---------- */
+.card.cc{padding:16px 20px 14px}
+.cc-h{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+.cc-h h3,.card .cc-h h3{padding:0;margin:0;border:0;font-size:15px;display:block}
+.cc .sub,.tc .sub{margin:2px 0 0;font-size:12.5px;color:var(--muted);font-weight:400}
+.cc .lg{margin:2px 0 0;flex-wrap:wrap;gap:6px 14px}
+.cc-b{overflow-x:auto}
+.cc-b svg.bars{width:100%;height:auto;max-height:320px;display:block}
+.cc-b .hb{padding:4px 0}
+.cc-f{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.grid2>.card{margin-bottom:16px}
+.hb-l{color:var(--ink)}
+
+/* ---------- table card: secondary columns behind "Kolom lengkap" (cells stay in the DOM for Export) ---------- */
+.tc:not(.tc-full) .opt{display:none}
+.tc>h3 .tools{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tc>h3 small.mu{font-weight:500;font-size:12.5px}
+
+/* ---------- empty state ---------- */
+.empty>b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+.empty>span{display:block;font-size:13px}
+.empty>.btn{margin-top:12px}
+
+/* ---------- section label (replaces the uppercase .dash-sec on the new pages) ---------- */
+.sec-l{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;margin:6px 2px 10px;font-size:15px;font-weight:650;color:var(--ink)}
+.sec-l small{font-weight:500;color:var(--muted);font-size:12.5px}
+
+/* ---------- gauge row ---------- */
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:16px}
+.gauges>.card{margin:0}
+.gauge{padding:16px 16px 14px;text-align:center}
+.gauge svg{width:100%;max-width:190px;height:auto;display:block;margin:0 auto}
+.gauge .g-trk{stroke:var(--ch-track)}
+.gauge .g-val{stroke:var(--ch-1)}
+.gauge .g-val.warn{stroke:var(--ch-2)}
+.gauge .g-val.bad{stroke:var(--ch-bad)}
+.gauge .gv{font-family:var(--fc-mono);font-size:24px;font-weight:600;line-height:1.1;margin-top:-30px;color:var(--ink)}
+.gauge .gn{font-weight:650;font-size:14.5px;margin:6px 0}
+.gauge dl{display:grid;grid-template-columns:auto auto;gap:3px 12px;justify-content:center;font-size:12.5px;margin:10px 0 0;text-align:left}
+.gauge dt{color:var(--muted)} .gauge dd{margin:0;text-align:right;font-family:var(--fc-mono)}
+.gauge .g-ch{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.gauge details{margin-top:8px;text-align:left;font-size:12.5px}
+.gauge details>summary{cursor:pointer;color:var(--acc);font-weight:600;text-align:center;list-style:none;min-height:32px;display:flex;align-items:center;justify-content:center}
+.gauge details>summary::-webkit-details-marker{display:none}
+.gauge .g-rows{display:grid;gap:4px;padding-top:8px;border-top:1px solid var(--line)}
+.gauge .g-rows div{display:flex;justify-content:space-between;gap:10px}
+.gauge .g-rows span{color:var(--muted)} .gauge .g-rows b{font-family:var(--fc-mono);font-weight:500;text-align:right}
+.gauge .g-snd{margin-top:6px;color:var(--muted);line-height:1.45}
+/* the coverage / plan order card beside the gauges */
+.cov{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.cov small{display:block;color:var(--muted);font-size:12.5px}
+.cov b.big{display:block;font-family:var(--fc-mono);font-size:24px;font-weight:600;line-height:1.15;color:var(--ink)}
+.cov b.big i{font-style:normal;font-family:var(--fc-font);font-size:13px;font-weight:500;color:var(--muted);margin-left:4px}
+.cov b.big.ok{color:var(--ok)} .cov b.big.warn{color:var(--warn)} .cov b.big.bad{color:var(--bad)}
+.cov .po-r{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0}
+.cov .po-r.t{border-top:1px solid var(--line);font-weight:600;padding-top:6px}
+.cov details>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;list-style:none;min-height:32px;display:flex;align-items:center}
+.cov details>summary::-webkit-details-marker{display:none}
+
+/* ---------- "Perlu perhatian" ---------- */
+.att{list-style:none;margin:0;padding:0}
+.att li{display:grid;grid-template-columns:10px 92px minmax(0,1fr) auto;grid-template-areas:"dot d ut go";gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.att li:last-child{border-bottom:0}
+.att .dot{grid-area:dot;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.att li.bad .dot{background:var(--bad)}
+.att .d{grid-area:d;color:var(--muted);font-size:12px;font-family:var(--fc-mono)}
+.att .ut{grid-area:ut;min-width:0;overflow-wrap:break-word;word-break:normal}
+.att .ut b{font-weight:650}
+.att .att-go,.att .go{grid-area:go}
+.att-go{border:0;background:none;color:var(--acc);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;min-height:36px;padding:4px 2px}
+.att-go:hover{text-decoration:underline}
+.att-more>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;padding:10px 0 4px;list-style:none}
+.att-more>summary::-webkit-details-marker{display:none}
+.card.att-c{padding:16px 20px}
+.att-c .cc-h{margin-bottom:2px}
+
+/* ---------- folded details on dashboards ("Lihat detail") ---------- */
+details.fold{margin:0 0 16px}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-height:52px;padding:12px 18px;
+  border:1px solid var(--line);border-radius:var(--r-lg);background:var(--card);font-weight:600;font-size:14.5px;color:var(--ink)}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary small{font-weight:500;color:var(--muted);font-size:12.5px}
+details.fold>summary::after{content:"Lihat detail";margin-left:auto;font-size:13px;font-weight:600;color:var(--acc)}
+details.fold[open]>summary::after{content:"Tutup"}
+details.fold[open]>summary{margin-bottom:16px}
+details.mini{margin-top:6px}
+details.mini>summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;list-style:none;min-height:32px;display:inline-flex;align-items:center}
+details.mini>summary::-webkit-details-marker{display:none}
+details.mini .note{padding:8px 0}
+/* movement table: storages without any movement hidden until asked (rows stay in the DOM for Export) */
+.mv-c:not(.show-zero) tr.zr{display:none}
+.note.one{padding:0 2px 12px}
+
+/* ---------- phones and tablets ---------- */
+@media (max-width:1100px){
+  .kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:900px){
+  .kpis.k4{gap:12px}
+  .grid2{grid-template-columns:minmax(0,1fr);gap:0}
+  .gauges{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .gauge{padding:14px 10px 12px}
+  .gauge .gv{font-size:20px;margin-top:-24px}
+  .card.cc,.card.att-c{padding:14px 14px 12px}
+  .fbar .rd-filter{gap:10px}
+  .fbar .rd-presets{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .fbar .rd-presets::-webkit-scrollbar{display:none}
+  .fbar .rd-presets button{flex:none;white-space:nowrap}
+  .fbar .rd-fld{flex:1 1 calc(50% - 10px);min-width:0}
+  .fbar .rd-fld input,.fbar .rd-fld select{width:100%;min-width:0}
+  .fbar-more{flex:1 1 100%}
+  .fbar-tools{margin-left:0;flex:1 1 100%}
+  .fbar-tools>.btn{flex:1 1 auto}
+  .att li{grid-template-columns:10px minmax(0,1fr) auto;grid-template-areas:"dot d go" "dot ut go";padding:10px 0}
+  details.fold>summary{padding:12px 14px}
+}
+@media (max-width:420px){
+  .kpis.k4{grid-template-columns:minmax(0,1fr)}
+  .gauges{grid-template-columns:minmax(0,1fr)}
+}
+@media print{details.fold>summary::after{content:none}}
+/* TV tank drawing (dashHead hH): same look, colours through the variables (#tv stays light) */
+.tk-s .tk-bg{fill:var(--soft-2);stroke:var(--line-2)} .tk-s .tk-on{fill:var(--on-strong)}
+/* TV shows the movement table as before (all storages, no toggle) */
+#tv .mv-c tr.zr{display:table-row} #tv [data-zr]{display:none}

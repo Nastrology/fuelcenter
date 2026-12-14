@@ -112,6 +112,6 @@ function FCftPhotoFail(M, e) {
   var box = M && M.querySelector('.tf'); if (!box) { try { toast('⚠ Foto gagal diunggah: ' + e.message, 8000); } catch (x) {} return; }
   var b = M.querySelector('#ffPhErr');
   if (!b) { b = document.createElement('div'); b.id = 'ffPhErr'; b.setAttribute('role', 'alert'); b.setAttribute('style', 'margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#fef2f2;color:#991b1b;font-size:13px;line-height:1.4'); box.insertBefore(b, box.firstChild); }
-  b.textContent = 'Angka sudah tersimpan, tetapi foto GAGAL diunggah (' + e.message + '). Foto belum hilang: periksa sinyal lalu tekan Simpan lagi untuk mengulang.';
+  b.textContent = 'Angka sudah tersimpan, tetapi foto GAGAL diunggah (' + e.message + '). Cek sinyal lalu tekan Simpan lagi.';
   try { b.scrollIntoView({ block: 'nearest' }); } catch (x) {}
 }

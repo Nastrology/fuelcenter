@@ -552,9 +552,9 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
     ? jalurMaster.filter((j) => !todayJalurSet.has(jalurN(j))) : [];
 
   // Pasok Non-PO terpisah (keputusan nanas): tidak dicampur total penerimaan.
-  let nonPo = { ritase: 0, volume: 0, catatan: "Pasok Non-PO ditampilkan terpisah, tidak masuk total penerimaan." };
+  let nonPo = { ritase: 0, volume: 0, catatan: "Pasok Non-PO tidak masuk total penerimaan." };
   if (f.transportir || f.po) {
-    nonPo.catatan = "Pasok Non-PO tidak punya transportir/PO, jadi tidak tampil saat filter itu aktif.";
+    nonPo.catatan = "Pasok Non-PO tidak tampil saat filter transportir/PO aktif.";
   } else {
     const clauses = ["deleted_at IS NULL", "jenis = 'PASOK'", "tanggal BETWEEN $1 AND $2"];
     const params = [f.from, f.to];
@@ -593,30 +593,30 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
         const wk = kualitasRaw.trenShareMingguan;
         const tren = wk.length < 2 ? "tren mingguan baru 1 minggu data"
           : `tren mingguan ${wk[wk.length - 1].merahActualPct >= wk[wk.length - 2].merahActualPct ? "naik" : "turun"} (${wk[wk.length - 2].merahActualPct.toFixed(1).replace(".", ",")}% → ${wk[wk.length - 1].merahActualPct.toFixed(1).replace(".", ",")}%)`;
-        return `Posisi ${range.merahActualPct === null ? "-" : range.merahActualPct.toFixed(1).replace(".", ",")}% vs target 20% · ${range.merahActual} dari ${range.ritase} ritase · selisih volume ${range.devActualPct === null ? "-" : range.devActualPct.toFixed(2).replace(".", ",")}% · ${tren}. Penyebab dominan perlu ditelusuri (kalibrasi tera vs flowmeter).`;
+        return `Posisi ${range.merahActualPct === null ? "-" : range.merahActualPct.toFixed(1).replace(".", ",")}% vs target 20% · ${range.merahActual} dari ${range.ritase} ritase · selisih volume ${range.devActualPct === null ? "-" : range.devActualPct.toFixed(2).replace(".", ",")}% · ${tren}. Cek kalibrasi tera vs flowmeter.`;
       })() },
     { id: "A2", label: "Baris merah tanpa approval GL", scope: "rentang", count: kualitasRaw.merahTanpaApproval,
       severity: kualitasRaw.merahTanpaApproval ? "bad" : "ok",
-      detail: "Merah = deviasi actual/DO > 0,30% atau blend MERAH (analisa existing)." },
+      detail: "Merah = deviasi actual/DO > 0,30% atau blend MERAH." },
     { id: "A3", label: "Foto APK tidak lengkap", scope: "rentang", count: fotoApkTidakLengkap,
       severity: fotoApkTidakLengkap ? "warn" : "ok",
-      detail: "Hanya ritase source APK tanpa 2 foto. Data WEB/import dikecualikan." },
+      detail: "Ritase APK dengan foto kurang dari 2." },
     { id: "A4", label: "PO diam > 7 hari", scope: "saat ini", count: poDiam.length,
       severity: poDiam.length ? "warn" : "ok",
-      detail: poDiam.length ? poDiam.map((r) => `${r.label} terakhir ${r.terakhir}`).join("; ") : "Tidak ada PO aktif 30 hari terakhir yang diam lebih dari 7 hari." },
+      detail: poDiam.length ? poDiam.map((r) => `${r.label} terakhir ${r.terakhir}`).join("; ") : "Tidak ada PO diam > 7 hari." },
     { id: "A5", label: "Jalur penerimaan sepi hari ini", scope: "saat ini", count: jalurSepi.length,
       severity: jalurSepi.length ? "warn" : "ok",
       detail: todayTotal >= 10 ? (jalurSepi.length ? `Belum ada bongkar hari ini di ${jalurSepi.join(", ")}.` : "Semua jalur bongkar aktif sudah dipakai hari ini.")
-        : `Bongkar hari ini baru ${todayTotal} ritase (< 10), jalur sepi belum dinilai.` },
+        : `Bongkar hari ini baru ${todayTotal} ritase (< 10), belum dinilai.` },
     { id: "A6", label: "Tandon > 3 hari tidak diisi", scope: "saat ini", count: tandonLama.length,
       severity: tandonLama.length ? "warn" : "ok",
-      detail: tandonLama.length ? tandonLama.map((r) => `${r.label} terakhir ${r.terakhir_tanggal}`).join("; ") : "Semua tandon yang pernah diisi masih dalam 3 hari." },
+      detail: tandonLama.length ? tandonLama.map((r) => `${r.label} terakhir ${r.terakhir_tanggal}`).join("; ") : "Semua tandon diisi dalam 3 hari terakhir." },
     { id: "A7", label: "Hold penerimaan aktif", scope: "saat ini", count: cfg.tahanPenerimaan ? 1 : 0,
       severity: cfg.tahanPenerimaan ? "bad" : "ok",
       detail: cfg.tahanPenerimaan ? "Input penerimaan baru sedang ditahan admin." : "Input penerimaan tidak ditahan." },
     { id: "A8", label: "Loncat flow tanpa revisi", scope: "rentang", count: jumps.tanpaRevisi,
       severity: jumps.tanpaRevisi ? "bad" : "ok",
-      detail: "Rantai semua event flow per jalur, definisi sama dengan Jalur Report." },
+      detail: "Sama dengan Jalur Report." },
     { id: "A9", label: "Blend MERAH / visual tidak bersih", scope: "rentang",
       count: kualitasRaw.blendMerah + kualitasRaw.visualTidakBersih,
       severity: kualitasRaw.blendMerah + kualitasRaw.visualTidakBersih ? "bad" : "ok",
@@ -685,9 +685,9 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
       diterimaVsTera: { diterima: range.volume, volTera: range.volTera, selisih: -range.devActual, selisihPct: range.devActualPct === null ? null : -range.devActualPct },
       nonPo,
       tidakLayak: [
-        { metrik: "Kuota PO / % terpenuhi", alasan: "purchase_orders belum punya kolom kuota. Tahap terpisah setelah rilis." },
-        { metrik: "Diterima vs SAP 101/102", alasan: "sap_movements tidak memuat goods receipt 101/102." },
-        { metrik: "Diterima vs BAST dikirim", alasan: "Qty dikirim BAST tidak tersimpan terstruktur di sistem." },
+        { metrik: "Kuota PO / % terpenuhi", alasan: "Kuota PO belum ada di sistem." },
+        { metrik: "Diterima vs SAP 101/102", alasan: "Data SAP belum memuat goods receipt 101/102." },
+        { metrik: "Diterima vs BAST dikirim", alasan: "Qty kirim BAST belum tersimpan di sistem." },
       ],
     },
     alert,

@@ -82,7 +82,7 @@ function FCrecvNew() {
 /* ---------- the receiving page of a field receiver: new form + own recent receivings (no table, no edit/delete) ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = pageH('PENERIMAAN', 'Input penerimaan baru. Tanggal hanya hari ini atau kemarin; perubahan data dilakukan admin.', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>') +
+  $('#page').innerHTML = pageH('PENERIMAAN', 'Tanggal hari ini atau kemarin. Edit data lewat admin.', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>') +
     '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>';
   $('#rvAdd').onclick = FCrecvNew;
   $('#rvReload').onclick = function () { pgRecv(); };

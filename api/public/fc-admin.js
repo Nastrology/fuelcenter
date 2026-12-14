@@ -73,7 +73,7 @@ function FCtrfSimple(r) {
   } else { lock(shSeg); lock(jlSeg); }                       // editing: route, shift and slot stay as saved
   var curShift = function () { var b = shSeg && shSeg.querySelector('.on'); return isNew && b ? b.dataset.v : 'auto'; };
   var load = function () {
-    if (!isNew) { banner.textContent = 'Mengubah transfer: yang bisa diubah hanya flow akhir, sounding, dan keterangan.'; return; }
+    if (!isNew) { banner.textContent = 'Edit transfer: hanya flow akhir, sounding, dan keterangan.'; return; }
     var j = el('tJL') && el('tJL').value; if (!j) return;
     run('apiTransferPrep', S.token, j, curShift()).then(function (p) {
       banner.style.background = '#eff6ff'; banner.style.color = '#1e3a8a'; banner.textContent = trfPrepText(p);
@@ -132,8 +132,8 @@ function settingProblemRows(list) {
 
 /* ---- the screen ---- */
 function pgSetting() {
-  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Jalur & tandon', '', '') + '<div class="empty">Hanya admin yang dapat membuka pengaturan ini.</div>'; return; }
-  $('#page').innerHTML = pageH('Jalur & tandon', 'Berlaku langsung di form Transfer, Penerimaan dan laporan. Kode jalur tetap; nonaktifkan jalur yang tidak dipakai.', '') +
+  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Jalur & tandon', '', '') + '<div class="empty">Khusus admin.</div>'; return; }
+  $('#page').innerHTML = pageH('Jalur & tandon', 'Berlaku langsung di Transfer, Penerimaan dan laporan. Jalur yang tidak dipakai: nonaktifkan.', '') +
     '<div class="card"><h3><span>Tandon (maintank)</span><span class="tools"><button class="btn sm" id="stNew">+ Tandon</button></span></h3><div class="tbl-wrap" id="stTbl"><div class="empty">Memuat…</div></div></div>' +
     '<div class="card"><h3><span>Jalur</span><span class="tools"><button class="btn sm" id="sjNew">+ Jalur</button></span></h3><div class="tbl-wrap" id="sjTbl"><div class="empty">Memuat…</div></div></div>' +
     '<div class="card"><h3><span>Aplikasi lapangan (Fuel SS6)</span></h3><div id="apBox"><div class="empty">Memuat…</div></div></div>';
@@ -157,7 +157,7 @@ function pgSetting() {
         fldH('xK', 'Kode tandon', r.kode || '', { ph: 'contoh FS16' }) + fldH('xT', 'Keterangan', r.keterangan || 'Maintank', {}) + '</div>' +
       '<div class="tf-g3 mt">' + fldH('xC', 'Kapasitas (liter)', r.kapasitas || '', { num: 1, ph: '545000' }) + fldH('xTr', 'Kode tera', r.kode_tera || '', { ph: 'kosong = kode tandon' }) + fldH('xU', 'Urut', r.urut == null ? '' : r.urut, { num: 1, ph: 'otomatis' }) + '</div>' +
       '<div class="mt">' + segH('xA', 'Status', [['1', 'Aktif'], ['0', 'Nonaktif']], yn(r.aktif)) + '</div>' +
-      (isNew ? '<p class="mu mt">Setelah dibuat, isi <b>Stock awal</b> tandon ini di menu Stock Awal dan pastikan tabel tera-nya sudah ada.</p>' : '') + '</div></div>',
+      (isNew ? '<p class="mu mt">Setelah dibuat, isi <b>Stock awal</b> di menu Stock Awal dan cek tabel tera-nya.</p>' : '') + '</div></div>',
       '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="xSave">Simpan</button>');
     $('#modalRoot .modal').classList.add('m-sm');
     if (!isNew) { $('#xK').readOnly = true; $('#xK').classList.add('auto'); }
@@ -174,12 +174,12 @@ function pgSetting() {
     modal(isNew ? 'JALUR BARU' : 'EDIT ' + r.kode,
       '<div class="tf"><div class="tf-sec"><div class="tf-g2">' + fldH('yK', 'Kode jalur', r.kode || '', { ph: 'contoh Jalur 8' }) + fldH('yN', 'Nama tampil', r.nama || '', { ph: 'kosong = kode' }) + '</div>' +
       '<div class="tf-g2 mt"><div class="field"><label for="yT">Tandon default</label><select id="yT">' + opt([['', '— tidak ada —']].concat(tandon), r.tandon || '') + '</select></div>' + fldH('yFm', 'Flow awal (setting admin)', r.fm_awal == null ? '' : r.fm_awal, { num: 1, ph: 'kosong = ikut flow akhir terakhir' }) + '</div>' +
-      '<p class="mu mt">Flow awal dipakai transfer berikutnya di jalur ini. Isi hanya untuk jalur baru atau saat meter diganti/di-reset; setelah itu otomatis melanjutkan flow akhir terakhir.</p>' +
+      '<p class="mu mt">Isi hanya untuk jalur baru atau meter diganti/reset. Setelah itu otomatis lanjut dari flow akhir terakhir.</p>' +
       '<label class="mt" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="yFmReset" style="margin-top:3px"><span>Meter direset / diganti (pakai flow awal ini mulai sekarang)</span></label>' +
-      '<p class="mu">Centang bila meter direset/diganti ke angka yang <b>sama</b> dengan flow awal di atas; mengubah angkanya saja sudah otomatis berlaku.</p>' +
+      '<p class="mu">Centang hanya bila meter direset ke angka yang <b>sama</b> dengan flow awal di atas.</p>' +
       '<div class="tf-g2 mt">' + segH('yTr', 'Dipakai untuk transfer', [['1', 'Ya'], ['0', 'Tidak']], yn(r.transfer)) + segH('yB', 'Dipakai untuk bongkar', [['1', 'Ya'], ['0', 'Tidak']], yn(r.bongkar)) + '</div>' +
       '<div class="tf-g3 mt">' + fldH('yU', 'Urut', r.urut == null ? '' : r.urut, { num: 1, ph: 'otomatis' }) + segH('yA', 'Status', [['1', 'Aktif'], ['0', 'Nonaktif']], yn(r.aktif)) + fldH('yKet', 'Catatan', r.keterangan || '', {}) + '</div>' +
-      '<p class="mu mt">Tandon default dipilih otomatis di kolom <b>Dari</b> saat membuat transfer baru di jalur ini. Jalur yang dinonaktifkan tidak bisa dipakai input baru, data lama tetap utuh.</p></div></div>',
+      '<p class="mu mt">Tandon default = isi otomatis kolom <b>Dari</b> di transfer baru. Jalur nonaktif tidak bisa dipakai input baru, data lama tetap.</p></div></div>',
       '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="ySave">Simpan</button>');
     $('#modalRoot .modal').classList.add('m-sm');
     if (!isNew) { $('#yK').readOnly = true; $('#yK').classList.add('auto'); }
@@ -195,14 +195,14 @@ function pgSetting() {
     $('#apBox').innerHTML = '<div class="tf"><div class="tf-sec"><div class="tf-g2">' +
         '<div class="field"><label>Alamat server (URL Web App)</label><input id="apUrl" readonly class="auto" value="' + esc(d.url) + '" onclick="this.select()"></div>' +
         '<div class="field"><label>Kode rahasia</label><input id="apKey" readonly class="auto" value="' + esc(d.key || '(belum diatur di server)') + '" onclick="this.select()"></div></div>' +
-        '<p class="mu mt">Di tiap HP: buka dialog <b>Spreadsheet</b> di aplikasi, isi <b>URL Web App</b> dan <b>Kode rahasia</b> di atas, lalu tekan <b>TES &amp; SIMPAN</b>. Data transfer dan FM akhir langsung masuk ke FuelCenter. Jangan bagikan kode rahasia ke luar tim.</p></div>' +
+        '<p class="mu mt">Di tiap HP: buka <b>Spreadsheet</b> di aplikasi, isi <b>URL Web App</b> dan <b>Kode rahasia</b> di atas, tekan <b>TES &amp; SIMPAN</b>. Kode rahasia jangan dibagikan ke luar tim.</p></div>' +
       '<div class="tf-sec"><div class="tf-lb">Pengaturan yang dibaca aplikasi dan server</div><div class="tf-g3">' +
         fldH('apTol', 'Toleransi flowmeter vs tera (%)', c.toleransi, { num: 1 }) + fldH('apS1', 'Shift 1 mulai (JJ:MM)', s.s1 || '', { ph: '05:00' }) + fldH('apS2', 'Shift 2 mulai (JJ:MM)', s.s2 || '', { ph: '17:00' }) + '</div>' +
       '<div class="tf-g3 mt">' + fldH('apJd', 'Jeda deteksi kembar (menit)', c.jedaKembar, { num: 1 }) + segH('apBk', 'Blokir kiriman kembar', [['1', 'Ya'], ['0', 'Tidak']], c.blokirKembar ? '1' : '0') + '<div class="field"><label>&nbsp;</label><button class="btn" id="apSave">Simpan</button></div></div>' +
-      '<div class="tf-g3 mt">' + segH('apHold', 'Tahan input penerimaan', [['1', 'Ya'], ['0', 'Tidak']], c.tahanPenerimaan ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Bila Ya: tab Penerimaan di aplikasi lapangan nonaktif, dan server menolak semua input penerimaan baru dari web dan aplikasi. Data lama tetap bisa dilihat dan diedit.</p></div></div>' +
-      '<div class="tf-g3 mt">' + segH('apHoldBBM', 'Tahan input BBM', [['1', 'Ya'], ['0', 'Tidak']], c.tahanBBM ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Bila Ya: input Isi BBM dari aplikasi lapangan tidak langsung masuk mirror — masuk antrean review di sheet INPUT TAHAN, dan diteruskan ke server SS6 setelah admin approve di sheet.</p></div>' +
+      '<div class="tf-g3 mt">' + segH('apHold', 'Tahan input penerimaan', [['1', 'Ya'], ['0', 'Tidak']], c.tahanPenerimaan ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Ya = input penerimaan baru ditolak (web dan aplikasi). Data lama tetap bisa dilihat dan diedit.</p></div></div>' +
+      '<div class="tf-g3 mt">' + segH('apHoldBBM', 'Tahan input BBM', [['1', 'Ya'], ['0', 'Tidak']], c.tahanBBM ? '1' : '0') + '<div class="field"><label>&nbsp;</label><p class="mu" style="margin:0">Ya = input Isi BBM dari aplikasi masuk sheet INPUT TAHAN dulu, diteruskan ke SS6 setelah admin approve.</p></div>' +
       '<div class="field"><label>Antrean review BBM</label><p class="mu" style="margin:0" id="apBbmCount">' + esc((k.bbm && k.bbm.menunggu) || 0) + ' menunggu review' + ((k.bbm && k.bbm.gagal_sheet) ? ' · <b>' + esc(k.bbm.gagal_sheet) + '</b> gagal kirim ke sheet' : '') + '</p>' + ((k.bbm && k.bbm.gagal_sheet) ? '<button class="btn" id="apBbmResend" style="margin-top:6px">Kirim ulang ke Sheet</button>' : '') + '</div></div>' +
-      '<p class="mu mt">Shift menentukan tanggal dan shift transfer dari jam di HP. Sebelum jam mulai shift 1, transfer dicatat sebagai shift 2 hari sebelumnya.</p></div>' +
+      '<p class="mu mt">Sebelum jam mulai shift 1, transfer dicatat shift 2 hari sebelumnya.</p></div>' +
       '<div class="tf-sec"><div class="tf-lb">Kiriman dari aplikasi</div><p class="mu">' + esc(k.events || 0) + ' event diterima · <b>' + esc(k.errors || 0) + '</b> tidak bisa diterapkan · ' + esc(k.notes || 0) + ' dengan catatan · ' + esc(k.devices || 0) + ' HP' + (k.last ? ' · terakhir ' + esc(k.last) : '') + '</p>' +
         ((d.problems || []).length ? '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Waktu</th><th>Jenis</th><th>Petugas</th><th>FT</th><th>Jalur</th><th>Masalah</th></tr></thead><tbody>' + settingProblemRows(d.problems) + '</tbody></table></div>'
           : '<div class="empty">Tidak ada kiriman bermasalah</div>') + '</div></div>';

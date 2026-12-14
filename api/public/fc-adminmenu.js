@@ -41,7 +41,7 @@ function terimaCell(u, i) {
 }
 function settingUserRows(list, meNrp) {
   return (list || []).map(function (u, i) {
-    var badges = [u.aktif ? '' : '<span class="neg">Nonaktif</span>', u.locked ? '<span class="neg">Terkunci</span>' : '', u.initial_pw ? '<span class="mu">Password awal</span>' : ''].filter(Boolean).join(' · ') || 'Aktif';
+    var badges = [u.aktif ? '' : '<span class="chip bad">Nonaktif</span>', u.locked ? '<span class="chip bad">Terkunci</span>' : '', u.initial_pw ? '<span class="chip warn">Password awal</span>' : ''].filter(Boolean).join('<span class="sep"> · </span>') || '<span class="chip ok">Aktif</span>';
     var md = ['GENERAL', 'TRANSFER', 'RECEIVING'].indexOf(u.mode) >= 0 ? u.mode : 'GENERAL';
     var mdSel = '<select data-md="' + i + '"' + (u.nrp === meNrp ? ' disabled' : '') + ' title="Mode login akun ini — mengubah mode langsung mengakhiri semua sesi login akun itu">' +
       ['GENERAL', 'TRANSFER', 'RECEIVING'].map(function (m) { return '<option' + (md === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>';
@@ -59,9 +59,11 @@ function userFilter(list, q, mode) {
   });
 }
 function pgUsers() {
-  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('PENGGUNA', '', '') + '<div class="empty">Hanya admin yang dapat membuka layar ini.</div>'; return; }
+  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Pengguna', '', '') + '<div class="empty">Hanya admin yang dapat membuka layar ini.</div>'; return; }
   var mode = F.usMode || 'all', all = [], view = [];
-  $('#page').innerHTML = pageH('PENGGUNA', 'Reset password membuat password awal acak yang tampil satu kali; pengguna wajib menggantinya saat login. Akun yang terkunci otomatis terbuka setelah 15 menit. Kolom Penerimaan: centang fuelman yang boleh input penerimaan dari HP (tombol PENERIMAAN di aplikasi, Mode Receiving, hanya data baru); berlaku langsung. Kolom Mode: mengubah mode akun langsung mengakhiri semua sesi login akun itu — pengguna harus login ulang dengan mode baru.', '') +
+  $('#page').innerHTML = pageH('Pengguna', 'Akun login aplikasi: role, mode, izin penerimaan dan reset password.', '') +
+    '<details class="mini rp-how" data-keep="how-users"' + (F.keep && F.keep['how-users'] ? ' open' : '') + '><summary>Aturan akun</summary><div class="rp-how-b"><p>Reset password membuat password awal acak yang tampil satu kali; pengguna wajib menggantinya saat login. Akun yang terkunci otomatis terbuka setelah 15 menit.</p>' +
+    '<p>Kolom Penerimaan: centang fuelman yang boleh input penerimaan dari HP (tombol PENERIMAAN di aplikasi, Mode Receiving, hanya data baru); berlaku langsung.</p><p>Kolom Mode: mengubah mode akun langsung mengakhiri semua sesi login akun itu — pengguna harus login ulang dengan mode baru.</p></div></details>' +
     '<div class="card"><div class="tb-bar"><input id="usQ" class="q" placeholder="Cari NRP / nama / jabatan…" value="' + esc(F.usQ || '') + '"><div class="seg" id="usSeg">' +
     [['all', 'Semua'], ['locked', 'Terkunci'], ['initial', 'Password awal'], ['inactive', 'Nonaktif'], ['terima', 'Boleh penerimaan']].map(function (m) { return '<button data-v="' + m[0] + '"' + (m[0] === mode ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') +
     '</div><span class="sp"></span><button class="btn sm" id="usAdd">+ Tambah Pengguna</button></div><div class="tbl-wrap" id="usTbl"><div class="empty">Memuat…</div></div></div>';
@@ -157,10 +159,10 @@ function dbRowsHtml(r) {
   }).join('') : '<tr><td colspan="' + r.columns.length + '" class="empty">Tidak ada data</td></tr>') + '</tbody></table>';
 }
 function pgDb() {
-  if (!S.user || ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) < 0 || S.mode !== 'GENERAL') { $('#page').innerHTML = pageH('DATABASE', '', '') + '<div class="empty">Hanya admin (Mode General).</div>'; return; }
+  if (!S.user || ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) < 0 || S.mode !== 'GENERAL') { $('#page').innerHTML = pageH('Database', '', '') + '<div class="empty">Hanya admin (Mode General).</div>'; return; }
   var st = F.db || (F.db = { t: '', q: '', sort: '', dir: 'desc', off: 0 }), H = { authorization: 'Bearer ' + S.token };
   var get = function (u) { return fetch(u, { headers: H }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); }); };
-  $('#page').innerHTML = pageH('DATABASE', 'Lihat semua tabel database FuelCenter (hanya baca). Klik judul kolom untuk mengurutkan. Kolom password tidak pernah ditampilkan.', '') +
+  $('#page').innerHTML = pageH('Database', 'Semua tabel database FuelCenter, hanya baca. Klik judul kolom untuk mengurutkan; kolom password tidak pernah ditampilkan.', '') +
     '<div class="card"><div class="tb-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="dbT" class="ft-sel"></select>' +
     '<input id="dbQ" class="q" placeholder="Cari di tabel ini…" value="' + esc(st.q) + '"><span class="sp"></span>' +
     '<button class="btn ghost sm" id="dbPrev">‹ Sebelumnya</button><span id="dbInfo" class="mu"></span><button class="btn ghost sm" id="dbNext">Berikutnya ›</button>' +

@@ -1253,3 +1253,41 @@ details.mini .note{padding:8px 0}
   .tc .tbl-wrap table .optc{width:auto;max-width:none;padding:6px 8px;font-size:inherit;line-height:inherit;color:inherit;border:revert;box-shadow:revert}
   .cl-pct::after{content:none}
 }
+
+/* =====================================================================
+   phase 3, round 3: input pages, Presisi, Berita Acara (screen only), Data & Admin.
+   Tokens only; nothing here applies to print templates (BA prints in its own window).
+   ===================================================================== */
+/* KPI row with 3 tiles (input pages) */
+.kpis.k3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.kpis.k2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.kpis.k3:empty,.kpis.k4:empty,.kpis.k2:empty{display:none}
+/* filter bar: a wide search field and a tick box that line up with the other fields */
+.fbar .rd-fld.q-fld{flex:1 1 260px}
+.fbar .rd-fld.q-fld input{width:100%;min-width:0}
+.fbar .rd-fld.chk-fld .chk{display:inline-flex;align-items:center;gap:8px;min-height:var(--ctl-h,40px);font-weight:500;color:var(--ink);cursor:pointer}
+#mSFld{display:none}
+/* table card head: caption next to the tools */
+.tc>h3 .tools small.mu:empty{display:none}
+.tc>h3 .tools small.mu{font-weight:500;font-size:12.5px;white-space:nowrap}
+@media (max-width:900px){
+  .kpis.k3{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .kpis.k3>.kpi:last-child:nth-child(odd){grid-column:1/-1}
+  .fbar .rd-fld.q-fld{flex:1 1 100%}
+}
+@media (max-width:420px){
+  .kpis.k3,.kpis.k2{grid-template-columns:minmax(0,1fr)}
+}
+/* Presisi: level bar in front of a % and the "Hari berjalan" chip (the status text stays in the cell for Export and print) */
+.lvl{display:inline-block;width:46px;height:6px;border-radius:3px;background:var(--ch-track);vertical-align:middle;margin-right:8px;overflow:hidden}
+.lvl i{display:block;height:100%;border-radius:3px}
+.chip.run .run-v{display:none}
+.chip.run::after{content:"Hari berjalan"}
+@media print{ .chip.run .run-v{display:inline} .chip.run::after{content:none} }
+/* Data & Admin */
+#usTbl .sep{font-size:0;margin-right:4px}
+.kpi .s .att-go{min-height:0;padding:0;margin-left:4px;font-size:inherit}
+.up-grid+.sec-l{margin-top:18px}
+.tp-ph .empty{padding:36px 16px}
+.tc>h3 .tools input.q{min-width:200px}
+@media (max-width:900px){ .tc>h3 .tools input.q{min-width:0;flex:1 1 100%} }

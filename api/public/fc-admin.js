@@ -132,8 +132,8 @@ function settingProblemRows(list) {
 
 /* ---- the screen ---- */
 function pgSetting() {
-  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('JALUR & TANDON', '', '') + '<div class="empty">Hanya admin yang dapat membuka pengaturan ini.</div>'; return; }
-  $('#page').innerHTML = pageH('PENGATURAN JALUR & TANDON', 'Perubahan langsung berlaku di form Transfer, Penerimaan, dan laporan. Kode jalur tidak bisa diganti (dipakai data lama); nonaktifkan bila tidak dipakai lagi.', '') +
+  if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Jalur & tandon', '', '') + '<div class="empty">Hanya admin yang dapat membuka pengaturan ini.</div>'; return; }
+  $('#page').innerHTML = pageH('Jalur & tandon', 'Berlaku langsung di form Transfer, Penerimaan dan laporan. Kode jalur tetap; nonaktifkan jalur yang tidak dipakai.', '') +
     '<div class="card"><h3><span>Tandon (maintank)</span><span class="tools"><button class="btn sm" id="stNew">+ Tandon</button></span></h3><div class="tbl-wrap" id="stTbl"><div class="empty">Memuat…</div></div></div>' +
     '<div class="card"><h3><span>Jalur</span><span class="tools"><button class="btn sm" id="sjNew">+ Jalur</button></span></h3><div class="tbl-wrap" id="sjTbl"><div class="empty">Memuat…</div></div></div>' +
     '<div class="card"><h3><span>Aplikasi lapangan (Fuel SS6)</span></h3><div id="apBox"><div class="empty">Memuat…</div></div></div>';

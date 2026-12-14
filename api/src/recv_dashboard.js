@@ -513,7 +513,7 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
   const poCurrent = (await pool.query(
     `SELECT coalesce(nullif(btrim(r.no_po),''),'(kosong)') AS label,
        to_char(max(r.tanggal),'YYYY-MM-DD') AS terakhir,
-       bool_or(r.tanggal >= $3::date) AS aktif_30
+       bool_or(r.tanggal >= $${wPo.params.length + 1}::date) AS aktif_30
      FROM receivings r WHERE ${wPo.sql} GROUP BY 1`, [...wPo.params, addDays(today, -29)])).rows;
   const poLast = new Map(poCurrent.map((r) => [r.label, r]));
   const poRows = share(po).map((r) => {

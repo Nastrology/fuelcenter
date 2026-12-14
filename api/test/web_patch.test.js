@@ -41,7 +41,7 @@ test("viewport meta is present once (mobile layout)", () => {
 });
 test("storage / supplier / jalur codes are escaped where the original page wrote them raw", () => {
   assert.match(html, /sup\.map\(function\(k\)\{return '<th>'\+esc\(k\)\+'<\/th>';\}\)/);
-  assert.match(html, /ft\.map\(function\(k\)\{return '<th>'\+esc\(k\)\+'<\/th>';\}\)/);
+  assert.match(html, /ft\.map\(function\(k\)\{return '<th'\+\(ftUsed\[k\]\?'':' class="optc"'\)\+'>'\+esc\(k\)\+'<\/th>';\}\)/);   // idle FT columns carry class optc
   assert.match(html, /'<span class="pill">'\+esc\(k\)\+' '/);
   assert.match(html, /data-j="'\+esc\(j\)\+'"><td><b>'\+esc\(j\)\+'<\/b>/);
   assert.match(html, /'<tr><td><b>'\+esc\(x\[0\]\)\+'<\/b><\/td>/);

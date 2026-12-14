@@ -39,7 +39,7 @@
       var ov = overlay();
       ov.innerHTML = '<form style="' + BOX + '">' +
         '<h3 style="margin:0 0 6px;font-size:18px">Ganti password</h3>' +
-        '<p style="margin:0 0 14px;font-size:13px;color:#475569">Password awal harus diganti sebelum memakai aplikasi (minimal 8 karakter, tidak boleh sama dengan NRP).</p>' +
+        '<p style="margin:0 0 14px;font-size:13px;color:#475569">Ganti password awal dulu (min. 8 karakter, tidak sama dengan NRP).</p>' +
         '<input id="cpOld" type="password" placeholder="Password saat ini" autocomplete="current-password" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px;border:1px solid #cbd5e1;border-radius:8px">' +
         '<input id="cpNew" type="password" placeholder="Password baru" autocomplete="new-password" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px;border:1px solid #cbd5e1;border-radius:8px">' +
         '<input id="cpNew2" type="password" placeholder="Ulangi password baru" autocomplete="new-password" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:10px;border:1px solid #cbd5e1;border-radius:8px">' +
@@ -68,7 +68,7 @@
         var pre = user.ft || (fts.indexOf(last) >= 0 ? last : '');
         var ov = overlay();
         ov.innerHTML = '<form style="' + BOX + '">' +
-          '<h3 style="margin:0 0 6px;font-size:18px">Pilih Fuel Truck</h3><p style="margin:0 0 14px;font-size:13px;color:#475569">Transfer yang Anda input akan tercatat untuk FT ini. Anda bisa menggantinya kapan saja dari pojok kanan atas.</p>' +
+          '<h3 style="margin:0 0 6px;font-size:18px">Pilih Fuel Truck</h3><p style="margin:0 0 14px;font-size:13px;color:#475569">Transfer tercatat untuk FT ini. Ganti FT lewat pojok kanan atas.</p>' +
           '<select id="pfFt" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px"><option value="">— pilih FT —</option>' +
           fts.map(function (k) { return '<option value="' + h(k) + '"' + (k === pre ? ' selected' : '') + '>' + h(k) + '</option>'; }).join('') + '</select>' +
           '<div id="pfErr" style="color:#b91c1c;font-size:13px;min-height:18px;margin-bottom:8px"></div>' +

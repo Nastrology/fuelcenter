@@ -277,31 +277,31 @@
 (function(){
   function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
   var DESC={
-    'dash':'Posisi stock maintank dan FT, penerimaan dan pemakaian periode terpilih.',
-    'fu-recv':'Penerimaan BBM dari transportir: volume flowmeter, volume tera, dan selisih pengukuran.',
-    'fu-recv-dash':'Ringkasan penerimaan untuk manager: volume, selisih pengukuran, transportir, dan alert.',
-    'fu-trf':'Transfer stock antar storage melalui jalur transfer.',
-    'fu-nonpo':'Pergerakan Non-PO: transfer antar storage dan pasok luar tanpa PO.',
-    'fu-ft':'Laporan fuel truck per periode.',
-    'fu-snd':'Sounding dan posisi stock maintank.',
-    'fu-sla':'SLA unit support dan sarana dari data SS6 dan HM.',
-    'fu-daily':'Rekap harian stock, penerimaan, dan pemakaian.',
-    'fu-closing':'Closing stock per storage pada akhir periode.',
-    'fu-stock':'Posisi stock tanki saat ini per storage.',
+    'dash':'Stock maintank dan FT, penerimaan, pemakaian.',
+    'fu-recv':'Penerimaan BBM dari transportir: flowmeter vs tera.',
+    'fu-recv-dash':'Ringkasan penerimaan: volume, selisih, transportir, alert.',
+    'fu-trf':'Transfer stock antar storage.',
+    'fu-nonpo':'Transfer antar storage dan pasok tanpa PO.',
+    'fu-ft':'Laporan fuel truck.',
+    'fu-snd':'Sounding dan stock maintank.',
+    'fu-sla':'SLA unit support dan sarana dari SS6 dan HM.',
+    'fu-daily':'Rekap harian stock, penerimaan, pemakaian.',
+    'fu-closing':'Closing stock per storage.',
+    'fu-stock':'Stock tanki per storage.',
     'fu-monthly':'Rekap bulanan penerimaan per transportir dan pemakaian.',
-    'fu-jalur':'Kinerja jalur: qty flow dan deviasi terhadap batas 0,30%.',
-    'bulanan':'Presisi bulanan SS6 dibandingkan SAP.',
-    'daily':'Presisi harian SS6 dibandingkan SAP.',
-    'ft':'Presisi SS6 dibandingkan SAP per tanki.',
-    'unit':'Presisi SS6 dibandingkan SAP per unit.',
-    'belum':'Unit yang belum presisi atau belum ada di master.',
-    'master':'Master unit SS6 dan SAP: kode standar, kategori, dan status aktif.',
-    'fu-unit':'Master unit transportir dan data tera truk.',
-    'fu-master':'Stock awal per storage sebagai dasar perhitungan.',
-    'fu-setting':'Pengaturan jalur, tandon, dan tahan input aplikasi lapangan.',
-    'fu-users':'Akun pengguna, role, mode, dan status aktif.',
-    'fu-db':'Akses database hanya-baca untuk admin.',
-    'upload':'Upload data base dengan pratinjau sebelum disimpan.'
+    'fu-jalur':'Qty flow dan deviasi per jalur, batas 0,30%.',
+    'bulanan':'Presisi bulanan SS6 vs SAP.',
+    'daily':'Presisi harian SS6 vs SAP.',
+    'ft':'Presisi SS6 vs SAP per tanki.',
+    'unit':'Presisi SS6 vs SAP per unit.',
+    'belum':'Unit belum presisi atau belum ada di master.',
+    'master':'Unit SS6 dan SAP: kode standar, kategori, status aktif.',
+    'fu-unit':'Unit transportir dan data tera truk.',
+    'fu-master':'Stock awal per storage.',
+    'fu-setting':'Jalur, tandon, dan tahan input aplikasi lapangan.',
+    'fu-users':'Akun, role, mode, status aktif.',
+    'fu-db':'Database, hanya baca.',
+    'upload':'Upload data base, cek pratinjau sebelum simpan.'
   };
   ready(function(){
     var page=document.getElementById('page'); if(!page) return;
@@ -310,7 +310,7 @@
       var head=page.querySelector('.page-h'); if(!head) return;
       var h2=head.querySelector('h2'); if(!h2) return;
       var id=(window.S&&window.S.page)||'';
-      var desc=DESC[id]||(/^(tp-|pg-)/.test(id)?'Tracking progress dan berita acara periode terpilih.':'');
+      var desc=DESC[id]||(/^(tp-|pg-)/.test(id)?'Tracking progress dan berita acara.':'');
       if(!desc) return;
       var box=h2.parentNode, old=box.querySelector('.page-desc');
       if(old){ if(old.textContent!==desc) old.textContent=desc; return; }

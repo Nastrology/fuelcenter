@@ -44,7 +44,7 @@ test("reassembled page keeps the required features", () => {
     "Ctrl+K search": "(e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'",
     "RECEIVING tangki-only": "function tgModePages()",
     "Non-PO": "NON-PO",
-    "transfer upload replace": "baris yang sudah ada (kunci sama) diperbarui",
+    "transfer upload replace": "Kunci sama = di-update, data lain tetap",
   };
   for (const [label, marker] of Object.entries(need))
     assert.ok(page.includes(marker), `${label}: ${marker}`);

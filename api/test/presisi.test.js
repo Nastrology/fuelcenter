@@ -116,6 +116,9 @@ test("txExportUnitsSheets: one SUMMARY line per unit in screen order, details gr
   assert.deepEqual(row("SS6"), ["SS6", 3, 590]);
   assert.deepEqual(row("SAP"), ["SAP", 3, 540]);
   assert.deepEqual(row("Unit tidak presisi"), ["Unit tidak presisi", 1]);
+  assert.deepEqual(row("2026-12-01"), ["2026-12-01", 2, 340, 2, 340, 0, "PRESISI"]);   // per tanggal, all units
+  assert.deepEqual(row("2026-12-02"), ["2026-12-02", 1, 250, 1, 200, 50, "TIDAK PRESISI"]);
+  assert.ok(R.findIndex((r) => r[0] === "PER TANGGAL") < R.findIndex((r) => r[0] === "PER UNIT"));
   assert.deepEqual(row(1), [1, "DT-02", "DT", "PPA", "HD785", 2, 550, 2, 500, 50, 1, "TIDAK PRESISI"]);
   assert.deepEqual(row(2), [2, "LV-01", "LV", "BUMA", "", 1, 40, 1, 40, 0, 0, "PRESISI"]);
   assert.deepEqual(row(3), [3, "GD-03", "GD", "PPA", "", 0, 0, 0, 0, 0, 0, "-"]);
@@ -140,11 +143,13 @@ test("Export transaksi: routes, RPC and buttons use one combined file", async ()
   assert.match(src("src/rpc.js"), /apiTransactionsExportUnits\(\[t, from, to, units\]\)/);
   const main = src("public/js/main.js");
   assert.match(main, /run\('apiTransactionsExport',S\.token,code,from,to\)/);
-  assert.match(main, /run\('apiTransactionsExportUnits',S\.token,r\[0\],r\[1\],rows\.map/);
+  assert.match(main, /run\('apiTransactionsExportUnits',S\.token,r\[0\],r\[1\],codes\)/);
   assert.match(main, /\['SUMMARY','DETAIL SS6','DETAIL SAP'\]\.forEach/);
   assert.match(main, /txXls\(u\.c,dayKey\(1\),dayKey\(S\.N\)\)/);   // whole month from the unit window
   assert.match(main, /txXls\(code,dayKey\(k\),dayKey\(k\)\)/);       // one day from the Transaksi box
   assert.match(main, /\$\('#unXlsAll'\)\.onclick=txXlsUnits/);       // the Daftar unit Export on Presisi per unit
+  assert.match(main, /\$\('#ppXls'\)\.onclick=txXlsPP/);             // Berita Acara > Presisi pengeluaran SAP SS6 (unit)
+  assert.match(main, /class="card pp-rep" data-noxp/);
   assert.match(main, /id="unXlsAll"/); assert.match(main, /class="btn ghost sm xp" id="unXlsAll"/);   // .xp: no extra single-sheet Export
   assert.match(main, /c\.hasAttribute\('data-noxp'\)/);
 });

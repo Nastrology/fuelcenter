@@ -79,3 +79,9 @@ test("fuel-web patch #25 targets the live build 9ea14c9ef877 and makes the photo
   assert.match(py, /foto:fcTP\?"":"Ambil foto flowmeter akhir"/);
   assert.match(py, /fcTP\.path\),D\(!1\)/);
 });
+test("Form Non-PO: same wide layout as the other input forms", () => {
+  const m = read("../public/js/main.js");
+  const i = m.indexOf("modal(r.ID?'EDIT NON-PO':'FORM NON-PO'"), body = m.slice(i, m.indexOf("var jenis=function()", i));
+  assert.match(body, /classList\.add\('m-lg'\)/);
+  assert.match(body, /<div class="tf-g3">'\+\s*fldH\('nBA'/);
+});

@@ -2071,20 +2071,20 @@ function nonpoForm(r){
       '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber PASOK',[['BIB','BIB (luar)'],['UNIT','Unit (pengurasan)']],r.SUMBER||'BIB')+'</div>'+
       '<div class="mt hidden" id="nUnitW"><div class="field"><label>Unit sumber (pengurasan)</label><input id="nUnit" list="npUnits" placeholder="ketik kode unit…" value="'+esc(fv(r.UNIT_SUMBER))+'"><datalist id="npUnits"></datalist></div></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Jalur &amp; flowmeter (opsional)</div>'+
-      '<div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div>'+
+      '<div class="tf-g2"><div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div></div>'+
       '<div class="tf-g3 mt" id="nFlowRow"><div class="field"><label>Flow awal</label><input id="nFA" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AWAL))+'"></div>'+
       '<div class="field"><label>Flow akhir</label><input id="nFE" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AKHIR))+'"></div>'+
       '<div class="tf-qty" id="nQbox"><small>Qty flow</small><b id="nQ">-</b><span>liter</span></div></div><div id="nFl"></div>'+
       '<div class="tf-g2 mt hidden" id="nQtyRow">'+fldH('nQty','Qty (liter)',r.QTY,{num:1,ph:'isi liter bila tanpa jalur'})+'</div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Dokumen &amp; alasan</div><div class="tf-g2">'+
-      fldH('nBA','No. BA (Berita Acara)',r.NO_DOKUMEN,{ph:'wajib untuk PASOK'})+fldH('nAlasan','Alasan',r.ALASAN,{ph:'wajib, contoh: pasok darurat tanpa PO'})+'</div>'+
-      '<div class="mt">'+fldH('nKet','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div></div>'+
+    '<div class="tf-sec"><div class="tf-lb">Dokumen &amp; alasan</div><div class="tf-g3">'+
+      fldH('nBA','No. BA (Berita Acara)',r.NO_DOKUMEN,{ph:'wajib untuk PASOK'})+fldH('nAlasan','Alasan',r.ALASAN,{ph:'wajib, contoh: pasok darurat tanpa PO'})+
+      fldH('nKet','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Foto (opsional)</div><div class="tf-g2">'+
       [1,2].map(function(sl){ return '<div class="field"><label>Foto '+sl+'</label><div class="u-row">'+
         '<label class="btn ghost sm u-m0 u-ptr">Ambil / pilih<input type="file" accept="image/*" capture="environment" hidden id="nPh'+sl+'"></label>'+
         '<button type="button" class="btn ghost sm hidden" id="nPv'+sl+'">Lihat</button><span class="mu" id="nPs'+sl+'"></span></div></div>'; }).join('')+'</div></div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="nSave">Simpan</button>');
-  $('#modalRoot .modal').classList.add('m-sm');
+  $('#modalRoot .modal').classList.add('m-lg');   // same width as the other input forms (Transfer, Penerimaan, Fuel Truck); grids fold on small screens
   var jenis=function(){ return $('#nJenis').value; };
   var sumber=function(){ return $('#nSumber').value; };
   var unitsLoaded=false;

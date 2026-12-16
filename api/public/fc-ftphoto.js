@@ -115,3 +115,41 @@ function FCftPhotoFail(M, e) {
   b.textContent = 'Angka sudah tersimpan, tetapi foto GAGAL diunggah (' + e.message + '). Cek sinyal lalu tekan Simpan lagi.';
   try { b.scrollIntoView({ block: 'nearest' }); } catch (x) {}
 }
+
+/* ---- Foto flowmeter akhir on the web Form Transfer (optional on the web; the field app sends it with the transfer).
+ * Same compression as the FT report; the photo is uploaded to POST /api/transfer-photo/:id after the transfer is saved. ---- */
+var TRPH = null, TRPH_BUSY = 0;   // pending photo (base64) of the open transfer form
+function FCtrfPhotoHtml() {
+  return '<div class="field mt"><label>Foto flowmeter akhir</label><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+    '<label class="btn ghost sm" style="margin:0;cursor:pointer">Ambil / pilih<input type="file" accept="image/*" capture="environment" hidden id="tPh"></label>' +
+    '<button type="button" class="btn ghost sm hidden" id="tPv">Lihat</button><span class="mu" id="tPs"></span></div></div>';
+}
+function FCtrfPhotoBind(M, r) {
+  TRPH = null; TRPH_BUSY = 0;
+  var inp = M.querySelector('#tPh'), pv = M.querySelector('#tPv'), st = M.querySelector('#tPs');
+  if (!inp) return;
+  var mark = function (t) { if (st) st.textContent = t; };
+  if (r && r.FOTO_ADA) { mark('Sudah ada foto'); pv.classList.remove('hidden'); }
+  inp.onchange = function () {
+    var f = inp.files && inp.files[0]; if (!f) return;
+    inp.value = '';                                            // the same file can be picked again
+    mark('Memproses…'); TRPH_BUSY++;
+    FCphotoCompress(f).then(function (b64) { TRPH = b64; mark('Siap diunggah (' + Math.round(b64.length * 0.75 / 1024) + ' KB)'); pv.classList.remove('hidden'); })
+      .catch(function (e) { mark('⚠ ' + e.message); })
+      .then(function () { TRPH_BUSY = Math.max(0, TRPH_BUSY - 1); });
+  };
+  pv.onclick = function () {
+    if (TRPH) return FCftPhotoShow('data:image/jpeg;base64,' + TRPH);
+    if (r && r.ID) fetch('/api/transfer-photo/' + r.ID, { headers: { authorization: 'Bearer ' + S.token } })
+      .then(function (x) { if (!x.ok) throw new Error('Foto tidak bisa dimuat'); return x.blob(); })
+      .then(function (b) { FCftPhotoShow(URL.createObjectURL(b)); }).catch(function (e) { toast(e.message); });
+  };
+}
+function FCtrfPhotoBusy() { return TRPH_BUSY > 0; }
+/* Upload the pending photo to the saved transfer. Resolves true when a photo was uploaded, false when none was pending. */
+function FCtrfPhotoUpload(id) {
+  var b64 = TRPH; if (!b64 || !id) return Promise.resolve(false);
+  return fetch('/api/transfer-photo/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: b64 }) })
+    .then(function (x) { if (!x.ok) return x.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || ('HTTP ' + x.status)); }); })
+    .then(function () { if (TRPH === b64) TRPH = null; return true; });
+}

@@ -13,6 +13,7 @@ import { settingRouter } from "./setting.js";
 import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
 import { ftPhotoRouter } from "./ftphoto.js";
+import { trfPhotoRouter } from "./trfphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
 import { dbviewRouter } from "./dbview.js";
 import { clientIp, rangeError, blockReceivingMode } from "./util.js";
@@ -104,6 +105,7 @@ const BIG_ROUTES = [
   ["/api/presisi/hm/upload", "2mb"],                                         // HM snapshot rows (single POST)
   ["/api/presisi/master/upload", "2mb"],                                   // master unit rows (single POST, dry-run + save)
   ["/api/ft-photo/:id/:slot", "9mb"],                                         // 6 MB JPEG as base64
+  ["/api/transfer-photo/:id", "9mb"],                                         // foto flowmeter akhir transfer (JPEG base64)
   ["/api/ba/docs", "6mb"], ["/api/ba/units", "2mb"], ["/api/ba/units/check", "2mb"], ["/api/ba/data", "2mb"],
   ["/api/fuel/:table", "2mb"],                                                // bulk save, up to 500 records
   ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
@@ -332,6 +334,7 @@ app.use("/api/ba", baRouter({ pool, auth, wrap }));
 app.use("/api/setting", settingRouter({ pool, auth, wrap }));
 app.use("/api/review", reviewRouter({ pool, auth, wrap }));
 app.use("/api/ft-photo", ftPhotoRouter({ pool, auth, wrap }));
+app.use("/api/transfer-photo", trfPhotoRouter({ pool, auth, wrap }));
 app.use("/api/dbview", dbviewRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));

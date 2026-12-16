@@ -47,7 +47,8 @@ export function toSheet(table, row) {
     o[key] = val;
   }
   if (row.id !== undefined) o.ID = row.id;
-  if (table === "TRANSFER") { o.JAM = row.waktu_input ? fmtTs(row.waktu_input).slice(11, 16) : ""; o.WAKTU_INPUT = row.waktu_input ? fmtTs(row.waktu_input) : ""; }
+  if (table === "TRANSFER") { o.JAM = row.waktu_input ? fmtTs(row.waktu_input).slice(11, 16) : ""; o.WAKTU_INPUT = row.waktu_input ? fmtTs(row.waktu_input) : "";
+    delete o.FOTO_AKHIR; o.FOTO_ADA = !!row.foto_akhir; }   // the server path of the photo never leaves the API, only whether there is one
   if (table === "PENERIMAAN") { o.QTY_DO = o.KAPASITAS; o.NO_LAMBUNG = row.no_lambung || ""; o.NOPOL = row.nopol || ""; o.DEV_DO = row.dev_do === null ? "" : row.dev_do; }
   if (table === "STORAGE") { o.ID = row.kode; o.KETERANGAN = row.keterangan || ""; }
   return o;

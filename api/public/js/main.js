@@ -2301,10 +2301,10 @@ function trfForm(r){
     '<div class="tf-sec"><div class="tf-lb">Flowmeter</div><div class="tf-g3">'+
       '<div class="field"><label>Start flow</label><input id="tS" inputmode="decimal" placeholder="0" value="'+esc(fv(r.START_FLOW))+'"></div>'+
       '<div class="field"><label>End flow</label><input id="tE" inputmode="decimal" placeholder="0" value="'+esc(fv(r.END_FLOW))+'"></div>'+
-      '<div class="tf-qty" id="tQbox"><small>Qty flow</small><b id="tQ">-</b><span>liter</span></div></div><div id="tFl"></div></div>'+
+      '<div class="tf-qty" id="tQbox"><small>Qty flow</small><b id="tQ">-</b><span>liter</span></div></div><div id="tFl"></div>'+FCtrfPhotoHtml()+'</div>'+
     '<div class="tf-sec" id="tSnd"><div class="tf-lb">Sounding FT <span id="tSndFt"></span></div>'+
-      '<div class="tf-g2">'+fldH('tSA','Sounding awal (cm)',r.SND_AWAL,{num:1,ph:'sebelum isi'})+fldH('tQA','Stock awal (L)',r.QTY_AWAL,{num:1,ph:'0'})+'</div>'+
-      '<div class="tf-g2 mt">'+fldH('tSB','Sounding akhir (cm)',r.SND_AKHIR,{num:1,ph:'sesudah isi'})+fldH('tQB','Stock akhir (L)',r.QTY_AKHIR,{num:1,ph:'0'})+'</div>'+
+      '<div class="tf-g4">'+fldH('tSA','Sounding awal (cm)',r.SND_AWAL,{num:1,ph:'sebelum isi'})+fldH('tQA','Stock awal (L)',r.QTY_AWAL,{num:1,ph:'0'})+
+        fldH('tSB','Sounding akhir (cm)',r.SND_AKHIR,{num:1,ph:'sesudah isi'})+fldH('tQB','Stock akhir (L)',r.QTY_AKHIR,{num:1,ph:'0'})+'</div>'+
       '<div class="tf-sum"><div><small>Stock awal + flow</small><b id="tExp">-</b></div><div><small>Stock akhir</small><b id="tAct">-</b></div><div><small>Deviasi</small><b id="tDev">-</b></div></div></div>'+
     '<div class="apr hidden" id="tApr"><div class="an-h">APPROVAL GL <span>Deviasi transfer di atas 0,30%, wajib approval GL</span></div><div class="tf-g2">'+
       '<div class="field"><label for="tGL">GL yang approve</label><select id="tGL"><option value="">— pilih GL —</option>'+gl.map(function(g){return '<option value="'+esc(g.nama)+'"'+(g.nama===r.APPROVAL_GL?' selected':'')+'>'+esc(g.nama)+(g.jabatan?' · '+esc(g.jabatan):'')+'</option>';}).join('')+
@@ -2312,7 +2312,7 @@ function trfForm(r){
       fldH('tAL','Alasan',r.ALASAN_GL,{ph:'ketik alasan deviasi'})+'</div></div>'+
     '<div class="tf-sec"><div class="field"><label>Keterangan</label><input id="tK" placeholder="opsional" value="'+esc(fv(r.KETERANGAN))+'"></div></div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span>'+(r.ID?'':'<button class="btn ghost" id="tSave2">Simpan &amp; isi lagi</button>')+'<button class="btn" id="tSave">Simpan</button>');
-  $('#modalRoot .modal').classList.add('m-sm');
+  $('#modalRoot .modal').classList.add('m-lg'); FCtrfPhotoBind($('#modalRoot'),r);   // same width as Form Penerimaan / Fuel Truck; grids fold on small screens
   $('#modalRoot').querySelectorAll('.seg').forEach(function(sg){sg.onclick=function(e){var bt=e.target.closest('button'); if(!bt) return; sg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===bt);});};});
   var segV=function(id){var x=$('#'+id+' .on'); return x?x.dataset.v:'1';};
   var isFt=function(c){ return !!c && !/^FS/i.test(c); }, curT=null;
@@ -2343,9 +2343,13 @@ function trfForm(r){
     Object.assign(rec,fl.get());
     if(red&&!rec.APPROVAL_GL){toast('Deviasi di atas 0,30%: pilih GL yang approve',3500); $('#tGL').focus(); return;}
     if(red&&!rec.ALASAN_GL){toast('Isi alasan deviasi',3000); $('#tAL').focus(); return;}
+    if(FCtrfPhotoBusy()){toast('Foto flowmeter akhir masih diproses, tunggu sebentar'); return;}
     F.trfShift=rec.SHIFT; F.trfP=rec.PENGISIAN; F.trfFrom=rec.DARI; F.trfLastDay=rec.TANGGAL;
     loading(true,'Menyimpan transfer…');
-    run('apiFuelSave',S.token,'TRANSFER',rec).then(function(sv){ var s0=sv&&sv[0]; if(s0){ rec.TANGGAL=s0.TANGGAL||rec.TANGGAL; rec.DARI=s0.DARI||rec.DARI; rec.KE=s0.KE||rec.KE; } loading(false); toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan');
+    run('apiFuelSave',S.token,'TRANSFER',rec).then(function(sv){ var s0=sv&&sv[0]; if(s0){ rec.TANGGAL=s0.TANGGAL||rec.TANGGAL; rec.DARI=s0.DARI||rec.DARI; rec.KE=s0.KE||rec.KE; }
+      return FCtrfPhotoUpload((s0&&s0.ID)||r.ID).then(function(){return null;},function(e){return e;}); }).then(function(perr){ loading(false);
+      if(perr) toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan, tetapi foto flowmeter akhir GAGAL diunggah: '+perr.message+' (buka lagi lewat Edit untuk mengulang)',8000);
+      else toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan');
       var rg=F.trfRng||[fuToday(),fuToday()]; if(rec.TANGGAL<rg[0]||rec.TANGGAL>rg[1]) F.trfRng=[rec.TANGGAL,rec.TANGGAL];
       if(S.mode==='TRANSFER') F.mtDay=rec.TANGGAL;
       pgTrf(); if(again) trfForm({TANGGAL:rec.TANGGAL,SHIFT:rec.SHIFT,PENGISIAN:rec.PENGISIAN,DARI:rec.DARI}); else closeModal(); }).catch(fail); };

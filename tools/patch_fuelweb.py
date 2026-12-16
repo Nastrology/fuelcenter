@@ -13,6 +13,8 @@ THREE sources are supported, detected from app.js / index.html:
   It does NOT re-apply #0-#21.
 - V92B2: the live build 92b2a0d97a52 (the VDC83 output). Applies ONLY patch #23 (stop the direct SS6 refuel
   submit while BBM is held). It does NOT re-apply #0-#22.
+- V9EA14: the live build 9ea14c9ef877 (already contains #0-#24, the Penerimaan tab hidden). Applies ONLY patch #25
+  (photo of the flowmeter akhir on the Transfer tab). It does NOT re-apply #0-#24.
 Every replacement must match exactly once, else nothing is written. The input dir is never modified.
 
 Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
@@ -68,7 +70,8 @@ V96 = 'Kn="9.6"' in s and 'fc-build" content="e84b7d635e37"' in idx
 V3A72 = 'Kn="9.6"' in s and 'fc-build" content="3a723d1cccac"' in idx
 VDC83 = 'Kn="9.6"' in s and 'fc-build" content="dc837cc94c66"' in idx
 V92B2 = 'Kn="9.6"' in s and 'fc-build" content="92b2a0d97a52"' in idx
-assert VENDOR or V96 or V3A72 or VDC83 or V92B2, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52"
+V9EA14 = 'Kn="9.6"' in s and 'fc-build" content="9ea14c9ef877"' in idx
+assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 9ea14c9ef877"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -288,6 +291,32 @@ elif VDC83:
     irep('sw.js?v=dc837cc94c66', f'sw.js?v={BUILD}')
     irep('fc-build" content="dc837cc94c66"', f'fc-build" content="{BUILD}"')
     irep("var B='dc837cc94c66'", f"var B='{BUILD}'")
+elif V9EA14:
+    # ---- V9EA14: photo of the flowmeter akhir on the Transfer tab (patch #25) ----
+    # Source is the live 9ea14c9ef877 build. The Transfer tab (Dp) gets the same photo button / preview / camera as the
+    # FM tab (Fp: Ne + photoBtn style tC, W4 preview, U4 camera, eC permission). The photo is required, like on the FM tab.
+    # Ic("transfer", record, photo.path) makes it a photo event: Ut() sends it alone with photoB64 through the photo loop,
+    # and the server (sync.js applyTransfer) stores it in transfers.foto_akhir. Older servers ignore the photo.
+    rep('[oe,Z]=(0,z.useState)("tandon"),de=async()=>{g(!0);try{await fr(!0)}',
+        '[oe,Z]=(0,z.useState)("tandon"),[fcTP,fcTPset]=(0,z.useState)(null),[fcTS,fcTSset]=(0,z.useState)(!1),fcTo=ve(tC),'
+        'fcTM=async()=>{ir.dismiss(),await eC()?fcTSset(!0):k({kind:"bad",text:"Izin kamera ditolak. Izinkan kamera di pengaturan HP."})},'
+        'de=async()=>{g(!0);try{await fr(!0)}')
+    rep(':ce<=J?"Harus lebih besar dari FM awal ("+ee(J)+")":"",teraAwal:',
+        ':ce<=J?"Harus lebih besar dari FM awal ("+ee(J)+")":"",foto:fcTP?"":"Ambil foto flowmeter akhir",teraAwal:')
+    rep('akurasi:te?te.acc:""}),D(!1),_(!1),k({kind:"ok",title:"Transfer tersimpan"',
+        'akurasi:te?te.acc:""},fcTP.path),D(!1),_(!1),fcTPset(null),k({kind:"ok",title:"Transfer tersimpan"')
+    rep(r'z.default.createElement(cn,{label:"2 \xB7 Flowmeter akhir",unit:"L",icon:"counter",value:f,onChange:b,error:v?Ae.fmAkhir:"",onFocus:()=>A.scrollTo("fm",120)}),',
+        r'z.default.createElement(cn,{label:"2 \xB7 Flowmeter akhir",unit:"L",icon:"counter",value:f,onChange:b,error:v?Ae.fmAkhir:"",onFocus:()=>A.scrollTo("fm",120)}),'
+        r'fcTP?z.default.createElement(W4,{path:fcTP.path,onRetake:fcTM}):z.default.createElement(Ne,{onPress:fcTM,style:[fcTo.photoBtn,v&&!fcTP&&{borderColor:r.bad}]},'
+        r'z.default.createElement(ye,{name:"camera-plus-outline",size:42,color:r.primary}),z.default.createElement(P,{style:fcTo.photoText},"Ambil foto flowmeter akhir"),'
+        r'z.default.createElement(P,{style:n.small},"Wajib \xB7 foto dikecilkan otomatis agar hemat kuota")),')
+    rep('style:{flex:1.6}}))))))}function L3(',
+        'style:{flex:1.6}}))))),z.default.createElement(U4,{visible:fcTS,title:"Foto flowmeter akhir "+e.profile.ft,onClose:()=>fcTSset(!1),onDone:te=>{fcTSset(!1),fcTPset(te)}}))}function L3(')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    irep('app.js?v=9ea14c9ef877', f'app.js?v={BUILD}')
+    irep('sw.js?v=9ea14c9ef877', f'sw.js?v={BUILD}')
+    irep('fc-build" content="9ea14c9ef877"', f'fc-build" content="{BUILD}"')
+    irep("var B='9ea14c9ef877'", f"var B='{BUILD}'")
 else:
     # ---- V92B2: stop the direct SS6 refuel submit while BBM is held (patch #23) ----
     # Source is the live 92b2a0d97a52 build (already contains #0-#22). Only the refuel submit is gated:

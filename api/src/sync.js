@@ -187,6 +187,7 @@ async function applyTransfer(client, rec, ctx) {
   if ((sa !== null || sb !== null) && tera === ke) snd = { a: sa, qa: numOrNull(rec.teraAwalL, "Liter awal", R.LITER), b: sb, qb: numOrNull(rec.teraAkhirL, "Liter akhir", R.LITER) };
   else if (sa !== null || sb !== null) notes.push(`sounding tandon ${tera || dari}: ${sa ?? "-"} -> ${sb ?? "-"} cm`);
   const [lat, lon, akurasi] = gps(rec);
+  const photo = checkPhoto(ctx.photoB64);                 // foto flowmeter akhir (aplikasi baru); rusak = Bad sebelum apa pun ditulis
   const ket = ["[APK" + (rec.appVersion ? " v" + str(rec.appVersion) : "") + "]"].concat(notes.length ? [notes.join("; ")] : []).join(" ");
   // db/020 retired the DB unique index so spreadsheet upload can replace by its new key;
   // field sync keeps the old duplicate rule here, under the same transfers advisory lock.
@@ -206,7 +207,10 @@ async function applyTransfer(client, rec, ctx) {
     throw e;
   }
   if (!row) return `record ${id} sudah tersimpan sebelumnya (dikirim ulang), tidak diubah`;
-  await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'TAMBAH','transfers',$2,$3)", [ctx.user.id, row.id, { via: "APK", eid: ctx.eid }]);
+  // the photo is written only now that the row is ours (same rule as applyFm); older app versions send none
+  const foto = photo ? await writePhotoOnce(path.join("transfer", photoDir(when.tanggal)), safeId(id), ctx.eid, photo) : null;
+  if (foto) await client.query("UPDATE transfers SET foto_akhir=$2 WHERE id=$1", [row.id, foto]);
+  await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'TAMBAH','transfers',$2,$3)", [ctx.user.id, row.id, { via: "APK", eid: ctx.eid, ...(foto ? { foto } : {}) }]);
   return notes.join("; ") || null;
 }
 

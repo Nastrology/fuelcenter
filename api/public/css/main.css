@@ -538,3 +538,4 @@ body.tv-on{overflow:hidden}
 .tv-k span{font-size:13px;color:#5B6B82}
 .tv-btn svg{vertical-align:-3px}
 
+.tg-rk{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.tg-rk>.card{margin:0}@media (max-width:760px){.tg-rk{grid-template-columns:1fr}}

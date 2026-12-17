@@ -407,8 +407,11 @@ test("jalur DB: maintank aktif lokal, dashCfg validity, appCfg, baris periode", 
       if (sql.includes("SELECT kode FROM storages WHERE jenis='MAINTANK' ORDER")) {
         return { rows: [{ kode: "FS11" }, { kode: "FS12" }, { kode: "FS13" }] }; // dashCfg: semua maintank
       }
-      if (sql.includes("storage = ANY")) {
-        return { rows: [{ storage: "FS11", tanggal: "2026-12-13", shift: 1, qty_flow: 1000 }] };
+      if (sql.includes("FROM receivings") && !sql.includes("purchase_orders")) {   // semua tandon periode; masuk per tangki disaring di kode, rekap memakai semua
+        return { rows: [
+          { storage: "FS11", tanggal: "2026-12-13", shift: 1, qty_flow: 1000, transportir: "PPN", jalur: "Jalur 1" },
+          { storage: "FS99", tanggal: "2026-12-13", shift: 1, qty_flow: 300, transportir: "PPI", jalur: "Jalur 2" },
+        ] };
       }
       if (sql.includes("jenis='PASOK'")) {
         return { rows: [{ ke: "FS11", tanggal: "2026-12-13", shift: 1, qty: 200 }] };
@@ -454,4 +457,6 @@ test("jalur DB: maintank aktif lokal, dashCfg validity, appCfg, baris periode", 
   const t12 = tank(out, "FS12");
   assert.deepEqual([t12.stockAcuan, t12.kapasitas, t12.kapasitasResmi, t12.sisaKosong], [8000, null, false, null]);
   assert.ok(queries.some((q) => q.sql.includes("jenis='MAINTANK' AND aktif")));
+  assert.deepEqual(out.penerimaan.total, { volume: 1300, ritase: 2 });
+  assert.deepEqual(out.penerimaan.perJalur.map((x) => x.label), ["JALUR 1", "JALUR 2"]);
 });

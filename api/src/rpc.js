@@ -136,6 +136,9 @@ const H = {
   async apiDailyMirror([t, day]) { return api("GET", `/api/reports/daily-mirror${qs({ day })}`, t); },
   async apiRecvDash([t, f]) { return api("GET", `/api/reports/penerimaan${qs(f || {})}`, t); },
   async apiTangkiDash([t, f]) { return api("GET", `/api/reports/tangki${qs(f || {})}`, t); },
+  async apiRecvSap([t, from, to]) { return api("GET", `/api/reports/penerimaan-sap${qs({ from, to })}`, t); },
+  async apiClosingInfo([t]) { return api("GET", "/api/closing", t); },
+  async apiClosingSave([t, rec]) { return api("POST", "/api/closing", t, rec || {}); },
 
   // presisi + dashboard
   async apiMonthData([t, month]) {

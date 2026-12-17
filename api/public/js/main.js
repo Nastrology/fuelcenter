@@ -1796,11 +1796,12 @@ function pgRecv(){
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     '<div class="kpis k3" id="rvKpi"></div>'+
-    '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
+    '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',(recvStaff()?'<button type="button" class="btn ghost sm xp" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Rekap SAP (GR)</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
   $('#rvA').onchange=ch; $('#rvB').onchange=ch;
   $('#rvAdd').onclick=function(){ recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
+  if($('#rvSap')) $('#rvSap').onclick=recvSapXls;
   var v=function(x,d){ return x===''||x==null?'<span class="mu">-</span>':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
   var draw=function(){
     var q=(F.recvQ||'').trim().toUpperCase();
@@ -1818,7 +1819,7 @@ function pgRecv(){
         '<td class="c">'+esc(r.JALUR||'-')+'</td><td class="c"><b>'+esc(r.STORAGE)+'</b></td><td class="c mono">'+esc(r.JAM_START||'-')+'–'+esc(r.JAM_STOP||'-')+'</td>'+
         '<td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+fn0(qf)+'</b></td><td class="r num">'+fn0(vt==null?'':Math.round(vt))+'</td>'+
         '<td class="r">'+fdev(da==null?'':Math.round(da))+'</td><td class="c">'+pc(lp)+'</td><td class="r">'+fdev(dd==null?'':dd)+'</td><td class="c">'+pc(dp)+'</td>'+
-        '<td>'+(r.APPROVAL_GL?'<span class="chip warn" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'<span class="mu">-</span>')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td><td class="c nowrap"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td></tr>';}).join('');
+        '<td>'+(r.APPROVAL_GL?'<span class="chip warn" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'<span class="mu">-</span>')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td><td class="c nowrap">'+(recvStaff()?'<button class="btn ghost sm" data-b="'+i+'" title="Bukti penerimaan / BA">Bukti</button> ':'')+'<button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td></tr>';}).join('');
     $('#rvTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>Driver</th><th>No lambung</th><th>No polisi</th><th>No dokumen</th><th>No PO</th><th>Kapasitas</th><th>T2 D / B</th><th>Tera site D / B</th><th>Selisih (cm)</th><th>Visual</th><th>Density</th><th>Temp</th><th>Blend</th><th>Jalur</th><th>Tandon</th><th>Jam</th><th>Flow awal</th><th>Flow akhir</th><th>Qty flow</th><th>Vol. tera</th><th>Dev. actual</th><th>Lost %</th><th>Dev. DO</th><th>Dev. DO %</th><th>Approval GL</th><th>Keterangan</th><th>Input oleh</th><th></th></tr></thead><tbody>'+
       (h||'<tr><td colspan="31" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
     tcOpt($('#rvTbl table'),[3,4,5,7,8,9,10,11,12,13,14,18,19,20,25,26,28,29]);
@@ -1827,12 +1828,78 @@ function pgRecv(){
       kpiU('Deviasi rata-rata',avg==null?'-':fpct(avg),'',(T.f?dev(Math.round(T.a))+' L · ':'')+'batas 0,30%',avg!=null&&Math.abs(avg)>DEV_LIM?'bad':'')+
       kpiU('DO lewat batas',n0(T.red),'DO',T.red?'dev. actual di atas 0,30%':'semua dev. actual dalam batas 0,30%',T.red?'bad':'ok');
     $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'');
+    $('#rvTbl').querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){recvBukti(F.recvView[+b.dataset.b]);};});
     $('#rvTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){recvForm(F.recvView[+b.dataset.e]);};});
     $('#rvTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('PENERIMAAN',F.recvView[+b.dataset.d].ID,pgRecv);});
   };
   $('#rvQ').oninput=function(){F.recvQ=this.value; draw();};
   Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),loadUnits().catch(function(){return [];})]).then(function(x){ var rows=x[0];
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.JAM_START).localeCompare(String(a.JAM_START));}); F.recvRows=rows; draw(); }).catch(fail);
+}
+/* ---- ADMIN: rekap penerimaan format SAP (GR 101) untuk ditempel di SAP. Server menyusun kolom (GET /api/reports/penerimaan-sap);
+   baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
+function recvStaff(){ return S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0; }
+function recvSapXls(){
+  var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim();
+  view.forEach(function(r){ keep[r.ID]=1; });
+  loading(true,'Menyiapkan rekap SAP…');
+  run('apiRecvSap',S.token,rg[0],rg[1]).then(function(r){
+    var head=r.rows[0], body=r.rows.slice(1).filter(function(_,i){ return !q||keep[r.ids[i]]; });
+    if(!body.length){ loading(false); toast('Tidak ada penerimaan di rentang ini.',4000); return; }
+    var aoa=[head].concat(body), ws=XLSX.utils.aoa_to_sheet(aoa), w=[];
+    aoa.forEach(function(row){ row.forEach(function(v,i){ var l=String(v==null?'':v).length; w[i]=Math.min(30,Math.max(w[i]||6,l+2)); }); });
+    ws['!cols']=w.map(function(x){return {wch:x};});
+    var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'GR SAP');
+    var nm=r.nama+(q?' (hasil cari)':'');
+    XLSX.writeFile(wb,nm+'.xlsx'); loading(false); toast('Rekap SAP: '+body.length+' penerimaan · '+nm+'.xlsx',5000);
+  }).catch(fail);
+}
+/* ---- ADMIN: bukti penerimaan / berita acara penerimaan BBM per DO, A4 portrait dengan kop BA.
+   Nomor cetak dari penghitung cetak BA (apiBaNomor), kunci per penerimaan. */
+function recvBukti(r){
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+  w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan bukti penerimaan…</p>');
+  run('apiBaNomor',S.token,'BUKTI-PENERIMAAN|'+r.ID,r.TANGGAL,r.TANGGAL).then(function(x){
+    w.document.open(); w.document.write(recvBuktiHtml(r,x.n)); w.document.close();
+    setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
+  }).catch(function(e){ w.close(); fail(e); });
+}
+function recvBuktiHtml(r,n){
+  var c=recvCalc(r), B=bTxt(c), tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
+  var pick=function(a,b){ return a!==''&&a!=null?a:b; };
+  var qf=pick(r.QTY_FLOW,c.qty), vt=pick(r.VOL_TERA,c.vol), da=pick(r.DEV_ACT,c.devAct), dd=pick(r.DEV_DO,c.devDo), lp=pick(r.LOST_PCT,c.lost), dp=pick(r.DEV_DO_PCT,c.devDoP);
+  var L=function(v){ return v===''||v==null||!isFinite(v)?'-':n0(v)+' L'; }, D=function(v,d){ return v===''||v==null?'-':String(+(+v).toFixed(d)).replace('.',','); };
+  var P=function(v){ return v===''||v==null?'':' ('+fpct(v)+')'; };
+  var rows=[['Transportir',esc(r.TRANSPORTIR||'-')],['Driver',esc(r.DRIVER||'-')],['No polisi / lambung',esc(r.NOPOL||'-')+' / '+esc(r.NO_LAMBUNG||'-')],
+    ['No dokumen (DO)',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Qty DO',L(r.KAPASITAS)],
+    ['Tera T2 depan / belakang',D(r.T2_DEPAN,1)+' / '+D(r.T2_BELAKANG,1)+' cm'],['Tera site depan / belakang',D(r.TERA_DEPAN,1)+' / '+D(r.TERA_BELAKANG,1)+' cm'],
+    ['Visual',esc(r.VISUAL||'-')],['Density / temp',D(r.DENSITY,4)+' / '+D(r.TEMP,1)+' °C'+(B.t!=='-'?' · '+esc(B.t):'')],
+    ['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Jam bongkar',esc(r.JAM_START||'-')+' – '+esc(r.JAM_STOP||'-')],
+    ['Flowmeter awal / akhir',D(r.START_FLOW,2)+' / '+D(r.END_FLOW,2)],['<b>Qty diterima (flowmeter)</b>','<b>'+L(qf)+'</b>'],
+    ['Volume tera',L(vt==null||vt===''?'':Math.round(vt))],['Deviasi actual',L(da==null||da===''?'':Math.round(da))+P(lp)],['Deviasi DO',L(dd)+P(dp)],
+    ['Approval GL',esc(r.APPROVAL_GL||'-')+(r.CATATAN_APPROVAL?' · '+esc(r.CATATAN_APPROVAL):'')],['Keterangan',esc(r.KETERANGAN||'-')]];
+  var tbl='<table class="kv">'+rows.map(function(x){ return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</table>';
+  var body='<h1>BERITA ACARA PENERIMAAN BBM</h1><h2>NO DOKUMEN: '+esc(r.NO_DOKUMEN||'-')+'</h2>'+
+    '<p class="in">Pada hari '+BA_HARI[tg.getDay()]+', tanggal '+baTgl(tg)+', shift '+esc(r.SHIFT)+', telah dilakukan penerimaan BBM solar dengan rincian sebagai berikut:</p>'+tbl+
+    '<p>Demikian berita acara penerimaan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>'+
+    '<div class="dt-r">Tanah Bumbu, '+baTgl(tg)+'</div>'+
+    '<table class="sg"><tr><td>Diserahkan Oleh,</td><td>Diterima Oleh,</td><td>Diketahui Oleh,</td></tr><tr><td class="sp"></td><td class="sp"></td><td class="sp"></td></tr>'+
+    '<tr><td><div class="nm">'+esc(r.DRIVER||'')+'</div></td><td><div class="nm">'+esc(r.CREATED_BY||'')+'</div></td><td><div class="nm">'+esc(r.APPROVAL_GL||'')+'</div></td></tr>'+
+    '<tr><td>Driver '+esc(r.TRANSPORTIR||'')+'</td><td>Fuelman</td><td>Group Leader</td></tr></table>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>BA Penerimaan '+esc(String(r.NO_DOKUMEN||'').replace(/\//g,'-'))+'</title><style>'+
+    '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff}'+
+    '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
+    '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
+    '.bd{position:absolute;top:44mm;left:22mm;right:22mm;bottom:40mm}.nt{position:absolute;bottom:35mm;left:22mm;right:22mm;font-size:7pt;color:#777;display:flex;justify-content:space-between}'+
+    'h1{font-size:12pt;text-align:center;margin:0 auto;padding-bottom:3px;border-bottom:1.5px solid #111;display:table}h2{font-size:11pt;text-align:center;margin:6px 0 10px}'+
+    'p{line-height:1.4;text-align:justify;margin:6px 0}p.in{text-indent:10mm}'+
+    'table.kv{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 6px}table.kv td{border:1px solid #333;padding:1.6mm 3mm;vertical-align:top}table.kv td:first-child{width:62mm;background:#E8ECF1;font-weight:bold}'+
+    '.sg{width:100%;border-collapse:collapse}.sg td{text-align:center;width:33%;vertical-align:top;padding:1px 0}.sg .sp{height:20mm}.sg .nm{border-bottom:1px solid #111;margin:0 8mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    '.dt-r{text-align:right;margin:8px 0 2px}@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+    '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+    '<div class="nt"><span>PRINT-'+('00'+n).slice(-3)+' · '+esc(r.TANGGAL)+' shift '+esc(r.SHIFT)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+
+    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>';
 }
 function recvForm(r){
   var po=F.init.po, units=F.units||[];
@@ -2674,7 +2741,7 @@ function tgRenderBody(){
     kpiU('Sisa kosong sekarang',K.skN?n0(K.sk):'-',K.skN?'L':'',K.skN+' dari '+list.length+' maintank terhitung')+
     kpiU('Terisi total',K.kp?tgPct(K.sa/K.kp*100):'-','',K.kp?'stock acuan '+n0(K.sa)+' dari '+n0(K.kp)+' L':'kapasitas belum resmi')+
     kpiU('Perlu dicek',String(K.chk),'tangki',K.chk?'ada catatan sounding / kapasitas':'semua tangki tanpa catatan',K.chk?'warn':'ok')+'</div>';
-  body.innerHTML=kp+'<div class="sec-l">Posisi per maintank<small>masuk periode ini · sisa kosong saat ini</small></div>'+
+  body.innerHTML=kp+tgRecvBlock(D.penerimaan,tgPeriodeLabel(st))+'<div class="sec-l">Posisi per maintank<small>masuk periode ini · sisa kosong saat ini</small></div>'+
     '<div class="gauges">'+list.map(function(t){return tgCard(t,st);}).join('')+'</div>'+
     tgTable(list,st);
 }
@@ -2708,7 +2775,7 @@ function pgTangki(){
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
   $('#page').innerHTML=
     pageH('Dashboard Tangki','Masuk per maintank dan sisa kosong saat ini.',
-      '<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
+      (tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',
       presets:'<div class="seg rd-presets" role="group" aria-label="Preset rentang tanggal">'+presets.map(function(p){
         return '<button type="button" data-tg-preset="'+p[0]+'" class="'+(st.preset===p[0]?'on':'')+'" aria-pressed="'+(st.preset===p[0])+'">'+p[1]+'</button>';
@@ -2720,6 +2787,7 @@ function pgTangki(){
       metaId:'tgMeta'})+
     '<div id="tgBody"></div>';
   $('#tgReload').onclick=function(){ tgLoad(true); };
+  if($('#tgClose')) $('#tgClose').onclick=function(){ tgClosingForm(function(){ tgLoad(true); }); };
   $('#page').querySelectorAll('[data-tg-preset]').forEach(function(b){
     b.onclick=function(){
       var r=tgPresetRange(b.dataset.tgPreset);
@@ -2733,6 +2801,65 @@ function pgTangki(){
   $('#tgFrom').onchange=dateCh; $('#tgTo').onchange=dateCh;
   $('#tgShift').onchange=function(){ st.shift=this.value; TG.data=null; pgTangki(); };
   tgMeta(); tgRenderBody(); tgLoad(true);
+}
+
+/* ---- Rekap penerimaan periode (total, per transportir, per jalur) dari blok "penerimaan" GET /api/reports/tangki.
+   Semua tandon ikut (bukan hanya maintank aktif); volume = qty flow. Dipakai Dashboard Tangki dan halaman penerimaan lapangan. */
+function tgRecvList(title,list,tot){
+  var rows=(list||[]).map(function(x){ var p=tot.volume?x.volume/tot.volume*100:null;
+    return '<tr><td><b>'+esc(x.label)+'</b></td><td class="r num">'+n0(x.volume)+'</td><td class="r num">'+n0(x.ritase)+'</td><td class="r num">'+tgPct(p)+'</td></tr>'; }).join('');
+  return '<div class="card"><h3>'+esc(title)+'</h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>'+esc(title.replace(/^Per /,''))+'</th><th class="r">Volume (L)</th><th class="r">Ritase</th><th class="r">Porsi</th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="4" class="empty">Belum ada penerimaan</td></tr>')+'</tbody>'+
+    (rows?'<tfoot><tr><td>TOTAL</td><td class="r num">'+n0(tot.volume)+'</td><td class="r num">'+n0(tot.ritase)+'</td><td></td></tr></tfoot>':'')+'</table></div></div>';
+}
+function tgRecvBlock(P,label){
+  if(!P||!P.total) return '';
+  var T=P.total;
+  return '<div class="sec-l">Rekap penerimaan<small>'+esc(label)+' · semua tandon · volume qty flow</small></div>'+
+    '<div class="kpis k3">'+kpiU('Total penerimaan',n0(T.volume),'L',n0(T.ritase)+' ritase · '+esc(label))+
+      kpiU('Transportir',String((P.perTransportir||[]).length),'',(P.perTransportir||[]).slice(0,3).map(function(x){return esc(x.label)+' '+n0(x.volume)+' L';}).join(' · ')||'belum ada')+
+      kpiU('Jalur',String((P.perJalur||[]).length),'',(P.perJalur||[]).slice(0,3).map(function(x){return esc(x.label)+' '+n0(x.volume)+' L';}).join(' · ')||'belum ada')+'</div>'+
+    '<div class="tg-rk">'+tgRecvList('Per transportir',P.perTransportir,T)+tgRecvList('Per jalur',P.perJalur,T)+'</div>';
+}
+
+/* ---- Closing maintank: stok akhir shift (sounding) oleh penerima lapangan / ADMIN-SCM-GL Mode General.
+   POST /api/closing (fs_soundings, sama dengan Input sounding). Liter dihitung server dari tabel tera;
+   qty manual hanya dipakai bila tera belum ada. Penerima lapangan: shift sekarang atau shift sebelumnya saja. */
+function tgBolehClosing(){ return tgFieldReceiver()||(S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0); }
+function tgClosingForm(after){
+  loading(true,'Memuat closing maintank…');
+  run('apiClosingInfo',S.token).then(function(I){
+    loading(false);
+    var sl=[I.slots.now,I.slots.prev], mt=I.maintank||[];
+    if(!mt.length){ toast('Belum ada maintank aktif.',4000); return; }
+    var slLab=function(s,i){ return tgShortDate(s.tanggal)+' · shift '+s.shift+(i===0?' (sekarang)':' (sebelumnya)'); };
+    var done=(I.rows||[]).map(function(r){ return '<tr><td>'+esc(tgShortDate(r.tanggal))+' S'+esc(r.shift)+'</td><td><b>'+esc(r.storage)+'</b></td><td class="r num">'+String(r.sounding==null?'-':r.sounding).replace('.',',')+'</td><td class="r num">'+tgLit(r.qty)+'</td><td>'+esc(r.updated_by_name||r.created_by_name||'')+'</td></tr>'; }).join('');
+    modal('STOK MAINTANK AKHIR SHIFT',
+      '<div class="tf"><div class="tf-sec"><div class="tf-g2">'+
+        '<div class="field"><label for="clSl">Shift</label><select id="clSl">'+sl.map(function(s,i){return '<option value="'+i+'">'+esc(slLab(s,i))+'</option>';}).join('')+'</select></div>'+
+        '<div class="field"><label for="clMt">Maintank</label><select id="clMt">'+opt(mt,mt[0])+'</select></div></div></div>'+
+      '<div class="tf-sec"><div class="tf-lb">Sounding akhir shift</div><div class="tf-g3">'+fldH('clS','Sounding (cm)','',{num:1,ph:'0'})+fldH('clT','Temp (°C)',F.lastTemp||'',{num:1,ph:'31'})+fldH('clQ','Qty (L) manual','',{num:1,ph:'otomatis dari tera'})+'</div>'+
+        '<div class="hint">Liter dihitung otomatis dari tabel tera. Isi Qty manual hanya bila tabel tera maintank belum ada.</div></div>'+
+      '<div class="tf-sec">'+fldH('clK','Keterangan','',{ph:'opsional'})+'</div>'+
+      '<div class="tf-sec"><div class="tf-lb">Sudah diisi</div><div class="tbl-wrap"><table class="dense"><thead><tr><th>Shift</th><th>Maintank</th><th class="r">Sounding</th><th class="r">Qty</th><th>Oleh</th></tr></thead><tbody>'+
+        (done||'<tr><td colspan="5" class="empty">Belum ada closing di dua shift ini</td></tr>')+'</tbody></table></div></div></div>',
+      '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="clSave">Simpan</button>');
+    $('#modalRoot .modal').classList.add('m-sm');
+    var fill=function(){ var s=sl[+$('#clSl').value], m=$('#clMt').value, hit=(I.rows||[]).filter(function(r){return r.storage===m&&r.tanggal===s.tanggal&&Number(r.shift)===Number(s.shift);})[0];
+      $('#clS').value=hit&&hit.sounding!=null?hit.sounding:''; $('#clK').value=hit&&hit.keterangan?hit.keterangan:''; if(hit&&hit.temp!=null) $('#clT').value=hit.temp; $('#clQ').value=''; };
+    $('#clSl').onchange=fill; $('#clMt').onchange=fill; fill();
+    $('#clSave').onclick=function(){
+      var b=this, s=sl[+$('#clSl').value];
+      if(num($('#clS').value)===''){ toast('Isi sounding (cm).',3500); return; }
+      var rec={storage:$('#clMt').value,tanggal:s.tanggal,shift:s.shift,sounding:num($('#clS').value),temp:num($('#clT').value),qty:num($('#clQ').value),keterangan:$('#clK').value};
+      F.lastTemp=$('#clT').value; b.disabled=true;
+      run('apiClosingSave',S.token,rec).then(function(x){
+        closeModal();
+        toast('Closing '+rec.storage+' tersimpan: '+n0(x.saved.qty)+' L'+(x.qty_sumber==='manual'?' (manual)':'')+(x.selisih!=null?' · selisih buku '+(x.selisih>0?'+':'')+n0(x.selisih)+' L':''),6000);
+        if(after) after(x);
+      }).catch(function(e){ b.disabled=false; fail(e); });
+    };
+  }).catch(fail);
 }
 
 /* ================== DASHBOARD PENERIMAAN ==================

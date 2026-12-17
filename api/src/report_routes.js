@@ -7,6 +7,7 @@ import * as SLA from "./sla.js";
 import { buildMaster } from "./presisi_core.js";
 import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js";
 import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from "./tangki_dashboard.js";
+import { sapGrSheet, materialMap } from "./recv_sap.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
 const MAX_RANGE = 93;   // days per ft / flow request (the page asks month-to-date by default); every day is computed in memory
@@ -246,6 +247,29 @@ export function reportRouter({ pool, auth, wrap }) {
     const vErr = validateRecvDashQuery(req.query);
     if (vErr) return bad(res, vErr);
     res.json(await computeRecvDashboard(pool, req.query));
+  }));
+
+  /* ---------- Rekap penerimaan format SAP (GR 101): ADMIN/SCM/GL di Mode General ---------- */
+  r.get("/penerimaan-sap", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    if (!["ADMIN", "SCM", "GL"].includes(req.user.role)) return res.status(403).json({ error: "Rekap SAP hanya untuk ADMIN/SCM/GL." });
+    const { from, to } = req.query;
+    if (!isDate(from) || !isDate(to)) return bad(res, "from dan to (YYYY-MM-DD) wajib diisi");
+    const re = rangeError(from, to, 93);
+    if (re) return bad(res, re);
+    const rows = (await pool.query(
+      `SELECT r.id, to_char(r.tanggal,'YYYY-MM-DD') tanggal, r.shift, r.transportir, r.driver, r.no_dokumen, r.no_po, r.kapasitas::float kapasitas,
+              r.storage, r.jalur, to_char(r.jam_start,'HH24:MI') jam_start, to_char(r.jam_stop,'HH24:MI') jam_stop,
+              r.flow_awal::float flow_awal, r.flow_akhir::float flow_akhir, r.qty_flow::float qty_flow, r.approval_gl, t.nopol
+         FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id
+        WHERE r.deleted_at IS NULL AND r.tanggal BETWEEN $1 AND $2`, [from, to])).rows;
+    const mt = (await pool.query("SELECT upper(kode) k FROM storages WHERE jenis='MAINTANK'")).rows.map((x) => x.k);
+    const mat = (await pool.query(
+      `SELECT upper(trim(sloc)) sloc, trim(material) material, trim(plant) plant, count(*)::int n FROM sap_movements
+        WHERE upper(trim(coalesce(sloc,''))) = ANY($1::text[]) GROUP BY 1,2,3`, [mt])).rows;
+    const ids = rows.slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal) || (a.shift || 0) - (b.shift || 0) ||
+      String(a.jam_start || "").localeCompare(String(b.jam_start || "")) || String(a.no_dokumen || "").localeCompare(String(b.no_dokumen || ""))).map((x) => x.id);
+    res.json({ nama: `GR SAP penerimaan ${from} sd ${to}`, rows: sapGrSheet(rows, materialMap(mat)), ids });
   }));
 
   /* ---------- Dashboard Tangki Maintank: guard §3 plan dashboard-tangki ----------

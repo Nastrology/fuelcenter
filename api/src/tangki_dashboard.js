@@ -123,9 +123,38 @@ function resolveNow(opts) {
 }
 
 /**
+ * Rekap penerimaan periode (semua tandon, bukan hanya maintank aktif): total, per transportir, per jalur.
+ * Volume = qty_flow (NULL = ritase tetap dihitung, volume 0), sama dengan angka "Masuk". Baris terhapus tidak ikut.
+ * Transportir/jalur dirapikan (huruf besar, spasi tunggal) agar "ppn" dan "PPN " jadi satu baris; kosong = "(kosong)".
+ */
+export function rekapPenerimaan(rows, inPeriod = () => true) {
+  const total = { volume: 0, ritase: 0 };
+  const tr = new Map(), jl = new Map();
+  const key = (v) => String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim().toUpperCase() || "(kosong)";
+  const add = (m, k, q) => { const o = m.get(k) || { label: k, volume: 0, ritase: 0 }; o.volume += q; o.ritase += 1; m.set(k, o); };
+  for (const r of rows || []) {
+    if (r.deleted_at || !inPeriod(r.tanggal, r.shift)) continue;
+    const q = num(r.qty_flow);
+    total.volume += q; total.ritase += 1;
+    add(tr, key(r.transportir), q);
+    add(jl, key(r.jalur), q);
+  }
+  const sortV = (m) => [...m.values()].sort((a, b) => b.volume - a.volume || b.ritase - a.ritase || (a.label < b.label ? -1 : 1));
+  // jalur dibaca berurutan (Jalur 1, Jalur 2 ... Jalur 10), bukan menurut volume
+  const sortJ = (m) => [...m.values()].sort((a, b) => {
+    const na = /(\d+)/.exec(a.label), nb = /(\d+)/.exec(b.label);
+    if (a.label === "(kosong)" || b.label === "(kosong)") return a.label === "(kosong)" ? 1 : -1;
+    if (na && nb && +na[1] !== +nb[1]) return +na[1] - +nb[1];
+    return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+  });
+  return { total, perTransportir: sortV(tr), perJalur: sortJ(jl) };
+}
+
+/**
  * Agregasi murni (tanpa DB) agar semua aturan §1 bisa dites.
  * data: { maintank: [kode|{kode}], receivings, nonPo, ledgerInput,
- *         soundings?, openings?, cap, capResmi }
+ *         soundings?, openings?, cap, capResmi, receivingsAll? }
+ * receivingsAll: semua penerimaan periode (tandon apa pun) untuk blok rekap penerimaan; bawaan = receivings.
  * soundings/openings bawaan dari ledgerInput.snd/awal (sumber yang sama
  * dengan ledger, jadi dev dan sounding terpilih tidak bisa beda baris).
  * opts: { today?, now?, cfg? } — today/now bisa diinjeksi untuk tes WITA.
@@ -260,6 +289,7 @@ export function computeTangkiFromData(data, query, opts = {}) {
     slotSekarang,
     periode: { from, to, shift },
     tangki,
+    penerimaan: rekapPenerimaan(data.receivingsAll || data.receivings || [], inPeriod),
   };
 }
 
@@ -271,10 +301,10 @@ export async function computeTangkiDashboard(pool, query, opts = {}) {
     "SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif ORDER BY urut NULLS LAST, kode")).rows.map((r) => r.kode);
   const [recv, nonPo, D, cfg, app] = await Promise.all([
     pool.query(
-      `SELECT storage, to_char(tanggal,'YYYY-MM-DD') AS tanggal, shift, qty_flow::float AS qty_flow
+      `SELECT storage, to_char(tanggal,'YYYY-MM-DD') AS tanggal, shift, qty_flow::float AS qty_flow, transportir, jalur
        FROM receivings
-       WHERE deleted_at IS NULL AND tanggal BETWEEN $1 AND $2 AND storage = ANY($3::text[])`,
-      [query.from, query.to, codes]),
+       WHERE deleted_at IS NULL AND tanggal BETWEEN $1 AND $2`,
+      [query.from, query.to]),
     pool.query(
       `SELECT ke, to_char(tanggal,'YYYY-MM-DD') AS tanggal, shift, qty::float AS qty
        FROM non_po_movements
@@ -286,7 +316,8 @@ export async function computeTangkiDashboard(pool, query, opts = {}) {
   ]);
   return computeTangkiFromData({
     maintank: codes,
-    receivings: recv.rows,
+    receivings: recv.rows.filter((r) => codes.includes(r.storage)),
+    receivingsAll: recv.rows,
     nonPo: nonPo.rows,
     ledgerInput: D,
     cap: cfg.cap,

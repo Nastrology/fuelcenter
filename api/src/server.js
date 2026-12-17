@@ -6,6 +6,7 @@ import { fuelRouter, toLedgerInput, ledger } from "./fuel.js";
 import { unitsRouter, glRoute, canEnterReceiving } from "./receiving.js";
 import { appCfg } from "./appcfg.js";
 import { reportRouter } from "./report_routes.js";
+import { closingRouter } from "./closing.js";
 import { rpcRouter } from "./rpc.js";
 import { presisiRouter } from "./presisi.js";
 import { baRouter } from "./ba.js";
@@ -329,6 +330,7 @@ app.use("/sync", syncRouter({ pool }));
 // ---------- fuel input tables + stock ledger ----------
 app.use("/api/fuel", fuelRouter({ pool, auth, wrap }));
 app.use("/api/reports", reportRouter({ pool, auth, wrap }));
+app.use("/api/closing", closingRouter({ pool, auth, wrap }));
 app.use("/api/presisi", presisiRouter({ pool, auth, wrap }));
 app.use("/api/ba", baRouter({ pool, auth, wrap }));
 app.use("/api/setting", settingRouter({ pool, auth, wrap }));

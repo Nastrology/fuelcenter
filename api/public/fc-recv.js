@@ -82,9 +82,12 @@ function FCrecvNew() {
 /* ---------- the receiving page of a field receiver: new form + own recent receivings (no table, no edit/delete) ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = pageH('PENERIMAAN', 'Tanggal hari ini atau kemarin. Edit data lewat admin.', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>') +
-    '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>';
+  $('#page').innerHTML = pageH('PENERIMAAN', 'Tanggal hari ini atau kemarin. Edit data lewat admin.', '<button class="btn ghost" id="rvClose">Stok akhir shift</button> <button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>') +
+    '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>' +
+    '<div id="rvRekap"></div>';
   $('#rvAdd').onclick = FCrecvNew;
+  $('#rvClose').onclick = function () { tgClosingForm(); };
+  FCrecvRekap(t);
   $('#rvReload').onclick = function () { pgRecv(); };
   if (FCAUTO) { FCAUTO = false; setTimeout(FCrecvNew, 0); }
   var me = String(S.user.name), v = function (x) { return x === '' || x == null ? '-' : n0(x); };
@@ -101,6 +104,14 @@ function FCpgRecvField() {
         '<div class="mu">Qty flow ' + v(r.QTY_FLOW) + ' L · vol tera ' + v(r.VOL_TERA) + ' L · deviasi ' + (r.DEV_ACT === '' || r.DEV_ACT == null ? '-' : n0(r.DEV_ACT) + ' L (' + fpct(r.LOST_PCT) + ')') + '</div></div>';
     }).join('') : '<div class="empty">Belum ada penerimaan yang Anda input hari ini atau kemarin.</div>';
   }).catch(function (e) { var b = $('#rvMine'); if (b) b.innerHTML = '<div class="empty">Daftar tidak bisa dimuat: ' + esc(e.message) + '</div>'; });
+}
+
+/** rekap penerimaan hari ini (semua penerima, semua tandon): total, per transportir, per jalur. Sumber sama dengan Dashboard Tangki. */
+function FCrecvRekap(t) {
+  run('apiTangkiDash', S.token, { from: t, to: t, shift: '' }).then(function (d) {
+    var box = $('#rvRekap'); if (!box || S.page !== 'fu-recv') return;
+    box.innerHTML = tgRecvBlock(d && d.penerimaan, 'hari ini');
+  }).catch(function (e) { var box = $('#rvRekap'); if (box) box.innerHTML = '<div class="card"><div class="empty">Rekap penerimaan tidak bisa dimuat: ' + esc(e.message) + '</div></div>'; });
 }
 
 /* ---------- recvForm hooks (called by the page's receiving form) ---------- */

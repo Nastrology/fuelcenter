@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/ledger.test.js test/receiving.test.js test/reports.test.js test/presisi.test.js test/web_patch.test.js test/fc_admin.test.js test/fc_adminmenu.test.js test/sync.test.js test/ss6auth.test.js test/audit_fixes.test.js test/review.test.js test/hm.test.js test/sla.test.js test/nonpo.test.js test/master.test.js test/recv_dashboard.test.js test/tangki_dashboard.test.js test/recv_only_tangki.test.js test/bossfix.test.js test/transfer_upload.test.js test/page_assets.test.js test/nav_menu.test.js test/print_css.test.js test/wide_layout.test.js test/transfer_photo.test.js",
+    "test": "node --test test/ledger.test.js test/receiving.test.js test/reports.test.js test/presisi.test.js test/web_patch.test.js test/fc_admin.test.js test/fc_adminmenu.test.js test/sync.test.js test/ss6auth.test.js test/audit_fixes.test.js test/review.test.js test/hm.test.js test/sla.test.js test/nonpo.test.js test/master.test.js test/recv_dashboard.test.js test/tangki_dashboard.test.js test/recv_only_tangki.test.js test/bossfix.test.js test/transfer_upload.test.js test/page_assets.test.js test/nav_menu.test.js test/print_css.test.js test/wide_layout.test.js test/transfer_photo.test.js test/recv_rekap.test.js",
     "test:all": "bash ../tools/test_all.sh --e2e"
   },
   "dependencies": {

@@ -104,3 +104,25 @@ test("frontend: Ringkasan & Sounding hanya menu Mode Receiving", () => {
   assert.match(recvSrc, /run\('apiClosingInfo'/);
   assert.match(recvSrc, /run\('apiClosingSave', S\.token, rec\)/);
 });
+
+test("layout penerima lapangan: layout HP hanya di layar <=900px, komputer pakai sidebar", async () => {
+  const vm = await import("node:vm");
+  const mk = (narrow, user) => {
+    const cls = new Set();
+    const body = { classList: { toggle: (c, on) => { if (on === undefined ? !cls.has(c) : on) cls.add(c); else cls.delete(c); }, add: (c) => cls.add(c), contains: (c) => cls.has(c) } };
+    const ctx = { location: { search: "" }, document: { body, addEventListener() {} },
+      matchMedia: (q) => ({ matches: q === "(max-width:900px)" && narrow, addEventListener() {} }) };
+    ctx.window = ctx; ctx.S = { user, mode: user && user.mode };
+    vm.createContext(ctx); vm.runInContext(recvSrc, ctx);
+    ctx.FCbodyClasses();
+    return cls;
+  };
+  const field = { role: "FUELMAN", mode: "RECEIVING" };
+  assert.deepEqual([...mk(true, field)].sort(), ["md-field", "md-trf"]);
+  assert.deepEqual([...mk(false, field)], ["md-field"]);
+  assert.deepEqual([...mk(true, { role: "ADMIN", mode: "RECEIVING" })], []);
+  const css = fs.readFileSync(new URL("../public/css/theme.css", import.meta.url), "utf8");
+  assert.match(css, /body\.md-field\.md-trf main\{max-width:none\}/);
+  assert.match(css, /body:not\(\.md-trf\) \.seg\.rcv-tabs\{display:none!important\}/);
+  assert.match(recvSrc, /'<div class="snd-g">' \+ rows/);
+});

@@ -89,7 +89,8 @@ function enterApp(){
 }
 
 /* ---- mode login: GENERAL (semua), TRANSFER (HP, transfer saja), RECEIVING (Dashboard Tangki saja) ---- */
-var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki']};
+var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-rcv-sum','fu-rcv-snd']};
+var RCV_ONLY=['fu-rcv-sum','fu-rcv-snd'];   // menu khusus Mode Receiving: tidak dibuka di mode lain
 /* Mode RECEIVING khusus Dashboard Tangki/maintank: menu lain (Dashboard, Penerimaan,
    Unit Transportir) tidak ditampilkan. Input penerimaan tetap lewat /terima (?terima=1)
    dan fuel-web; pintu /terima membuka halaman Penerimaan saja. Data tangki sendiri hanya
@@ -108,7 +109,7 @@ function tgModePages(){
   if(!L) return null;   // GENERAL: semua menu, termasuk fu-tangki
   return L.slice();
 }
-function modeOk(p){ var L=tgModePages(); return !L||L.indexOf(p)>=0; }
+function modeOk(p){ var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.indexOf(p)<0; }
 /* role: .adm buttons are ADMIN only, .admU (UPLOAD DATA BASE) ADMIN/SCM/GL (kartu MASTER UNIT ikut endpoint POST /unit) */
 function roleHide(){
   document.querySelectorAll('.adm').forEach(function(b){b.classList.toggle('hidden',!S.user||S.user.role!=='ADMIN');});
@@ -120,6 +121,7 @@ function applyMode(){
   var nav=$('#tabs'), L=tgModePages();
   nav.querySelectorAll('.md-off').forEach(function(x){x.classList.remove('md-off','hidden');});
   roleHide();   // the reset above also un-hides role buttons a previous session's mode had hidden
+  if(S.mode!=='RECEIVING') nav.querySelectorAll('.rcv-only').forEach(function(b){ b.classList.add('md-off','hidden'); });
   if(!L){ navSync(); return; }
   nav.querySelectorAll('button[data-p]').forEach(function(b){ if(L.indexOf(b.dataset.p)<0&&!b.classList.contains('hidden')) b.classList.add('md-off','hidden'); });
   nav.querySelectorAll('.lb').forEach(function(x){x.classList.add('md-off','hidden');});
@@ -1751,7 +1753,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -1794,8 +1796,9 @@ function pgRecv(){
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
   $('#page').innerHTML=pageH('Penerimaan','BBM masuk per DO: flowmeter vs volume tera','<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>')+
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),
+      uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
-    '<div class="kpis k3" id="rvKpi"></div>'+
+    FCdraftCard()+'<div class="kpis k3" id="rvKpi"></div>'+
     '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',(recvStaff()?'<button type="button" class="btn ghost sm xp" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Rekap SAP (GR)</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
@@ -1804,8 +1807,9 @@ function pgRecv(){
   if($('#rvSap')) $('#rvSap').onclick=recvSapXls;
   var v=function(x,d){ return x===''||x==null?'<span class="mu">-</span>':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
   var draw=function(){
-    var q=(F.recvQ||'').trim().toUpperCase();
-    var rows=(F.recvRows||[]).filter(function(r){return !q||[r.TRANSPORTIR,r.DRIVER,r.NO_LAMBUNG,r.NOPOL,r.NO_DOKUMEN,r.NO_PO,r.JALUR,r.STORAGE,r.KETERANGAN].join(' ').toUpperCase().indexOf(q)>=0;});
+    var q=(F.recvQ||'').trim().toUpperCase(), fv=recvF();
+    recvFSel(F.recvRows||[]);
+    var rows=(F.recvRows||[]).filter(function(r){return (!q||[r.TRANSPORTIR,r.DRIVER,r.NO_LAMBUNG,r.NOPOL,r.NO_DOKUMEN,r.NO_PO,r.JALUR,r.STORAGE,r.KETERANGAN].join(' ').toUpperCase().indexOf(q)>=0)&&recvFHit(r,fv);});
     F.recvView=rows; var T={k:0,f:0,a:0,d:0,red:0};
     var h=rows.map(function(r,i){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?r.DEV_DO:c.devDo,
         lp=r.LOST_PCT!==''&&r.LOST_PCT!=null?r.LOST_PCT:c.lost, dp=r.DEV_DO_PCT!==''&&r.DEV_DO_PCT!=null?r.DEV_DO_PCT:c.devDoP, vt=r.VOL_TERA!==''&&r.VOL_TERA!=null?r.VOL_TERA:c.vol, B=bTxt(c);
@@ -1827,20 +1831,36 @@ function pgRecv(){
     $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f),'L',rows.length+' penerimaan · DO '+n0(T.k)+' L')+
       kpiU('Deviasi rata-rata',avg==null?'-':fpct(avg),'',(T.f?dev(Math.round(T.a))+' L · ':'')+'batas 0,30%',avg!=null&&Math.abs(avg)>DEV_LIM?'bad':'')+
       kpiU('DO lewat batas',n0(T.red),'DO',T.red?'dev. actual di atas 0,30%':'semua dev. actual dalam batas 0,30%',T.red?'bad':'ok');
-    $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'');
+    $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'')+(recvFOn()?' · difilter':'');
     $('#rvTbl').querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){recvBukti(F.recvView[+b.dataset.b]);};});
     $('#rvTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){recvForm(F.recvView[+b.dataset.e]);};});
     $('#rvTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('PENERIMAAN',F.recvView[+b.dataset.d].ID,pgRecv);});
   };
   $('#rvQ').oninput=function(){F.recvQ=this.value; draw();};
+  RECV_F.forEach(function(x){ $('#'+x[0]).onchange=function(){ recvF()[x[1]]=this.value; draw(); }; });
+  FCdraftLoad();
   Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),loadUnits().catch(function(){return [];})]).then(function(x){ var rows=x[0];
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.JAM_START).localeCompare(String(a.JAM_START));}); F.recvRows=rows; draw(); }).catch(fail);
+}
+/* ---- filter daftar penerimaan: jalur, transportir, tandon, PO (pilihan dari data rentang yang dimuat) ---- */
+var RECV_F=[['rvFjl','JALUR'],['rvFtr','TRANSPORTIR'],['rvFst','STORAGE'],['rvFpo','NO_PO']];
+function recvF(){ if(!F.recvF) F.recvF={JALUR:'',TRANSPORTIR:'',STORAGE:'',NO_PO:''}; return F.recvF; }
+function recvFKey(v){ return String(v==null?'':v).replace(/\s+/g,' ').trim().toUpperCase(); }
+function recvFHit(r,fv){ return Object.keys(fv).every(function(k){ return !fv[k]||recvFKey(r[k])===fv[k]; }); }
+function recvFOn(){ var fv=recvF(); return Object.keys(fv).some(function(k){ return fv[k]; }); }
+function recvFSel(rows){
+  var fv=recvF();
+  RECV_F.forEach(function(x){ var el=$('#'+x[0]); if(!el) return; var seen={};
+    rows.forEach(function(r){ var k=recvFKey(r[x[1]]); if(k) seen[k]=1; });
+    if(fv[x[1]]) seen[fv[x[1]]]=1;
+    var L=Object.keys(seen).sort(function(a,b){ var na=/(\d+)/.exec(a),nb=/(\d+)/.exec(b); return x[1]==='JALUR'&&na&&nb&&+na[1]!==+nb[1]?+na[1]-+nb[1]:a<b?-1:a>b?1:0; });
+    el.innerHTML='<option value="">Semua</option>'+opt(L,fv[x[1]]); });
 }
 /* ---- ADMIN: rekap penerimaan format SAP (GR 101) untuk ditempel di SAP. Server menyusun kolom (GET /api/reports/penerimaan-sap);
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
 function recvStaff(){ return S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0; }
 function recvSapXls(){
-  var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim();
+  var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim()||(recvFOn()?'filter':'');
   view.forEach(function(r){ keep[r.ID]=1; });
   loading(true,'Menyiapkan rekap SAP…');
   run('apiRecvSap',S.token,rg[0],rg[1]).then(function(r){
@@ -1850,7 +1870,7 @@ function recvSapXls(){
     aoa.forEach(function(row){ row.forEach(function(v,i){ var l=String(v==null?'':v).length; w[i]=Math.min(30,Math.max(w[i]||6,l+2)); }); });
     ws['!cols']=w.map(function(x){return {wch:x};});
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'GR SAP');
-    var nm=r.nama+(q?' (hasil cari)':'');
+    var nm=r.nama+(q?' (hasil cari-filter)':'');
     XLSX.writeFile(wb,nm+'.xlsx'); loading(false); toast('Rekap SAP: '+body.length+' penerimaan · '+nm+'.xlsx',5000);
   }).catch(fail);
 }
@@ -1931,7 +1951,7 @@ function recvForm(r){
         (r.APPROVAL_GL&&!gl.some(function(g){return g.nama===r.APPROVAL_GL;})?'<option selected>'+esc(r.APPROVAL_GL)+'</option>':'')+'</select>':'<input id="pGL" placeholder="nama GL (isi daftar di sheet GL)" value="'+esc(r.APPROVAL_GL||'')+'">')+'</div>'+
       fldH('pAN','Catatan approval',r.CATATAN_APPROVAL,{ph:'alasan diterima / tindak lanjut'})+'</div></div>'+
     '</div>',
-    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="pSave">Simpan</button>');
+    '<button class="btn ghost" data-close>Batal</button>'+(r.ID?'':'<button class="btn ghost" id="pDraft" title="Simpan dulu walau belum lengkap. Draft tidak masuk total &amp; laporan.">Simpan draft</button>')+'<span class="sp"></span><button class="btn" id="pSave">Simpan</button>');
   $('#modalRoot .modal').classList.add('m-lg');
   var cur=function(){ return {KAPASITAS:$('#pDO').value,TERA_DEPAN:$('#pTD').value,TERA_BELAKANG:$('#pTB').value,START_FLOW:$('#pSF').value,END_FLOW:$('#pEF').value,DENSITY:$('#pDEN').value,TEMP:$('#pTMP').value}; };
   var draft=function(){ return Object.assign({},r,{TANGGAL:$('#pTGL').value,SHIFT:$('#pSH').value,TRANSPORTIR:$('#pTR').value,NOPOL:$('#pNP').value,DRIVER:$('#pDRV').value,NO_DOKUMEN:$('#pDOC').value,NO_PO:$('#pPO').value,
@@ -1960,6 +1980,7 @@ function recvForm(r){
   var fl=flowLink({box:$('#pFl'),st:$('#pSF'),jl:function(){return $('#pJL').value;},d:function(){return $('#pTGL').value;},sh:function(){return $('#pSH').value;},id:r.ID&&String(r.ID).indexOf('ROW-')!==0?r.ID:'',isNew:!r.ID,rev:r});
   ['pJL','pSH'].forEach(function(id){ $('#'+id).addEventListener('input',fl.load); }); $('#pTGL').addEventListener('change',fl.load);
   calc(); FCrecvForm(r);
+  if($('#pDraft')) $('#pDraft').onclick=function(){ FCdraftSave(r,draft(),this); };   // draft: boleh belum lengkap, tidak dihitung
   $('#pSave').onclick=function(){
     var d=draft(), u=unitFind(d.NOPOL);
     var rec={ID:r.ID||'',TANGGAL:d.TANGGAL,SHIFT:d.SHIFT,TRANSPORTIR:d.TRANSPORTIR,DRIVER:d.DRIVER,NO_LAMBUNG:u?u.NO_LAMBUNG:'',NOPOL:u?u.NOPOL:d.NOPOL,NO_DOKUMEN:d.NO_DOKUMEN,NO_PO:d.NO_PO,KAPASITAS:d.KAPASITAS,
@@ -1969,6 +1990,7 @@ function recvForm(r){
     if(fl.editing()){ toast('Selesaikan revisi flow awal dulu'); return; }
     if(fl.blocked()){ toast('Flow awal beda dengan flow akhir sebelumnya. Klik Revisi flow awal',4000); return; }
     Object.assign(rec,fl.get());
+    if(r._DRAFT_ID) rec.DRAFT_ID=r._DRAFT_ID;   // server menghapus draft ini setelah penerimaan tersimpan
     if(!u){ toast('Unit belum terdaftar, isi data unit dulu',3500); FCunitForm({NOPOL:rec.NOPOL},function(){ recvForm(d); }); return; }
     var red=!!$('#pAna').dataset.red, gv=$('#pGL').value.trim();
     if(red&&!gv){ toast('Analisa merah: pilih GL yang approve dulu',3500); $('#pGL').focus(); return; }
@@ -2773,7 +2795,7 @@ function pgTangki(){
   var st=tgState(), field=tgFieldReceiver();
   var presets=[['today','Hari ini'],['yesterday','Kemarin'],['7d','7 hari'],['month','Bulan ini']];
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
-  $('#page').innerHTML=
+  $('#page').innerHTML=FCrcvTabs('fu-tangki')+
     pageH('Dashboard Tangki','Masuk per maintank dan sisa kosong saat ini.',
       (tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',

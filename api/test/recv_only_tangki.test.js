@@ -29,21 +29,26 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-test("menu RECEIVING hanya Dashboard Tangki; /terima hanya Penerimaan; mode lain tidak berubah", () => {
+const RCV = ["fu-tangki", "fu-rcv-sum", "fu-rcv-snd"];
+test("menu RECEIVING: Dashboard Tangki + Ringkasan + Sounding; /terima hanya Penerimaan; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
-  assert.deepEqual(f.tgModePages(), ["fu-tangki"]);
+  assert.deepEqual(f.tgModePages(), RCV);
   assert.equal(f.modeOk("dash"), false);
   assert.equal(f.modeOk("fu-recv"), false);
   assert.equal(f.modeOk("fu-unit"), false);
   f.setUser("SCM", "RECEIVING", false);
-  assert.deepEqual(f.tgModePages(), ["fu-tangki"]);
+  assert.deepEqual(f.tgModePages(), RCV);
   f.setUser("VIEWER", "RECEIVING", false);
-  assert.deepEqual(f.tgModePages(), ["fu-tangki"]);
+  assert.deepEqual(f.tgModePages(), RCV);
   f.setUser("FUELMAN", "TRANSFER", true);
   assert.deepEqual(f.tgModePages(), ["fu-trf", "fu-ft"]);
+  assert.equal(f.modeOk("fu-rcv-sum"), false); // menu penerima tidak dibuka di Mode Transfer
   f.setUser("ADMIN", "GENERAL", false);
-  assert.equal(f.tgModePages(), null); // GENERAL: semua menu
+  assert.equal(f.tgModePages(), null); // GENERAL: semua menu, kecuali menu khusus penerima
+  assert.equal(f.modeOk("fu-tangki"), true);
+  assert.equal(f.modeOk("fu-rcv-sum"), false);
+  assert.equal(f.modeOk("fu-rcv-snd"), false);
   f.setUser("VIEWER", "GENERAL", false);
   assert.equal(f.tgModePages(), null);
 
@@ -86,7 +91,9 @@ test("landing: penerima di aplikasi utama ke Dashboard Tangki, lewat /terima ke 
 test("tidak ada lagi tombol silang Penerimaan <-> Dashboard Tangki untuk penerima", () => {
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
-  assert.match(page, /RECEIVING:\['fu-tangki'\]/);
+  assert.match(page, /RECEIVING:\['fu-tangki','fu-rcv-sum','fu-rcv-snd'\]/);
+  // tab menu penerima tidak membuka Penerimaan (input tetap lewat /terima)
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-tangki', 'Tangki'\], \['fu-rcv-sum', 'Ringkasan'\], \['fu-rcv-snd', 'Sounding'\]\];/);
   // STAFF/VIEWER RECEIVING: pemberitahuan, bukan panggilan endpoint tangki (guard backend tetap 403 untuk mereka)
   assert.match(page, /Akun ini bukan penerima lapangan/);
   assert.equal(bolehLihatTangki({ role: "SCM", mode: "RECEIVING", boleh_terima: false }), false);

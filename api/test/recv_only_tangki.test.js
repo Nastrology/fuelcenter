@@ -116,7 +116,7 @@ test("backend: blockReceivingMode hanya menolak mode RECEIVING", () => {
 test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki + /terima tetap terbuka", () => {
   const count = (f) => (src(f).match(/blockReceivingMode\(req, res\)/g) || []).length;
   assert.equal(count("report_routes.js"), 7); // grid, ft, daily, closing, stock, monthly, flow
-  assert.equal(count("presisi.js"), 6); // month, transactions, master, recommend, hm, dashboard
+  assert.equal(count("presisi.js"), 8); // month, transactions, master, recommend, hm, dashboard + export, export-units
   assert.equal(count("fuel.js"), 2); // tera + tabel generik (PENERIMAAN/NONPO router khusus)
   assert.equal(count("nonpo.js"), 2); // GET NONPO + GET foto NONPO
   assert.equal(count("ba.js"), 4); // units, units/check, data, docs (tulis BA sudah staff+GENERAL)

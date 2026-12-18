@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { saveFuelBatch, transferUploadKey, sameTransferUploadKey, Conflict } from "../src/fuel.js";
+import { nowWaktu, pickShift } from "../src/appcfg.js";
 
 const USER = { id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", role: "ADMIN", mode: "GENERAL" };
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -147,7 +148,9 @@ test("manual edit menabrak kunci lama baris lain: conflict, tidak menulis", asyn
 });
 
 test("mode Transfer baru menabrak kunci lama: conflict seperti perilaku lama", async () => {
-  const db = fakeDb([base()]);
+  // Transfer mode decides tanggal itself (today's shift date), so seed the colliding row on that date,
+  // not base()'s fixed date — otherwise the test only passed on 2026-12-11.
+  const db = fakeDb([base({ tanggal: pickShift(nowWaktu()).tanggal })]);
   const fm = { ...USER, role: "FUELMAN", mode: "TRANSFER", ft: "2505" };
   await assert.rejects(saveFuelBatch(db, fm, "TRANSFER", [{ jalur: "Jalur 1", flow_akhir: 650 }]),
     (e) => e instanceof Conflict && /sudah ada/.test(e.message));

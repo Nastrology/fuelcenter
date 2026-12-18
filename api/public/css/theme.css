@@ -1431,3 +1431,11 @@ details.mini .note{padding:8px 0}
 @media screen and (max-width:600px){
   body.md-trf .modal{min-height:100vh;min-height:100dvh}
 }
+
+/* Mode Receiving (penerima lapangan, body.md-field). HP/tablet (<=900px): layout HP (body.md-trf, tab menu di atas halaman);
+   halaman memakai lebar layar seperti pengguna lain, bukan kolom 600px. Komputer: layout biasa dengan sidebar, jadi tab menu disembunyikan. */
+body.md-field.md-trf main{max-width:none}
+body:not(.md-trf) .seg.rcv-tabs{display:none!important}
+/* Sounding & Stok Akhir: kartu maintank berjajar di layar lebar, satu kolom di HP */
+.snd-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px;margin-bottom:12px;align-items:start}
+.snd-g>.mt-card{margin:0}

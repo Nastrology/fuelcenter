@@ -17,11 +17,19 @@ function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMA
 function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : FCRCV_PAGES.map(function (x) { return x[0]; })) : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Ringkasan Penerimaan, Sounding & Stok Akhir maintank */
 var FCRCV_PAGES = [['fu-tangki', 'Tangki'], ['fu-rcv-sum', 'Ringkasan'], ['fu-rcv-snd', 'Sounding']];
-/** field receivers reuse the phone layout of Transfer mode (full-screen modal, sticky buttons, no sidebar) */
+/** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
+var FCNARROW_MQ = '(max-width:900px)';
+function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
+/** field receivers: on a phone/tablet the phone layout of Transfer mode (full-screen modal, sticky buttons, no sidebar, menu tabs on the page);
+ *  on a computer the normal layout with the sidebar (only their menus), so pages use the full width instead of a 600px column */
 function FCbodyClasses() {
   var f = FCfieldRecv();
   document.body.classList.toggle('md-field', f);
-  if (f) document.body.classList.add('md-trf');
+  if (f) document.body.classList.toggle('md-trf', FCnarrow());
+}
+if (typeof window !== 'undefined' && window.matchMedia) {
+  var FCmq = window.matchMedia(FCNARROW_MQ), FCmqCh = function () { if (FCfieldRecv()) FCbodyClasses(); };
+  if (FCmq.addEventListener) FCmq.addEventListener('change', FCmqCh); else if (FCmq.addListener) FCmq.addListener(FCmqCh);
 }
 function FCaddDays(ymd, n) { var d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
@@ -300,7 +308,7 @@ function FCsndDraw(I, si) {
   box.innerHTML = '<div class="card"><div class="field"><label for="snSl">Shift</label><select id="snSl">' + sl.map(function (x, i) {
       return '<option value="' + i + '"' + (i === si ? ' selected' : '') + '>' + esc(tgShortDate(x.tanggal) + ' · shift ' + x.shift + (i === 0 ? ' (sekarang)' : ' (sebelumnya)')) + '</option>'; }).join('') + '</select></div>' +
     '<div class="hint">Isi sounding maintank yang sudah diukur. Qty manual hanya bila tabel tera maintank belum ada. Maintank yang kosong tidak disimpan.</div></div>' +
-    rows + '<div class="card" style="display:flex;justify-content:flex-end"><button type="button" class="btn" id="snSave">Simpan semua</button></div>';
+    '<div class="snd-g">' + rows + '</div><div class="card" style="display:flex;justify-content:flex-end"><button type="button" class="btn" id="snSave">Simpan semua</button></div>';
   $('#snSl').onchange = function () { F.sndSlot = +this.value; FCsndDraw(I, F.sndSlot); };
   $('#snSave').onclick = function () {
     var b = this, list = [];

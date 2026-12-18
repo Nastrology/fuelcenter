@@ -4,6 +4,7 @@ import { Router } from "express";
 import { Bad, isDate, toNum, toTime, code, text, uuidRe, makassarToday, blockReceivingMode } from "./util.js";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { appCfg } from "./appcfg.js";
+import { dropDraftAfterSave } from "./recv_draft.js";
 
 export const STAFF = ["ADMIN", "SCM", "GL"];   // accounts that may write receivings / DATA UNIT (VIEWER incl. APK-SYNC: read-only)
 
@@ -243,6 +244,8 @@ export function receivingRouter({ pool, auth, wrap }) {
       const saved = [];
       for (const rec of recs) saved.push(await saveReceiving(client, rec, req.user, { field, cek }));
       if (cek) { await client.query("ROLLBACK"); return res.json({ cek: true, saved }); }   // nothing stored
+      // draft yang baru diselesaikan: hapus dalam transaksi yang sama (draft tidak pernah ikut total)
+      if (recs.length === 1 && recs[0] && recs[0].draft_id) await dropDraftAfterSave(client, recs[0].draft_id, req.user);
       await client.query("COMMIT");
       res.json({ saved });
     } catch (e) {

@@ -20,7 +20,9 @@ test("every old page still has a button in the sidebar", () => {
 test("the sidebar shows 19 entries (17 from the plan plus the two VPS dashboards): direct page buttons plus one header per tab group", () => {
   const groups = (nav.match(/<div class="tg[ "]/g) || []).length;
   const inGroups = (nav.match(/<div class="tg-pages">[\s\S]*?<\/div>/g) || []).join("");
-  const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length;
+  const rcvOnly = (nav.match(/class="sb-it rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
+  assert.equal(rcvOnly, 2);
+  const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly;
   assert.equal(direct + groups, 19);
 });
 

@@ -7,6 +7,7 @@ import * as SLA from "./sla.js";
 import { buildMaster } from "./presisi_core.js";
 import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js";
 import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from "./tangki_dashboard.js";
+import { computeRingkas, ringkasQueryError } from "./recv_ringkas.js";
 import { sapGrSheet, materialMap } from "./recv_sap.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
@@ -282,6 +283,15 @@ export function reportRouter({ pool, auth, wrap }) {
     const fErr = tangkiFieldRangeError(req.user, req.query);
     if (fErr) return bad(res, fErr);
     res.json(await computeTangkiDashboard(pool, req.query));
+  }));
+
+  /* ---------- Ringkasan penerimaan Mode Receiving: per jalur / PO / transportir + deviasi per PO ----------
+     Penonton sama dengan Dashboard Tangki (penerima lapangan, atau ADMIN/SCM/GL/VIEWER di Mode General). */
+  r.get("/penerimaan-ringkas", auth(), wrap(async (req, res) => {
+    if (!bolehLihatTangki(req.user)) return res.status(403).json({ error: "Menu ini hanya untuk penerima lapangan (Mode Receiving) atau Mode General." });
+    const vErr = ringkasQueryError(req.query);
+    if (vErr) return bad(res, vErr);
+    res.json(await computeRingkas(pool, req.query));
   }));
 
   /* ---------- Fase 4: mirror hari itu (v1 §8.3) ---------- */

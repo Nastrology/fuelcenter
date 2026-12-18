@@ -1347,3 +1347,87 @@ details.mini .note{padding:8px 0}
   .modal .mh,.modal .mf{flex:none}
   .modal .mb{flex:1 1 auto;min-height:0;overflow:auto}
 }
+
+/* =====================================================================
+   layout fix 18 Dec 2026 (audit P1-P3): responsive repairs only.
+   One appended block; every rule is @media screen, so print (BA) keeps
+   its own rules untouched. No colours, no logic. See IMPLEMENTASI.md.
+   ===================================================================== */
+
+/* P1: no sideways page scroll; header title can shrink, month picker capped on phones/tablets */
+@media screen{
+  html,body{overflow-x:clip}
+  .crumb{min-width:0;flex:1 1 auto}
+}
+@media screen and (max-width:900px){
+  header.top #monthSel{max-width:128px}
+  /* P1: dialog is a bottom sheet: full width, flush with both edges */
+  .modal,.modal.m-lg,.modal.m-sm{width:100%}
+}
+
+/* P1: tablet 641-900 uses its width instead of the phone 2-column layout.
+   .kpis.k2 / .kpis.ds-pk / .kpis.pp-k keep their own column counts (more specific rules above). */
+@media screen and (min-width:641px) and (max-width:900px){
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpis.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpis.k3>.kpi:last-child:nth-child(odd){grid-column:auto}
+  .gauges{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grid2{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+}
+/* k4 only goes 4-wide once a tile is at least ~170px (below that the value wraps);
+   641-747 keeps the existing 2x2. */
+@media screen and (min-width:748px) and (max-width:900px){
+  .kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* P2: dead zone 901-1180: slimmer sidebar + tighter page padding, content gets the room.
+   Brand padding shrinks too, so the nowrap company line still fits in 216px. */
+@media screen and (min-width:901px) and (max-width:1180px){
+  :root{--side-w:216px}
+  .sb-brand{padding-left:14px;padding-right:14px}
+  main{padding-left:20px;padding-right:20px}
+  .ptabs{padding-left:20px;padding-right:20px}
+}
+/* P2: 5 gauges in a row only from 1280px (tile ~178px); 1181-1279 uses 3 columns */
+@media screen and (min-width:1181px) and (max-width:1279px){
+  .gauges.g-cov{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* P2: very wide monitors stop stretching; page forms and the receiving tabs keep a sane width.
+   Tables still use the full content width. Dialog forms are outside main, so they are not capped. */
+@media screen and (min-width:1600px){
+  main,.ptabs{max-width:1680px;margin-left:auto;margin-right:auto}
+}
+@media screen and (min-width:901px){
+  main .tf{max-width:1120px}
+  .seg.rcv-tabs{max-width:640px}
+}
+
+/* P2: narrow phones: paired fields, maintank footer and SLA bars cannot push the page wider */
+@media screen and (max-width:480px){
+  .tf-g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pg-f{grid-template-columns:1fr 1fr}
+  .hb-r{grid-template-columns:56px minmax(0,1fr) 84px}
+}
+
+/* P3: tap targets. td .btn.sm is listed too: the table rule above is more specific than .btn.sm,
+   so without it the Edit/Hapus/Bukti buttons in tables would stay 32px/40px. */
+@media screen{
+  .btn.sm,td .btn.sm,td button.btn.sm{min-height:36px}
+  .ptabs button{min-height:40px}
+  .gauge details>summary{min-height:40px}
+  .seg{min-height:44px}
+}
+@media screen and (max-width:900px){
+  .btn.sm,td .btn.sm,td button.btn.sm{min-height:44px}
+  .ptabs button{min-height:44px}
+}
+
+/* P3: dvh so iOS Safari toolbars do not cover the login footer / transfer dialog buttons.
+   100vh first as the fallback for browsers without dvh. */
+@media screen{
+  .lg-shell,#app{min-height:100vh;min-height:100dvh}
+}
+@media screen and (max-width:600px){
+  body.md-trf .modal{min-height:100vh;min-height:100dvh}
+}

@@ -14,9 +14,9 @@ FCTERIMA = FCterimaUrl();
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
-function FCmodePages(base) { return FCfieldRecv() ? FCRCV_PAGES.map(function (x) { return x[0]; }) : base; }
+function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-tangki','fu-flow','fu-rcv-snd'] : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-tangki', 'Dashboard'], ['fu-recv', 'Penerimaan Solar'], ['fu-flow', 'Monitoring Jalur'], ['fu-rcv-snd', 'Sounding Akhir']];
+var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-tangki', 'DASHBOARD']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -545,4 +545,49 @@ function FCfotoEdit(row) {
       });
     })).then(function () { closeModal(); pgRecv(); }).catch(function (e) { $('#feErr').textContent = e.message; });
   };
+}
+
+function FCsoundingModal() {
+  modal('Sounding Akhir — closing stok maintank', '<div id="snBody"><div class="empty">Memuat…</div></div>');
+  run('apiClosingInfo', S.token).then(function (I) { FCsndDraw(I, F.sndSlot || 0); })
+    .catch(function (e) { var b = $('#snBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+}
+function FCflowEmbed() {
+  var box = $('#rvFlow'); if (!box) return;
+  var today = fuToday(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(new Date()));
+  var shift = (jam >= 6 && jam < 18) ? 1 : 2;
+  box.innerHTML = '<div class="card"><h3><span>Monitoring Jalur</span><span class="tools"><input type="date" id="flTgl" value="' + today + '" max="' + today + '"> <select id="flShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select> <button type="button" class="btn ghost sm" id="flReload">Muat ulang</button></span></h3><div id="flBody"><div class="empty">Memuat…</div></div></div>';
+  var load = function () {
+    var tgl = $('#flTgl').value, sh = Number($('#flShift').value), kosong = function () { return []; };
+    Promise.all([run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl),
+      run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
+      run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)]).then(function (x) {
+      if (!$('#flBody')) return;
+      var rows = [];
+      (x[0] || []).forEach(function (r) { rows.push({ k: 'R', r: r }); });
+      (x[1] || []).forEach(function (r) { rows.push({ k: 'T', r: r }); });
+      (x[2] || []).forEach(function (r) { rows.push({ k: 'N', r: r }); });
+      rows = rows.filter(function (t) { return Number(t.r.SHIFT) === sh && t.r.JALUR; })
+        .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
+      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:12px">' + ['JALUR 5', 'JALUR 6', 'JALUR 7'].map(function (j) {
+        var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
+        var tot = 0, sel = 0, prev = null;
+        var trs = list.map(function (t) {
+          var r = t.r, awal = Number(r.START_FLOW != null ? r.START_FLOW : r.FLOW_AWAL), akhir = Number(r.END_FLOW != null ? r.END_FLOW : r.FLOW_AKHIR);
+          var total = akhir - awal, qdo = t.k === 'R' ? Number(r.KAPASITAS || 0) : total, sd = total - qdo;
+          if (t.k === 'R') { tot += total; sel += sd; }
+          var loncat = prev !== null && awal !== prev; prev = akhir;
+          var nama = t.k === 'R' ? (r.NO_LAMBUNG || r.NOPOL || '-') : (r.DARI || '-') + ' → ' + (r.KE || '-');
+          var remark = t.k === 'R' ? '<b style="color:' + (!loncat && Number(r.FOTO_COUNT || 0) >= 2 ? '#15803d' : '#b91c1c') + '">' + (!loncat && Number(r.FOTO_COUNT || 0) >= 2 ? 'CLOSE' : 'OPEN') + '</b>'
+            : '<b style="color:' + (t.k === 'T' ? '#1d4ed8' : '#b45309') + '">' + (t.k === 'T' ? 'TRANSFER' : 'NON-PO') + '</b>';
+          return '<tr style="' + (t.k === 'T' ? 'background:#eff6ff' : t.k === 'N' ? 'background:#fffbeb' : '') + '"><td><b>' + esc(nama) + '</b></td><td class="r num">' + (t.k === 'R' ? n0(qdo) : '-') + '</td><td>' + esc(t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-')) + '</td><td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (t.k === 'R' ? (sd > 0 ? '+' : '') + n0(sd) : '-') + '</td><td>' + remark + '</td></tr>';
+        }).join('');
+        return '<div><h4>' + j + '</h4><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
+          (trs || '<tr><td colspan="8" class="mu">Belum ada penerimaan</td></tr>') +
+          '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
+          (prev !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prev) + '</b></td><td colspan="4"></td></tr>' : '') + '</tbody></table></div></div>';
+      }).join('') + '</div>';
+    }).catch(function (e) { var b = $('#flBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  };
+  $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
 }

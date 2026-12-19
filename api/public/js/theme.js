@@ -278,7 +278,7 @@
   function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
   var DESC={
     'dash':'Stock maintank dan FT, penerimaan, pemakaian.',
-    'fu-recv':'Penerimaan BBM dari transportir: flowmeter vs tera.',
+
     'fu-recv-dash':'Ringkasan penerimaan: volume, selisih, transportir, alert.',
     'fu-trf':'Transfer stock antar storage.',
     'fu-nonpo':'Transfer antar storage dan pasok tanpa PO.',

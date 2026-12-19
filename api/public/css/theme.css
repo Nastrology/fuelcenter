@@ -1439,3 +1439,5 @@ body:not(.md-trf) .seg.rcv-tabs{display:none!important}
 /* Sounding & Stok Akhir: kartu maintank berjajar di layar lebar, satu kolom di HP */
 .snd-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px;margin-bottom:12px;align-items:start}
 .snd-g>.mt-card{margin:0}
+
+body.md-field .sidebar{display:none!important}body.md-field main{margin-left:0!important;max-width:none!important;width:100%}

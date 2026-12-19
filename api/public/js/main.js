@@ -88,12 +88,12 @@ function enterApp(){
   loadMonth('').then(function(){ if(S.page.indexOf('fu-')!==0) render(); });
 }
 
-/* ---- mode login: GENERAL (semua), TRANSFER (HP, transfer saja), RECEIVING (Dashboard Tangki saja) ---- */
+/* ---- mode login: GENERAL (semua), TRANSFER (HP, transfer saja), RECEIVING (semua menu penerima) ---- */
 var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-rcv-sum','fu-rcv-snd']};
 var RCV_ONLY=['fu-rcv-sum','fu-rcv-snd'];   // menu khusus Mode Receiving: tidak dibuka di mode lain
-/* Mode RECEIVING khusus Dashboard Tangki/maintank: menu lain (Dashboard, Penerimaan,
-   Unit Transportir) tidak ditampilkan. Input penerimaan tetap lewat /terima (?terima=1)
-   dan fuel-web; pintu /terima membuka halaman Penerimaan saja. Data tangki sendiri hanya
+/* Mode RECEIVING khusus penerima lapangan: Tangki, Input Penerimaan, Ringkasan, Sounding.
+   Menu lain (Dashboard, Unit Transportir) tidak ditampilkan. Pintu lama /terima (?terima=1)
+   tetap membuka halaman Penerimaan saja untuk kompatibilitas. Data tangki sendiri hanya
    untuk fieldReceiver (FUELMAN+RECEIVING+boleh_terima) atau mode GENERAL (ADMIN/SCM/GL/
    VIEWER), sama persis guard backend; STAFF/VIEWER mode RECEIVING melihat menu yang sama
    tetapi halaman menampilkan pemberitahuan login Mode General, tanpa memanggil endpoint. */
@@ -2736,7 +2736,7 @@ function tgMeta(){
   var m=$('#tgMeta'); if(!m) return;
   m.textContent=TG.loading?'Memuat data tangki…':
     TG.error?'Data tangki gagal dimuat.':
-    TG.data?('Data s/d '+tgGeneratedAt(TG.data.generatedAt)+' · filter hanya untuk angka masuk · stock & sisa kosong = saat ini'):'';
+    '';
 }
 function tgRenderBody(){
   var body=$('#tgBody'); if(!body) return;
@@ -2763,7 +2763,7 @@ function tgRenderBody(){
     kpiU('Sisa kosong sekarang',K.skN?n0(K.sk):'-',K.skN?'L':'',K.skN+' dari '+list.length+' maintank terhitung')+
     kpiU('Terisi total',K.kp?tgPct(K.sa/K.kp*100):'-','',K.kp?'stock acuan '+n0(K.sa)+' dari '+n0(K.kp)+' L':'kapasitas belum resmi')+
     kpiU('Perlu dicek',String(K.chk),'tangki',K.chk?'ada catatan sounding / kapasitas':'semua tangki tanpa catatan',K.chk?'warn':'ok')+'</div>';
-  body.innerHTML=kp+tgRecvBlock(D.penerimaan,tgPeriodeLabel(st))+'<div class="sec-l">Posisi per maintank<small>masuk periode ini · sisa kosong saat ini</small></div>'+
+  body.innerHTML=kp+tgRecvBlock(D.penerimaan,tgPeriodeLabel(st))+'<div class="sec-l">Posisi per maintank</div>'+
     '<div class="gauges">'+list.map(function(t){return tgCard(t,st);}).join('')+'</div>'+
     tgTable(list,st);
 }
@@ -2796,7 +2796,7 @@ function pgTangki(){
   var presets=[['today','Hari ini'],['yesterday','Kemarin'],['7d','7 hari'],['month','Bulan ini']];
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
   $('#page').innerHTML=FCrcvTabs('fu-tangki')+
-    pageH('Dashboard Tangki','Masuk per maintank dan sisa kosong saat ini.',
+    pageH('Dashboard Tangki','',
       (tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',
       presets:'<div class="seg rd-presets" role="group" aria-label="Preset rentang tanggal">'+presets.map(function(p){
@@ -2837,7 +2837,7 @@ function tgRecvList(title,list,tot){
 function tgRecvBlock(P,label){
   if(!P||!P.total) return '';
   var T=P.total;
-  return '<div class="sec-l">Rekap penerimaan<small>'+esc(label)+' · semua tandon · volume qty flow</small></div>'+
+  return '<div class="sec-l">Rekap penerimaan</div>'+
     '<div class="kpis k3">'+kpiU('Total penerimaan',n0(T.volume),'L',n0(T.ritase)+' ritase · '+esc(label))+
       kpiU('Transportir',String((P.perTransportir||[]).length),'',(P.perTransportir||[]).slice(0,3).map(function(x){return esc(x.label)+' '+n0(x.volume)+' L';}).join(' · ')||'belum ada')+
       kpiU('Jalur',String((P.perJalur||[]).length),'',(P.perJalur||[]).slice(0,3).map(function(x){return esc(x.label)+' '+n0(x.volume)+' L';}).join(' · ')||'belum ada')+'</div>'+

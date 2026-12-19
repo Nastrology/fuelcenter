@@ -1,22 +1,22 @@
 /* FuelCenter: the ONE receiving input.
  * The main page's PENERIMAAN form (recvForm in index.html) is used by everybody: ADMIN/SCM/GL (full rights) and by FUELMAN accounts the admin
  * ticked (users.boleh_terima) who log in in Receiving mode ("field receivers"; the server enforces their create-only / today-yesterday /
- * flow-chain / GL-approval rules in api/src/receiving.js). In the main app a Receiving session sees only Dashboard Tangki and lands
- * there. The old /terima page is only a redirect to "/?terima=1" (installed 9.4.3 apps still open that URL): that entry is the
- * receiving-input exception — the login screen offers Receiving mode only and a successful login lands on the receiving page.
+ * flow-chain / GL-approval rules in api/src/receiving.js). In the main app a Receiving session lands on Dashboard Tangki and can
+ * open Input Penerimaan, Ringkasan, and Sounding from the same Receiving menu. The old /terima page is only a redirect to
+ * "/?terima=1" (installed 9.4.3 apps still open that URL): that entry keeps the direct receiving-input landing for compatibility.
  * Everything used here (S, F, run, modal, toast, recvForm, fuInit, goPage, ...) is global in the page and called at use time. */
 
 var FCTERIMA = false, FCAUTO = false;
-/** entry lewat /terima (?terima=1): satu-satunya pintu input penerimaan di aplikasi utama */
+/** entry lewat /terima (?terima=1): pintu langsung lama ke input penerimaan; web utama juga membuka input dari menu Receiving */
 function FCterimaUrl() { try { return /(^|[?&])terima=1(&|$)/.test(location.search); } catch (e) { return false; } }
 FCTERIMA = FCterimaUrl();
 
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
-/** pages a mode may open: field receivers get Dashboard Tangki only, except via /terima where they get the receiving page */
+/** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
 function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : FCRCV_PAGES.map(function (x) { return x[0]; })) : base; }
-/** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Ringkasan Penerimaan, Sounding & Stok Akhir maintank */
-var FCRCV_PAGES = [['fu-tangki', 'Tangki'], ['fu-rcv-sum', 'Ringkasan'], ['fu-rcv-snd', 'Sounding']];
+/** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
+var FCRCV_PAGES = [['fu-tangki', 'Tangki'], ['fu-recv', 'Penerimaan Solar'], ['fu-rcv-sum', 'Ringkasan'], ['fu-rcv-snd', 'Sounding']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -53,7 +53,7 @@ function FCterimaDeny(u) {
   return true;
 }
 /** enterApp hook: "?terima=1" logins land on the receiving page (input); a field receiver in the main app lands on
- *  Dashboard Tangki, the only menu of mode Receiving. Returns true when it took over. */
+ *  Dashboard Tangki and can open Input Penerimaan from the Receiving menu. Returns true when it took over. */
 function FCrecvEnter() {
   var field = FCfieldRecv(), terima = FCterimaUrl();
   if (!field && !terima) return false;
@@ -92,7 +92,7 @@ function FCrecvNew() {
 /* ---------- the receiving page of a field receiver: new form + own recent receivings (no table, no edit/delete) ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = pageH('PENERIMAAN', 'Tanggal hari ini atau kemarin. Edit data lewat admin.', '<button class="btn ghost" id="rvClose">Stok akhir shift</button> <button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>') + FCdraftCard() +
+  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', 'Tanggal hari ini atau kemarin. Edit data lewat admin.', '<button class="btn ghost" id="rvClose">Stok akhir shift</button> <button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCdraftCard() +
     '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>' +
     '<div id="rvRekap"></div>';
   $('#rvAdd').onclick = FCrecvNew;
@@ -229,7 +229,7 @@ function FCpgRcvSum() {
       fields: [uiFld('Dari', '<input type="date" id="rsFrom" value="' + st.from + '" max="' + fuToday() + '">'), uiFld('Sampai', '<input type="date" id="rsTo" value="' + st.to + '" max="' + fuToday() + '">'),
         sel('rsJl', 'Jalur', O.jalur, st.jalur), sel('rsTr', 'Transportir', O.transportir, st.transportir), sel('rsSt', 'Tandon', O.storage, st.storage), sel('rsPo', 'PO', O.po, st.po)],
       tools: n ? '<button type="button" class="btn ghost sm" id="rsClear">Hapus filter (' + n + ')</button>' : '',
-      meta: 'Rentang ' + sdate(st.from) + ' – ' + sdate(st.to) + ' · maks. 93 hari' }) +
+      meta: '' }) +
     '<div id="rsBody"><div class="empty">Memuat…</div></div>';
   var load = function () { FCRS.data = null; FCpgRcvSum(); };
   $('#rsReload').onclick = load;
@@ -285,7 +285,7 @@ function FCrsBody(d) {
  * liter dari tabel tera (qty manual hanya bila tera belum ada). Bedanya: semua maintank diisi sekaligus, bukan satu per satu. */
 function FCpgRcvSnd() {
   if (FCrcvDeny('Sounding & Stok Akhir')) return;
-  $('#page').innerHTML = FCrcvTabs('fu-rcv-snd') + pageH('Sounding & Stok Akhir', 'Sounding akhir shift semua maintank. Liter dihitung dari tabel tera.', '<button type="button" class="btn ghost" id="snReload">Muat ulang</button>') +
+  $('#page').innerHTML = FCrcvTabs('fu-rcv-snd') + pageH('Sounding & Stok Akhir', '', '<button type="button" class="btn ghost" id="snReload">Muat ulang</button>') +
     '<div id="snBody"><div class="empty">Memuat…</div></div>';
   $('#snReload').onclick = FCpgRcvSnd;
   run('apiClosingInfo', S.token).then(function (I) {
@@ -307,7 +307,7 @@ function FCsndDraw(I, si) {
   }).join('');
   box.innerHTML = '<div class="card"><div class="field"><label for="snSl">Shift</label><select id="snSl">' + sl.map(function (x, i) {
       return '<option value="' + i + '"' + (i === si ? ' selected' : '') + '>' + esc(tgShortDate(x.tanggal) + ' · shift ' + x.shift + (i === 0 ? ' (sekarang)' : ' (sebelumnya)')) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="hint">Isi sounding maintank yang sudah diukur. Qty manual hanya bila tabel tera maintank belum ada. Maintank yang kosong tidak disimpan.</div></div>' +
+    '</div>' +
     '<div class="snd-g">' + rows + '</div><div class="card" style="display:flex;justify-content:flex-end"><button type="button" class="btn" id="snSave">Simpan semua</button></div>';
   $('#snSl').onchange = function () { F.sndSlot = +this.value; FCsndDraw(I, F.sndSlot); };
   $('#snSave').onclick = function () {

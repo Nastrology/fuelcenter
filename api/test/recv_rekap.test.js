@@ -133,7 +133,9 @@ test("halaman: tombol rekap, closing, bukti BA, dan rekap SAP terpasang", () => 
   assert.match(main, /BERITA ACARA PENERIMAAN BBM/);
   assert.match(main, /id="rvSap"/);
   assert.match(main, /run\('apiRecvSap'/);
-  assert.match(recv, /id="rvClose"/);
+  assert.doesNotMatch(recv, /id="rvClose"/); // tombol closing lama diganti halaman Sounding Akhir
+  assert.match(recv, /id="snSave"/);
+  assert.match(recv, /run\('apiClosingSave'/);
   assert.match(recv, /FCrecvRekap\(/);
   const rpc = src("../src/rpc.js");
   for (const f of ["apiRecvSap", "apiClosingInfo", "apiClosingSave"]) assert.match(rpc, new RegExp(f));

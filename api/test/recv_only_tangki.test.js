@@ -1,4 +1,4 @@
-// Mode RECEIVING di aplikasi utama berisi Tangki, Input Penerimaan, Ringkasan, Sounding; /terima tetap pintu langsung lama.
+// Mode RECEIVING penerima lapangan di aplikasi utama berisi Dashboard, Penerimaan Solar, Sounding Akhir (Ringkasan gabung di Dashboard); /terima tetap pintu langsung lama.
 // Frontend: matriks menu per mode/role + landing. Backend: guard endpoint menu tersembunyi.
 import test from "node:test";
 import { pageSource } from "./page_source.js";
@@ -29,9 +29,9 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-const RCV = ["fu-tangki", "fu-recv", "fu-rcv-sum", "fu-rcv-snd"];
+const RCV = ["fu-tangki", "fu-recv", "fu-rcv-snd"]; // 3 menu: Dashboard, Penerimaan Solar, Sounding Akhir
 const RCV_NON_FIELD = ["fu-tangki", "fu-rcv-sum", "fu-rcv-snd"];
-test("menu RECEIVING: Tangki + Input + Ringkasan + Sounding; /terima hanya Penerimaan; mode lain tidak berubah", () => {
+test("menu RECEIVING: Dashboard + Penerimaan Solar + Sounding Akhir; /terima hanya Penerimaan; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.deepEqual(f.tgModePages(), RCV);
@@ -130,7 +130,7 @@ test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki 
   assert.ok(!tangkiRoute.includes("blockReceivingMode"));
   assert.ok(tangkiRoute.includes("bolehLihatTangki"));
   // Jalur input /terima + fuel-web tidak disentuh: receiving router, sync, init/units/gl/jalur-last.
-  assert.equal(count("receiving.js"), 1); // hanya POST /units; PENERIMAAN + GET /units tetap terbuka
+  assert.equal(count("receiving.js"), 0); // POST /units kini guard sendiri: staff GENERAL + penerima lapangan, selain itu 403
   assert.equal(count("sync.js"), 0);
   // Revisi reviewer: 4 endpoint spesifik terverifikasi guard-nya.
   assert.equal(count("server.js"), 2); // GET /api/reports/harian + GET /api/reports/ledger
@@ -140,7 +140,10 @@ test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki 
     assert.ok(seg.includes("blockReceivingMode(req, res)"), `${file} ${route}`);
   }
   const unitsPost = src("receiving.js").slice(src("receiving.js").indexOf('r.post("/", auth()'));
-  assert.ok(unitsPost.slice(0, 260).includes("blockReceivingMode(req, res)"), "POST /api/units");
+  const unitsGuard = unitsPost.slice(0, 700);
+  assert.ok(unitsGuard.includes("staffGeneral") && unitsGuard.includes("fieldReceiver(req.user)"), "POST /api/units: staff GENERAL + penerima lapangan");
+  assert.ok(unitsGuard.includes('req.user.mode === "RECEIVING"') && unitsGuard.includes("status(403)"), "POST /api/units: RECEIVING tanpa izin tetap 403");
+  assert.ok(unitsGuard.includes('req.user.mode === "TRANSFER"'), "POST /api/units: TRANSFER tetap ditolak");
   const unitsGet = src("receiving.js").slice(src("receiving.js").indexOf('r.get("/", auth()'));
   assert.ok(!unitsGet.slice(0, 260).includes("blockReceivingMode"), "GET /api/units tetap terbuka");
   const fuel = src("fuel.js");

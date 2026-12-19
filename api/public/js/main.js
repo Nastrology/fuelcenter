@@ -1803,7 +1803,7 @@ function pgRecv(){
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
-    FCdraftCard()+'<div class="kpis k3" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
+    FCdraftCard()+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
     '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Rekap SAP (GR)</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
@@ -1816,7 +1816,7 @@ function pgRecv(){
     var q=(F.recvQ||'').trim().toUpperCase(), fv=recvF();
     recvFSel(F.recvRows||[]);
     var rows=(F.recvRows||[]).filter(function(r){return (!q||[r.TRANSPORTIR,r.DRIVER,r.NO_LAMBUNG,r.NOPOL,r.NO_DOKUMEN,r.NO_PO,r.JALUR,r.STORAGE,r.KETERANGAN].join(' ').toUpperCase().indexOf(q)>=0)&&recvFHit(r,fv);});
-    F.recvView=rows; var T={k:0,f:0,a:0,d:0,red:0}, V={}; rows.forEach(function(r){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty; V[r.TRANSPORTIR||'-']=(V[r.TRANSPORTIR||'-']||0)+(Number(qf)||0); });
+    F.recvView=rows; var T={k:0,f:0,a:0,d:0,red:0}, V={}; rows.forEach(function(r){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty; var vk=r.TRANSPORTIR||'-'; if(!V[vk])V[vk]={q:0,n:0,d:0}; V[vk].q+=Number(qf)||0; V[vk].n++; V[vk].d+=Number(r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct)||0; });
     var h=rows.map(function(r,i){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?r.DEV_DO:c.devDo,
         lp=r.LOST_PCT!==''&&r.LOST_PCT!=null?r.LOST_PCT:c.lost, dp=r.DEV_DO_PCT!==''&&r.DEV_DO_PCT!=null?r.DEV_DO_PCT:c.devDoP, vt=r.VOL_TERA!==''&&r.VOL_TERA!=null?r.VOL_TERA:c.vol, B=bTxt(c);
       T.k+=Number(r.KAPASITAS)||0; T.f+=Number(qf)||0; T.a+=Number(da)||0; T.d+=Number(dd)||0;
@@ -1834,9 +1834,10 @@ function pgRecv(){
       (h||'<tr><td colspan="31" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
     tcOpt($('#rvTbl table'),[3,4,5,7,8,9,10,11,12,13,14,18,19,20,25,26,28,29]);
     var avg=T.f?T.a/T.f:null;   // the table's total Lost %
-    $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f),'L',rows.length+' penerimaan · DO '+n0(T.k)+' L')+
-      kpiU('Deviasi rata-rata',avg==null?'-':fpct(avg),'',(T.f?dev(Math.round(T.a))+' L · ':'')+'batas 0,30%',avg!=null&&Math.abs(avg)>DEV_LIM?'bad':'')+
-      kpiU('Total penerimaan vendor','<span style="font-size:17px;line-height:1.5">'+Object.keys(V).sort().map(function(k){return k+' <b>'+n0(V[k])+'</b> L';}).join('<br>')+'</span>','',rows.length+' penerimaan');
+    var vnd=['PPN','SADP','PPI']; Object.keys(V).forEach(function(k){ if(vnd.indexOf(k)<0)vnd.push(k); });
+    $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f)+' <small style="font-size:15px;color:'+(avg!=null&&Math.abs(avg)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(avg==null?'-':fpct(avg))+'</small>','L',dev(Math.round(T.a))+' L<br>'+vnd.map(function(k){return k+' '+((V[k]||{}).n||0);}).join(' · '))+
+      vnd.slice(0,3).map(function(k){ var x=V[k]||{q:0,n:0,d:0}, pc=x.q?x.d/x.q:null;
+        return kpiU(k,n0(x.q)+' <small style="font-size:15px;color:'+(pc!=null&&Math.abs(pc)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(pc==null?'-':fpct(pc))+'</small>','L',dev(Math.round(x.d))+' L · '+x.n+' penerimaan'); }).join('');
     $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'')+(recvFOn()?' · difilter':'');
     $('#rvTbl').querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){recvBukti(F.recvView[+b.dataset.b]);};});
     $('#rvTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){recvForm(F.recvView[+b.dataset.e]);};});

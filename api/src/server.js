@@ -20,6 +20,7 @@ import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js
 import { dbviewRouter } from "./dbview.js";
 import { clientIp, rangeError, blockReceivingMode } from "./util.js";
 import { pageAssetHandler } from "./page_assets.js";
+import { releaseStore } from "./filestore.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,7 +32,8 @@ const {
 } = process.env;
 if (!DATABASE_URL || !JWT_SECRET) { console.error("DATABASE_URL and JWT_SECRET are required"); process.exit(1); }
 
-const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 5 });
+// PG_POOL_MAX: 5 on the VPS; on Vercel every function instance has its own pool, so keep it small (Supabase transaction pooler, port 6543)
+const pool = new pg.Pool({ connectionString: DATABASE_URL, max: Number(process.env.PG_POOL_MAX) || 5, ...(process.env.VERCEL ? { idleTimeoutMillis: 5000 } : {}) });
 export const app = express();
 app.disable("x-powered-by");
 // ---- exposure hardening (the app is reachable from the internet through the Cloudflare tunnel) ----
@@ -372,11 +374,23 @@ app.get("/fc-recv.js", sendPage("fc-recv.js"));
 // forwards to it ("/?terima=1": login offers Receiving mode, then lands on the receiving page)
 app.get(["/terima", "/terima/"], sendPage("terima.html"));
 app.get("/vendor/xlsx.full.min.js", sendPage("vendor/xlsx.full.min.js"));
-// field-app update check (APK 9.4.2+): { version, url, notes } written by tools/build_fuelapk.sh
-app.get("/app/version.json", (_req, res) => {
-  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });
-  res.sendFile(path.join(process.env.PHOTO_DIR ? path.dirname(process.env.PHOTO_DIR) : "/data", "app-version.json"), (e) => { if (e && !res.headersSent) res.status(404).json({ error: "belum ada rilis" }); });
+// field-app update check (APK 9.4.2+): { version, url, notes } written by tools/build_fuelapk.sh (VPS: /data/app-version.json)
+// or tools/publish_apk_supabase.sh (Vercel: app-version.json in the Supabase Storage bucket)
+const releases = releaseStore();
+app.get("/app/version.json", (_req, res, next) => {
+  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" }).type("application/json");
+  releases.send(res, "app-version.json", () => res.status(404).json({ error: "belum ada rilis" }), next);
 });
+// APK download when releases live in Supabase Storage (private bucket): a short-lived link, so the file never passes through
+// the function (Vercel caps a response at 4.5 MB). Only names the publish script makes; on the VPS the web server serves the APK.
+const APK_NAME = /^fuel-v\d+(?:\.\d+){1,3}-[a-z0-9]{4,32}\.apk$/;
+app.get("/app/download/:name", wrap(async (req, res) => {
+  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });
+  if (!APK_NAME.test(req.params.name)) return bad(res, "tidak ada", 404);
+  const url = await releases.signedUrl(`apk/${req.params.name}`, 600);
+  if (!url) return bad(res, "tidak ada", 404);
+  res.redirect(302, url);
+}));
 // spreadsheet-style read-only database viewer (separate link): https://<host>/data
 app.get(["/data", "/data/"], sendPage("db.html"));
 app.get("/vendor/tabulator.min.js", sendPage("vendor/tabulator.min.js"));

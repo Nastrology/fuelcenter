@@ -37,6 +37,12 @@ const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
  * believed on a loopback connection that carries INTERNAL_KEY (= the /rpc adapter's self-call); otherwise the socket address.
  */
 export function clientIp(req) {
+  if (process.env.VERCEL) {   // on Vercel: its own x-real-ip (Vercel sets it; a CF-Connecting-IP header there could come from anyone)
+    const sock = String((req.socket && req.socket.remoteAddress) || "?");
+    if (LOOPBACK.has(sock) && req.get("x-fc-internal") === INTERNAL_KEY && req.get("x-forwarded-for")) return String(req.get("x-forwarded-for")).split(",")[0].trim();
+    const v = req.get("x-real-ip");
+    return v ? String(v).split(",")[0].trim() : sock;
+  }
   const cf = req.get("cf-connecting-ip");
   if (cf) return String(cf).split(",")[0].trim();
   const sock = String((req.socket && req.socket.remoteAddress) || "?");

@@ -789,7 +789,7 @@ function cellOut(v){
 function doUpload(t){
   var rows=UP[t]; if(!rows) return;
   confirmBox('Upload data '+t+'?',nf.format(rows.length)+' baris akan masuk. Kunci sama = di-update, data lain tetap.',function(){
-    var CH=3000, i=0, prog=$('#prog'+t), btn=$('#go'+t); btn.disabled=true;
+    var CH=1000, i=0, prog=$('#prog'+t), btn=$('#go'+t); btn.disabled=true;
     loading(true,'Upload '+t+'…');
     run('apiUploadStart',S.token,t,rows.length).then(function next(){
       if(i>=rows.length){ loading(true,'Menghitung tabel bantu & rekap…'); return run('apiUploadFinish',S.token,t); }

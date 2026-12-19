@@ -9,7 +9,6 @@
 // Only server-side faults (connection, disk) leave it un-acknowledged, so the phone sends it again. A non-acked photo event blocks
 // the later photo events on that phone, so nothing that retrying cannot fix may end up there.
 import express, { Router } from "express";
-import fsp from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { Bad, clientIp } from "./util.js";
@@ -21,7 +20,8 @@ import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
 import { queueBbm, forwardToSheet } from "./review.js";
 import { findTransferNaturalKeyMatch } from "./fuel.js";
 
-const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
+import { photoStore, localStore } from "./filestore.js";
+const PHOTOS = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 export const PHOTO_MAX = 6 * 1024 * 1024;          // decoded bytes
 const BODY_LIMIT = "12mb";                          // > a max photo in base64 (6 MB -> 8 MB) + the record, so a too-big photo is a Bad, not a 413
 
@@ -93,20 +93,20 @@ export function checkPhoto(b64) {
  * Write a photo without ever overwriting one: exclusive create ('wx') under <base>.<ext>; if that name is taken by other bytes,
  * <base>-<hash of eid>.<ext>, then a random suffix. A file with the same bytes is reused (a retried event does not duplicate it).
  * Returns the path relative to PHOTO_DIR. An I/O failure is NOT a Bad: the phone keeps the photo and retries.
+ * `store` is a filestore.js store (or a folder path, for the local disk).
  */
-export async function writePhotoOnce(relDir, base, eid, photo, root = PHOTO_DIR) {
-  const dir = path.join(root, relDir);
-  await fsp.mkdir(dir, { recursive: true });
+export async function writePhotoOnce(relDir, base, eid, photo, store = PHOTOS) {
+  if (typeof store === "string") store = localStore(store);
   const tag = crypto.createHash("sha256").update(String(eid)).digest("hex").slice(0, 8);
   const names = [`${base}.${photo.ext}`, `${base}-${tag}.${photo.ext}`];
   for (let i = 0; i < names.length + 3; i++) {
     const name = names[i] || `${base}-${tag}-${crypto.randomBytes(4).toString("hex")}.${photo.ext}`;
-    const file = path.join(dir, name);
-    try { await fsp.writeFile(file, photo.buf, { flag: "wx" }); return path.relative(root, file); }
+    const rel = path.posix.join(relDir.split(path.sep).join("/"), name);
+    try { await store.put(rel, photo.buf, { exclusive: true, contentType: photo.ext === "png" ? "image/png" : "image/jpeg" }); return rel; }
     catch (e) {
       if (e.code !== "EEXIST") throw e;
-      const old = await fsp.readFile(file).catch(() => null);
-      if (old && old.equals(photo.buf)) return path.relative(root, file);
+      const old = await store.get(rel).catch(() => null);
+      if (old && old.equals(photo.buf)) return rel;
     }
   }
   throw new Error("tidak menemukan nama file foto yang bebas");

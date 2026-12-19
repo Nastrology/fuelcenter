@@ -390,14 +390,27 @@ function FCrcvLaporan() {
   var shift = (jam >= 6 && jam < 18) ? 1 : 2;
   modal('Laporan Penerimaan', '<div class="fgrid">' +
     '<label class="fld"><span>Tanggal</span><input type="date" id="lpTgl" value="' + today + '" max="' + today + '"></label>' +
-    '<label class="fld"><span>Shift</span><select id="lpShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select></label></div>' +
+    '<label class="fld"><span>Shift</span><select id="lpShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select></label>' +
+    '<label class="fld"><span>GL Fuel</span><select id="lpGL"><option value="">— pilih GL —</option></select></label></div>' +
     '<div id="lpPrev" style="margin-top:12px;text-align:center"></div>',
     '<button type="button" class="btn ghost" id="lpShare">Bagikan</button> <button type="button" class="btn acc" id="lpDl">Download PNG</button>');
+  runC('apiGlList', S.token).then(function (gl) {
+    var sel = $('#lpGL'); if (!sel) return;
+    sel.innerHTML = '<option value="">— pilih GL —</option>' + (gl || []).map(function (g) { return '<option value="' + esc(g.nama) + '">' + esc(g.nama) + (g.jabatan ? ' · ' + esc(g.jabatan) : '') + '</option>'; }).join('');
+    buat();
+  }).catch(function () { buat(); });
   var blob = null, nama = '';
   var buat = function () {
-    var tgl = $('#lpTgl').value, sh = $('#lpShift').value;
+    var tgl = $('#lpTgl').value, sh = $('#lpShift').value, gl = $('#lpGL') ? $('#lpGL').value : '';
     $('#lpPrev').innerHTML = '<div class="empty">Membuat laporan…</div>';
-    run('apiRecvRingkas', S.token, { from: tgl, to: tgl, shift: sh }).then(function (d) {
+    var kosong = function () { return []; };
+    Promise.all([run('apiRecvRingkas', S.token, { from: tgl, to: tgl, shift: sh }),
+      run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl).catch(kosong),
+      run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
+      run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)]).then(function (x) {
+      var d = x[0], flowRows = [];
+      (x[1] || []).concat(x[2] || [], x[3] || []).forEach(function (r) { if (Number(r.SHIFT) === Number(sh)) flowRows.push(r); });
+      d._flow = flowRows; d._gl = gl; d._maker = (S.user && S.user.name) || '';
       var cv = FCrcvLaporanCanvas(d, tgl, sh);
       nama = 'Laporan-Penerimaan-' + tgl + '-Shift' + sh + '.png';
       cv.toBlob(function (b) {
@@ -406,7 +419,7 @@ function FCrcvLaporan() {
       }, 'image/png');
     }).catch(fail);
   };
-  $('#lpTgl').onchange = buat; $('#lpShift').onchange = buat; buat();
+  $('#lpTgl').onchange = buat; $('#lpShift').onchange = buat; $('#lpGL').onchange = buat;
   $('#lpDl').onclick = function () { if (!blob) return; var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; a.click(); };
   $('#lpShare').onclick = function () {
     if (!blob) return;
@@ -417,37 +430,54 @@ function FCrcvLaporan() {
 }
 function FCrcvLaporanCanvas(d, tgl, sh) {
   var T = d.total || {}, tangki = (typeof TG !== 'undefined' && TG.data && TG.data.tangki) || [];
-  var W = 1080, pad = 56, rows = tangki.length + (d.perTransportir || []).length + (d.perJalur || []).length + (d.perPo || []).length;
-  var cv = document.createElement('canvas'); cv.width = W; cv.height = 980 + rows * 46;
+  var jalurFlow = ['JALUR 5', 'JALUR 6', 'JALUR 7'].map(function (j) {
+    var L = (d._flow || []).filter(function (r) { return String(r.JALUR || '').toUpperCase() === j; })
+      .sort(function (a, b) { return (Number(a.START_FLOW != null ? a.START_FLOW : a.FLOW_AWAL) || 0) - (Number(b.START_FLOW != null ? b.START_FLOW : b.FLOW_AWAL) || 0); });
+    if (!L.length) return { j: j, aw: null, ak: null };
+    return { j: j, aw: Number(L[0].START_FLOW != null ? L[0].START_FLOW : L[0].FLOW_AWAL),
+             ak: Number(L[L.length - 1].END_FLOW != null ? L[L.length - 1].END_FLOW : L[L.length - 1].FLOW_AKHIR) };
+  });
+  var W = 1080, pad = 56;
+  var rows = 3 + 3 + Math.max(tangki.length, 1) + 3 + (d.perTransportir || []).length + (d.perPo || []).length;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = 1150 + rows * 42;
   var c = cv.getContext('2d'), y = pad;
   c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, cv.height);
   c.fillStyle = '#b91c1c'; c.fillRect(0, 0, W, 14);
   var txt = function (s, x, yy, size, bold, color, align) { c.font = (bold ? '700 ' : '400 ') + size + 'px Arial'; c.fillStyle = color || '#111827'; c.textAlign = align || 'left'; c.fillText(s, x, yy); };
-  var line = function () { c.strokeStyle = '#e5e7eb'; c.beginPath(); c.moveTo(pad, y); c.lineTo(W - pad, y); c.stroke(); y += 12; };
-  var sec = function (s) { y += 52; txt(s, pad, y, 27, true, '#b91c1c'); y += 18; line(); y += 6; };
-  var row = function (a, b, bold) { y += 36; txt(a, pad, y, 27, bold); txt(b, W - pad, y, 27, bold, '#111827', 'right'); };
+  var line = function (col) { c.strokeStyle = col || '#e5e7eb'; c.beginPath(); c.moveTo(pad, y); c.lineTo(W - pad, y); c.stroke(); };
+  var sec = function (s) { y += 52; txt(s, pad, y, 27, true, '#b91c1c'); y += 20; line(); y += 4; };
   var pct = function (v) { return v == null ? '-' : (v > 0 ? '+' : '') + Number(v).toFixed(2).replace('.', ',') + '%'; };
-  var dev = function (x) { return pct(x && x.devTeraPct); };
-  var sgn = function (v) { return (v > 0 ? '+' : '') + n0(v) + ' L'; };
+  var sgn = function (v) { return (v > 0 ? '+' : '') + n0(v); };
+  var table = function (cols, data) {
+    y += 38; cols.forEach(function (h) { txt(h[0], h[1], y, 22, true, '#6b7280', h[2]); });
+    y += 16; line('#d1d5db');
+    data.forEach(function (r) { y += 40; r.forEach(function (v, i) { txt(v, cols[i][1], y, 26, i === 0 && r._b, '#111827', cols[i][2]); }); });
+    y += 10;
+  };
   txt('LAPORAN PENERIMAAN SOLAR', pad, y + 34, 40, true); y += 76;
-  txt(fdate(tgl) + ' · Shift ' + sh + ' · Site BIB', pad, y, 28, false, '#6b7280'); y += 30; line();
-  row('Total FM (flowmeter)', n0(T.volume) + ' L', true);
-  row('Total Actual (tera)', n0(T.volume + T.devTera) + ' L', true);
-  row('Deviasi Actual - FM', sgn(T.devTera) + ' (' + dev(T) + ')', true);
-  row('Total DO', n0(T.qtyDo) + ' L');
-  row('Deviasi FM - DO', sgn(T.devDo) + ' (' + pct(T.devDoPct) + ')');
-  row('Ritase', n0(T.ritase));
+  txt(fdate(tgl) + ' · Shift ' + sh + ' · PPA Site BIB', pad, y, 28, false, '#6b7280'); y += 26; line();
+  table([['', pad, 'left'], ['Liter', 560, 'right'], ['Deviasi', 800, 'right'], ['%', W - pad, 'right']], [
+    ['Total penerimaan (all)', n0(T.volume), sgn(T.devTera), pct(T.devTeraPct)],
+    ['Deviasi dari DO', '-', sgn(T.devDo), pct(T.devDoPct)],
+    ['Ritase', n0(T.ritase), '', '']]);
+  sec('FLOW AKHIR SHIFT');
+  table([['Jalur', pad, 'left'], ['Flow akhir', W - pad, 'right']],
+    jalurFlow.map(function (x) { return [x.j.replace('JALUR', 'Jalur'), x.ak == null ? '-' : n0(x.ak)]; }));
   sec('STOK TANGKI AKHIR SHIFT');
-  tangki.forEach(function (t) { row(t.kode || t.nama || '-', 'Stok ' + n0(t.stockAcuan) + ' L' + (t.sisaKosong == null ? '' : ' · Kosong ' + n0(t.sisaKosong) + ' L')); });
-  if (!tangki.length) row('-', '-');
-  sec('PENERIMAAN PER VENDOR');
-  (d.perTransportir || []).forEach(function (x) { row(x.label + ' · FM ' + n0(x.volume) + ' L', 'Actual ' + n0(x.volume + x.devTera) + ' L · Dev ' + sgn(x.devTera) + ' (' + dev(x) + ')'); });
+  table([['Tangki', pad, 'left'], ['Stok (L)', W - pad, 'right']],
+    tangki.length ? tangki.map(function (t) { return [t.kode || t.nama || '-', n0(t.stockAcuan)]; }) : [['-', '-']]);
   sec('PENERIMAAN PER JALUR');
-  (d.perJalur || []).forEach(function (x) { row(x.label, n0(x.volume) + ' L'); });
+  table([['Jalur', pad, 'left'], ['Awal', 420, 'right'], ['Akhir', 680, 'right'], ['Total (L)', W - pad, 'right']],
+    jalurFlow.map(function (x) { return [x.j.replace('JALUR', 'Jalur'), x.aw == null ? '-' : n0(x.aw), x.ak == null ? '-' : n0(x.ak), x.aw == null ? '-' : n0(x.ak - x.aw)]; }));
+  sec('PENERIMAAN PER VENDOR');
+  table([['Vendor', pad, 'left'], ['FM (L)', 430, 'right'], ['Actual (L)', 650, 'right'], ['Dev (L)', 850, 'right'], ['%', W - pad, 'right']],
+    (d.perTransportir || []).map(function (x) { return [x.label, n0(x.volume), n0(x.volume + x.devTera), sgn(x.devTera), pct(x.devTeraPct)]; }));
   sec('PENERIMAAN PER PO');
-  (d.perPo || []).forEach(function (x) { row(x.label + ' · FM ' + n0(x.volume) + ' L', 'Actual ' + n0(x.volume + x.devTera) + ' L · Dev ' + sgn(x.devTera) + ' (' + dev(x) + ')'); });
-  y += 44; line();
-  txt('Dibuat otomatis dari FuelCenter', pad, y + 24, 24, false, '#6b7280');
+  table([['PO', pad, 'left'], ['FM (L)', 430, 'right'], ['Actual (L)', 650, 'right'], ['Dev (L)', 850, 'right'], ['%', W - pad, 'right']],
+    (d.perPo || []).map(function (x) { return [x.label, n0(x.volume), n0(x.volume + x.devTera), sgn(x.devTera), pct(x.devTeraPct)]; }));
+  y += 44; line(); y += 36;
+  txt('GL Fuel', pad, y, 26, true); txt('Dibuat oleh', W - pad, y, 26, true, '#111827', 'right'); y += 42;
+  txt(d._gl || '-', pad, y, 26); txt(d._maker || '-', W - pad, y, 26, false, '#111827', 'right');
   return cv;
 }
 
@@ -582,7 +612,7 @@ function FCflowEmbed() {
             : '<b style="color:' + (t.k === 'T' ? '#1d4ed8' : '#b45309') + '">' + (t.k === 'T' ? 'TRANSFER' : 'NON-PO') + '</b>';
           return '<tr style="' + (t.k === 'T' ? 'background:#eff6ff' : t.k === 'N' ? 'background:#fffbeb' : '') + '"><td><b>' + esc(nama) + '</b></td><td class="r num">' + (t.k === 'R' ? n0(qdo) : '-') + '</td><td>' + esc(t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-')) + '</td><td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (t.k === 'R' ? (sd > 0 ? '+' : '') + n0(sd) : '-') + '</td><td>' + remark + '</td></tr>';
         }).join('');
-        return '<div><h4>' + j + ' <button type="button" class="btn ghost sm" data-exp="' + j + '">Export</button></h4><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
+        return '<div><h4>' + j + '</h4><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
           (trs || '<tr><td colspan="8" class="mu">Belum ada penerimaan</td></tr>') +
           '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
           (prev !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prev) + '</b></td><td colspan="4"></td></tr>' : '') + '</tbody></table></div></div>';
@@ -595,9 +625,9 @@ function FCflowEmbed() {
       }; });
     }).catch(function (e) { var b = $('#flBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   };
-  load();
+  $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
 }
 
-(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return; var st=document.createElement('style'); st.id='fc-full-style';
+(function(){ var st=document.createElement('style'); st.id='fc-full-style';
 st.textContent='body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}';
 document.head.appendChild(st); })();

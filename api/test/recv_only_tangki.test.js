@@ -29,8 +29,8 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-const RCV = ["fu-tangki", "fu-recv", "fu-rcv-snd"]; // 3 menu: Dashboard, Penerimaan Solar, Sounding Akhir
-const RCV_NON_FIELD = ["fu-tangki", "fu-rcv-sum", "fu-rcv-snd"];
+const RCV = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"]; // 4 menu: Dashboard, Penerimaan Solar, Monitoring Jalur, Sounding Akhir
+const RCV_NON_FIELD = RCV;
 test("menu RECEIVING: Dashboard + Penerimaan Solar + Sounding Akhir; /terima hanya Penerimaan; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
@@ -92,8 +92,8 @@ test("landing: penerima di aplikasi utama ke Dashboard Tangki, lewat /terima ke 
 test("menu penerima di web utama membuka Input Penerimaan tanpa lewat /terima", () => {
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
-  assert.match(page, /RECEIVING:\['fu-tangki','fu-rcv-sum','fu-rcv-snd'\]/);
-  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-tangki', 'Dashboard'\], \['fu-recv', 'Penerimaan Solar'\], \['fu-rcv-snd', 'Sounding Akhir'\]\];/);
+  assert.match(page, /RECEIVING:\['fu-tangki','fu-recv','fu-flow','fu-rcv-snd'\]/);
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-tangki', 'Dashboard'\], \['fu-recv', 'Penerimaan Solar'\], \['fu-flow', 'Monitoring Jalur'\], \['fu-rcv-snd', 'Sounding Akhir'\]\];/);
   assert.doesNotMatch(recvSrc, /Deviasi per PO/);
   assert.doesNotMatch(recvSrc, /Data unit hanya bisa ditambah\/diubah admin/);
   assert.match(page, /data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"/);

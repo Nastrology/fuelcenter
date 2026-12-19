@@ -51,7 +51,7 @@ var BRAND = { forgotText: 'Lupa password? Login pakai NRP dan password Fuel SS6.
 $('#loginForm').addEventListener('submit',function(ev){
   ev.preventDefault(); $('#lerr').textContent=''; $('#lerr').style.color=''; $('#lbtn').disabled=true;
   try{ if($('#lRem').checked) localStorage.setItem('fc_user',$('#lu').value.trim()); else localStorage.removeItem('fc_user'); }catch(e){}
-  var mode=($('#lgMode .on')||{dataset:{v:'GENERAL'}}).dataset.v; try{ localStorage.setItem('fc_mode',mode); }catch(e){}
+  var mode='AUTO';
   run('apiLogin',$('#lu').value,$('#lp').value,mode).then(function(r){
     S.token=r.token; S.user=r; store('tok',r.token); $('#lp').value=''; FCterimaDeny(r)||FCRPC.gate(r,enterApp);
   }).catch(function(e){$('#lerr').textContent=e.message;}).finally(function(){$('#lbtn').disabled=false;});
@@ -89,7 +89,7 @@ function enterApp(){
 }
 
 /* ---- mode login: GENERAL (semua), TRANSFER (HP, transfer saja), RECEIVING (semua menu penerima) ---- */
-var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-rcv-sum','fu-rcv-snd']};
+var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-recv','fu-flow','fu-rcv-snd']};
 var RCV_ONLY=['fu-rcv-sum','fu-rcv-snd'];   // menu khusus Mode Receiving: tidak dibuka di mode lain
 /* Mode RECEIVING khusus penerima lapangan: Tangki, Input Penerimaan, Ringkasan, Sounding.
    Menu lain (Dashboard, Unit Transportir) tidak ditampilkan. Pintu lama /terima (?terima=1)

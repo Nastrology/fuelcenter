@@ -70,7 +70,7 @@ const MODES = ["GENERAL", "TRANSFER", "RECEIVING"];
 // FUELMAN accounts are in TRANSFER mode (transfer + flowmeter only), whatever the login asks for - except a fuelman the admin ticked
 // (users.boleh_terima) who asks for RECEIVING: that session may only add new receivings (receiving.js). The flag is re-read on every
 // request (auth), so un-ticking turns such a session back into TRANSFER at once.
-export const effectiveMode = (u, requested) => (u.role === "FUELMAN" ? (requested === "RECEIVING" && u.boleh_terima === true ? "RECEIVING" : "TRANSFER")
+export const effectiveMode = (u, requested) => (u.role === "FUELMAN" ? (u.boleh_terima === true && requested !== "TRANSFER" ? "RECEIVING" : "TRANSFER")
   : u.mode && u.mode !== "GENERAL" ? u.mode : MODES.includes(requested) ? requested : "GENERAL");
 // tv = users.token_version: bumped on password change / admin reset / deactivation, which revokes every older token
 const sign = (u, mode, ft, tv = u.token_version) => jwt.sign({ sub: u.id, nrp: u.nrp, role: u.role, mode, ft: ft || undefined, tv: tv || 0 }, JWT_SECRET, { expiresIn: "12h" });

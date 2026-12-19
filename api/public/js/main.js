@@ -1799,7 +1799,7 @@ function pgRecv(){
   if(FCfieldRecv()&&FCterimaUrl()){ FCpgRecvField(); return; }   // pintu lama ?terima=1 tetap ringkas; web utama penerima dapat daftar lengkap
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn ghost" id="rvSnd">Sounding Akhir</button> ':'')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+

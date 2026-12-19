@@ -1800,14 +1800,14 @@ function pgRecv(){
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
   $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
-    uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),
+    uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     FCdraftCard()+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
     '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Rekap SAP (GR)</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
-  $('#rvA').onchange=ch; $('#rvB').onchange=ch;
+  $('#rvA').onchange=ch; $('#rvB').onchange=ch; var _jam=Number(new Intl.DateTimeFormat('en-GB',{hour:'numeric',hour12:false,timeZone:'Asia/Makassar'}).format(new Date())); $('#rvShift').value=(_jam>=6&&_jam<18)?'1':'2'; $('#rvShift').onchange=function(){ if(typeof FCflowEmbed==='function') FCflowEmbed(); };
   if($('#rvSnd')) $('#rvSnd').onclick=FCsoundingModal; if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
   $('#rvAdd').onclick=function(){ if(field) FCrecvNew(); else recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
   if($('#rvSap')) $('#rvSap').onclick=recvSapXls;

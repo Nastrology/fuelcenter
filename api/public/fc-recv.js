@@ -476,7 +476,7 @@ function FCpgFlow() {
         .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
       var jalur = ['JALUR 5', 'JALUR 6', 'JALUR 7'];
       rows.forEach(function (t) { var j = String(t.r.JALUR || '').toUpperCase(); if (jalur.indexOf(j) < 0) jalur.push(j); });
-      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">' + jalur.map(function (j) {
+      window._flRows = rows; window._flMeta = { tgl: tgl, sh: sh }; $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">' + jalur.map(function (j) {
         var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
         var tot = 0, sel = 0, prevAkhir = null;
         var trs = list.map(function (t) {
@@ -556,9 +556,9 @@ function FCflowEmbed() {
   var box = $('#rvFlow'); if (!box) return;
   var today = fuToday(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(new Date()));
   var shift = (jam >= 6 && jam < 18) ? 1 : 2;
-  box.innerHTML = '<div class="card"><h3><span>Monitoring Jalur</span><span class="tools"><input type="date" id="flTgl" value="' + today + '" max="' + today + '"> <select id="flShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select> <button type="button" class="btn ghost sm" id="flReload">Muat ulang</button></span></h3><div id="flBody"><div class="empty">Memuat…</div></div></div>';
+  box.innerHTML = '<div class="card"><h3><span>Monitoring Jalur</span></h3><div id="flBody"><div class="empty">Memuat…</div></div></div>';
   var load = function () {
-    var tgl = $('#flTgl').value, sh = Number($('#flShift').value), kosong = function () { return []; };
+    var tgl = ($('#rvB') && $('#rvB').value) || today, sh = Number(($('#rvShift') && $('#rvShift').value) || shift), kosong = function () { return []; };
     Promise.all([run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl),
       run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
       run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)]).then(function (x) {
@@ -569,7 +569,7 @@ function FCflowEmbed() {
       (x[2] || []).forEach(function (r) { rows.push({ k: 'N', r: r }); });
       rows = rows.filter(function (t) { return Number(t.r.SHIFT) === sh && t.r.JALUR; })
         .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
-      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">' + ['JALUR 5', 'JALUR 6', 'JALUR 7'].map(function (j) {
+      window._flRows = rows; window._flMeta = { tgl: tgl, sh: sh }; $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">' + ['JALUR 5', 'JALUR 6', 'JALUR 7'].map(function (j) {
         var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
         var tot = 0, sel = 0, prev = null;
         var trs = list.map(function (t) {
@@ -587,6 +587,12 @@ function FCflowEmbed() {
           '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
           (prev !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prev) + '</b></td><td colspan="4"></td></tr>' : '') + '</tbody></table></div></div>';
       }).join('') + '</div>';
+    $('#flBody').querySelectorAll('[data-exp]').forEach(function (b) { b.onclick = function () {
+        var j = b.dataset.exp, L = (window._flRows || []).filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
+        var csv = 'FT,QTY DO,Storage,AWAL,AKHIR,TOTAL,SELISIH,REMARK\n' + L.map(function (t) { var r = t.r, aw = Number(r.START_FLOW != null ? r.START_FLOW : r.FLOW_AWAL), ak = Number(r.END_FLOW != null ? r.END_FLOW : r.FLOW_AKHIR), tot = ak - aw, qdo = t.k === 'R' ? Number(r.KAPASITAS || 0) : tot;
+          return [(t.k === 'R' ? (r.NO_LAMBUNG || r.NOPOL || '-') : (r.DARI || '-') + '>' + (r.KE || '-')), t.k === 'R' ? qdo : '', t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-'), aw, ak, tot, t.k === 'R' ? tot - qdo : '', t.k === 'R' ? (Number(r.FOTO_COUNT || 0) >= 2 ? 'CLOSE' : 'OPEN') : t.k === 'T' ? 'TRANSFER' : 'NON-PO'].join(','); }).join('\n');
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'monitoring-' + j.toLowerCase().replace(' ', '-') + '-' + window._flMeta.tgl + '-shift' + window._flMeta.sh + '.csv'; a.click(); URL.revokeObjectURL(a.href);
+      }; });
     }).catch(function (e) { var b = $('#flBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   };
   $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();

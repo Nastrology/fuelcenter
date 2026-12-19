@@ -1907,19 +1907,19 @@ function recvBuktiHtml(r,n){
     '<p class="in">Pada hari '+BA_HARI[tg.getDay()]+', tanggal '+baTgl(tg)+', shift '+esc(r.SHIFT)+', telah dilakukan penerimaan BBM solar dengan rincian sebagai berikut:</p>'+tbl+
     '<p>Demikian berita acara penerimaan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>'+
     '<div class="dt-r">Tanah Bumbu, '+baTgl(tg)+'</div>'+
-    '<table class="sg"><tr><td>Diserahkan Oleh,</td><td>Diterima Oleh,</td><td>Diketahui Oleh,</td></tr><tr><td class="sp"></td><td class="sp"></td><td class="sp"></td></tr>'+
-    '<tr><td><div class="nm">'+esc(r.DRIVER||'')+'</div></td><td><div class="nm">'+esc(r.CREATED_BY||'')+'</div></td><td><div class="nm">'+esc(r.APPROVAL_GL||'')+'</div></td></tr>'+
-    '<tr><td>Driver '+esc(r.TRANSPORTIR||'')+'</td><td>Fuelman</td><td>Group Leader</td></tr></table>';
+    '<table class="sg"><tr><td>Diserahkan Oleh,</td><td>Diterima Oleh,</td><td>Disaksikan Oleh,</td><td>Diketahui Oleh,</td></tr><tr><td class="sp"></td><td class="sp"></td><td class="sp"></td><td class="sp"></td></tr>'+
+    '<tr><td><div class="nm">'+esc(r.DRIVER||'')+'</div></td><td><div class="nm">'+esc(r.CREATED_BY||'')+'</div></td><td><div class="nm"></div></td><td><div class="nm">'+esc(r.APPROVAL_GL||'')+'</div></td></tr>'+
+    '<tr><td>Driver '+esc(r.TRANSPORTIR||'')+'</td><td>Fuelman</td><td>Security</td><td>Group Leader</td></tr></table>';
   return '<!doctype html><html><head><meta charset="utf-8"><title>BA Penerimaan '+esc(String(r.NO_DOKUMEN||'').replace(/\//g,'-'))+'</title><style>'+
     '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
     '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff}'+
     '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
     '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
-    '.bd{position:absolute;top:44mm;left:22mm;right:22mm;bottom:40mm}.nt{position:absolute;bottom:35mm;left:22mm;right:22mm;font-size:7pt;color:#777;display:flex;justify-content:space-between}'+
+    '.bd{position:absolute;top:44mm;left:20mm;right:20mm;bottom:42mm}.nt{position:absolute;bottom:5mm;left:20mm;right:20mm;z-index:3;font-size:7pt;color:#777;display:flex;justify-content:space-between}'+
     'h1{font-size:12pt;text-align:center;margin:0 auto;padding-bottom:3px;border-bottom:1.5px solid #111;display:table}h2{font-size:11pt;text-align:center;margin:6px 0 10px}'+
     'p{line-height:1.4;text-align:justify;margin:6px 0}p.in{text-indent:10mm}'+
-    'table.kv{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 6px}table.kv td{border:1px solid #333;padding:1.6mm 3mm;vertical-align:top}table.kv td:first-child{width:62mm;background:#E8ECF1;font-weight:bold}'+
-    '.sg{width:100%;border-collapse:collapse}.sg td{text-align:center;width:33%;vertical-align:top;padding:1px 0}.sg .sp{height:20mm}.sg .nm{border-bottom:1px solid #111;margin:0 8mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    'table.kv{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 6px}table.kv td{border:1px solid #333;padding:1.1mm 2.5mm;vertical-align:middle;line-height:1.25}table.kv td:first-child{width:58mm;background:#E8ECF1;font-weight:bold;white-space:nowrap}'+
+    '.sg{width:100%;border-collapse:collapse}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}.sg .sp{height:17mm}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
     '.dt-r{text-align:right;margin:8px 0 2px}@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
     '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
     '<div class="nt"><span>PRINT-'+('00'+n).slice(-3)+' · '+esc(r.TANGGAL)+' shift '+esc(r.SHIFT)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+

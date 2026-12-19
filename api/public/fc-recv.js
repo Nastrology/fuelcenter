@@ -586,7 +586,7 @@ function FCflowEmbed() {
   var box = $('#rvFlow'); if (!box) return;
   var today = fuToday(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(new Date()));
   var shift = (jam >= 6 && jam < 18) ? 1 : 2;
-  box.innerHTML = '<div class="card"><h3><span>Monitoring Jalur</span></h3><div id="flBody"><div class="empty">Memuat…</div></div></div>';
+  box.innerHTML = '<div class="card" data-noxp><h3><span>Monitoring Jalur</span></h3><div id="flBody"><div class="empty">Memuat…</div></div></div>';
   var load = function () {
     var tgl = ($('#rvB') && $('#rvB').value) || today, sh = Number(($('#rvShift') && $('#rvShift').value) || shift), kosong = function () { return []; };
     Promise.all([run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl),
@@ -612,15 +612,17 @@ function FCflowEmbed() {
             : '<b style="color:' + (t.k === 'T' ? '#1d4ed8' : '#b45309') + '">' + (t.k === 'T' ? 'TRANSFER' : 'NON-PO') + '</b>';
           return '<tr style="' + (t.k === 'T' ? 'background:#eff6ff' : t.k === 'N' ? 'background:#fffbeb' : '') + '"><td><b>' + esc(nama) + '</b></td><td class="r num">' + (t.k === 'R' ? n0(qdo) : '-') + '</td><td>' + esc(t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-')) + '</td><td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (t.k === 'R' ? (sd > 0 ? '+' : '') + n0(sd) : '-') + '</td><td>' + remark + '</td></tr>';
         }).join('');
-        return '<div><h4>' + j + '</h4><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
+        return '<div style="min-width:0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px"><h4 style="margin:0">' + j + '</h4><button type="button" class="btn ghost sm" data-exp="' + j + '">\u2b07 Export</button></div><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
           (trs || '<tr><td colspan="8" class="mu">Belum ada penerimaan</td></tr>') +
           '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
           (prev !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prev) + '</b></td><td colspan="4"></td></tr>' : '') + '</tbody></table></div></div>';
       }).join('') + '</div>';
     $('#flBody').querySelectorAll('[data-exp]').forEach(function (b) { b.onclick = function () {
         var j = b.dataset.exp, L = (window._flRows || []).filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
+        var prevCsv = null;
         var csv = 'FT,QTY DO,Storage,AWAL,AKHIR,TOTAL,SELISIH,REMARK\n' + L.map(function (t) { var r = t.r, aw = Number(r.START_FLOW != null ? r.START_FLOW : r.FLOW_AWAL), ak = Number(r.END_FLOW != null ? r.END_FLOW : r.FLOW_AKHIR), tot = ak - aw, qdo = t.k === 'R' ? Number(r.KAPASITAS || 0) : tot;
-          return [(t.k === 'R' ? (r.NO_LAMBUNG || r.NOPOL || '-') : (r.DARI || '-') + '>' + (r.KE || '-')), t.k === 'R' ? qdo : '', t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-'), aw, ak, tot, t.k === 'R' ? tot - qdo : '', t.k === 'R' ? (Number(r.FOTO_COUNT || 0) >= 2 ? 'CLOSE' : 'OPEN') : t.k === 'T' ? 'TRANSFER' : 'NON-PO'].join(','); }).join('\n');
+          var loncatCsv = prevCsv !== null && aw !== prevCsv; prevCsv = ak;
+          return [(t.k === 'R' ? (r.NO_LAMBUNG || r.NOPOL || '-') : (r.DARI || '-') + '>' + (r.KE || '-')), t.k === 'R' ? qdo : '', t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-'), aw, ak, tot, t.k === 'R' ? tot - qdo : '', t.k === 'R' ? (!loncatCsv && Number(r.FOTO_COUNT || 0) >= 2 ? 'CLOSE' : 'OPEN') : t.k === 'T' ? 'TRANSFER' : 'NON-PO'].join(','); }).join('\n');
         var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'monitoring-' + j.toLowerCase().replace(' ', '-') + '-' + window._flMeta.tgl + '-shift' + window._flMeta.sh + '.csv'; a.click(); URL.revokeObjectURL(a.href);
       }; });
     }).catch(function (e) { var b = $('#flBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
@@ -632,9 +634,17 @@ function FCflowEmbed() {
 st.textContent='body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}';
 document.head.appendChild(st); })();
 
-(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return; var b=document.createElement('div'); b.id='fc-brand-top';
-b.innerHTML='<b style="font-size:19px">FuelCenter</b> <small style="color:#6b7280">PT PUTRA PERKASA ABADI</small>';
-b.style.cssText='display:none;align-items:baseline;gap:8px;margin-right:16px';
-var top=document.querySelector('header.top'); if(top) top.insertBefore(b, top.firstChild);
-var st=document.createElement('style'); st.textContent='body.md-field #fc-brand-top{display:flex!important}#rvFlow table{font-size:12px}#rvFlow td,#rvFlow th{padding:5px 4px;white-space:nowrap}';
-document.head.appendChild(st); })();
+(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return;
+var st=document.createElement('style');
+st.textContent='body.md-field #fc-brand-top{display:flex!important}body.md-field header.top .crumb{display:none!important}'
++ '#rvFlow #flBody{padding:2px 16px 16px}#flBody table{font-size:11.5px;width:100%}#flBody td,#flBody th{padding:5px 3px;white-space:nowrap}'
++ '#flBody .tbl-wrap{overflow-x:auto;max-width:100%}';
+document.head.appendChild(st);
+var pasang=function(){ if(document.getElementById('fc-brand-top')) return; var top=document.querySelector('header.top'); if(!top) return;
+  var b=document.createElement('div'); b.id='fc-brand-top';
+  var lg=document.getElementById('lgLogo');
+  b.innerHTML=(lg&&lg.src?'<img alt="" src="'+lg.src+'" style="height:30px;width:auto">':'')
+    +'<span style="display:flex;flex-direction:column;line-height:1.15"><b style="font-size:18px">FuelCenter</b><small style="color:#6b7280;font-size:10px;letter-spacing:.08em">PT PUTRA PERKASA ABADI</small></span>';
+  b.style.cssText='display:none;align-items:center;gap:10px;margin-right:16px';
+  top.insertBefore(b, top.firstChild); };
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',pasang); else pasang(); })();

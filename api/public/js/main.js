@@ -1835,9 +1835,9 @@ function pgRecv(){
     tcOpt($('#rvTbl table'),[3,4,5,7,8,9,10,11,12,13,14,18,19,20,25,26,28,29]);
     var avg=T.f?T.a/T.f:null;   // the table's total Lost %
     var vnd=['PPN','SADP','PPI']; Object.keys(V).forEach(function(k){ if(vnd.indexOf(k)<0)vnd.push(k); });
-    $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f)+' <small style="font-size:15px;color:'+(avg!=null&&Math.abs(avg)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(avg==null?'-':fpct(avg))+'</small>','L',dev(Math.round(T.a))+' L<br>'+vnd.map(function(k){return k+' '+((V[k]||{}).n||0);}).join(' · '))+
+    $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f)+' <small class="u">L</small> <small style="font-size:15px;color:'+(avg!=null&&Math.abs(avg)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(avg==null?'-':fpct(avg))+'</small>','',dev(Math.round(T.a))+' L<br>'+vnd.map(function(k){return k+' '+((V[k]||{}).n||0);}).join(' · '))+
       vnd.slice(0,3).map(function(k){ var x=V[k]||{q:0,n:0,d:0}, pc=x.q?x.d/x.q:null;
-        return kpiU(k,n0(x.q)+' <small style="font-size:15px;color:'+(pc!=null&&Math.abs(pc)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(pc==null?'-':fpct(pc))+'</small>','L',dev(Math.round(x.d))+' L · '+x.n+' penerimaan'); }).join('');
+        return kpiU(k,n0(x.q)+' <small class="u">L</small> <small style="font-size:15px;color:'+(pc!=null&&Math.abs(pc)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(pc==null?'-':fpct(pc))+'</small>','',dev(Math.round(x.d))+' L · '+x.n+' penerimaan'); }).join('');
     $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'')+(recvFOn()?' · difilter':'');
     $('#rvTbl').querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){recvBukti(F.recvView[+b.dataset.b]);};});
     $('#rvTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){recvForm(F.recvView[+b.dataset.e]);};});

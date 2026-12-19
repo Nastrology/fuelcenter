@@ -3,6 +3,7 @@
 // validation and audit stay in one place) and translates between sheet-style UPPERCASE fields and DB columns.
 import { Router } from "express";
 import { AsyncLocalStorage } from "node:async_hooks";
+import http from "node:http";
 import { clientIp, INTERNAL_KEY } from "./util.js";
 
 const ctx = new AsyncLocalStorage();   // carries the real client address of the browser request into the self-calls below
@@ -13,8 +14,24 @@ const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slic
 
 class RpcError extends Error {}
 
+// Where the self-calls go. VPS: the server's own port. Vercel: nothing listens on a port there, so the first /rpc call
+// starts a private listener on 127.0.0.1 (random port) inside the function instance; later calls reuse it.
+let selfListener = null;
+export function selfBase() {
+  if (!process.env.VERCEL) return Promise.resolve(`http://127.0.0.1:${PORT}`);
+  if (!selfListener) {
+    selfListener = import("./server.js").then(({ app }) => new Promise((resolve, reject) => {
+      const srv = http.createServer(app);
+      srv.once("error", reject);
+      srv.listen(0, "127.0.0.1", () => { srv.unref(); resolve(`http://127.0.0.1:${srv.address().port}`); });
+    }));
+    selfListener.catch(() => { selfListener = null; });   // try again on the next call
+  }
+  return selfListener;
+}
+
 async function api(method, path, token, body) {
-  const r = await fetch(`http://127.0.0.1:${PORT}${path}`, {
+  const r = await fetch(`${await selfBase()}${path}`, {
     method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(ctx.getStore() ? { "x-forwarded-for": ctx.getStore().ip, "x-fc-internal": INTERNAL_KEY } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

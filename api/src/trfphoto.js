@@ -2,10 +2,10 @@
 // Files live under PHOTO_DIR/transfer/yyyy/mm/<id>-akhir.jpg; the path is kept in transfers.foto_akhir (db/021).
 import { Router } from "express";
 import path from "node:path";
-import fsp from "node:fs/promises";
 import { makassarToday } from "./util.js";
 import { keyAdd } from "./ledger.js";
-const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
+import { photoStore } from "./filestore.js";
+const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad = (res, code, msg) => res.status(code).json({ error: msg });
 
@@ -31,22 +31,19 @@ export function trfPhotoRouter({ pool, auth, wrap }) {
       if (row.created_by && row.created_by !== req.user.id) return bad(res, 403, "Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");
     }
     const rel = path.join("transfer", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-akhir.jpg`);
-    await fsp.mkdir(path.dirname(path.join(PHOTO_DIR, rel)), { recursive: true });
-    await fsp.writeFile(path.join(PHOTO_DIR, rel), buf);
+    await store.put(rel, buf, { contentType: "image/jpeg" });
     await pool.query("UPDATE transfers SET foto_akhir=$2 WHERE id=$1", [req.params.id, rel]);
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'foto','transfers',$2,$3)",
       [req.user.id, req.params.id, { slot: "akhir", path: rel, bytes: buf.length, ke: row.ke, tanggal: row.t }]);
     res.json({ ok: true });
   }));
 
-  r.get("/:id", wrap(async (req, res) => {
+  r.get("/:id", wrap(async (req, res, next) => {
     if (!UUID.test(req.params.id)) return bad(res, 400, "ID tidak valid.");
     const row = (await pool.query("SELECT foto_akhir AS f FROM transfers WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
     if (!row || !row.f) return bad(res, 404, "Belum ada foto.");
-    const file = path.join(PHOTO_DIR, row.f);
-    if (!file.startsWith(PHOTO_DIR + path.sep)) return bad(res, 404, "Belum ada foto.");
     res.set("Cache-Control", "private, max-age=300").type(/\.png$/i.test(row.f) ? "image/png" : "image/jpeg");
-    res.sendFile(file, (e) => { if (e && !res.headersSent) bad(res, 404, "File foto tidak ada."); });
+    store.send(res, row.f, () => bad(res, 404, "File foto tidak ada."), next);
   }));
   return r;
 }

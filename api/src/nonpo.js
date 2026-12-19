@@ -8,11 +8,11 @@
 //   (lastFlow di jalur.js menggabung non_po_movements dengan transfers + receivings).
 import { Router } from "express";
 import path from "node:path";
-import fsp from "node:fs/promises";
 import { Bad, isDate, toNum, code, text, uuidRe, blockReceivingMode } from "./util.js";
 import { resolveJalur } from "./jalur.js";
 
-const PHOTO_DIR = process.env.PHOTO_DIR || "/data/photos";
+import { photoStore } from "./filestore.js";
+const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 
 export const NONPO_STAFF = ["ADMIN", "SCM", "GL"];   // siapa boleh input/edit/hapus Non-PO (Q5/Q10)
 /** ADMIN/SCM/GL mode GENERAL saja; FUELMAN/VIEWER dan mode TRANSFER/RECEIVING ditolak. */
@@ -175,8 +175,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
     const row = (await pool.query("SELECT tanggal::text AS t FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
     if (!row) return res.status(404).json({ error: "Data Non-PO tidak ditemukan." });
     const rel = path.join("nonpo", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-${slot}.jpg`);
-    await fsp.mkdir(path.dirname(path.join(PHOTO_DIR, rel)), { recursive: true });
-    await fsp.writeFile(path.join(PHOTO_DIR, rel), buf);
+    await store.put(rel, buf, { contentType: "image/jpeg" });
     await pool.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path",
       [req.params.id, slot, rel]);
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'foto','non_po_movements',$2,$3)",
@@ -184,16 +183,14 @@ export function nonpoRouter({ pool, auth, wrap }) {
     res.json({ ok: true, slot });
   }));
 
-  r.get("/NONPO/:id/foto/:slot", wrap(async (req, res) => {
+  r.get("/NONPO/:id/foto/:slot", wrap(async (req, res, next) => {
     if (blockReceivingMode(req, res)) return;
     const slot = slotOf(req.params.slot);
     if (!slot || !uuidRe.test(req.params.id)) return res.status(400).json({ error: "Slot atau ID tidak valid." });
     const row = (await pool.query("SELECT foto_path AS f FROM non_po_photos WHERE non_po_id=$1 AND slot=$2", [req.params.id, slot])).rows[0];
     if (!row || !row.f) return res.status(404).json({ error: "Belum ada foto." });
-    const file = path.join(PHOTO_DIR, row.f);
-    if (!file.startsWith(PHOTO_DIR + path.sep)) return res.status(404).json({ error: "Belum ada foto." });
     res.set("Cache-Control", "private, max-age=300").type("image/jpeg");
-    res.sendFile(file, (e) => { if (e && !res.headersSent) res.status(404).json({ error: "File foto tidak ada." }); });
+    store.send(res, row.f, () => res.status(404).json({ error: "File foto tidak ada." }), next);
   }));
   return r;
 }

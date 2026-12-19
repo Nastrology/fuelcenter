@@ -17,13 +17,13 @@ test("every old page still has a button in the sidebar", () => {
   for (const p of OLD_PAGES) assert.match(nav, new RegExp(`data-p="${p}"`), p);
 });
 
-test("the sidebar shows 19 entries (17 from the plan plus the two VPS dashboards): direct page buttons plus one header per tab group", () => {
+test("the sidebar shows 20 entries (17 from the plan plus the two VPS dashboards plus Monitoring Jalur): direct page buttons plus one header per tab group", () => {
   const groups = (nav.match(/<div class="tg[ "]/g) || []).length;
   const inGroups = (nav.match(/<div class="tg-pages">[\s\S]*?<\/div>/g) || []).join("");
   const rcvOnly = (nav.match(/class="sb-it rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
   assert.equal(rcvOnly, 2);
   const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly;
-  assert.equal(direct + groups, 19);
+  assert.equal(direct + groups, 20);
 });
 
 test("tab groups hold Harian, Presisi, Berita Acara and Pengaturan, and all 16 BA pages are tabs (user asked to keep them, 14 Dec)", () => {

@@ -31,7 +31,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 const RCV = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"]; // 4 menu: Dashboard, Penerimaan Solar, Monitoring Jalur, Sounding Akhir
 const RCV_NON_FIELD = RCV;
-test("menu RECEIVING: Dashboard + Penerimaan Solar + Sounding Akhir; /terima hanya Penerimaan; mode lain tidak berubah", () => {
+test("menu RECEIVING: 4 menu; /terima sama dengan login biasa; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.deepEqual(f.tgModePages(), RCV);
@@ -55,14 +55,14 @@ test("menu RECEIVING: Dashboard + Penerimaan Solar + Sounding Akhir; /terima han
 
   const t = frontend("?terima=1");
   t.setUser("FUELMAN", "RECEIVING", true);
-  assert.deepEqual(t.tgModePages(), ["fu-recv"]);
+  assert.deepEqual(t.tgModePages(), RCV);
   t.setUser("SCM", "RECEIVING", false);
-  assert.deepEqual(t.tgModePages(), ["fu-recv"]);
+  assert.deepEqual(t.tgModePages(), RCV);
   t.setUser("SCM", "GENERAL", false);
   assert.equal(t.tgModePages(), null); // GENERAL lewat /terima tidak berubah
 });
 
-test("landing: penerima di aplikasi utama ke Dashboard Tangki, lewat /terima ke Penerimaan + form otomatis", async () => {
+test("landing: penerima ke Dashboard Tangki, sama lewat /terima", async () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.equal(f.FCrecvEnter(), true);
@@ -74,14 +74,12 @@ test("landing: penerima di aplikasi utama ke Dashboard Tangki, lewat /terima ke 
   t.setUser("FUELMAN", "RECEIVING", true);
   assert.equal(t.FCrecvEnter(), true);
   await tick();
-  assert.deepEqual(t.calls.go, ["fu-recv"]);
-  assert.equal(t.auto(), true);
+  assert.deepEqual(t.calls.go, ["fu-tangki"]);
+  assert.equal(t.auto(), false);
 
   const g = frontend("?terima=1");
   g.setUser("SCM", "GENERAL", false);
-  assert.equal(g.FCrecvEnter(), true);
-  await tick();
-  assert.deepEqual(g.calls.go, ["fu-recv"]);
+  assert.equal(g.FCrecvEnter(), false);
 
   const s = frontend("");
   s.setUser("SCM", "RECEIVING", false);

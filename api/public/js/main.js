@@ -1788,7 +1788,10 @@ function bTxt(o){ if(o.b==null) return {c:'',t:'-',s:'Isi density & temp'};
   if(o.b>FAME.ok) return {c:'warn',t:'B'+o.b,s:'Di atas B'+FAME.ok+': warning, cek sampel & dokumen'};
   return {c:'ok',t:'B'+o.b,s:'Masih dalam batas wajar'}; }
 function pctTxt(v){ return v==null?'':fpct(v); }
-function unitKurang(u){ return !u||['T2_DEPAN','T2_BELAKANG','KEP_DEPAN','KEP_BELAKANG'].some(function(k){return u[k]===''||u[k]==null||(/^KEP/.test(k)&&!Number(u[k]));}); }
+function unitKurang(u){ if(!u) return true;
+  var kosong=function(v){ return v===''||v==null||!Number(v); };
+  if(kosong(u.T2_DEPAN)||kosong(u.KEP_DEPAN)) return true;              // kompartemen depan wajib
+  return kosong(u.T2_BELAKANG)!==kosong(u.KEP_BELAKANG); }              // belakang: dua-duanya kosong (1 kompartemen) atau dua-duanya isi
 function unitFind(np){ var k=String(np||'').toUpperCase().replace(/\s+/g,''); return (F.units||[]).filter(function(u){return String(u.NOPOL).toUpperCase().replace(/\s+/g,'')===k;})[0]; }
 function loadUnits(force){ if(F.units&&!force) return Promise.resolve(F.units); return (force?run:runC)('apiUnitList',S.token).then(function(u){F.units=u; return u;}); }
 function pgRecv(){

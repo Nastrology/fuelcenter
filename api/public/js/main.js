@@ -1951,7 +1951,7 @@ function recvForm(r){
       '<div class="tf-g3w">'+segH('pVIS','Visual',['BERSIH','KERUH','BERAIR','LAINNYA'],r.VISUAL||'BERSIH')+fldH('pDEN','Density (kg/m³)',r.DENSITY,{num:1,ph:'845'})+fldH('pTMP','Temp. (°C)',r.TEMP,{num:1,ph:'30'})+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Bongkar</div>'+
       '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE).replace('<div class="field">','<div>')+'</div></div>'+
-      '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+fldH('pEF','Flowmeter akhir',r.END_FLOW,{num:1,ph:'0'})+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
+      '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+fldH('pQF','Qty flow (L)',(r.START_FLOW!==''&&r.START_FLOW!=null&&r.END_FLOW!==''&&r.END_FLOW!=null)?Number(r.END_FLOW)-Number(r.START_FLOW):'',{num:1,ph:'0'})+'<div class="field"><label>Flowmeter akhir (otomatis)</label><input id="pEF" readonly value="'+esc(r.END_FLOW||'')+'"></div>'+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g2">'+
       '<label class="fld"><span>Foto Flow</span><input type="file" id="pFotoFlow" accept="image/*"></label>'+
       '<label class="fld"><span>Foto Sample Solar</span><input type="file" id="pFotoSample" accept="image/*"></label></div></div>'+
@@ -1964,7 +1964,7 @@ function recvForm(r){
     '</div>',
     '<button class="btn ghost" data-close>Batal</button>'+(r.ID?'':'<button class="btn ghost" id="pDraft" title="Simpan dulu walau belum lengkap. Draft tidak masuk total &amp; laporan.">Simpan draft</button>')+'<span class="sp"></span><button class="btn" id="pSave">Simpan</button>');
   $('#modalRoot .modal').classList.add('m-lg');
-  var cur=function(){ return {KAPASITAS:$('#pDO').value,TERA_DEPAN:$('#pTD').value,TERA_BELAKANG:$('#pTB').value,START_FLOW:$('#pSF').value,END_FLOW:$('#pEF').value,DENSITY:$('#pDEN').value,TEMP:$('#pTMP').value}; };
+  var cur=function(){ return {KAPASITAS:$('#pDO').value,TERA_DEPAN:$('#pTD').value,TERA_BELAKANG:$('#pTB').value,START_FLOW:$('#pSF').value,END_FLOW:($('#pSF').value!==''&&$('#pQF').value!=='')?String(Number($('#pSF').value)+Number($('#pQF').value)):'',DENSITY:$('#pDEN').value,TEMP:$('#pTMP').value}; };
   var draft=function(){ return Object.assign({},r,{TANGGAL:$('#pTGL').value,SHIFT:$('#pSH').value,TRANSPORTIR:$('#pTR').value,NOPOL:$('#pNP').value,DRIVER:$('#pDRV').value,NO_DOKUMEN:$('#pDOC').value,NO_PO:$('#pPO').value,
       VISUAL:$('#pVIS').value,JALUR:$('#pJL').value,STORAGE:$('#pST').value,JAM_START:$('#pJ1').value,JAM_STOP:$('#pJ2').value,KETERANGAN:$('#pKET').value},cur()); };
   var fx=function(x,d){ return x==null?'-':String(+x.toFixed(d)).replace('.',','); };
@@ -1976,7 +1976,7 @@ function recvForm(r){
     el.className='u-info'+(kur?' bad':exp?' warn':'');
     el.innerHTML='<div class="ui-g"><div><small>No lambung</small><b>'+esc(u.NO_LAMBUNG||'-')+'</b></div><div><small>T2 depan / belakang</small><b>'+fx(num(u.T2_DEPAN)===''?null:num(u.T2_DEPAN),1)+' / '+fx(num(u.T2_BELAKANG)===''?null:num(u.T2_BELAKANG),1)+'</b></div><div><small>Kepekaan depan / belakang</small><b>'+esc(String(u.KEP_DEPAN).replace('.',','))+' / '+esc(String(u.KEP_BELAKANG).replace('.',','))+'</b></div><div><small>Kalibrasi</small><b class="'+(exp?'neg':'')+'">'+(u.MASA_VALID?'s/d '+fdate(u.MASA_VALID):'-')+(exp?' · EXPIRED':'')+'</b></div>'+(kur?'<div class="u-full"><b class="neg u-ffi">Data tera unit belum lengkap, lengkapi unit dulu</b></div>':'')+'</div><button type="button" class="btn '+(kur?'':'ghost ')+'sm" id="pUed">'+(kur?'Lengkapi unit':'Edit unit')+'</button>';
     $('#pUed').onclick=function(){ var d=draft(); FCunitForm(u,function(){ recvForm(d); }); }; return u; };
-  var calc=function(){ var u=uiDraw(), c=recvCalc(cur(),u||{});
+  var calc=function(){ $('#pEF').value=cur().END_FLOW; var u=uiDraw(), c=recvCalc(cur(),u||{});
     $('#pcSel').textContent=(c.selD==null?'-':fx(c.selD,1))+' / '+(c.selB==null?'-':fx(c.selB,1)); $('#pcSelT').textContent=c.sel==null?'-':fx(c.sel,1);
     var bad=function(p){ return p!=null&&Math.abs(p)>FAME.dev; }, B=bTxt(c);
     var box=function(lab,val,p){ return '<div class="an'+(bad(p)?' bad':'')+'"><small>'+lab+'</small><b>'+val+'</b>'+(p==null?'':'<i>'+fpct(p)+'</i>')+'</div>'; };

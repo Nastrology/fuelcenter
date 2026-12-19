@@ -5,19 +5,20 @@
 | What | Where |
 |---|---|
 | API + page | container `fuelcenter-api` (node:22-alpine), 127.0.0.1:3100, code mounted from `api/` |
-| Database | container `fuelcenter-db` (postgres:16-alpine), 127.0.0.1:5433, volume `fuelcenter_fuelcenter_pg` |
+| Hosting | VPS for now; move to **Vercel** planned by another agent (2026-12-19), database stays Supabase. Keep nightly backup running during transition |
+| Database | **Supabase** since 2026-12-19, via `SUPABASE_DATABASE_URL` in `.env` (never print it). Local container `fuelcenter-db` (127.0.0.1:5433) is frozen pre-migration backup only; rollback to it loses writes after the switch |
 | Secrets | `.env` (chmod 600): `POSTGRES_PASSWORD`, `JWT_SECRET`; tunnel credentials `~/.cloudflared/e7aec490-….json` |
 | Tunnel | user service `cloudflared-fuelcenter` (`systemctl --user status cloudflared-fuelcenter`), config `~/.cloudflared/config-fuelcenter.yml` |
 | Original files | `source/` (old Apps Script Index.html, xlsx, Apps Script exports): history only, the page no longer comes from them |
 | Main page | `api/public/index.html` (page shell) + `css/main.css`, `css/theme.css`, `js/main.js`, `js/theme.js`, `img/`, `vendor/`: edit these files directly, no build step |
 | Menu & look | Sidebar of 19 entries (Dashboard; Input incl. Dashboard Tangki; Laporan Fuel incl. Dashboard Penerimaan; Presisi; Berita Acara; Data & Admin). Pages of one group (Harian, Presisi, Berita Acara, Pengaturan) show as tabs on top of the page (`#ptabs`). Colours and fonts are variables in `css/theme.css` (the phase 2 block at the end wins over the earlier styles; `:root` light, `html[data-theme=dark]` dark; the switch is at the bottom of the sidebar and is kept per browser; login, TV screen, field modes and print always stay light). Berita Acara shows all 16 BA pages as tabs. Menu search (Ctrl+K) also finds the tab pages. |
-| Backups | `tools/backup.sh`, **nightly cron 02:15** (`crontab -l`, log `backups/backup.log`) -> `backups/` (chmod 700): `fuelcenter-<date>.sql.gz` (DB) + `files-<date>.tgz` (`keys/`, `.env`, `data/photos`, `data/app-version.json`); keeps 7 of each. No off-server copy yet. |
+| Backups | `tools/backup.sh`, **nightly cron 02:15** (`crontab -l`, log `backups/backup.log`) -> `backups/` (chmod 700): `fuelcenter-<date>.sql.gz` (Supabase public schema dump) + `files-<date>.tgz` (`keys/`, `.env`, `data/photos`, `data/app-version.json`); keeps 7 of each. No off-server copy yet. |
 | Containers | both have log rotation (json-file, 10 MB x 3) and healthchecks (`pg_isready`; API `GET /health`) — `docker ps` shows `(healthy)` |
 
 ## Everyday commands
 - Restart API after code changes: `cd ~/fuelcenter && docker compose restart api`
 - Web page changes: edit `api/public/index.html`, `api/public/css/*.css` or `api/public/js/*.js` directly. New files in `css/`, `js/` or `img/` are served without a new route; restart the API after changing `server.js`. (`tools/build_web.py` was retired on 14 Dec 2026: the page had been edited directly for a long time, so a rebuild from `source/Index.html` would have dropped later features.)
-- Tests: `bash tools/test_all.sh` runs the unit tests; `bash tools/test_all.sh --e2e` (or `cd api && npm run test:all`) also runs every suite below one at a time and then `cleanup.sh`.
+- Tests: `bash tools/test_all.sh` runs the unit tests (safe). **E2E STOPPED since 2026-12-19**: `bash tools/test_all.sh --e2e` / `npm run test:all` exits immediately; the Python/shell suites seed and clean via local `fuelcenter-db` while the API reads Supabase, so results would be false. Do not point them at production Supabase; resume only with a separate test database.
 - Tests (run them one at a time, they share the TEST users): unit `cd api && npm test`; end-to-end `python3 api/test/X_test.py` for X in rpc, presisi, ba, exposure, settings, sync, transfer, public, admin, ftphoto, fmawal, dbview, terima; `bash api/test/{smoke,fuel,receiving,reports,upload}.sh`; page tests `node api/test/{ui_transfer,ui_admin,ui_ftphoto}.mjs` (need `npm i --no-save jsdom`) and `python3 api/test/ui_data.py`, `python3 api/test/ui_terima.py`. Finish with `bash api/test/cleanup.sh`.
   They run against the LIVE database: they create TEST00x users, `TESTJALUR …` jalur, 2029/2030-dated rows and — because Transfer mode only accepts today/yesterday — some rows on real dates for an FT that has no data on those days. `cleanup.sh` deletes only TEST-marked rows and rows created by TEST users (plus their photo files); it never touches real rows. Each suite checks the counts are back to what they were. Never run them against a DB you cannot restore from `backups/`.
 - Probe the public link: `tools/probe_public.sh`

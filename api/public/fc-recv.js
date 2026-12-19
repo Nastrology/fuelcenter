@@ -582,7 +582,7 @@ function FCflowEmbed() {
             : '<b style="color:' + (t.k === 'T' ? '#1d4ed8' : '#b45309') + '">' + (t.k === 'T' ? 'TRANSFER' : 'NON-PO') + '</b>';
           return '<tr style="' + (t.k === 'T' ? 'background:#eff6ff' : t.k === 'N' ? 'background:#fffbeb' : '') + '"><td><b>' + esc(nama) + '</b></td><td class="r num">' + (t.k === 'R' ? n0(qdo) : '-') + '</td><td>' + esc(t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-')) + '</td><td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (t.k === 'R' ? (sd > 0 ? '+' : '') + n0(sd) : '-') + '</td><td>' + remark + '</td></tr>';
         }).join('');
-        return '<div><h4>' + j + '</h4><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
+        return '<div><h4>' + j + ' <button type="button" class="btn ghost sm" data-exp="' + j + '">Export</button></h4><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
           (trs || '<tr><td colspan="8" class="mu">Belum ada penerimaan</td></tr>') +
           '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
           (prev !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prev) + '</b></td><td colspan="4"></td></tr>' : '') + '</tbody></table></div></div>';
@@ -595,9 +595,9 @@ function FCflowEmbed() {
       }; });
     }).catch(function (e) { var b = $('#flBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   };
-  $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
+  load();
 }
 
-(function(){ var st=document.createElement('style'); st.id='fc-full-style';
+(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return; var st=document.createElement('style'); st.id='fc-full-style';
 st.textContent='body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}';
 document.head.appendChild(st); })();

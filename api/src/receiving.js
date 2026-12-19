@@ -224,9 +224,9 @@ export function receivingRouter({ pool, auth, wrap }) {
     const w = ["r.deleted_at IS NULL"], p = [];
     if (from) { p.push(from); w.push(`r.tanggal >= $${p.length}`); }
     if (to) { p.push(to); w.push(`r.tanggal <= $${p.length}`); }
-    // N-M3: fuelman hanya melihat miliknya (otomatis, defense in depth); ?mine=1 untuk siapa pun yang memintanya.
-    // VIEWER diperlakukan seperti STAFF untuk baca (V4): tanpa parameter ia melihat semua.
-    if (req.query.mine === "1" || req.user.role === "FUELMAN") { p.push(req.user.id); w.push(`r.created_by = $${p.length}`); }
+    // Penerima lapangan (boleh_terima) melihat daftar penerimaan lengkap seperti halaman Penerimaan staff.
+    // Fuelman lain hanya melihat miliknya; ?mine=1 untuk siapa pun yang memintanya.
+    if (req.query.mine === "1" || (req.user.role === "FUELMAN" && !fieldReceiver(req.user))) { p.push(req.user.id); w.push(`r.created_by = $${p.length}`); }
     const { rows } = await pool.query(`${SELECT} WHERE ${w.join(" AND ")} ORDER BY r.tanggal DESC, r.shift DESC, r.created_at DESC LIMIT 5000`, p);
     res.json({ table: "PENERIMAAN", rows: rows.map(decorate) });
   }));

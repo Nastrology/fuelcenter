@@ -9,6 +9,7 @@ import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js
 import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from "./tangki_dashboard.js";
 import { computeRingkas, ringkasQueryError } from "./recv_ringkas.js";
 import { sapGrSheet, materialMap } from "./recv_sap.js";
+import { fieldReceiver } from "./receiving.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
 const MAX_RANGE = 93;   // days per ft / flow request (the page asks month-to-date by default); every day is computed in memory
@@ -250,10 +251,12 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json(await computeRecvDashboard(pool, req.query));
   }));
 
-  /* ---------- Rekap penerimaan format SAP (GR 101): ADMIN/SCM/GL di Mode General ---------- */
+  /* ---------- Rekap penerimaan format SAP (GR 101): ADMIN/SCM/GL Mode General + penerima lapangan ---------- */
   r.get("/penerimaan-sap", auth(), wrap(async (req, res) => {
-    if (!generalOnly(req, res)) return;
-    if (!["ADMIN", "SCM", "GL"].includes(req.user.role)) return res.status(403).json({ error: "Rekap SAP hanya untuk ADMIN/SCM/GL." });
+    if (!fieldReceiver(req.user)) {
+      if (!generalOnly(req, res)) return;
+      if (!["ADMIN", "SCM", "GL"].includes(req.user.role)) return res.status(403).json({ error: "Rekap SAP hanya untuk ADMIN/SCM/GL dan penerima lapangan." });
+    }
     const { from, to } = req.query;
     if (!isDate(from) || !isDate(to)) return bad(res, "from dan to (YYYY-MM-DD) wajib diisi");
     const re = rangeError(from, to, 93);

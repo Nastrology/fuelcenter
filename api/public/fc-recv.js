@@ -628,11 +628,11 @@ function FCflowEmbed() {
   load();
 }
 
-(function(){ var st=document.createElement('style'); st.id='fc-full-style';
+(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return; var st=document.createElement('style'); st.id='fc-full-style';
 st.textContent='body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}';
 document.head.appendChild(st); })();
 
-(function(){ var b=document.createElement('div'); b.id='fc-brand-top';
+(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return; var b=document.createElement('div'); b.id='fc-brand-top';
 b.innerHTML='<b style="font-size:19px">FuelCenter</b> <small style="color:#6b7280">PT PUTRA PERKASA ABADI</small>';
 b.style.cssText='display:none;align-items:baseline;gap:8px;margin-right:16px';
 var top=document.querySelector('header.top'); if(top) top.insertBefore(b, top.firstChild);

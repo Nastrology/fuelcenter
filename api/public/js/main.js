@@ -2764,7 +2764,7 @@ function tgRenderBody(){
     kpiU('Sisa kosong sekarang',K.skN?n0(K.sk):'-',K.skN?'L':'',K.skN+' dari '+list.length+' maintank terhitung')+
     kpiU('Terisi total',K.kp?tgPct(K.sa/K.kp*100):'-','',K.kp?'stock acuan '+n0(K.sa)+' dari '+n0(K.kp)+' L':'kapasitas belum resmi')+
     kpiU('Perlu dicek',String(K.chk),'tangki',K.chk?'ada catatan sounding / kapasitas':'semua tangki tanpa catatan',K.chk?'warn':'ok')+'</div>';
-  body.innerHTML=kp+tgRecvBlock(D.penerimaan,tgPeriodeLabel(st))+'<div class="sec-l">Posisi per maintank</div>'+
+  body.innerHTML=kp+(tgFieldReceiver()?'':tgRecvBlock(D.penerimaan,tgPeriodeLabel(st)))+'<div class="sec-l">Posisi per maintank</div>'+
     '<div class="gauges">'+list.map(function(t){return tgCard(t,st);}).join('')+'</div>'+
     tgTable(list,st);
 }
@@ -2797,8 +2797,8 @@ function pgTangki(){
   var presets=[['today','Hari ini'],['yesterday','Kemarin'],['7d','7 hari'],['month','Bulan ini']];
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
   $('#page').innerHTML=FCrcvTabs('fu-tangki')+
-    pageH('Dashboard Tangki','',
-      (tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
+    pageH(field?'Dashboard':'Dashboard Tangki','',
+      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',
       presets:'<div class="seg rd-presets" role="group" aria-label="Preset rentang tanggal">'+presets.map(function(p){
         return '<button type="button" data-tg-preset="'+p[0]+'" class="'+(st.preset===p[0]?'on':'')+'" aria-pressed="'+(st.preset===p[0])+'">'+p[1]+'</button>';
@@ -2808,7 +2808,7 @@ function pgTangki(){
           '<option value="1"'+(st.shift==='1'?' selected':'')+'>Shift 1</option>'+
           '<option value="2"'+(st.shift==='2'?' selected':'')+'>Shift 2</option></select>')],
       metaId:'tgMeta'})+
-    '<div id="tgBody"></div>';
+    '<div id="tgBody"></div>'+(field?'<div class="sec-l">Ringkasan penerimaan</div><div id="rsBody"><div class="empty">Memuat…</div></div>':'');
   $('#tgReload').onclick=function(){ tgLoad(true); };
   if($('#tgClose')) $('#tgClose').onclick=function(){ tgClosingForm(function(){ tgLoad(true); }); };
   $('#page').querySelectorAll('[data-tg-preset]').forEach(function(b){
@@ -2824,6 +2824,7 @@ function pgTangki(){
   $('#tgFrom').onchange=dateCh; $('#tgTo').onchange=dateCh;
   $('#tgShift').onchange=function(){ st.shift=this.value; TG.data=null; pgTangki(); };
   tgMeta(); tgRenderBody(); tgLoad(true);
+  if(field&&typeof FCrsEmbed==='function') FCrsEmbed(st.from,st.to);
 }
 
 /* ---- Rekap penerimaan periode (total, per transportir, per jalur) dari blok "penerimaan" GET /api/reports/tangki.

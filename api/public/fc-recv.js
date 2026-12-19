@@ -16,7 +16,7 @@ function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMA
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
 function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : FCRCV_PAGES.map(function (x) { return x[0]; })) : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-tangki', 'Tangki'], ['fu-recv', 'Penerimaan Solar'], ['fu-unit', 'Unit'], ['fu-rcv-sum', 'Ringkasan'], ['fu-rcv-snd', 'Sounding']];
+var FCRCV_PAGES = [['fu-tangki', 'Dashboard'], ['fu-recv', 'Penerimaan Solar'], ['fu-rcv-snd', 'Sounding Akhir']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -92,13 +92,11 @@ function FCrecvNew() {
 /* ---------- the receiving page of a field receiver: new form + own recent receivings (no table, no edit/delete) ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', 'Tanggal hari ini atau kemarin. Edit data lewat admin.', '<button class="btn ghost" id="rvClose">Stok akhir shift</button> <button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCdraftCard() +
+  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCdraftCard() +
     '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>' +
-    '<div id="rvRekap"></div>';
+    '';
   $('#rvAdd').onclick = FCrecvNew;
   FCdraftLoad();
-  $('#rvClose').onclick = function () { tgClosingForm(); };
-  FCrecvRekap(t);
   $('#rvReload').onclick = function () { pgRecv(); };
   if (FCAUTO) { FCAUTO = false; setTimeout(FCrecvNew, 0); }
   var me = String(S.user.name), v = function (x) { return x === '' || x == null ? '-' : n0(x); };
@@ -251,7 +249,6 @@ function FCpgRcvSum() {
 }
 function FCrsBody(d) {
   var T = d.total || {}, box = $('#rsBody'); if (!box) return;
-  var pc = function (p) { return '<span class="' + (FCrsBad(p) ? 'neg' : '') + '">' + FCrsPct(p) + '</span>'; };
   var porsi = function (x) { return tgPct(x.sharePct); };
   var grpRows = function (list) {
     return (list || []).map(function (x) {
@@ -260,31 +257,45 @@ function FCrsBody(d) {
   };
   var grpHead = function (lab) { return '<th>' + lab + '</th><th class="r">Ritase</th><th class="r">Volume (L)</th><th class="r">Qty DO (L)</th><th class="r">Porsi</th>'; };
   var tot = '<tr><td>TOTAL</td><td class="r num">' + n0(T.ritase) + '</td><td class="r num">' + n0(T.volume) + '</td><td class="r num">' + n0(T.qtyDo) + '</td><td></td></tr>';
-  var poRows = (d.perPo || []).map(function (x) {
-    return '<tr><td class="mono"><b>' + esc(x.label) + '</b></td><td>' + esc((x.transportir || []).join(', ')) + '</td><td class="r num">' + n0(x.ritase) + '</td><td class="r num">' + n0(x.volume) + '</td><td class="r num">' + n0(x.qtyDo) + '</td><td class="r num">' + porsi(x) + '</td><td class="nowrap">' + esc(x.awal ? tgShortDate(x.awal) : '-') + (x.akhir && x.akhir !== x.awal ? ' – ' + esc(tgShortDate(x.akhir)) : '') + '</td></tr>';
+  var hariRows = (d.perHari || []).map(function (x) {
+    return '<tr><td><b>' + esc(tgShortDate(x.label)) + '</b></td><td class="r num">' + n0(x.ritase) + '</td><td class="r num">' + n0(x.volume) + '</td><td class="r num">' + n0(x.qtyDo) + '</td><td class="r num">' + porsi(x) + '</td></tr>';
   }).join('');
-  var devRows = (d.deviasiPo || []).map(function (x) {
-    return '<tr><td class="mono"><b>' + esc(x.label) + '</b></td><td class="r num">' + n0(x.volume) + '</td><td class="r">' + FCrsDevL(x.devDo, x.devDoN) + '</td><td class="r">' + pc(x.devDoPct) + '</td><td class="r">' + FCrsDevL(Math.round(x.devTera), x.devTeraN) + '</td><td class="r">' + pc(x.devTeraPct) + '</td><td class="r num">' + (x.lewatBatas ? '<span class="neg">' + n0(x.lewatBatas) + '</span>' : '0') + ' / ' + n0(x.ritase) + '</td></tr>';
+  var M = d.poPerHari || { tanggal: [], rows: [] };
+  var poHead = '<th>No PO</th>' + M.tanggal.map(function (t) { return '<th class="r">' + esc(tgShortDate(t)) + '</th>'; }).join('') + '<th class="r">Total (L)</th>';
+  var poRows = (M.rows || []).map(function (x) {
+    return '<tr><td class="mono"><b>' + esc(x.po) + '</b></td>' + M.tanggal.map(function (t) {
+      var v = x.perTanggal[t]; return '<td class="r num">' + (v ? n0(v) : '<span class="mu">-</span>') + '</td>';
+    }).join('') + '<td class="r num"><b>' + n0(x.total) + '</b></td></tr>';
   }).join('');
-  var devTot = '<tr><td>TOTAL</td><td class="r num">' + n0(T.volume) + '</td><td class="r">' + FCrsDevL(T.devDo, T.devDoN) + '</td><td class="r">' + pc(T.devDoPct) + '</td><td class="r">' + FCrsDevL(Math.round(T.devTera || 0), T.devTeraN) + '</td><td class="r">' + pc(T.devTeraPct) + '</td><td class="r num">' + n0(T.lewatBatas) + ' / ' + n0(T.ritase) + '</td></tr>';
+  var poFoot = '<tr><td>TOTAL</td>' + M.tanggal.map(function (t) {
+    var v = (d.perHari || []).filter(function (x) { return x.label === t; })[0];
+    return '<td class="r num">' + n0(v ? v.volume : 0) + '</td>';
+  }).join('') + '<td class="r num">' + n0(T.volume) + '</td></tr>';
   box.innerHTML =
-    '<div class="kpis k3">' + kpiU('Total penerimaan', n0(T.volume), 'L', n0(T.ritase) + ' ritase · Qty DO ' + n0(T.qtyDo) + ' L') +
-      kpiU('Deviasi DO', FCrsPct(T.devDoPct), '', T.devDoN ? dev(T.devDo) + ' L (qty flow − qty DO)' : 'belum ada data', FCrsBad(T.devDoPct) ? 'bad' : '') +
-      kpiU('Lewat batas 0,30%', n0(T.lewatBatas), 'ritase', 'Deviasi tera ' + FCrsPct(T.devTeraPct), T.lewatBatas ? 'bad' : 'ok') + '</div>' +
     '<div class="tg-rk"><div class="card"><h3>Per jalur</h3>' + FCrsTbl(grpHead('Jalur'), grpRows(d.perJalur), tot) + '</div>' +
-      '<div class="card"><h3>Per transportir / vendor</h3>' + FCrsTbl(grpHead('Transportir'), grpRows(d.perTransportir), tot) + '</div></div>' +
-    '<div class="card"><h3>Per PO</h3>' + FCrsTbl('<th>PO</th><th>Transportir</th><th class="r">Ritase</th><th class="r">Volume (L)</th><th class="r">Qty DO (L)</th><th class="r">Porsi</th><th>Tanggal</th>', poRows,
-      '<tr><td colspan="2">TOTAL</td><td class="r num">' + n0(T.ritase) + '</td><td class="r num">' + n0(T.volume) + '</td><td class="r num">' + n0(T.qtyDo) + '</td><td colspan="2"></td></tr>') + '</div>' +
-    '<div class="card"><h3>Deviasi per PO</h3><p class="mu" style="margin:0 0 8px">Deviasi DO = qty flow − qty DO. Deviasi tera = vol. tera − qty flow. Persen dari qty flow; merah bila lewat 0,30%. Urut dari deviasi DO terbesar.</p>' +
-      FCrsTbl('<th>PO</th><th class="r">Volume (L)</th><th class="r">Dev. DO</th><th class="r">Dev. DO %</th><th class="r">Dev. tera</th><th class="r">Dev. tera %</th><th class="r">Lewat batas</th>', devRows, devTot, 'Belum ada deviasi pada rentang ini') + '</div>';
+      '<div class="card"><h3>Per vendor / transportir</h3>' + FCrsTbl(grpHead('Vendor'), grpRows(d.perTransportir), tot) + '</div></div>' +
+    '<div class="tg-rk"><div class="card"><h3>Per shift</h3>' + FCrsTbl(grpHead('Shift'), grpRows(d.perShift), tot) + '</div>' +
+      '<div class="card"><h3>Historical per hari</h3>' + FCrsTbl(grpHead('Tanggal'), hariRows, tot) + '</div></div>' +
+    '<div class="card"><h3>Total penerimaan per PO per hari</h3>' + FCrsTbl(poHead, poRows, poFoot) + '</div>';
+}
+/** ringkasan di dalam Dashboard penerima: rentang mengikuti filter Dashboard, tanpa filter/kartu dobel */
+function FCrsEmbed(from, to) {
+  var box = $('#rsBody'); if (!box) return;
+  var key = from + '|' + to;
+  if (FCRS.data && FCRS.key === key) { FCrsBody(FCRS.data); return; }
+  FCRS.key = key;
+  run('apiRecvRingkas', S.token, { from: from, to: to, jalur: '', transportir: '', storage: '', po: '' }).then(function (d) {
+    if (S.page !== 'fu-tangki' || FCRS.key !== key) return;
+    FCRS.data = d; FCrsBody(d);
+  }).catch(function (e) { var b = $('#rsBody'); if (b) b.innerHTML = '<div class="card"><div class="empty">Ringkasan tidak bisa dimuat: ' + esc(e.message) + '</div></div>'; });
 }
 
 /* ---------- Sounding & Stok Akhir maintank (khusus Mode Receiving): semua maintank aktif (FS11–FS15) dalam satu halaman ----------
  * Backend sama dengan tombol "Stok akhir shift" (POST /api/closing, tabel fs_soundings): shift sekarang atau shift sebelumnya,
  * liter dari tabel tera (qty manual hanya bila tera belum ada). Bedanya: semua maintank diisi sekaligus, bukan satu per satu. */
 function FCpgRcvSnd() {
-  if (FCrcvDeny('Sounding & Stok Akhir')) return;
-  $('#page').innerHTML = FCrcvTabs('fu-rcv-snd') + pageH('Sounding & Stok Akhir', '', '<button type="button" class="btn ghost" id="snReload">Muat ulang</button>') +
+  if (FCrcvDeny('Sounding Akhir')) return;
+  $('#page').innerHTML = FCrcvTabs('fu-rcv-snd') + pageH('Sounding Akhir', '', '<button type="button" class="btn ghost" id="snReload">Muat ulang</button>') +
     '<div id="snBody"><div class="empty">Memuat…</div></div>';
   $('#snReload').onclick = FCpgRcvSnd;
   run('apiClosingInfo', S.token).then(function (I) {

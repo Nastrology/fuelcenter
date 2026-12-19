@@ -68,7 +68,7 @@ const byJalur = (a, b) => {
 export function computeRingkasFromRows(rows, filters = {}) {
   const f = cleanRingkasFilters(filters);
   const opt = { jalur: new Set(), transportir: new Set(), storage: new Set(), po: new Set() };
-  const total = blank(), jl = new Map(), tr = new Map(), po = new Map();
+  const total = blank(), jl = new Map(), tr = new Map(), po = new Map(), sh = new Map(), hari = new Map(), poHari = new Map(), dates = new Set();
   const grp = (m, k, extra) => { if (!m.has(k)) m.set(k, { label: k, ...blank(), ...extra }); return m.get(k); };
   for (const r of rows || []) {
     if (r.deleted_at) continue;
@@ -83,6 +83,15 @@ export function computeRingkasFromRows(rows, filters = {}) {
     p.transportirSet.add(L.transportir);
     const tg = r.tanggal ? String(r.tanggal).slice(0, 10) : null;
     if (tg) { if (!p.awal || tg < p.awal) p.awal = tg; if (!p.akhir || tg > p.akhir) p.akhir = tg; }
+    addRow(grp(sh, r.shift ? `Shift ${r.shift}` : EMPTY), r);
+    if (tg) {
+      dates.add(tg);
+      addRow(grp(hari, tg), r);
+      if (!poHari.has(L.po)) poHari.set(L.po, new Map());
+      const m = poHari.get(L.po);
+      if (!m.has(tg)) m.set(tg, blank());
+      addRow(m.get(tg), r);
+    }
   }
   const share = (x) => ({ ...x, sharePct: total.volume ? (x.volume / total.volume) * 100 : null });
   const perPo = [...po.values()].map(({ transportirSet, ...x }) => share({ ...finish(x), transportir: [...transportirSet].sort() })).sort(byVolume);
@@ -93,6 +102,13 @@ export function computeRingkasFromRows(rows, filters = {}) {
     perJalur: [...jl.values()].map((x) => share(finish(x))).sort(byJalur),
     perTransportir: [...tr.values()].map((x) => share(finish(x))).sort(byVolume),
     perPo,
+    perShift: [...sh.values()].map((x) => share(finish(x))).sort((a, b) => a.label < b.label ? -1 : 1),
+    perHari: [...hari.values()].map((x) => share(finish(x))).sort((a, b) => a.label < b.label ? -1 : 1),
+    poPerHari: {
+      tanggal: [...dates].sort(),
+      rows: perPo.map((x) => ({ po: x.label, total: x.volume, ritase: x.ritase,
+        perTanggal: Object.fromEntries([...(poHari.get(x.label) || new Map())].map(([d, v]) => [d, finish(v).volume])) })),
+    },
     // deviasi per PO: PO dengan deviasi terbesar (mutlak, persen DO) di atas
     deviasiPo: perPo.filter((x) => x.devDoN || x.devTeraN)
       .slice().sort((a, b) => Math.abs(b.devDoPct ?? 0) - Math.abs(a.devDoPct ?? 0) || byVolume(a, b)),
@@ -109,7 +125,7 @@ export async function computeRingkas(pool, query, today = makassarToday()) {
   const err = ringkasQueryError(query, today);
   if (err) throw new Bad(err);
   const { rows } = await pool.query(
-    `SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.transportir, r.jalur, r.storage, r.no_po,
+    `SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir, r.jalur, r.storage, r.no_po,
        r.kapasitas::float AS kapasitas, r.qty_flow::float AS qty_flow, r.vol_tera::float AS vol_tera,
        r.dev_do::float AS dev_do, r.dev_actual::float AS dev_actual
      FROM receivings r WHERE r.deleted_at IS NULL AND r.tanggal BETWEEN $1 AND $2`, [query.from, query.to]);

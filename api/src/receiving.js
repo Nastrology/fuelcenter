@@ -153,14 +153,13 @@ export async function saveReceiving(client, rec, user, { field = false, cek = fa
   const sync = o._sync; delete o._sync;
   let old = null;
   if (field) {
-    if (rec && rec.id) throw new Forbidden("Akun Anda hanya boleh input penerimaan baru. Perubahan data penerimaan dilakukan admin.");
     if (!o.no_dokumen) throw new Bad("Kolom NO DOKUMEN wajib diisi.");
-    if (!o.tanggal || ![makassarToday(), makassarToday(Date.now() - 86400000)].includes(o.tanggal)) throw new Bad("Tanggal penerimaan harus hari ini atau kemarin (WITA).");
+    if (!(rec && rec.id) && (!o.tanggal || ![makassarToday(), makassarToday(Date.now() - 86400000)].includes(o.tanggal))) throw new Bad("Tanggal penerimaan harus hari ini atau kemarin (WITA).");
   }
   if (rec && rec.id && uuidRe.test(String(rec.id))) old = (await client.query("SELECT * FROM receivings WHERE id=$1 AND deleted_at IS NULL", [rec.id])).rows[0] || null;
   const docKey = o.no_dokumen ? o.no_dokumen.toLowerCase() : null;
   const byDoc = docKey ? (await client.query("SELECT * FROM receivings WHERE lower(no_dokumen)=$1 AND deleted_at IS NULL", [docKey])).rows[0] : null;
-  if (field && byDoc) throw new Forbidden(`No dokumen ${o.no_dokumen} sudah ada (diinput ${byDoc.tanggal}). Penerimaan yang sudah ada hanya bisa diubah admin.`);
+  if (field && byDoc && !(rec && rec.id && byDoc.id === rec.id)) throw new Forbidden(`No dokumen ${o.no_dokumen} sudah ada (diinput ${byDoc.tanggal}). Edit baris itu dari daftar penerimaan.`);
   if (old && byDoc && byDoc.id !== old.id) throw new Bad(`No dokumen ${o.no_dokumen} sudah dipakai penerimaan lain.`);
   if (!old && byDoc) old = byDoc;
   // Tahan penerimaan (admin, APP_CFG.tahanPenerimaan): input BARU ditolak dari web dan aplikasi (/sync);
@@ -215,7 +214,7 @@ export function receivingRouter({ pool, auth, wrap }) {
   // receiving is allowed for GENERAL and RECEIVING logins of ADMIN/SCM/GL, and (new rows only) for fuelmen the admin ticked, in RECEIVING mode;
   // TRANSFER logins, other fuelmen and VIEWER (read-only) are refused. Deleting stays ADMIN/SCM/GL only.
   const canSave = canEnterReceiving;
-  const canDelete = (u) => u.mode !== "TRANSFER" && STAFF.includes(u.role);
+  const canDelete = (u) => u.mode !== "TRANSFER" && (STAFF.includes(u.role) || fieldReceiver(u));
   const refuse = refuseReceiving;
 
   r.get("/PENERIMAAN", auth(), wrap(async (req, res) => {

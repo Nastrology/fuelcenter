@@ -92,7 +92,8 @@ function enterApp(){
 var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-recv','fu-flow','fu-rcv-snd']};
 var RCV_ONLY=['fu-rcv-sum','fu-rcv-snd'];   // menu khusus Mode Receiving: tidak dibuka di mode lain
 /* Mode RECEIVING khusus penerima lapangan: Tangki, Input Penerimaan, Ringkasan, Sounding.
-   Menu lain (Dashboard, Unit Transportir) tidak ditampilkan. Pintu /terima (?terima=1) sama persis dengan login RECEIVING biasa: 4 menu, daftar lengkap. Data tangki sendiri hanya
+   Menu lain (Dashboard, Unit Transportir) tidak ditampilkan. Pintu lama /terima (?terima=1)
+   tetap membuka halaman Penerimaan saja untuk kompatibilitas. Data tangki sendiri hanya
    untuk fieldReceiver (FUELMAN+RECEIVING+boleh_terima) atau mode GENERAL (ADMIN/SCM/GL/
    VIEWER), sama persis guard backend; STAFF/VIEWER mode RECEIVING melihat menu yang sama
    tetapi halaman menampilkan pemberitahuan login Mode General, tanpa memanggil endpoint. */
@@ -103,6 +104,7 @@ function tgFieldReceiver(){
   return u.terima===true;
 }
 function tgModePages(){
+  if(S.mode==='RECEIVING'&&FCterimaUrl()) return ['fu-recv'];   // pintu input /terima saja
   var L=FCmodePages(MODE_PG[S.mode]);
   if(!L) return null;   // GENERAL: semua menu, termasuk fu-tangki
   return L.slice();
@@ -787,7 +789,7 @@ function cellOut(v){
 function doUpload(t){
   var rows=UP[t]; if(!rows) return;
   confirmBox('Upload data '+t+'?',nf.format(rows.length)+' baris akan masuk. Kunci sama = di-update, data lain tetap.',function(){
-    var CH=1000, i=0, prog=$('#prog'+t), btn=$('#go'+t); btn.disabled=true;
+    var CH=3000, i=0, prog=$('#prog'+t), btn=$('#go'+t); btn.disabled=true;
     loading(true,'Upload '+t+'…');
     run('apiUploadStart',S.token,t,rows.length).then(function next(){
       if(i>=rows.length){ loading(true,'Menghitung tabel bantu & rekap…'); return run('apiUploadFinish',S.token,t); }
@@ -1793,6 +1795,7 @@ function unitKurang(u){ if(!u) return true;
 function unitFind(np){ var k=String(np||'').toUpperCase().replace(/\s+/g,''); return (F.units||[]).filter(function(u){return String(u.NOPOL).toUpperCase().replace(/\s+/g,'')===k;})[0]; }
 function loadUnits(force){ if(F.units&&!force) return Promise.resolve(F.units); return (force?run:runC)('apiUnitList',S.token).then(function(u){F.units=u; return u;}); }
 function pgRecv(){
+  if(FCfieldRecv()&&FCterimaUrl()){ FCpgRecvField(); return; }   // pintu lama ?terima=1 tetap ringkas; web utama penerima dapat daftar lengkap
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
   $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','','<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
@@ -1859,7 +1862,7 @@ function recvFSel(rows){
 }
 /* ---- ADMIN: rekap penerimaan format SAP (GR 101) untuk ditempel di SAP. Server menyusun kolom (GET /api/reports/penerimaan-sap);
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
-function recvStaff(){ return S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0; }
+function recvStaff(){ return S.user&&((S.mode==='GENERAL'&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0)||(S.mode==='RECEIVING'&&S.user.role==='FUELMAN')); }
 function recvSapXls(){
   var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim()||(recvFOn()?'filter':'');
   view.forEach(function(r){ keep[r.ID]=1; });

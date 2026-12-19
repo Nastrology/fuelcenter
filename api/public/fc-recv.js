@@ -628,6 +628,6 @@ function FCflowEmbed() {
   $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
 }
 
-(function(){ var st=document.createElement('style'); st.id='fc-full-style';
+(function(){ if(typeof document==='undefined'||!document.createElement||!document.head) return; var st=document.createElement('style'); st.id='fc-full-style';
 st.textContent='body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}';
 document.head.appendChild(st); })();

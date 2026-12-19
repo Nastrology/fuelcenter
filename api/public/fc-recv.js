@@ -14,7 +14,7 @@ FCTERIMA = FCterimaUrl();
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
-function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : FCRCV_PAGES.map(function (x) { return x[0]; })) : base; }
+function FCmodePages(base) { return FCfieldRecv() ? FCRCV_PAGES.map(function (x) { return x[0]; }) : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
 var FCRCV_PAGES = [['fu-tangki', 'Dashboard'], ['fu-recv', 'Penerimaan Solar'], ['fu-flow', 'Monitoring Jalur'], ['fu-rcv-snd', 'Sounding Akhir']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
@@ -168,7 +168,7 @@ function FCrecvForm(r) {
 
 /* ---------- Mode Receiving: tab antar menu penerima (sidebar disembunyikan di layout HP penerima lapangan) ---------- */
 function FCrcvTabs(cur) {
-  if (!FCfieldRecv() || FCterimaUrl()) return '';
+  if (!FCfieldRecv()) return '';
   return '<div class="seg rcv-tabs" role="tablist" aria-label="Menu penerima" style="display:flex;margin:0 0 12px">' + FCRCV_PAGES.map(function (x) {
     return '<button type="button" role="tab" data-rcv-go="' + x[0] + '" aria-selected="' + (x[0] === cur) + '"' + (x[0] === cur ? ' class="on"' : '') + ' style="flex:1">' + esc(x[1]) + '</button>';
   }).join('') + '</div>';

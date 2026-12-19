@@ -3,7 +3,7 @@
  * ticked (users.boleh_terima) who log in in Receiving mode ("field receivers"; the server enforces their create-only / today-yesterday /
  * flow-chain / GL-approval rules in api/src/receiving.js). In the main app a Receiving session lands on Dashboard Tangki and can
  * open Input Penerimaan, Ringkasan, and Sounding from the same Receiving menu. The old /terima page is only a redirect to
- * "/?terima=1" (installed 9.4.3 apps still open that URL): that entry behaves exactly like a normal Receiving login: same 4 menus, same landing, full list.
+ * "/?terima=1" (installed 9.4.3 apps still open that URL): that entry keeps the direct receiving-input landing for compatibility.
  * Everything used here (S, F, run, modal, toast, recvForm, fuInit, goPage, ...) is global in the page and called at use time. */
 
 var FCTERIMA = false, FCAUTO = false;
@@ -13,7 +13,7 @@ FCTERIMA = FCterimaUrl();
 
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
-/** pages a mode may open: field receivers get every Receiving page, same via /terima */
+/** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
 function FCmodePages(base) { return FCfieldRecv() ? FCRCV_PAGES.map(function (x) { return x[0]; }) : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
 var FCRCV_PAGES = [['fu-tangki', 'Dashboard'], ['fu-recv', 'Penerimaan Solar'], ['fu-flow', 'Monitoring Jalur'], ['fu-rcv-snd', 'Sounding Akhir']];
@@ -52,10 +52,18 @@ function FCterimaDeny(u) {
   var e = document.querySelector('#lerr'); if (e) { e.style.color = ''; e.textContent = msg; }
   return true;
 }
-/** enterApp hook: field receivers land on Dashboard Tangki, same via /terima or main login. */
+/** enterApp hook: "?terima=1" logins land on the receiving page (input); a field receiver in the main app lands on
+ *  Dashboard Tangki and can open Input Penerimaan from the Receiving menu. Returns true when it took over. */
 function FCrecvEnter() {
-  if (!FCfieldRecv()) return false;
+  var field = FCfieldRecv(), terima = FCterimaUrl();
+  if (!field && !terima) return false;
   FCTERIMA = false;
+  if (terima) {
+    FCAUTO = field;
+    fuInit().then(function () { goPage('fu-recv'); }).catch(fail);
+    if (!field && S.mode === 'GENERAL') setTimeout(function () { loadMonth('').catch(function () {}); }, 400);   // dashboard data, General only
+    return true;
+  }
   FCAUTO = false;
   fuInit().then(function () { goPage('fu-tangki'); }).catch(fail);
   return true;
@@ -514,4 +522,27 @@ function FCrecvFotoUpload(rec) {
       });
     }));
   });
+}
+
+/* edit/unggah ulang foto flow + sample untuk penerimaan yang sudah tersimpan */
+function FCfotoEdit(row) {
+  modal('Foto penerimaan', '<p class="mu">Dokumen ' + esc(row.NO_DOKUMEN || '-') + ' · foto tersimpan: ' + Number(row.FOTO_COUNT || 0) + '/2. Unggah ulang menimpa foto lama.</p>' +
+    '<label>Foto Flow<input type="file" id="feFlow" accept="image/*"></label>' +
+    '<label>Foto Sample Solar<input type="file" id="feSample" accept="image/*"></label>' +
+    '<div id="feErr" class="neg"></div>',
+    '<button type="button" class="btn" id="feSave">Simpan foto</button>');
+  $('#feSave').onclick = function () {
+    var files = [[1, $('#feFlow').files[0]], [2, $('#feSample').files[0]]].filter(function (x) { return x[1]; });
+    if (!files.length) { $('#feErr').textContent = 'Pilih minimal satu foto.'; return; }
+    Promise.all(files.map(function (x) {
+      return new Promise(function (res, rej) {
+        var rd = new FileReader();
+        rd.onload = function () {
+          fetch('/api/fuel/PENERIMAAN/' + row.ID + '/foto/' + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
+            .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal diunggah'); res(); }).catch(rej);
+        };
+        rd.onerror = rej; rd.readAsDataURL(x[1]);
+      });
+    })).then(function () { closeModal(); pgRecv(); }).catch(function (e) { $('#feErr').textContent = e.message; });
+  };
 }

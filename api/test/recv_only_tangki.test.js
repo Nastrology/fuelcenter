@@ -93,7 +93,8 @@ test("menu penerima di web utama membuka Input Penerimaan tanpa lewat /terima", 
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
   assert.match(page, /RECEIVING:\['fu-tangki','fu-rcv-sum','fu-rcv-snd'\]/);
-  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-tangki', 'Tangki'\], \['fu-recv', 'Penerimaan Solar'\], \['fu-rcv-sum', 'Ringkasan'\], \['fu-rcv-snd', 'Sounding'\]\];/);
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-tangki', 'Tangki'\], \['fu-recv', 'Penerimaan Solar'\], \['fu-unit', 'Unit'\], \['fu-rcv-sum', 'Ringkasan'\], \['fu-rcv-snd', 'Sounding'\]\];/);
+  assert.doesNotMatch(recvSrc, /Data unit hanya bisa ditambah\/diubah admin/);
   assert.match(page, /data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"/);
   assert.match(recvSrc, /FCrcvTabs\('fu-recv'\)/);
   // STAFF/VIEWER RECEIVING: pemberitahuan, bukan panggilan endpoint tangki (guard backend tetap 403 untuk mereka)

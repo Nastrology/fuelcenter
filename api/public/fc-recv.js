@@ -16,7 +16,7 @@ function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMA
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
 function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : FCRCV_PAGES.map(function (x) { return x[0]; })) : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-tangki', 'Tangki'], ['fu-recv', 'Penerimaan Solar'], ['fu-rcv-sum', 'Ringkasan'], ['fu-rcv-snd', 'Sounding']];
+var FCRCV_PAGES = [['fu-tangki', 'Tangki'], ['fu-recv', 'Penerimaan Solar'], ['fu-unit', 'Unit'], ['fu-rcv-sum', 'Ringkasan'], ['fu-rcv-snd', 'Sounding']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -126,9 +126,8 @@ function FCrecvRekap(t) {
 }
 
 /* ---------- recvForm hooks (called by the page's receiving form) ---------- */
-/** data unit master is admin-only: field receivers are told to ask the admin instead of opening the unit editor (the server refuses them anyway) */
+/** field receivers may add/edit DATA UNIT from the receiving form and the Unit page (the server checks boleh_terima again) */
 function FCunitForm(u, after) {
-  if (FCfieldRecv()) { toast('Data unit hanya bisa ditambah/diubah admin. Hubungi admin.', 4500); return; }
   dtUnitForm(u, after);
 }
 /** after the form is built: field receivers get the today/yesterday date limit and a draft kept on the phone (survives a dropped connection / expired session) */

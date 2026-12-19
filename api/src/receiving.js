@@ -285,9 +285,14 @@ export function unitsRouter({ pool, auth, wrap }) {
   }));
 
   r.post("/", auth(), wrap(async (req, res) => {
-    if (blockReceivingMode(req, res)) return;   // edit DATA UNIT lewat Mode General; GET di atas tetap untuk form penerimaan
-    if (req.user.mode === "TRANSFER" || req.user.role === "FUELMAN") return res.status(403).json({ error: "Mode TRANSFER tidak bisa mengubah DATA UNIT." });
-    if (!STAFF.includes(req.user.role)) return res.status(403).json({ error: "Akun ini hanya bisa melihat data (tidak bisa input/ubah/hapus)." });
+    // DATA UNIT: ADMIN/SCM/GL lewat Mode General, plus penerima lapangan (FUELMAN RECEIVING boleh_terima)
+    // supaya unit baru bisa ditambah/diedit langsung dari form penerimaan. Mode lain tetap ditolak.
+    const staffGeneral = STAFF.includes(req.user.role) && req.user.mode === "GENERAL";
+    if (!staffGeneral && !fieldReceiver(req.user)) {
+      if (req.user.mode === "RECEIVING") return res.status(403).json({ error: "Akun ini belum diizinkan mengubah DATA UNIT. Minta admin mencentang izin penerimaan di menu PENGGUNA." });
+      if (req.user.mode === "TRANSFER" || req.user.role === "FUELMAN") return res.status(403).json({ error: "Mode TRANSFER tidak bisa mengubah DATA UNIT." });
+      return res.status(403).json({ error: "Akun ini hanya bisa melihat data (tidak bisa input/ubah/hapus)." });
+    }
     try {
       const b = req.body || {}, o = {};
       o.nopol = nopolKey(b.nopol); o.no_lambung = code(b.no_lambung); o.unit = text(b.unit);

@@ -104,7 +104,7 @@ try:
     check("rows unchanged", sql(f"select keterangan from receivings where id='{ra}'") == "asli admin" and sql(f"select coalesce(keterangan,'') from receivings where id='{r1.get('id')}'") == "")
     for rid, who in ((ra, "someone else's"), (r1.get("id"), "own")):
         s, j, _ = call("DELETE", f"/api/fuel/PENERIMAAN/{rid}", T5); check(f"delete {who} row -> 403", s == 403, (s, j))
-    s, j, _ = call("POST", "/api/units", T5, {"nopol": "TS1234TR", "no_lambung": "TR-TEST", "t2_depan": 1, "t2_belakang": 1, "kepekaan_depan": 1, "kepekaan_belakang": 1}); check("DATA UNIT edit -> 403", s == 403, (s, j))
+    s, j, _ = call("POST", "/api/units", T5, {"nopol": "TS1234TR", "no_lambung": "TR-TEST", "t2_depan": 1, "t2_belakang": 1, "kepekaan_depan": 1, "kepekaan_belakang": 1}); check("DATA UNIT edit by field receiver -> saved", s == 200 and j.get("saved", {}).get("nopol") == "TS1234TR", (s, j))
     for tbl, rec in (("PO", {"no_po": "PO-TEST-TR2"}), ("STORAGE", {"kode": "TSTT1", "jenis": "FT"}), ("STOCK_AWAL", {"storage": "FS11", "tanggal": "2030-01-02", "qty": 1, "keterangan": "TEST"}), ("FT", {"tanggal": TODAY, "shift": 1, "pengisian": 1, "ft": "2505"}), ("TRANSFER", {"jalur": "Jalur 5", "flow_akhir": 1})):
         s, j, _ = call("POST", f"/api/fuel/{tbl}", T5, rec); check(f"{tbl} save -> 403", s == 403, (s, j))
     s, j, _ = call("POST", "/api/setting/jalur", T5, {"kode": "TESTJALUR 95", "nama": "x"}); check("setting (jalur) -> 403", s == 403, (s, j))

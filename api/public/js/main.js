@@ -2019,7 +2019,7 @@ function dtUnitForm(u,after){
   };
 }
 function pgUnitDT(){
-  $('#page').innerHTML=pageH('Unit transportir','Truk tangki transportir: data tera (T2, kepekaan) dan masa kalibrasi','<button class="btn-add" id="duAdd"><i>+</i>Tambah Unit</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-unit'):'')+pageH('Unit transportir','','<button class="btn-add" id="duAdd"><i>+</i>Tambah Unit</button>')+
     '<div class="kpis k3" id="duKpi"></div>'+
     '<div class="card tc'+tcCls('du')+'"><h3><span>Daftar truk</span><span class="tools"><input id="duQ" class="q" placeholder="Cari no lambung / no polisi…">'+tcBtn('du')+'</span></h3><div class="tbl-wrap" id="duTbl"><div class="empty">Memuat…</div></div></div>';
   $('#duAdd').onclick=function(){ dtUnitForm({}); };

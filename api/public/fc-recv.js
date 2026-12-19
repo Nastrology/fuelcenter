@@ -249,17 +249,13 @@ function FCpgRcvSum() {
 }
 function FCrsBody(d) {
   var T = d.total || {}, box = $('#rsBody'); if (!box) return;
-  var porsi = function (x) { return tgPct(x.sharePct); };
-  var grpRows = function (list) {
-    return (list || []).map(function (x) {
-      return '<tr><td><b>' + esc(x.label) + '</b></td><td class="r num">' + n0(x.ritase) + '</td><td class="r num">' + n0(x.volume) + '</td><td class="r num">' + n0(x.qtyDo) + '</td><td class="r num">' + porsi(x) + '</td></tr>';
+  var simple = function (list, lab) {
+    var rows = (list || []).map(function (x) {
+      return '<tr><td><b>' + esc(lab ? lab(x.label) : x.label) + '</b></td><td class="r num">' + n0(x.volume) + ' L</td></tr>';
     }).join('');
+    return FCrsTbl('<th></th><th class="r">Volume</th>', rows, '');
   };
-  var grpHead = function (lab) { return '<th>' + lab + '</th><th class="r">Ritase</th><th class="r">Volume (L)</th><th class="r">Qty DO (L)</th><th class="r">Porsi</th>'; };
-  var tot = '<tr><td>TOTAL</td><td class="r num">' + n0(T.ritase) + '</td><td class="r num">' + n0(T.volume) + '</td><td class="r num">' + n0(T.qtyDo) + '</td><td></td></tr>';
-  var hariRows = (d.perHari || []).map(function (x) {
-    return '<tr><td><b>' + esc(tgShortDate(x.label)) + '</b></td><td class="r num">' + n0(x.ritase) + '</td><td class="r num">' + n0(x.volume) + '</td><td class="r num">' + n0(x.qtyDo) + '</td><td class="r num">' + porsi(x) + '</td></tr>';
-  }).join('');
+  var hari = d.perHari || [], half = Math.ceil(hari.length / 2);
   var M = d.poPerHari || { tanggal: [], rows: [] };
   var poHead = '<th>No PO</th>' + M.tanggal.map(function (t) { return '<th class="r">' + esc(tgShortDate(t)) + '</th>'; }).join('') + '<th class="r">Total (L)</th>';
   var poRows = (M.rows || []).map(function (x) {
@@ -268,16 +264,20 @@ function FCrsBody(d) {
     }).join('') + '<td class="r num"><b>' + n0(x.total) + '</b></td></tr>';
   }).join('');
   var poFoot = '<tr><td>TOTAL</td>' + M.tanggal.map(function (t) {
-    var v = (d.perHari || []).filter(function (x) { return x.label === t; })[0];
+    var v = hari.filter(function (x) { return x.label === t; })[0];
     return '<td class="r num">' + n0(v ? v.volume : 0) + '</td>';
   }).join('') + '<td class="r num">' + n0(T.volume) + '</td></tr>';
   box.innerHTML =
-    '<div class="tg-rk"><div class="card"><h3>Per jalur</h3>' + FCrsTbl(grpHead('Jalur'), grpRows(d.perJalur), tot) + '</div>' +
-      '<div class="card"><h3>Per vendor / transportir</h3>' + FCrsTbl(grpHead('Vendor'), grpRows(d.perTransportir), tot) + '</div></div>' +
-    '<div class="tg-rk"><div class="card"><h3>Per shift</h3>' + FCrsTbl(grpHead('Shift'), grpRows(d.perShift), tot) + '</div>' +
-      '<div class="card"><h3>Historical per hari</h3>' + FCrsTbl(grpHead('Tanggal'), hariRows, tot) + '</div></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">' +
+      '<div class="card"><h3>Per jalur</h3>' + simple(d.perJalur) + '</div>' +
+      '<div class="card"><h3>Per vendor</h3>' + simple(d.perTransportir) + '</div>' +
+      '<div class="card"><h3>Per shift</h3>' + simple(d.perShift) + '</div></div>' +
+    '<div class="card"><h3>Historical per hari</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 24px">' +
+      '<div>' + simple(hari.slice(0, half), tgShortDate) + '</div>' +
+      '<div>' + simple(hari.slice(half), tgShortDate) + '</div></div></div>' +
     '<div class="card"><h3>Total penerimaan per PO per hari</h3>' + FCrsTbl(poHead, poRows, poFoot) + '</div>';
 }
+
 /** ringkasan di dalam Dashboard penerima: rentang mengikuti filter Dashboard, tanpa filter/kartu dobel */
 function FCrsEmbed(from, to) {
   var box = $('#rsBody'); if (!box) return;

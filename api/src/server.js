@@ -72,7 +72,7 @@ const MODES = ["GENERAL", "TRANSFER", "RECEIVING"];
 // FUELMAN accounts are in TRANSFER mode (transfer + flowmeter only), whatever the login asks for - except a fuelman the admin ticked
 // (users.boleh_terima) who asks for RECEIVING: that session may only add new receivings (receiving.js). The flag is re-read on every
 // request (auth), so un-ticking turns such a session back into TRANSFER at once.
-export const effectiveMode = (u, requested) => (u.role === "FUELMAN" ? (requested === "RECEIVING" && u.boleh_terima === true ? "RECEIVING" : "TRANSFER")
+export const effectiveMode = (u, requested) => (u.role === "FUELMAN" ? (u.boleh_terima === true && requested !== "TRANSFER" ? "RECEIVING" : "TRANSFER")
   : u.mode && u.mode !== "GENERAL" ? u.mode : MODES.includes(requested) ? requested : "GENERAL");
 // tv = users.token_version: bumped on password change / admin reset / deactivation, which revokes every older token
 const sign = (u, mode, ft, tv = u.token_version) => jwt.sign({ sub: u.id, nrp: u.nrp, role: u.role, mode, ft: ft || undefined, tv: tv || 0 }, JWT_SECRET, { expiresIn: "12h" });
@@ -112,7 +112,8 @@ const BIG_ROUTES = [
   ["/api/transfer-photo/:id", "9mb"],                                         // foto flowmeter akhir transfer (JPEG base64)
   ["/api/ba/docs", "6mb"], ["/api/ba/units", "2mb"], ["/api/ba/units/check", "2mb"], ["/api/ba/data", "2mb"],
   ["/api/fuel/:table", "2mb"],                                                // bulk save, up to 500 records
-  ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
+  ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],
+  ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));
 // the /rpc adapter carries the token inside the body, so it cannot authenticate first: only the page calls that upload get a large limit

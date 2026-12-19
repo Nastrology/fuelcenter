@@ -51,7 +51,7 @@ var BRAND = { forgotText: 'Lupa password? Login pakai NRP dan password Fuel SS6.
 $('#loginForm').addEventListener('submit',function(ev){
   ev.preventDefault(); $('#lerr').textContent=''; $('#lerr').style.color=''; $('#lbtn').disabled=true;
   try{ if($('#lRem').checked) localStorage.setItem('fc_user',$('#lu').value.trim()); else localStorage.removeItem('fc_user'); }catch(e){}
-  var mode=($('#lgMode .on')||{dataset:{v:'GENERAL'}}).dataset.v; try{ localStorage.setItem('fc_mode',mode); }catch(e){}
+  var mode='AUTO';
   run('apiLogin',$('#lu').value,$('#lp').value,mode).then(function(r){
     S.token=r.token; S.user=r; store('tok',r.token); $('#lp').value=''; FCterimaDeny(r)||FCRPC.gate(r,enterApp);
   }).catch(function(e){$('#lerr').textContent=e.message;}).finally(function(){$('#lbtn').disabled=false;});
@@ -89,7 +89,7 @@ function enterApp(){
 }
 
 /* ---- mode login: GENERAL (semua), TRANSFER (HP, transfer saja), RECEIVING (semua menu penerima) ---- */
-var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-rcv-sum','fu-rcv-snd']};
+var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-recv','fu-flow','fu-rcv-snd']};
 var RCV_ONLY=['fu-rcv-sum','fu-rcv-snd'];   // menu khusus Mode Receiving: tidak dibuka di mode lain
 /* Mode RECEIVING khusus penerima lapangan: Tangki, Input Penerimaan, Ringkasan, Sounding.
    Menu lain (Dashboard, Unit Transportir) tidak ditampilkan. Pintu lama /terima (?terima=1)
@@ -1753,7 +1753,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -1948,6 +1948,9 @@ function recvForm(r){
     '<div class="tf-sec"><div class="tf-lb">Bongkar</div>'+
       '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE).replace('<div class="field">','<div>')+'</div></div>'+
       '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+fldH('pEF','Flowmeter akhir',r.END_FLOW,{num:1,ph:'0'})+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
+    '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g2">'+
+      '<label class="fld"><span>Foto Flow</span><input type="file" id="pFotoFlow" accept="image/*"></label>'+
+      '<label class="fld"><span>Foto Sample Solar</span><input type="file" id="pFotoSample" accept="image/*"></label></div></div>'+
     '<div class="tf-sec">'+fldH('pKET','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div>'+
     '<div class="ana" id="pAna"></div>'+
     '<div class="apr hidden" id="pApr"><div class="an-h">APPROVAL GL <span>Analisa merah, wajib approval GL untuk menyimpan</span></div><div class="tf-g2">'+
@@ -2002,7 +2005,7 @@ function recvForm(r){
     if(unitKurang(u)){ toast('Data tera unit '+u.NOPOL+' belum lengkap, lengkapi dulu',3500); FCunitForm(u,function(){ recvForm(d); }); return; }
     this.disabled=true;
     F.lastJalurR=rec.JALUR;
-    run('apiFuelSave',S.token,'PENERIMAAN',rec).then(function(){closeModal();toast('Penerimaan tersimpan');FCrecvSaved(rec);pgRecv();}).catch(function(e){toast('⚠ '+e.message,5000);}).finally(function(){var b=$('#pSave');if(b)b.disabled=false;});
+    run('apiFuelSave',S.token,'PENERIMAAN',rec).then(function(){return FCrecvFotoUpload(rec);}).then(function(){closeModal();toast('Penerimaan tersimpan');FCrecvSaved(rec);pgRecv();}).catch(function(e){toast('⚠ '+e.message,5000);}).finally(function(){var b=$('#pSave');if(b)b.disabled=false;});
   };
 }
 /* ---- DATA UNIT (sheet DATA UNIT di spreadsheet DATABASE UNLOADING) ---- */

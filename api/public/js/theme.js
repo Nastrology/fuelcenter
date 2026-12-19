@@ -323,7 +323,7 @@
     apply();
     /* keterangan mode login */
     var mode=document.getElementById('lgMode');
-    if(mode && !document.querySelector('.lg-mode-desc')){
+    if(mode && mode.style.display!=='none' && !document.querySelector('.lg-mode-desc')){
       var d=document.createElement('div'); d.className='lg-mode-desc';
       var TXT={GENERAL:'General: dashboard, laporan, dan master data.',
         TRANSFER:'Transfer: input transfer stock di lapangan.',

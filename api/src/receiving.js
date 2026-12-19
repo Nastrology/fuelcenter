@@ -102,7 +102,7 @@ const COLS = ["tanggal", "shift", "transportir", "driver", "truck_id", "no_dokum
 
 const SELECT = `SELECT r.*, to_char(r.jam_start,'HH24:MI') AS jam_start_t, to_char(r.jam_stop,'HH24:MI') AS jam_stop_t,
   t.nopol, t.no_lambung, cu.nama AS created_by_name, uu.nama AS updated_by_name,
-  EXISTS (SELECT 1 FROM receiving_photos rp WHERE rp.receiving_id = r.id) AS foto_ada FROM receivings r
+  (SELECT count(*)::int FROM receiving_photos rp WHERE rp.receiving_id = r.id) AS foto_count FROM receivings r
   LEFT JOIN transport_trucks t ON t.id = r.truck_id LEFT JOIN users cu ON cu.id = r.created_by LEFT JOIN users uu ON uu.id = r.updated_by`;
 
 function decorate(r) {
@@ -255,6 +255,24 @@ export function receivingRouter({ pool, auth, wrap }) {
       if (e.code === "23505") return res.status(409).json({ error: "No dokumen sudah dipakai penerimaan lain." });
       throw e;
     } finally { client.release(); }
+  }));
+
+  // Foto penerimaan dari web: slot 1 = foto flow, slot 2 = foto sample solar (JPEG base64).
+  r.post("/PENERIMAAN/:id/foto/:slot", auth(), wrap(async (req, res) => {
+    if (!canSave(req.user)) return res.status(403).json({ error: refuse(req.user) });
+    const slot = Number(req.params.slot);
+    if (!uuidRe.test(req.params.id) || ![1, 2].includes(slot)) return res.status(404).json({ error: "Data tidak ditemukan" });
+    const img = String((req.body || {}).image || "").replace(/^data:image\/\w+;base64,/, "");
+    if (!img || img.length > 9000000) return res.status(400).json({ error: "Foto tidak valid / terlalu besar" });
+    const hit = (await pool.query("SELECT id FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+    if (!hit) return res.status(404).json({ error: "Data tidak ditemukan" });
+    const fs = await import("node:fs/promises"), path = await import("node:path");
+    const dir = path.join(process.env.PHOTO_DIR || "/data/photos", "recv");
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, `${req.params.id}-${slot}.jpg`);
+    await fs.writeFile(file, Buffer.from(img, "base64"));
+    await pool.query("INSERT INTO receiving_photos (receiving_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (receiving_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path", [req.params.id, slot, file]);
+    res.json({ ok: true, slot });
   }));
 
   r.delete("/PENERIMAAN/:id", auth(), wrap(async (req, res) => {

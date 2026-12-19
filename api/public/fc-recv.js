@@ -16,7 +16,7 @@ function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMA
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
 function FCmodePages(base) { return FCfieldRecv() ? (FCterimaUrl() ? ['fu-recv'] : FCRCV_PAGES.map(function (x) { return x[0]; })) : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-tangki', 'Dashboard'], ['fu-recv', 'Penerimaan Solar'], ['fu-rcv-snd', 'Sounding Akhir']];
+var FCRCV_PAGES = [['fu-tangki', 'Dashboard'], ['fu-recv', 'Penerimaan Solar'], ['fu-flow', 'Monitoring Jalur'], ['fu-rcv-snd', 'Sounding Akhir']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -418,13 +418,13 @@ function FCrcvLaporan() {
 function FCrcvLaporanCanvas(d, tgl, sh) {
   var T = d.total || {}, tangki = (typeof TG !== 'undefined' && TG.data && TG.data.tangki) || [];
   var W = 1080, pad = 56, rows = tangki.length + (d.perTransportir || []).length + (d.perJalur || []).length + (d.perPo || []).length;
-  var cv = document.createElement('canvas'); cv.width = W; cv.height = 900 + rows * 46;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = 980 + rows * 46;
   var c = cv.getContext('2d'), y = pad;
   c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, cv.height);
   c.fillStyle = '#b91c1c'; c.fillRect(0, 0, W, 14);
   var txt = function (s, x, yy, size, bold, color, align) { c.font = (bold ? '700 ' : '400 ') + size + 'px Arial'; c.fillStyle = color || '#111827'; c.textAlign = align || 'left'; c.fillText(s, x, yy); };
   var line = function () { c.strokeStyle = '#e5e7eb'; c.beginPath(); c.moveTo(pad, y); c.lineTo(W - pad, y); c.stroke(); y += 12; };
-  var sec = function (s) { y += 26; txt(s, pad, y, 27, true, '#b91c1c'); y += 16; line(); };
+  var sec = function (s) { y += 52; txt(s, pad, y, 27, true, '#b91c1c'); y += 18; line(); y += 6; };
   var row = function (a, b, bold) { y += 36; txt(a, pad, y, 27, bold); txt(b, W - pad, y, 27, bold, '#111827', 'right'); };
   var pct = function (v) { return v == null ? '-' : (v > 0 ? '+' : '') + Number(v).toFixed(2).replace('.', ',') + '%'; };
   var dev = function (x) { return pct(x && x.devTeraPct); };
@@ -432,21 +432,94 @@ function FCrcvLaporanCanvas(d, tgl, sh) {
   txt('LAPORAN PENERIMAAN SOLAR', pad, y + 34, 40, true); y += 76;
   txt(fdate(tgl) + ' · Shift ' + sh + ' · Site BIB', pad, y, 28, false, '#6b7280'); y += 30; line();
   row('Total FM (flowmeter)', n0(T.volume) + ' L', true);
-  row('Total Actual (tera)', n0(T.volTera) + ' L', true);
+  row('Total Actual (tera)', n0(T.volume + T.devTera) + ' L', true);
   row('Deviasi Actual - FM', sgn(T.devTera) + ' (' + dev(T) + ')', true);
   row('Total DO', n0(T.qtyDo) + ' L');
   row('Deviasi FM - DO', sgn(T.devDo) + ' (' + pct(T.devDoPct) + ')');
   row('Ritase', n0(T.ritase));
-  sec('STOK TANGKI');
-  tangki.forEach(function (t) { row(t.kode || t.nama || '-', 'Stok ' + n0(t.stockAcuan) + ' L · Kosong ' + (t.sisaKosong == null ? '-' : n0(t.sisaKosong) + ' L')); });
+  sec('STOK TANGKI AKHIR SHIFT');
+  tangki.forEach(function (t) { row(t.kode || t.nama || '-', 'Stok ' + n0(t.stockAcuan) + ' L' + (t.sisaKosong == null ? '' : ' · Kosong ' + n0(t.sisaKosong) + ' L')); });
   if (!tangki.length) row('-', '-');
   sec('PENERIMAAN PER VENDOR');
-  (d.perTransportir || []).forEach(function (x) { row(x.label + ' · FM ' + n0(x.volume) + ' L', 'Actual ' + n0(x.volTera) + ' L · Dev ' + sgn(x.devTera) + ' (' + dev(x) + ')'); });
+  (d.perTransportir || []).forEach(function (x) { row(x.label + ' · FM ' + n0(x.volume) + ' L', 'Actual ' + n0(x.volume + x.devTera) + ' L · Dev ' + sgn(x.devTera) + ' (' + dev(x) + ')'); });
   sec('PENERIMAAN PER JALUR');
   (d.perJalur || []).forEach(function (x) { row(x.label, n0(x.volume) + ' L'); });
   sec('PENERIMAAN PER PO');
-  (d.perPo || []).forEach(function (x) { row(x.label + ' · ' + n0(x.ritase) + ' ritase · FM ' + n0(x.volume) + ' L', 'Actual ' + n0(x.volTera) + ' L · Dev ' + sgn(x.devTera) + ' (' + dev(x) + ')'); });
+  (d.perPo || []).forEach(function (x) { row(x.label + ' · FM ' + n0(x.volume) + ' L', 'Actual ' + n0(x.volume + x.devTera) + ' L · Dev ' + sgn(x.devTera) + ' (' + dev(x) + ')'); });
   y += 44; line();
   txt('Dibuat otomatis dari FuelCenter', pad, y + 24, 24, false, '#6b7280');
   return cv;
+}
+
+/* ---------- Monitoring Flow per Jalur ---------- */
+function FCpgFlow() {
+  if (FCrcvDeny('Monitoring Jalur')) return;
+  var today = fuToday(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(new Date()));
+  var shift = (jam >= 6 && jam < 18) ? 1 : 2;
+  $('#page').innerHTML = FCrcvTabs('fu-flow') + pageH('Monitoring Jalur', '',
+    '<input type="date" id="flTgl" value="' + today + '" max="' + today + '"> <select id="flShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select> <button type="button" class="btn ghost" id="flReload">Muat ulang</button>') +
+    '<div id="flBody"><div class="empty">Memuat…</div></div>';
+  var load = function () {
+    var tgl = $('#flTgl').value, sh = Number($('#flShift').value);
+    var kosong = function () { return []; };
+    Promise.all([
+      run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl),
+      run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
+      run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)
+    ]).then(function (x) {
+      if (S.page !== 'fu-flow') return;
+      var rows = [];
+      (x[0] || []).forEach(function (r) { rows.push({ k: 'R', r: r }); });
+      (x[1] || []).forEach(function (r) { rows.push({ k: 'T', r: r }); });
+      (x[2] || []).forEach(function (r) { rows.push({ k: 'N', r: r }); });
+      rows = rows.filter(function (t) { return Number(t.r.SHIFT) === sh && t.r.JALUR; })
+        .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
+      var jalur = ['JALUR 5', 'JALUR 6', 'JALUR 7'];
+      rows.forEach(function (t) { var j = String(t.r.JALUR || '').toUpperCase(); if (jalur.indexOf(j) < 0) jalur.push(j); });
+      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:12px">' + jalur.map(function (j) {
+        var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
+        var tot = 0, sel = 0, prevAkhir = null;
+        var trs = list.map(function (t) {
+          var r = t.r, awal = Number(r.START_FLOW != null ? r.START_FLOW : r.FLOW_AWAL), akhir = Number(r.END_FLOW != null ? r.END_FLOW : r.FLOW_AKHIR);
+          var total = akhir - awal, qdo = t.k === 'R' ? Number(r.KAPASITAS || 0) : total, s = total - qdo;
+          if (t.k === 'R') { tot += total; sel += s; }
+          var loncat = prevAkhir !== null && awal !== prevAkhir;
+          prevAkhir = akhir;
+          var nama = t.k === 'R' ? (r.NO_LAMBUNG || r.NOPOL || '-') : (r.DARI || '-') + ' → ' + (r.KE || '-');
+          var remark = t.k === 'R'
+            ? '<b style="color:' + (!loncat && Number(r.FOTO_COUNT || 0) >= 2 ? '#15803d' : '#b91c1c') + '">' + (!loncat && Number(r.FOTO_COUNT || 0) >= 2 ? 'CLOSE' : 'OPEN') + '</b>'
+            : '<b style="color:' + (t.k === 'T' ? '#1d4ed8' : '#b45309') + '">' + (t.k === 'T' ? 'TRANSFER' : 'NON-PO') + '</b>';
+          var bg = t.k === 'T' ? 'background:#eff6ff' : t.k === 'N' ? 'background:#fffbeb' : '';
+          return '<tr style="' + bg + '"><td><b>' + esc(nama) + '</b></td><td class="r num">' + (t.k === 'R' ? n0(qdo) : '-') + '</td><td>' + esc(t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-')) + '</td>' +
+            '<td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (t.k === 'R' ? (s > 0 ? '+' : '') + n0(s) : '-') + '</td><td>' + remark + '</td></tr>';
+        }).join('');
+        return '<div class="card"><h3>' + esc(j) + '</h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
+          (trs || '<tr><td colspan="8" class="mu">Belum ada penerimaan</td></tr>') +
+          '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
+          (prevAkhir !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prevAkhir) + '</b></td><td colspan="4"></td></tr>' : '') +
+          '</tbody></table></div></div>';
+      }).join('') + '</div>';
+    }).catch(fail);
+  };
+  $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
+}
+/* upload foto flow (slot 1) + sample solar (slot 2) setelah penerimaan tersimpan */
+function FCrecvFotoUpload(rec) {
+  var f1 = $('#pFotoFlow'), f2 = $('#pFotoSample');
+  var files = [[1, f1 && f1.files[0]], [2, f2 && f2.files[0]]].filter(function (x) { return x[1]; });
+  if (!files.length) return Promise.resolve();
+  return run('apiFuelList', S.token, 'PENERIMAAN', rec.TANGGAL, rec.TANGGAL).then(function (rows) {
+    var row = (rows || []).filter(function (r) { return String(r.NO_DOKUMEN || '') === String(rec.NO_DOKUMEN || ''); })[0];
+    if (!row) throw new Error('Penerimaan tidak ditemukan untuk upload foto');
+    return Promise.all(files.map(function (x) {
+      return new Promise(function (res, rej) {
+        var rd = new FileReader();
+        rd.onload = function () {
+          fetch('/api/fuel/PENERIMAAN/' + row.ID + '/foto/' + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
+            .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal diunggah'); res(); }).catch(rej);
+        };
+        rd.onerror = rej; rd.readAsDataURL(x[1]);
+      });
+    }));
+  });
 }

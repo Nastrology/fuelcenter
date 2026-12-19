@@ -110,7 +110,8 @@ const BIG_ROUTES = [
   ["/api/transfer-photo/:id", "9mb"],                                         // foto flowmeter akhir transfer (JPEG base64)
   ["/api/ba/docs", "6mb"], ["/api/ba/units", "2mb"], ["/api/ba/units/check", "2mb"], ["/api/ba/data", "2mb"],
   ["/api/fuel/:table", "2mb"],                                                // bulk save, up to 500 records
-  ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
+  ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],
+  ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));
 // the /rpc adapter carries the token inside the body, so it cannot authenticate first: only the page calls that upload get a large limit

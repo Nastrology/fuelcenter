@@ -29,9 +29,9 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-const RCV = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"]; // 4 menu: Dashboard, Penerimaan Solar, Monitoring Jalur, Sounding Akhir
-const RCV_NON_FIELD = RCV;
-test("menu RECEIVING: 4 menu; /terima sama dengan login biasa; mode lain tidak berubah", () => {
+const RCV = ["fu-recv", "fu-tangki", "fu-flow", "fu-rcv-snd"]; // 4 menu: Dashboard, Penerimaan Solar, Monitoring Jalur, Sounding Akhir
+const RCV_NON_FIELD = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"];
+test("menu RECEIVING: 4 menu; /terima input saja; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.deepEqual(f.tgModePages(), RCV);
@@ -55,14 +55,14 @@ test("menu RECEIVING: 4 menu; /terima sama dengan login biasa; mode lain tidak b
 
   const t = frontend("?terima=1");
   t.setUser("FUELMAN", "RECEIVING", true);
-  assert.deepEqual(t.tgModePages(), RCV);
+  assert.deepEqual(t.tgModePages(), ["fu-recv"]); // pintu lama /terima: input saja
   t.setUser("SCM", "RECEIVING", false);
-  assert.deepEqual(t.tgModePages(), RCV);
+  assert.deepEqual(t.tgModePages(), ["fu-recv"]);
   t.setUser("SCM", "GENERAL", false);
   assert.equal(t.tgModePages(), null); // GENERAL lewat /terima tidak berubah
 });
 
-test("landing: penerima ke Dashboard Tangki, sama lewat /terima", async () => {
+test("landing: penerima ke Dashboard Tangki, /terima langsung input", async () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.equal(f.FCrecvEnter(), true);
@@ -74,12 +74,12 @@ test("landing: penerima ke Dashboard Tangki, sama lewat /terima", async () => {
   t.setUser("FUELMAN", "RECEIVING", true);
   assert.equal(t.FCrecvEnter(), true);
   await tick();
-  assert.deepEqual(t.calls.go, ["fu-tangki"]);
-  assert.equal(t.auto(), false);
+  assert.deepEqual(t.calls.go, ["fu-recv"]);
+  assert.equal(t.auto(), true);
 
   const g = frontend("?terima=1");
   g.setUser("SCM", "GENERAL", false);
-  assert.equal(g.FCrecvEnter(), false);
+  assert.equal(g.FCrecvEnter(), true); // /terima: GENERAL pun langsung ke input penerimaan
 
   const s = frontend("");
   s.setUser("SCM", "RECEIVING", false);
@@ -91,7 +91,7 @@ test("menu penerima di web utama membuka Input Penerimaan tanpa lewat /terima", 
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
   assert.match(page, /RECEIVING:\['fu-tangki','fu-recv','fu-flow','fu-rcv-snd'\]/);
-  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-tangki', 'Dashboard'\], \['fu-recv', 'Penerimaan Solar'\], \['fu-flow', 'Monitoring Jalur'\], \['fu-rcv-snd', 'Sounding Akhir'\]\];/);
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-tangki', 'DASHBOARD'\]\];/);
   assert.doesNotMatch(recvSrc, /Deviasi per PO/);
   assert.doesNotMatch(recvSrc, /Data unit hanya bisa ditambah\/diubah admin/);
   assert.match(page, /data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"/);

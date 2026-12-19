@@ -30,7 +30,7 @@ export function ringkasQueryError(q, today = makassarToday()) {
 
 export function cleanRingkasFilters(q) {
   const t = (v) => (v === null || v === undefined || String(v).trim() === "" ? "" : labelOf(v).slice(0, 120));
-  return { jalur: t(q.jalur), transportir: t(q.transportir), storage: t(q.storage), po: t(q.po) };
+  return { jalur: t(q.jalur), transportir: t(q.transportir), storage: t(q.storage), po: t(q.po), shift: [1, 2].includes(Number(q.shift)) ? Number(q.shift) : "" };
 }
 
 function blank() {
@@ -74,7 +74,8 @@ export function computeRingkasFromRows(rows, filters = {}) {
     if (r.deleted_at) continue;
     const L = { jalur: labelOf(r.jalur), transportir: labelOf(r.transportir), storage: labelOf(r.storage), po: labelOf(r.no_po) };
     for (const k of Object.keys(opt)) opt[k].add(L[k]);
-    if (Object.keys(f).some((k) => f[k] && f[k] !== L[k])) continue;
+    if (f.shift && Number(r.shift) !== f.shift) continue;
+    if (["jalur", "transportir", "storage", "po"].some((k) => f[k] && f[k] !== L[k])) continue;
     addRow(total, r);
     addRow(grp(jl, L.jalur), r);
     addRow(grp(tr, L.transportir), r);

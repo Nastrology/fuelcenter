@@ -383,3 +383,65 @@ function FCdraftLoad() {
   }).catch(function (e) { var b = $('#rvDraft'); if (b) b.innerHTML = '<div class="empty">Draft tidak bisa dimuat: ' + esc(e.message) + '</div>'; });
 }
 function FCdraftStaff() { return !!(S.user && ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode !== 'TRANSFER'); }
+
+/* ---------- Laporan penerimaan akhir shift (gambar PNG) ---------- */
+function FCrcvLaporan() {
+  var today = fuToday(), now = new Date(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(now));
+  var shift = (jam >= 6 && jam < 18) ? 1 : 2;
+  modal('Laporan Penerimaan', '<div class="fgrid">' +
+    '<label class="fld"><span>Tanggal</span><input type="date" id="lpTgl" value="' + today + '" max="' + today + '"></label>' +
+    '<label class="fld"><span>Shift</span><select id="lpShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select></label></div>' +
+    '<div id="lpPrev" style="margin-top:12px;text-align:center"></div>',
+    '<button type="button" class="btn ghost" id="lpShare">Bagikan</button> <button type="button" class="btn acc" id="lpDl">Download PNG</button>');
+  var blob = null, nama = '';
+  var buat = function () {
+    var tgl = $('#lpTgl').value, sh = $('#lpShift').value;
+    $('#lpPrev').innerHTML = '<div class="empty">Membuat laporan…</div>';
+    run('apiRecvRingkas', S.token, { from: tgl, to: tgl, shift: sh }).then(function (d) {
+      var cv = FCrcvLaporanCanvas(d, tgl, sh);
+      nama = 'Laporan-Penerimaan-' + tgl + '-Shift' + sh + '.png';
+      cv.toBlob(function (b) {
+        blob = b;
+        $('#lpPrev').innerHTML = '<img alt="Laporan penerimaan" style="max-width:100%;border:1px solid #ddd;border-radius:10px" src="' + URL.createObjectURL(b) + '">';
+      }, 'image/png');
+    }).catch(fail);
+  };
+  $('#lpTgl').onchange = buat; $('#lpShift').onchange = buat; buat();
+  $('#lpDl').onclick = function () { if (!blob) return; var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; a.click(); };
+  $('#lpShare').onclick = function () {
+    if (!blob) return;
+    var f = new File([blob], nama, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: nama }).catch(function () {});
+    else toast('Bagikan tidak tersedia di browser ini. Pakai Download PNG.');
+  };
+}
+function FCrcvLaporanCanvas(d, tgl, sh) {
+  var T = d.total || {}, tangki = (typeof TG !== 'undefined' && TG.data && TG.data.tangki) || [];
+  var W = 1080, pad = 56, rows = tangki.length + (d.perTransportir || []).length + (d.perJalur || []).length + (d.perPo || []).length;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = 760 + rows * 46;
+  var c = cv.getContext('2d'), y = pad;
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, cv.height);
+  c.fillStyle = '#b91c1c'; c.fillRect(0, 0, W, 14);
+  var txt = function (s, x, yy, size, bold, color, align) { c.font = (bold ? '700 ' : '400 ') + size + 'px Arial'; c.fillStyle = color || '#111827'; c.textAlign = align || 'left'; c.fillText(s, x, yy); };
+  var line = function () { c.strokeStyle = '#e5e7eb'; c.beginPath(); c.moveTo(pad, y); c.lineTo(W - pad, y); c.stroke(); y += 12; };
+  var sec = function (s) { y += 26; txt(s, pad, y, 27, true, '#b91c1c'); y += 16; line(); };
+  var row = function (a, b, bold) { y += 36; txt(a, pad, y, 27, bold); txt(b, W - pad, y, 27, bold, '#111827', 'right'); };
+  var dev = function (x) { return x && x.devDoPct != null ? (x.devDoPct > 0 ? '+' : '') + Number(x.devDoPct).toFixed(2).replace('.', ',') + '%' : '-'; };
+  txt('LAPORAN PENERIMAAN SOLAR', pad, y + 34, 40, true); y += 76;
+  txt(fdate(tgl) + ' · Shift ' + sh + ' · Site BIB', pad, y, 28, false, '#6b7280'); y += 30; line();
+  row('Total penerimaan', n0(T.volume) + ' L', true);
+  row('Ritase', n0(T.ritase));
+  row('Deviasi penerimaan', dev(T), true);
+  sec('STOK TANGKI');
+  tangki.forEach(function (t) { row(t.kode || t.nama || '-', 'Stok ' + n0(t.stockAcuan) + ' L · Kosong ' + (t.sisaKosong == null ? '-' : n0(t.sisaKosong) + ' L')); });
+  if (!tangki.length) row('-', '-');
+  sec('PENERIMAAN PER VENDOR');
+  (d.perTransportir || []).forEach(function (x) { row(x.label, n0(x.volume) + ' L'); });
+  sec('PENERIMAAN PER JALUR');
+  (d.perJalur || []).forEach(function (x) { row(x.label, n0(x.volume) + ' L'); });
+  sec('PENERIMAAN PER PO');
+  (d.perPo || []).forEach(function (x) { row(x.label + ' · ' + n0(x.ritase) + ' ritase', n0(x.volume) + ' L · ' + dev(x)); });
+  y += 44; line();
+  txt('Dibuat otomatis dari FuelCenter', pad, y + 24, 24, false, '#6b7280');
+  return cv;
+}

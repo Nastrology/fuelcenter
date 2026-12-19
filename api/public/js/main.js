@@ -2798,7 +2798,7 @@ function pgTangki(){
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
   $('#page').innerHTML=FCrcvTabs('fu-tangki')+
     pageH(field?'Dashboard':'Dashboard Tangki','',
-      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
+      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+(field?'<button type="button" class="btn acc" id="tgLaporan">Laporan</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',
       presets:'<div class="seg rd-presets" role="group" aria-label="Preset rentang tanggal">'+presets.map(function(p){
         return '<button type="button" data-tg-preset="'+p[0]+'" class="'+(st.preset===p[0]?'on':'')+'" aria-pressed="'+(st.preset===p[0])+'">'+p[1]+'</button>';
@@ -2810,6 +2810,7 @@ function pgTangki(){
       metaId:'tgMeta'})+
     '<div id="tgBody"></div>'+(field?'<div class="sec-l">Ringkasan penerimaan</div><div id="rsBody"><div class="empty">Memuat…</div></div>':'');
   $('#tgReload').onclick=function(){ tgLoad(true); };
+  var lp=$('#tgLaporan'); if(lp) lp.onclick=function(){ if(typeof FCrcvLaporan==='function') FCrcvLaporan(); };
   if($('#tgClose')) $('#tgClose').onclick=function(){ tgClosingForm(function(){ tgLoad(true); }); };
   $('#page').querySelectorAll('[data-tg-preset]').forEach(function(b){
     b.onclick=function(){

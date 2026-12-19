@@ -476,7 +476,7 @@ function FCpgFlow() {
         .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
       var jalur = ['JALUR 5', 'JALUR 6', 'JALUR 7'];
       rows.forEach(function (t) { var j = String(t.r.JALUR || '').toUpperCase(); if (jalur.indexOf(j) < 0) jalur.push(j); });
-      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:12px">' + jalur.map(function (j) {
+      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">' + jalur.map(function (j) {
         var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
         var tot = 0, sel = 0, prevAkhir = null;
         var trs = list.map(function (t) {
@@ -569,7 +569,7 @@ function FCflowEmbed() {
       (x[2] || []).forEach(function (r) { rows.push({ k: 'N', r: r }); });
       rows = rows.filter(function (t) { return Number(t.r.SHIFT) === sh && t.r.JALUR; })
         .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
-      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:12px">' + ['JALUR 5', 'JALUR 6', 'JALUR 7'].map(function (j) {
+      $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">' + ['JALUR 5', 'JALUR 6', 'JALUR 7'].map(function (j) {
         var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
         var tot = 0, sel = 0, prev = null;
         var trs = list.map(function (t) {
@@ -591,3 +591,7 @@ function FCflowEmbed() {
   };
   $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
 }
+
+(function(){ var st=document.createElement('style'); st.id='fc-full-style';
+st.textContent='body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}';
+document.head.appendChild(st); })();

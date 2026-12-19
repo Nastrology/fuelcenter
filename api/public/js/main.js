@@ -1836,7 +1836,7 @@ function pgRecv(){
     var avg=T.f?T.a/T.f:null;   // the table's total Lost %
     $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f),'L',rows.length+' penerimaan · DO '+n0(T.k)+' L')+
       kpiU('Deviasi rata-rata',avg==null?'-':fpct(avg),'',(T.f?dev(Math.round(T.a))+' L · ':'')+'batas 0,30%',avg!=null&&Math.abs(avg)>DEV_LIM?'bad':'')+
-      kpiU('Total penerimaan vendor',Object.keys(V).sort().map(function(k){return k+' '+n0(V[k]);}).join(' · ')||'-','L',rows.length+' penerimaan');
+      kpiU('Total penerimaan vendor','<span style="font-size:17px;line-height:1.5">'+Object.keys(V).sort().map(function(k){return k+' <b>'+n0(V[k])+'</b> L';}).join('<br>')+'</span>','',rows.length+' penerimaan');
     $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'')+(recvFOn()?' · difilter':'');
     $('#rvTbl').querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){recvBukti(F.recvView[+b.dataset.b]);};});
     $('#rvTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){recvForm(F.recvView[+b.dataset.e]);};});

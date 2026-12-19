@@ -461,28 +461,41 @@ function FCpgFlow() {
     '<div id="flBody"><div class="empty">Memuat…</div></div>';
   var load = function () {
     var tgl = $('#flTgl').value, sh = Number($('#flShift').value);
-    run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl).then(function (rows) {
+    var kosong = function () { return []; };
+    Promise.all([
+      run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl),
+      run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
+      run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)
+    ]).then(function (x) {
       if (S.page !== 'fu-flow') return;
-      rows = (rows || []).filter(function (r) { return Number(r.SHIFT) === sh; })
-        .sort(function (a, b) { return String(a.CREATED_AT || a.JAM_START || '').localeCompare(String(b.CREATED_AT || b.JAM_START || '')); });
+      var rows = [];
+      (x[0] || []).forEach(function (r) { rows.push({ k: 'R', r: r }); });
+      (x[1] || []).forEach(function (r) { rows.push({ k: 'T', r: r }); });
+      (x[2] || []).forEach(function (r) { rows.push({ k: 'N', r: r }); });
+      rows = rows.filter(function (t) { return Number(t.r.SHIFT) === sh && t.r.JALUR; })
+        .sort(function (a, b) { return (Number(a.r.START_FLOW != null ? a.r.START_FLOW : a.r.FLOW_AWAL) || 0) - (Number(b.r.START_FLOW != null ? b.r.START_FLOW : b.r.FLOW_AWAL) || 0); });
       var jalur = ['JALUR 5', 'JALUR 6', 'JALUR 7'];
-      rows.forEach(function (r) { var j = String(r.JALUR || '').toUpperCase(); if (j && jalur.indexOf(j) < 0) jalur.push(j); });
+      rows.forEach(function (t) { var j = String(t.r.JALUR || '').toUpperCase(); if (jalur.indexOf(j) < 0) jalur.push(j); });
       $('#flBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:12px">' + jalur.map(function (j) {
-        var list = rows.filter(function (r) { return String(r.JALUR || '').toUpperCase() === j; });
+        var list = rows.filter(function (t) { return String(t.r.JALUR || '').toUpperCase() === j; });
         var tot = 0, sel = 0, prevAkhir = null;
-        var trs = list.map(function (r) {
-          var awal = Number(r.START_FLOW), akhir = Number(r.END_FLOW), total = akhir - awal, s = total - Number(r.KAPASITAS || 0);
-          tot += total; sel += s;
+        var trs = list.map(function (t) {
+          var r = t.r, awal = Number(r.START_FLOW != null ? r.START_FLOW : r.FLOW_AWAL), akhir = Number(r.END_FLOW != null ? r.END_FLOW : r.FLOW_AKHIR);
+          var total = akhir - awal, qdo = t.k === 'R' ? Number(r.KAPASITAS || 0) : total, s = total - qdo;
+          if (t.k === 'R') { tot += total; sel += s; }
           var loncat = prevAkhir !== null && awal !== prevAkhir;
-          var close = !loncat && Number(r.FOTO_COUNT || 0) >= 2;
           prevAkhir = akhir;
-          return '<tr><td><b>' + esc(r.NO_LAMBUNG || r.NOPOL || '-') + '</b></td><td class="r num">' + n0(r.KAPASITAS) + '</td><td>' + esc(r.STORAGE || '-') + '</td>' +
-            '<td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (s > 0 ? '+' : '') + n0(s) + '</td>' +
-            '<td><b style="color:' + (close ? '#15803d' : '#b91c1c') + '">' + (close ? 'CLOSE' : 'OPEN') + '</b></td></tr>';
+          var nama = t.k === 'R' ? (r.NO_LAMBUNG || r.NOPOL || '-') : (r.DARI || '-') + ' → ' + (r.KE || '-');
+          var remark = t.k === 'R'
+            ? '<b style="color:' + (!loncat && Number(r.FOTO_COUNT || 0) >= 2 ? '#15803d' : '#b91c1c') + '">' + (!loncat && Number(r.FOTO_COUNT || 0) >= 2 ? 'CLOSE' : 'OPEN') + '</b>'
+            : '<b style="color:' + (t.k === 'T' ? '#1d4ed8' : '#b45309') + '">' + (t.k === 'T' ? 'TRANSFER' : 'NON-PO') + '</b>';
+          var bg = t.k === 'T' ? 'background:#eff6ff' : t.k === 'N' ? 'background:#fffbeb' : '';
+          return '<tr style="' + bg + '"><td><b>' + esc(nama) + '</b></td><td class="r num">' + (t.k === 'R' ? n0(qdo) : '-') + '</td><td>' + esc(t.k === 'R' ? (r.STORAGE || '-') : (r.KE || '-')) + '</td>' +
+            '<td class="r num">' + n0(awal) + '</td><td class="r num">' + n0(akhir) + '</td><td class="r num">' + n0(total) + '</td><td class="r num">' + (t.k === 'R' ? (s > 0 ? '+' : '') + n0(s) : '-') + '</td><td>' + remark + '</td></tr>';
         }).join('');
         return '<div class="card"><h3>' + esc(j) + '</h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th class="r">QTY DO</th><th>Storage</th><th class="r">AWAL</th><th class="r">AKHIR</th><th class="r">TOTAL</th><th class="r">SELISIH</th><th>REMARK</th></tr></thead><tbody>' +
           (trs || '<tr><td colspan="8" class="mu">Belum ada penerimaan</td></tr>') +
-          '<tr><td colspan="5"><b>Total flow</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
+          '<tr><td colspan="5"><b>Total flow bongkar</b></td><td class="r num"><b>' + n0(tot) + '</b></td><td class="r num"><b>' + (sel > 0 ? '+' : '') + n0(sel) + '</b></td><td></td></tr>' +
           (prevAkhir !== null ? '<tr><td colspan="3" class="mu">AWAL berikutnya</td><td class="r num"><b>' + n0(prevAkhir) + '</b></td><td colspan="4"></td></tr>' : '') +
           '</tbody></table></div></div>';
       }).join('') + '</div>';

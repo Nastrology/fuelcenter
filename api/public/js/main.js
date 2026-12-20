@@ -4700,17 +4700,17 @@ function rkbPrint(x){
     '.pg{position:relative;width:297mm;height:210mm;overflow:hidden;background:#fff}'+
     '.hd{position:absolute;top:0;left:0;width:297mm;height:58mm;overflow:hidden}.hd img{width:297mm;height:auto;display:block}'+
     '.ft{position:absolute;bottom:0;left:0;width:297mm;height:48mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:297mm;height:auto;display:block}'+
-    '.bd{position:absolute;top:46mm;left:16mm;right:16mm;bottom:34mm}'+
+    '.bd{position:absolute;top:40mm;left:14mm;right:14mm;bottom:30mm;overflow:hidden}'+
     'h1{font-size:15pt;text-align:center;text-decoration:underline;margin:0 0 4px}'+
     '.no{text-align:center;border-top:1px solid #111;border-bottom:1px solid #111;padding:4px;font-weight:600}'+
     '.meta{display:flex;justify-content:space-between;margin:8px 0;font-size:11pt}'+
     'table.it{width:100%;border-collapse:collapse;font-size:10.5pt}table.it th{background:#123a5f;color:#fff;padding:6px;border:1px solid #123a5f}'+
-    'table.it td{border:1px solid #999;padding:5px 8px}.c{text-align:center}'+
-    '.sg{width:100%;border-collapse:collapse;margin-top:16px}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}'+
-    '.sg .sp{height:22mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 10mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    'table.it td{border:1px solid #999;padding:4px 8px}.c{text-align:center}'+
+    '.sg{width:100%;border-collapse:collapse;margin-top:10px}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}'+
+    '.sg .sp{height:15mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 10mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
     '.capwrap{text-align:center}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
     'padding:6px 20px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
-    '.note{margin-top:14px;font-size:10pt}.note b{display:block}table.it tr.bar td{background:#123a5f;height:7mm;padding:0}'+
+    '.note{margin-top:8px;font-size:9.5pt}.note b{display:block}table.it tr.bar td{background:#123a5f;height:7mm;padding:0}'+
     '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
     '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
     '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>');

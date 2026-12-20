@@ -512,9 +512,15 @@ function pgUpload(){
 }
 /* ================== UPLOAD DATA FUEL (1 pintu) ================== */
 function upCode(v){ var s=String(v==null?'':v).trim().toUpperCase().replace(/\.0$/,''); if(/^FT[\s\-]*\w/.test(s)&&!/^FS/.test(s)) s=s.replace(/^FT[\s\-]*/,''); return s; }
+function poSupplierCode(supplier,textSolar){ var x=(String(supplier||'')+' '+String(textSolar||'')).toUpperCase();
+  if(/PERTAMINA|PATRA NIAGA|1000000104|\(PPN\)|(^|\s)PPN(\s|$)/.test(x)) return 'PPN';
+  if(/SINARALAM|DUTAPERDANA|1000000366|\(SADP\)|(^|\s)SADP(\s|$)/.test(x)) return 'SADP';
+  if(/PETRO PERKASA|1000000191|\(PPI\)|(^|\s)PPI(\s|$)/.test(x)) return 'PPI';
+  if(/\(BIB\)|(^|\s)BIB(\s|$)/.test(x)) return 'BIB';
+  return ''; }
 function upPick(r,keys){ var o={}; keys.forEach(function(k){ if(r[k]!==undefined&&r[k]!=='') o[k]=r[k]; }); return o; }
 function upIsNum(v){ if(v===''||v==null) return false; if(typeof v==='number') return isFinite(v); var n=Number(String(v).trim().replace(/\./g,'').replace(',','.')); return isFinite(n); }
-var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
+var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MPO:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
 var UPF=[
  {id:'PEN',ic:'IN',t:'PENERIMAAN',d:'Ke sheet UNLOADING, per DO',table:'PENERIMAAN',cols:['TANGGAL','SHIFT','TRANSPORTIR','NAMA_DRIVER','NO_LAMBUNG','NO_POLISI','NO_DOKUMEN','NO_PO','KAPASITAS','TERA_SITE_DEPAN','TERA_SITE_BELAKANG','VISUAL','DENSITY','TEMP','JALUR','TANDON','JAM_START','JAM_STOP','FLOWMETER_AWAL','FLOWMETER_AKHIR','KETERANGAN','APPROVAL_GL','CATATAN_APPROVAL'],
   note:['Wajib: TANGGAL, SHIFT, NO_POLISI, TANDON','NO_POLISI harus sudah ada di DATA UNIT','NO_DOKUMEN sama = di-update','Kolom rumus (T2, kepekaan, selisih, volume tera, deviasi) tidak perlu diisi','JAM_START / JAM_STOP format 07:30'],
@@ -588,6 +594,14 @@ var UPF=[
     var errors=(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; });
     var warnings=(res.peringatan||[]).map(function(w){ return 'Baris '+w.baris+': '+(w.unit?w.unit+' — ':'')+w.alasan; });
     return {saved:(res.baru||0)+(res.diperbarui||0), errors:errors, warnings:warnings}; }); }},
+ {id:'MPO',ic:'PO',t:'MASTER PO',d:'PO \u2192 supplier + Text Solar (B50/B0)',table:'PO',cols:['No. PO','Supplier','Text Solar'],
+  note:['Wajib: No. PO, Supplier','Supplier boleh nama lengkap dari SAP, contoh: 1000000104 PERTAMINA PATRA NIAGA','Supplier dibaca jadi kode: PERTAMINA PATRA NIAGA = PPN, SINARALAM DUTAPERDANA II = SADP, PETRO PERKASA INDONESIA = PPI','Text Solar contoh: SOLAR B50 (PPN) atau SOLAR B0 (PPN)','No. PO yang sudah ada di-update, bukan dobel','Text Solar kosong = Text Solar lama dipertahankan'],
+  build:function(R){ return [{t:'PO',rows:R.map(function(r){ var o={NO_PO:String(r.NO_PO==null?'':r.NO_PO).trim().replace(/\.0$/,''),SUPPLIER:poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)};
+      var ts=String(r.TEXT_SOLAR==null?'':r.TEXT_SOLAR).trim(); if(ts) o.KETERANGAN=ts; return o; })}]; },
+  validate:function(R){ for(var i=0;i<R.length;i++){ var r=R[i], n=i+2;
+      if(!String(r.NO_PO==null?'':r.NO_PO).trim()) return 'Baris '+n+': No. PO wajib diisi';
+      if(!poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)) return 'Baris '+n+': Supplier tidak dikenal (PPN / SADP / PPI)';
+    } return ''; }},
  // Kartu MASTER UNIT: tidak ikut bindFuelUpload (baca file + dry-run 2 langkah, lihat bindMasterUpload).
  // Template 9 kolom; file lama (header baris 3) tetap bisa dipakai — header dicari di 20 baris pertama.
  {id:'MST',ic:'MU',t:'MASTER UNIT',d:'Unit + alias: tambah / ubah massal (KATEGORI, AKTIF)',cols:['KODE UNIT SS6 & SAP','KODE UNIT STANDAR','JENIS UNIT','OWNER','TYPE/MODEL UNIT','KATEGORI 1','KATEGORI 2','AKTIF','CATATAN'],
@@ -596,7 +610,7 @@ var UPF=[
 function upTemplate(d){
   var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet([d.cols]); ws['!cols']=d.cols.map(function(c){return {wch:Math.max(12,c.length+3)};});
   XLSX.utils.book_append_sheet(wb,ws,d.t.replace(/[^A-Z0-9 ]/g,'').slice(0,30));
-  var hasTglNote=d.note.some(function(x){ return x.indexOf('TANGGAL format')===0; });   // kartu yang sudah tulis format tanggal sendiri (mis. HM: dd-mm-yyyy) tidak perlu baris generik ini
+  var hasTglNote=d.cols.indexOf('TANGGAL')<0||d.note.some(function(x){ return x.indexOf('TANGGAL format')===0; });   // kartu yang sudah tulis format tanggal sendiri (mis. HM: dd-mm-yyyy) tidak perlu baris generik ini
   var info=XLSX.utils.aoa_to_sheet([['TEMPLATE '+d.t],[]].concat(d.note.map(function(x){return ['• '+x];})).concat(hasTglNote?[]:[['• TANGGAL format yyyy-mm-dd atau tanggal Excel biasa']]).concat([['• Nama sheet bebas, yang dibaca sheet pertama']]));
   info['!cols']=[{wch:80}]; XLSX.utils.book_append_sheet(wb,info,'PETUNJUK');
   XLSX.writeFile(wb,'TEMPLATE_'+d.t.replace(/[^A-Z0-9]+/g,'_').replace(/_$/,'')+'.xlsx');
@@ -643,7 +657,7 @@ function bindFuelUpload(){
         return; }
       var sum={inserted:0,replaced:0,skipped:0,failed:0,multiMatch:0,warnings:[]};
       var next=function(ji,i){ if(ji>=jobs.length){ bar.style.width='100%';
-          var msg=d.id==='TRF' ? n0(sum.inserted)+' baru · '+n0(sum.replaced)+' replace · '+n0(sum.skipped)+' dilewati · '+n0(sum.failed)+' gagal' : n0(total)+' data tersimpan';
+          var msg=d.id==='TRF' ? n0(sum.inserted)+' baru · '+n0(sum.replaced)+' replace · '+n0(sum.skipped)+' dilewati · '+n0(sum.failed)+' gagal' : d.id==='MPO' ? n0(sum.inserted)+' PO baru · '+n0(sum.replaced)+' PO di-update' : n0(total)+' data tersimpan';
           info.insertAdjacentHTML('beforeend','<br><span style="color:var(--ok)">✔ '+msg+'</span>'+(sum.warnings.length?'<br><span style="color:var(--warn,#b45309)">'+sum.warnings.slice(0,5).map(esc).join('<br>')+(sum.warnings.length>5?'<br>…dan '+(sum.warnings.length-5)+' peringatan lagi':'')+'</span>':'')); F.init=null; fuInit(); toast(d.t+' berhasil diupload');
           if(jobs.range){ if(d.id==='PEN') F.recvRng=jobs.range; if(d.id==='TRF') F.trfRng=jobs.range; if(d.id==='FM'||d.id==='SND') F.ftRng=jobs.range; } jobs=null; return; }
         var j=jobs[ji]; if(i>=j.rows.length) return next(ji+1,0);
@@ -4129,7 +4143,7 @@ function pgFMaster(){
   $('#page').innerHTML=pageH('Stock awal','Stock pembuka per storage, daftar FT / FS, dan master PO ke supplier','')+
     '<div class="card"><h3><span>Stock awal</span><span class="tools"><select id="saS">'+opt(stoList().map(function(s){return s.kode;}))+'</select><input type="date" id="saD" value="'+fuToday()+'"><input id="saSo" class="gi" placeholder="sounding" inputmode="decimal"><input id="saQ" class="gi" placeholder="qty liter" inputmode="decimal"><input id="saK" class="gi w-l" placeholder="keterangan"><button class="btn sm" id="saAdd">Simpan</button></span></h3><div class="tbl-wrap u-h320" id="saTbl"><div class="empty">Memuat…</div></div></div>'+
     '<div class="up-grid"><div class="card u-m0"><h3><span>Daftar FT / FS</span><span class="tools"><input id="stK" class="gi" placeholder="kode"><select id="stJ">'+opt(['FT','FS10','MAINTANK'])+'</select><button class="btn sm" id="stAdd">Tambah</button></span></h3><div class="tbl-wrap u-h420" id="stTbl"></div></div>'+
-    '<div class="card u-m0"><h3><span>Master PO → Supplier</span><span class="tools"><input id="poN" class="gi w-l" placeholder="No. PO"><select id="poS">'+opt(F.init.suppliers)+'</select><button class="btn sm" id="poAdd">Simpan</button></span></h3><div class="tbl-wrap u-h420" id="poTbl"></div></div></div>';
+    '<div class="card u-m0"><h3><span>Master PO → Supplier</span><span class="tools"><input id="poN" class="gi w-l" placeholder="No. PO"><select id="poS">'+opt(F.init.suppliers)+'</select><input id="poT" class="gi w-l" placeholder="Text Solar, mis. SOLAR B50 (PPN)"><button class="btn sm" id="poAdd">Simpan</button></span></h3><div class="tbl-wrap u-h420" id="poTbl"></div></div></div>';
   var loadSA=function(){runC('apiFuelList',S.token,'STOCK_AWAL','','').then(function(rows){ F.saRows=rows;
     $('#saTbl').innerHTML='<table class="dense"><thead><tr><th>Storage</th><th>Tanggal mulai</th><th>Sounding</th><th>Qty</th><th>Keterangan</th><th>Input oleh</th><th></th></tr></thead><tbody>'+(rows.map(function(r,i){return '<tr><td><b>'+esc(r.STORAGE)+'</b></td><td>'+fdate(r.TANGGAL)+'</td><td class="r num">'+fn0(r.SOUNDING)+'</td><td class="r num">'+n0(r.QTY)+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY)+'</td><td class="c"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td></tr>';}).join('')||'<tr><td colspan="7" class="empty">Belum ada stock awal.</td></tr>')+'</tbody></table>';
     $('#saTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('STOCK_AWAL',F.saRows[+b.dataset.d].ID,loadSA);});
@@ -4145,9 +4159,11 @@ function pgFMaster(){
   $('#stAdd').onclick=function(){var k=$('#stK').value.trim(); if(!k){toast('Isi kode dulu');return;}
     run('apiFuelSave',S.token,'STORAGE',{KODE:k,JENIS:$('#stJ').value,KETERANGAN:$('#stJ').value==='FT'?'Fuel Truck':'',AKTIF:'YA',URUT:100+stoList().length}).then(function(){F.init=null;return fuInit();}).then(function(){toast(k+' ditambahkan');$('#stK').value='';drawSt();}).catch(fail);};
   var drawPo=function(){ var po=F.init.po;
-    $('#poTbl').innerHTML='<table class="dense"><thead><tr><th>No. PO</th><th>Supplier</th></tr></thead><tbody>'+(po.map(function(x){return '<tr><td class="mono">'+esc(x[0])+'</td><td>'+esc(x[1])+'</td></tr>';}).join('')||'<tr><td colspan="2" class="empty">Belum ada PO</td></tr>')+'</tbody></table>'; };
+    $('#poTbl').innerHTML='<table class="dense"><thead><tr><th>No. PO</th><th>Supplier</th><th>Text Solar</th></tr></thead><tbody>'+(po.map(function(x,i){return '<tr data-po="'+i+'" title="Klik untuk edit manual"><td class="mono">'+esc(x[0])+'</td><td>'+esc(x[1])+'</td><td>'+esc(x[2]||'')+'</td></tr>';}).join('')||'<tr><td colspan="3" class="empty">Belum ada PO</td></tr>')+'</tbody></table>';
+    $('#poTbl').querySelectorAll('[data-po]').forEach(function(tr){ tr.onclick=function(){ var x=po[+tr.dataset.po]; $('#poN').value=x[0]; if(x[1]) $('#poS').value=x[1]; $('#poT').value=x[2]||''; $('#poN').focus(); }; }); };
   $('#poAdd').onclick=function(){var n=$('#poN').value.trim(); if(!n){toast('Isi No. PO');return;}
-    run('apiFuelSave',S.token,'PO',{NO_PO:n,SUPPLIER:$('#poS').value}).then(function(){F.init=null;return fuInit();}).then(function(){toast('PO '+n+' tersimpan');$('#poN').value='';drawPo();}).catch(fail);};
+    var rec={NO_PO:n,SUPPLIER:$('#poS').value}; var ts=$('#poT').value.trim(); if(ts) rec.KETERANGAN=ts;
+    run('apiFuelSave',S.token,'PO',rec).then(function(){F.init=null;return fuInit();}).then(function(){toast('PO '+n+' tersimpan');$('#poN').value='';$('#poT').value='';drawPo();}).catch(fail);};
   loadSA(); drawSt(); drawPo();
 }
 

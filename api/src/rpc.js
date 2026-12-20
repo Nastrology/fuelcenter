@@ -113,7 +113,7 @@ const H = {
     const [me, i] = await Promise.all([api("GET", "/api/me", t), api("GET", "/api/fuel/init", t)]);
     return { user: { name: me.nama, role: pageRole(me.role) },
       storages: i.storages.map((s) => ({ kode: s.kode, jenis: s.jenis, ket: s.ket || "", aktif: s.aktif, id: s.kode, urut: s.urut })),
-      maintank: i.maintank, jalur: i.jalur, suppliers: SUPPLIERS, po: i.po.map((p) => [p.no_po, p.supplier || ""]), lokasi: i.lokasi, today: makassarToday() };
+      maintank: i.maintank, jalur: i.jalur, suppliers: SUPPLIERS, po: i.po.map((p) => [p.no_po, p.supplier || "", p.keterangan || ""]), lokasi: i.lokasi, today: makassarToday() };
   },
   async apiFuelList([t, table, from, to]) {
     const r = await api("GET", `/api/fuel/${encodeURIComponent(table)}${qs({ from, to })}`, t);

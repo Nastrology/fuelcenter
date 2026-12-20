@@ -251,7 +251,7 @@ export function fuelRouter({ pool, auth, wrap }) {
 
   r.get("/init", auth(), wrap(async (_req, res) => {
     const { rows: sto } = await pool.query("SELECT kode, jenis, keterangan AS ket, aktif, urut FROM storages ORDER BY urut NULLS LAST, kode");
-    const { rows: po } = await pool.query("SELECT no_po, supplier FROM purchase_orders ORDER BY no_po");
+    const { rows: po } = await pool.query("SELECT no_po, supplier, keterangan FROM purchase_orders ORDER BY no_po");
     const { rows: lok } = await pool.query("SELECT DISTINCT lokasi FROM ft_locations WHERE lokasi IS NOT NULL AND deleted_at IS NULL ORDER BY 1");
     // forms offer ACTIVE tandon and all jalur (inactive ones stay listed for the jalur report; forms filter on `aktif`)
     const { rows: mt } = await pool.query("SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif ORDER BY urut NULLS LAST, kode");

@@ -388,10 +388,14 @@ function FCdraftStaff() { return !!(S.user && ['ADMIN', 'SCM', 'GL'].indexOf(S.u
 function FCrcvLaporan() {
   var today = fuToday(), now = new Date(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(now));
   var shift = (jam >= 6 && jam < 18) ? 1 : 2;
-  modal('Laporan Penerimaan', '<div class="fgrid">' +
-    '<label class="fld"><span>Tanggal</span><input type="date" id="lpTgl" value="' + today + '" max="' + today + '"></label>' +
-    '<label class="fld"><span>Shift</span><select id="lpShift"><option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option><option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option></select></label>' +
-    '<label class="fld"><span>GL Fuel</span><select id="lpGL"><option value="">— pilih GL —</option></select></label></div>' +
+  modal('Laporan Penerimaan', '<div class="tf"><div class="tf-g3">' +
+    fldH('lpTgl', 'Tanggal', today, { type: 'date' }) +
+    '<div class="field"><label for="lpShift">Shift</label><select id="lpShift">' +
+    '<option value="1"' + (shift === 1 ? ' selected' : '') + '>Shift 1</option>' +
+    '<option value="2"' + (shift === 2 ? ' selected' : '') + '>Shift 2</option>' +
+    '<option value="all">All Shift</option></select></div>' +
+    '<div class="field"><label for="lpGL">GL Fuel</label><select id="lpGL"><option value="">— pilih GL —</option></select></div>' +
+    '</div></div>' +
     '<div id="lpPrev" style="margin-top:12px;text-align:center"></div>',
     '<button type="button" class="btn ghost" id="lpShare">Bagikan</button> <button type="button" class="btn acc" id="lpDl">Download PNG</button>');
   runC('apiGlList', S.token).then(function (gl) {
@@ -404,15 +408,15 @@ function FCrcvLaporan() {
     var tgl = $('#lpTgl').value, sh = $('#lpShift').value, gl = $('#lpGL') ? $('#lpGL').value : '';
     $('#lpPrev').innerHTML = '<div class="empty">Membuat laporan…</div>';
     var kosong = function () { return []; };
-    Promise.all([run('apiRecvRingkas', S.token, { from: tgl, to: tgl, shift: sh }),
+    Promise.all([run('apiRecvRingkas', S.token, { from: tgl, to: tgl, shift: sh === 'all' ? '' : sh }),
       run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl).catch(kosong),
       run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
       run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)]).then(function (x) {
       var d = x[0], flowRows = [];
-      (x[1] || []).concat(x[2] || [], x[3] || []).forEach(function (r) { if (Number(r.SHIFT) === Number(sh)) flowRows.push(r); });
+      (x[1] || []).concat(x[2] || [], x[3] || []).forEach(function (r) { if (sh === 'all' || Number(r.SHIFT) === Number(sh)) flowRows.push(r); });
       d._flow = flowRows; d._gl = gl; d._maker = (S.user && S.user.name) || '';
       var cv = FCrcvLaporanCanvas(d, tgl, sh);
-      nama = 'Laporan-Penerimaan-' + tgl + '-Shift' + sh + '.png';
+      nama = 'Laporan-Penerimaan-' + tgl + '-' + (sh === 'all' ? 'All-Shift' : 'Shift' + sh) + '.png';
       cv.toBlob(function (b) {
         blob = b;
         $('#lpPrev').innerHTML = '<img alt="Laporan penerimaan" style="max-width:100%;border:1px solid #ddd;border-radius:10px" src="' + URL.createObjectURL(b) + '">';
@@ -455,15 +459,15 @@ function FCrcvLaporanCanvas(d, tgl, sh) {
     y += 10;
   };
   txt('LAPORAN PENERIMAAN SOLAR', pad, y + 34, 40, true); y += 76;
-  txt(fdate(tgl) + ' · Shift ' + sh + ' · PPA Site BIB', pad, y, 28, false, '#6b7280'); y += 26; line();
+  txt(fdate(tgl) + ' · ' + (sh === 'all' ? 'All Shift' : 'Shift ' + sh) + ' · PPA Site BIB', pad, y, 28, false, '#6b7280'); y += 26; line();
   table([['', pad, 'left'], ['Liter', 560, 'right'], ['Deviasi', 800, 'right'], ['%', W - pad, 'right']], [
     ['Total penerimaan (all)', n0(T.volume), sgn(T.devTera), pct(T.devTeraPct)],
     ['Deviasi dari DO', '-', sgn(T.devDo), pct(T.devDoPct)],
     ['Ritase', n0(T.ritase), '', '']]);
-  sec('FLOW AKHIR SHIFT');
+  sec(sh === 'all' ? 'FLOW AKHIR SHIFT 2' : 'FLOW AKHIR SHIFT');
   table([['Jalur', pad, 'left'], ['Flow akhir', W - pad, 'right']],
     jalurFlow.map(function (x) { return [x.j.replace('JALUR', 'Jalur'), x.ak == null ? '-' : n0(x.ak)]; }));
-  sec('STOK TANGKI AKHIR SHIFT');
+  sec(sh === 'all' ? 'STOK TANGKI AKHIR SHIFT 2' : 'STOK TANGKI AKHIR SHIFT');
   table([['Tangki', pad, 'left'], ['Stok (L)', W - pad, 'right']],
     tangki.length ? tangki.map(function (t) { return [t.kode || t.nama || '-', n0(t.stockAcuan)]; }) : [['-', '-']]);
   sec('PENERIMAAN PER JALUR');

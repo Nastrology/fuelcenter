@@ -1813,7 +1813,7 @@ function pgRecv(){
   if(FCfieldRecv()&&FCterimaUrl()){ FCpgRecvField(); return; }   // pintu lama ?terima=1 tetap ringkas; web utama penerima dapat daftar lengkap
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'<button type="button" class="btn ghost" id="rvBast">BAST PO KAPAL</button> ')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
@@ -1822,7 +1822,7 @@ function pgRecv(){
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
   $('#rvA').onchange=ch; $('#rvB').onchange=ch; var _jam=Number(new Intl.DateTimeFormat('en-GB',{hour:'numeric',hour12:false,timeZone:'Asia/Makassar'}).format(new Date())); $('#rvShift').value=(_jam>=6&&_jam<18)?'1':'2'; $('#rvShift').onchange=function(){ if(typeof FCflowEmbed==='function') FCflowEmbed(); };
-  if($('#rvSnd')) $('#rvSnd').onclick=FCsoundingModal; if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
+  if($('#rvSnd')) $('#rvSnd').onclick=FCsoundingModal; if($('#rvBast')) $('#rvBast').onclick=function(){ bastPoDialog(r0); }; if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
   $('#rvAdd').onclick=function(){ if(field) FCrecvNew(); else recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
   if($('#rvSap')) $('#rvSap').onclick=recvSapXls;
   var v=function(x,d){ return x===''||x==null?'<span class="mu">-</span>':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
@@ -1943,6 +1943,80 @@ function recvBuktiHtml(r,n){
     '<div class="nt"><span>PRINT-'+('00'+n).slice(-3)+' · '+esc(r.TANGGAL)+' shift '+esc(r.SHIFT)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+
     '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>';
 }
+/* ---- BAST PO KAPAL: laporan penerimaan solar per PO + periode, layout contoh BAST kapal,
+   background kop/footer BA yang sudah ada (BA_LH), isinya saja yang diisi dari data penerimaan + Master PO. ---- */
+var BAST_SUPPLIER={PPN:'PT. PERTAMINA PATRA NIAGA',SADP:'PT. SINARALAM DUTAPERDANA II',PPI:'PT. PETRO PERKASA INDONESIA',BIB:'PT. BORNEO INDO BARA'};
+function bastPoDialog(r0){
+  var po=(F.init&&F.init.po)||[];
+  if(!po.length){ toast('Master PO masih kosong. Upload Master PO dulu di Upload data.',5000); return; }
+  var sig=lsGet('bastSig')||{kapal:'',gl:'',buat:'',supplier:'',dept:''};
+  var poOpt=po.map(function(x){ return [x[0],x[0]+' · '+(x[1]||'-')+(x[2]?' · '+x[2]:'')]; });
+  var body='<div class="tf"><div class="tf-g2">'+fldH('bpA','Dari',r0[0],{type:'date'})+fldH('bpB','Sampai',r0[1],{type:'date'})+'</div>'+
+    '<div class="field"><label for="bpPO">No. PO (dari Master PO)</label><select id="bpPO">'+opt(poOpt)+'</select></div>'+
+    fldH('bpKapal','Nama kapal',sig.kapal,{ph:'contoh: ROYAL REY'})+
+    '<div class="tf-sec"><div class="tf-lb">Penandatangan</div>'+
+    '<div class="tf-g2">'+fldH('bpGl','Diperiksa — GL Fuel',sig.gl)+fldH('bpBuat','Dibuat Oleh — Admin Fuel',(sig.buat||(S.user&&S.user.name)||''))+'</div>'+
+    '<div class="tf-g2">'+fldH('bpSup','Mengetahui — pihak supplier',sig.supplier)+fldH('bpDept','Mengetahui — Dept. Head SCM',sig.dept)+'</div></div>'+
+    '<div class="hint">Dikirim = total Qty DO, Diterima = total Qty flow, per tanggal penerimaan PO itu. Untuk PDF pilih printer “Save as PDF”.</div></div>';
+  modal('BAST PO KAPAL',body,'<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="bpGo">🖨 Cetak / PDF</button>');
+  $('#bpGo').onclick=function(){
+    var a=$('#bpA').value,b=$('#bpB').value||a,noPo=$('#bpPO').value;
+    if(!a||!noPo){ toast('Isi periode dan No. PO dulu'); return; }
+    if(b<a){ var t=a; a=b; b=t; }
+    var sg={kapal:$('#bpKapal').value.trim(),gl:$('#bpGl').value.trim(),buat:$('#bpBuat').value.trim(),supplier:$('#bpSup').value.trim(),dept:$('#bpDept').value.trim()};
+    lsSet('bastSig',sg);
+    var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+    w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan BAST PO KAPAL…</p>');
+    run('apiFuelList',S.token,'PENERIMAAN',a,b).then(function(rows){
+      var mine=(rows||[]).filter(function(r){ return String(r.NO_PO||'').trim()===String(noPo).trim(); });
+      if(!mine.length){ w.close(); toast('Tidak ada penerimaan PO '+noPo+' pada periode itu',5000); return; }
+      w.document.open(); w.document.write(bastPoHtml(mine,noPo,a,b,sg)); w.document.close(); closeModal();
+      setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
+    }).catch(function(e){ w.close(); fail(e); });
+  };
+}
+function bastPoHtml(rows,noPo,a,b,sg){
+  var master=((F.init&&F.init.po)||[]).filter(function(x){ return String(x[0])===String(noPo); })[0]||[];
+  var kode=String(master[1]||'').toUpperCase(), textSolar=String(master[2]||'');
+  var full=BAST_SUPPLIER[kode]||kode||'-';
+  var solar=/B50/i.test(textSolar)?'BIOSOLAR':'SOLAR';
+  var per={};
+  rows.forEach(function(r){ var d=String(r.TANGGAL).slice(0,10); if(!per[d]) per[d]={kirim:0,terima:0};
+    per[d].kirim+=Number(r.KAPASITAS)||0;
+    var qf=(r.QTY_FLOW!==''&&r.QTY_FLOW!=null)?Number(r.QTY_FLOW):(Number(r.END_FLOW)-Number(r.START_FLOW));
+    per[d].terima+=isFinite(qf)?qf:0; });
+  var days=Object.keys(per).sort(), TK=0,TT=0;
+  var trs=days.map(function(d){ var x=per[d],dev=Math.round(x.terima)-Math.round(x.kirim); TK+=Math.round(x.kirim); TT+=Math.round(x.terima);
+    return '<tr><td>'+baTgl(new Date(d+'T00:00:00'))+'</td><td class="c">'+esc(noPo)+'</td><td class="r">'+n0(Math.round(x.kirim))+'</td><td class="r">'+n0(Math.round(x.terima))+'</td><td class="r">'+(dev<0?'-'+n0(-dev):n0(dev))+'</td></tr>'; }).join('');
+  var devT=TT-TK;
+  var periode=a===b?baTgl(new Date(a+'T00:00:00')):baTgl(new Date(a+'T00:00:00'))+' s.d '+baTgl(new Date(b+'T00:00:00'));
+  var now=new Date();
+  var sigCell=function(lab,nama,jabatan){ return '<td><div class="lab">'+lab+'</div><div class="sp"></div><div class="nm">'+esc(String(nama||'').toUpperCase())+'</div><div class="jb">'+esc(String(jabatan||'').toUpperCase())+'</div></td>'; };
+  var body='<div class="ttl">LAPORAN PENERIMAAN SOLAR DARI '+esc(full)+(sg.kapal?' ('+esc(sg.kapal.toUpperCase())+')':'')+'<br>PERIODE : '+periode+'<br>PT. PUTRA PERKASA ABADI - JOBSITE BIB</div>'+
+    '<table class="dt"><thead><tr><th rowspan="2">TGL PENERIMAAN</th><th rowspan="2">PURCHASE ORDER</th><th colspan="2">QUANTITY (LITER)</th><th rowspan="2">DEVIASI (LITER)</th></tr>'+
+    '<tr><th>'+solar+' DIKIRIM PT. '+esc(kode||'-')+'</th><th>'+solar+' DITERIMA PT.PPA</th></tr></thead><tbody>'+trs+
+    '<tr class="tot"><td colspan="2">TOTAL</td><td class="r">'+n0(TK)+'</td><td class="r">'+n0(TT)+'</td><td class="r">'+(devT<0?'-'+n0(-devT):n0(devT))+'</td></tr></tbody></table>'+
+    '<table class="sg"><tr>'+sigCell('Diperiksa,',sg.gl,'GL FUEL')+
+    '<td><div class="lab r">Girimulya, '+baTgl(now)+'<br>Dibuat Oleh</div><div class="sp"></div><div class="nm">'+esc(String(sg.buat||'').toUpperCase())+'</div><div class="jb">ADMIN FUEL</div></td></tr>'+
+    '<tr>'+sigCell('Mengetahui,',sg.supplier,full)+sigCell('Mengetahui,',sg.dept,'DEPT. HEAD SCM')+'</tr></table>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>BAST PO KAPAL '+esc(noPo)+'</title><style>'+
+    '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff}'+
+    '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
+    '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
+    '.bd{position:absolute;top:52mm;left:14mm;right:14mm;bottom:42mm}'+
+    '.ttl{text-align:center;font-weight:bold;font-size:11.5pt;line-height:1.45;margin-bottom:8mm}'+
+    'table.dt{width:100%;border-collapse:collapse;font-size:10pt}table.dt th,table.dt td{border:1px solid #333;padding:1.6mm 2.5mm}'+
+    'table.dt th{background:#D9EAF3;text-align:center;font-weight:bold}table.dt td.c{text-align:center}table.dt td.r{text-align:right}'+
+    'table.dt tr.tot td{font-weight:bold}table.dt tr.tot td:first-child{text-align:center}'+
+    'table.sg{width:100%;border-collapse:collapse;margin-top:16mm}table.sg td{width:50%;vertical-align:top;padding:0 8mm 10mm}'+
+    'table.sg .lab{font-style:italic;font-weight:bold}table.sg .lab.r{text-align:right}table.sg .sp{height:20mm}'+
+    'table.sg .nm{border-bottom:1px solid #111;font-weight:bold;text-decoration:underline;min-height:5mm}table.sg .jb{font-weight:bold}'+
+    '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+    '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>';
+}
+
 function recvForm(r){
   var po=F.init.po, units=F.units||[];
   if(!F.units||!F.gl){ loading(true,'Memuat data unit…'); Promise.all([loadUnits(),runC('apiGlList',S.token).then(function(g){F.gl=g;})]).then(function(){loading(false); recvForm(r);}).catch(fail); return; }

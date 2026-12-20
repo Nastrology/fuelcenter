@@ -1483,3 +1483,5 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 .foto-ic{width:52px;height:52px;flex:none;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:8px;color:var(--muted);font-size:20px}
 .foto-lb{flex:1;min-width:0;display:flex;flex-direction:column}
 .foto-lb small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.sim-disp{margin-bottom:14px}

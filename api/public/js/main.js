@@ -4296,7 +4296,7 @@ function pgSimulasi(){
       '<th>Tanggal</th><th>Jenis</th><th>Opening</th><th>Stok kapal PPN</th><th>Total terima</th><th>Pengeluaran</th><th>Closing</th><th>Utilisasi</th><th>Coverage</th><th>Status</th><th>Stock port</th><th>Coverage port</th><th>Status</th><th>Gabungan</th><th>Coverage gab.</th><th>Status</th>'+
       '</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
       (fc?'<div class="card tc"><h3><span>Forecast cuaca</span></h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Cuaca</th><th>Suhu (C)</th><th>RH (%)</th><th>Arah angin</th><th>Kecepatan angin</th><th>Visibility</th><th>Curah hujan</th><th>Durasi hujan</th><th>Sumber</th></tr></thead><tbody>'+fc+'</tbody></table></div></div>':'');
-    document.querySelectorAll('.sim-date').forEach(function(btn){ btn.onclick=function(){ simEditDay(data,this.dataset.d); }; });
+    document.querySelectorAll('.sim-date').forEach(function(btn){ btn.onclick=function(){ var x=rows.filter(function(y){return y.d===btn.dataset.d;})[0]; simEditDay(data,this.dataset.d,x); }; });
     $('#simSave').onclick=function(){
       var b=this; b.disabled=true;
       run('apiSimulasiSave',S.token,data).then(function(v){ F.simData=v; toast('Simulasi tersimpan'); pgSimulasi(); })
@@ -4306,14 +4306,21 @@ function pgSimulasi(){
     $('#simFcFile').onchange=function(){ simForecastUpload(this.files[0],data); };
   }).catch(fail);
 }
-function simEditDay(data,d){
+function simEditDay(data,d,x){
   var r=data.rows[d]||{};
-  var tx=function(id,lab,v){ return fldH(id,lab,v==null?'':v,{}); };
-  var nm=function(id,lab,v){ return fldH(id,lab,v==null||v===''?'':Math.round(Number(v)),{num:1}); };
+  var tx=function(id,lab,v){ return fldH(id,lab,v==null?'':v,{ph:'-'}); };
+  var nm=function(id,lab,v){ return fldH(id,lab,Math.round(simNum(v)),{num:1}); };
+  var ro=function(lab,v){ return '<div class="an"><small>'+lab+'</small><b>'+v+'</b></div>'; };
+  var disp=x?'<div class="an-g sim-disp">'+
+    ro('Opening',n0(x.opening)+' L')+ro('Stok kapal PPN',n0(x.kapal)+' L')+
+    ro('Total terima',n0(x.terima)+' L')+ro('Closing',n0(x.closing)+' L')+
+    ro('Coverage',x.cov.toFixed(2).replace('.',',')+' hari · '+x.status)+
+    ro('Stock port',n0(x.port)+' L')+ro('Gabungan',n0(x.gab)+' L')+
+    ro('Coverage gabungan',x.covGab.toFixed(2).replace('.',',')+' hari · '+x.statusGab)+'</div>':'';
   modal('SIMULASI · '+fdate(d).toUpperCase(),
-    '<div class="tf"><div class="tf-g3">'+
-    '<div class="fld"><label>Jenis data</label><select id="seJenis"><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></div>'+
-    nm('seOpening','Opening stock (L) — kosong = closing kemarin',r.opening)+
+    '<div class="tf">'+disp+'<div class="tf-g3">'+
+    '<div class="field"><label for="seJenis">Jenis data</label><select id="seJenis"><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></div>'+
+    nm('seOpening','Opening stock (L)',(r.opening===''||r.opening==null)&&x?x.opening:r.opening)+
     nm('sePengeluaran','Pengeluaran (L)',r.pengeluaran)+'</div>'+
     '<div class="tf-lb">Kapal PPN</div><div class="tf-g3">'+
     tx('seJadwal','Jadwal loading kapal',r.jadwal)+tx('seKet','Keterangan kapal PPN',r.ketKapal)+tx('seKargoPpn','Kargo / PO PPN',r.kargoPpn)+

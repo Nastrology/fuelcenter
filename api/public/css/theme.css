@@ -1081,6 +1081,8 @@ svg.bars text,svg.donut text,svg.gauge-s text{font-family:var(--fc-mono)}
 .sec-l small{font-weight:500;color:var(--muted);font-size:12.5px}
 
 /* ---------- gauge row ---------- */
+.rd-meta:empty{display:none}
+.st-tools{display:inline-flex;gap:8px;align-items:center}.st-tools select,.st-tools input{min-height:40px}
 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:16px;align-items:start}
 .gauges>.card{margin:0}
 .gauge{padding:14px 16px 12px;text-align:center;height:auto}
@@ -1442,3 +1444,4 @@ body:not(.md-trf) .seg.rcv-tabs{display:none!important}
 .snd-g>.mt-card{margin:0}
 
 body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!important}body.md-field .shell{margin-left:0!important;width:100%!important}body.md-field main{max-width:none!important;width:100%}body.md-field .seg.rcv-tabs{display:flex!important;max-width:520px}
+#dsDevUnit{min-height:36px;border-radius:8px;padding:4px 8px}

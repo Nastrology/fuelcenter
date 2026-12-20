@@ -193,7 +193,7 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   const Lp = ledger(D, fromKey, toKey), days = [];
   for (let d = fromKey; d <= toKey && days.length < 400; d = keyAdd(d, 1)) days.push(d);
   const dayIdx = {}; days.forEach((k, i) => { dayIdx[k] = i; });
-  const outDay = days.map(() => [0, 0]), inDay = days.map(() => 0), mov = [], perFt = [];
+  const outDay = days.map(() => [0, 0]), inDay = days.map(() => 0), mov = [], perFt = [], devSeries = [];
   D.sto.forEach((st) => {
     const sl = (Lp[st.kode] || { slots: [] }).slots; if (!sl.length) return;
     const r = { kode: st.kode, jenis: st.jenis, awal: sl[0].awal, terima: 0, keluar: 0, akhir: sl[sl.length - 1].akhir, snd: "", dev: "" };
@@ -205,6 +205,11 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
     });
     if (!st.aktif && !r.terima && !r.keluar && !r.akhir) return;
     mov.push(r);
+    { const out = days.map(() => 0), dev = days.map(() => null);
+      sl.forEach((o) => { const i = dayIdx[o.d]; if (i === undefined) return;
+        out[i] += MT[st.kode] ? N(o.keluar) : N(o.qtyFlow);
+        if (o.qty !== "" && o.qty !== null && o.dev !== "" && o.dev !== null) dev[i] = Number(o.dev); });
+      devSeries.push({ kode: st.kode, jenis: st.jenis, out, dev }); }
     if (!MT[st.kode] && (flow || gt)) perFt.push({ kode: st.kode, flow, ground: gt });
   });
   const mineId = user && !STAFF.includes(user.role) && user.role !== "VIEWER" ? user.id : null;  // VIEWER seperti STAFF (V4)
@@ -246,7 +251,7 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   if (!cfg.validity.kapasitasResmi) reasons.push("kapasitas maintank masih default sistem, belum resmi");
   const headlineValid = reasons.length === 0;
   const maxDate = (rows, k) => rows.reduce((a, r) => (r[k] && r[k] > a ? r[k] : a), "");
-  return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, pen, trf, flow: flowm, pre, expired,
+  return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, devSeries, pen, trf, flow: flowm, pre, expired,
     validity: { valid: headlineValid, coverageValid: headlineValid, planValid: headlineValid, emptyValid: headlineValid,
       reasons, adminTotal, maintankAdmin, pakaiResmi: cfg.validity.pakaiResmi, kapasitasResmi: cfg.validity.kapasitasResmi },
     context: { pos: { d: pd, s: ps }, from: fromKey, to: toKey,

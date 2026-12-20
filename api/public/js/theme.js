@@ -276,29 +276,7 @@
 /* ===== Tahap 4 — deskripsi page header per halaman §6 + keterangan mode login ===== */
 (function(){
   function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
-  var DESC={
-    'dash':'Stock maintank dan FT, penerimaan, pemakaian.',
-    'fu-trf':'Transfer stock antar storage.',
-    'fu-nonpo':'Transfer antar storage dan pasok tanpa PO.',
-    'fu-ft':'Laporan fuel truck.',
-    'fu-snd':'Sounding dan stock maintank.',
-    'fu-sla':'SLA unit support dan sarana dari SS6 dan HM.',
-    
-    'fu-closing':'Closing stock per storage.',
-    'fu-stock':'Stock tanki per storage.',
-    'fu-monthly':'Rekap bulanan penerimaan per transportir dan pemakaian.',
-    'bulanan':'Presisi bulanan SS6 vs SAP.',
-    'daily':'Presisi harian SS6 vs SAP.',
-    'ft':'Presisi SS6 vs SAP per tanki.',
-    'unit':'Presisi SS6 vs SAP per unit.',
-    'belum':'Unit belum presisi atau belum ada di master.',
-    'master':'Unit SS6 dan SAP: kode standar, kategori, status aktif.',
-    'fu-master':'Stock awal per storage.',
-    'fu-setting':'Jalur, tandon, dan tahan input aplikasi lapangan.',
-    'fu-users':'Akun, role, mode, status aktif.',
-    'fu-db':'Database, hanya baca.',
-    'upload':'Upload data base, cek pratinjau sebelum simpan.'
-  };
+  var DESC={};
   ready(function(){
     var page=document.getElementById('page'); if(!page) return;
     var timer=null;
@@ -306,7 +284,7 @@
       var head=page.querySelector('.page-h'); if(!head) return;
       var h2=head.querySelector('h2'); if(!h2) return;
       var id=(window.S&&window.S.page)||'';
-      var desc=DESC[id]||(/^(tp-|pg-)/.test(id)?'Tracking progress dan berita acara.':'');
+      var desc=DESC[id]||'';
       if(!desc) return;
       var box=h2.parentNode, old=box.querySelector('.page-desc');
       if(old){ if(old.textContent!==desc) old.textContent=desc; return; }

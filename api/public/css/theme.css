@@ -1081,10 +1081,10 @@ svg.bars text,svg.donut text,svg.gauge-s text{font-family:var(--fc-mono)}
 .sec-l small{font-weight:500;color:var(--muted);font-size:12.5px}
 
 /* ---------- gauge row ---------- */
-.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:16px}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:16px;align-items:start}
 .gauges>.card{margin:0}
-.gauge{padding:16px 16px 14px;text-align:center}
-.gauge svg{width:100%;max-width:190px;height:auto;display:block;margin:0 auto}
+.gauge{padding:14px 16px 12px;text-align:center;height:auto}
+.gauge svg{width:100%;max-width:160px;height:auto;display:block;margin:0 auto}
 .gauge .g-trk{stroke:var(--ch-track)}
 .gauge .g-val{stroke:var(--ch-1)}
 .gauge .g-val.warn{stroke:var(--ch-2)}
@@ -1102,7 +1102,7 @@ svg.bars text,svg.donut text,svg.gauge-s text{font-family:var(--fc-mono)}
 .gauge .g-rows span{color:var(--muted)} .gauge .g-rows b{font-family:var(--fc-mono);font-weight:500;text-align:right}
 .gauge .g-snd{margin-top:6px;color:var(--muted);line-height:1.45}
 /* the coverage / plan order card beside the gauges */
-.cov{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.cov{padding:14px 18px;display:flex;flex-direction:column;gap:10px;height:auto}
 .cov small{display:block;color:var(--muted);font-size:12.5px}
 .cov b.big{display:block;font-family:var(--fc-mono);font-size:24px;font-weight:600;line-height:1.15;color:var(--ink)}
 .cov b.big i{font-style:normal;font-family:var(--fc-font);font-size:13px;font-weight:500;color:var(--muted);margin-left:4px}

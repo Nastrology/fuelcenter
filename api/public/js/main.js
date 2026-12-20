@@ -4675,33 +4675,37 @@ function rkbPrint(x){
       '<td>'+esc(it.barang)+'</td><td class="c">'+n0(it.qty)+'</td><td class="c">'+esc(it.satuan)+'</td><td>'+esc(it.ket)+'</td></tr>';
   }).join('');
   for(var i=x.items.length;i<6;i++) rows+='<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
-  var cap='<span class="cap">APPROVE</span>';
-  w.document.write('<!DOCTYPE html><html><head><title>'+esc(rkbNo(x))+'</title><style>'+
-    '@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#111;margin:0}'+
-    '.kop{text-align:center;border-bottom:4px solid #111;padding-bottom:8px}.kop b{font-size:26px;letter-spacing:1px}'+
-    'h1{text-align:center;font-size:17px;text-decoration:underline;margin:18px 0 4px}'+
-    '.no{text-align:center;border-top:1px solid #111;border-bottom:1px solid #111;padding:4px;font-weight:600}'+
-    '.meta{display:flex;justify-content:space-between;margin:10px 0;font-size:13px}'+
-    'table{width:100%;border-collapse:collapse;font-size:13px}th{background:#123a5f;color:#fff;padding:7px;border:1px solid #123a5f}'+
-    'td{border:1px solid #999;padding:6px 8px}.c{text-align:center}'+
-    '.ttd{display:flex;justify-content:space-between;margin-top:34px;text-align:center;font-size:13px}'+
-    '.ttd>div{width:23%}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
-    'padding:6px 18px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px;margin:14px 0}'+
-    '.nama{margin-top:38px;font-weight:600;text-decoration:underline}.jab{font-size:12px}'+
-    '.note{margin-top:26px;font-size:12px}.note b{display:block}'+
-    '</style></head><body>'+
-    '<div class="kop"><b>PUTRA PERKASA ABADI</b></div>'+
-    '<h1>RENCANA KEBUTUHAN BARANG</h1><div class="no">NO. RKB : '+esc(rkbNo(x))+'</div>'+
+  var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>';
+  var body='<h1>RENCANA KEBUTUHAN BARANG</h1><div class="no">NO. RKB : '+esc(rkbNo(x))+'</div>'+
     '<div class="meta"><span>DATE &nbsp;: '+fdate(x.tgl)+'</span><span>Proyek &nbsp;: '+esc(x.proyek||'Girimulya')+'<br>Halaman : 1/1</span></div>'+
-    '<table><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
+    '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
     '<tbody>'+rows+'</tbody></table>'+
-    '<div class="ttd">'+
-    '<div>Dibuat oleh,<div class="nama">'+esc(x.pengaju||'-')+'</div><div class="jab">Admin</div></div>'+
-    '<div>Diperiksa,'+cap+'<div class="jab">Admin</div></div>'+
-    '<div>Diketahui,'+cap+'<div class="jab">Group Leader</div></div>'+
-    '<div>Diterima oleh,<div class="nama">&nbsp;</div><div class="jab">Hcga</div></div></div>'+
-    '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM-FUEL<br>** Untuk Hcga</div>'+
-    '</body></html>');
+    '<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa,</td><td>Diketahui,</td><td>Diterima Oleh,</td></tr>'+
+    '<tr><td class="sp"></td><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td></tr>'+
+    '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">Bagus Prayogo</div></td>'+
+    '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
+    '<tr><td>Admin</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
+    '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM-FUEL<br>** Untuk Purchasing</div>';
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(rkbNo(x))+'</title><style>'+
+    '@page{size:A4 landscape;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}'+
+    'body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.pg{position:relative;width:297mm;height:210mm;overflow:hidden;background:#fff}'+
+    '.hd{position:absolute;top:0;left:0;width:297mm;height:58mm;overflow:hidden}.hd img{width:297mm;height:auto;display:block}'+
+    '.ft{position:absolute;bottom:0;left:0;width:297mm;height:48mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:297mm;height:auto;display:block}'+
+    '.bd{position:absolute;top:46mm;left:16mm;right:16mm;bottom:34mm}'+
+    'h1{font-size:15pt;text-align:center;text-decoration:underline;margin:0 0 4px}'+
+    '.no{text-align:center;border-top:1px solid #111;border-bottom:1px solid #111;padding:4px;font-weight:600}'+
+    '.meta{display:flex;justify-content:space-between;margin:8px 0;font-size:11pt}'+
+    'table.it{width:100%;border-collapse:collapse;font-size:10.5pt}table.it th{background:#123a5f;color:#fff;padding:6px;border:1px solid #123a5f}'+
+    'table.it td{border:1px solid #999;padding:5px 8px}.c{text-align:center}'+
+    '.sg{width:100%;border-collapse:collapse;margin-top:16px}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}'+
+    '.sg .sp{height:22mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 10mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    '.capwrap{text-align:center}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
+    'padding:6px 20px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
+    '.note{margin-top:14px;font-size:10pt}.note b{display:block}'+
+    '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+    '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>');
   w.document.close();
   setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },500);
 }

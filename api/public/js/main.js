@@ -1990,9 +1990,12 @@ function bastPoDialog(r0){
 }
 function bastPoHtml(rows,noPo,a,b,sg){
   var master=((F.init&&F.init.po)||[]).filter(function(x){ return String(x[0])===String(noPo); })[0]||[];
-  var kode=String(master[1]||'').toUpperCase(), textSolar=String(master[2]||'');
-  var full=BAST_SUPPLIER[kode]||kode||'-';
-  var solar=/B50/i.test(textSolar)?'BIOSOLAR':'SOLAR';
+  var textSolar=String(master[2]||'');
+  /* vendor otomatis dari PO: supplier Master PO boleh kode (PPN) atau nama lengkap SAP */
+  var kode=poSupplierCode(master[1],textSolar)||String(master[1]||'').toUpperCase();
+  var full=BAST_SUPPLIER[kode]||String(master[1]||'').replace(/^\d+\s+/,'').toUpperCase()||'-';
+  var jenis=/B50/i.test(textSolar)?'B50':/B0/i.test(textSolar)?'B0':'';
+  var solar=jenis==='B50'?'BIOSOLAR':'SOLAR';
   var per={};
   rows.forEach(function(r){ var d=String(r.TANGGAL).slice(0,10); if(!per[d]) per[d]={kirim:0,terima:0};
     per[d].kirim+=Number(r.KAPASITAS)||0;
@@ -2005,7 +2008,7 @@ function bastPoHtml(rows,noPo,a,b,sg){
   var periode=a===b?baTgl(new Date(a+'T00:00:00')):baTgl(new Date(a+'T00:00:00'))+' s.d '+baTgl(new Date(b+'T00:00:00'));
   var now=new Date();
   var sigCell=function(lab,nama,jabatan){ return '<td><div class="lab">'+lab+'</div><div class="sp"></div><div class="nm">'+esc(String(nama||'').toUpperCase())+'</div><div class="jb">'+esc(String(jabatan||'').toUpperCase())+'</div></td>'; };
-  var body='<div class="ttl">LAPORAN PENERIMAAN SOLAR DARI '+esc(full)+(sg.kapal?' ('+esc(sg.kapal.toUpperCase())+')':'')+'<br>PERIODE : '+periode+'<br>PT. PUTRA PERKASA ABADI - JOBSITE BIB</div>'+
+  var body='<div class="ttl">LAPORAN PENERIMAAN SOLAR'+(jenis?' ('+jenis+')':'')+' DARI '+esc(full.replace(/^PT\.\s*/,''))+(sg.kapal?' ('+esc(sg.kapal.toUpperCase())+')':'')+'<br>PERIODE : '+periode+'<br>PT. PUTRA PERKASA ABADI - JOBSITE BIB</div>'+
     '<table class="dt"><thead><tr><th rowspan="2">TGL PENERIMAAN</th><th rowspan="2">PURCHASE ORDER</th><th colspan="2">QUANTITY (LITER)</th><th rowspan="2">DEVIASI (LITER)</th></tr>'+
     '<tr><th>'+solar+' DIKIRIM PT. '+esc(kode||'-')+'</th><th>'+solar+' DITERIMA PT.PPA</th></tr></thead><tbody>'+trs+
     '<tr class="tot"><td colspan="2">TOTAL</td><td class="r">'+n0(TK)+'</td><td class="r">'+n0(TT)+'</td><td class="r">'+(devT<0?'-'+n0(-devT):n0(devT))+'</td></tr></tbody></table>'+
@@ -2022,9 +2025,9 @@ function bastPoHtml(rows,noPo,a,b,sg){
     'table.dt{width:100%;border-collapse:collapse;font-size:10pt}table.dt th,table.dt td{border:1px solid #333;padding:1.6mm 2.5mm}'+
     'table.dt th{background:#D9EAF3;text-align:center;font-weight:bold}table.dt td.c{text-align:center}table.dt td.r{text-align:right}'+
     'table.dt tr.tot td{font-weight:bold}table.dt tr.tot td:first-child{text-align:center}'+
-    'table.sg{width:100%;border-collapse:collapse;margin-top:16mm}table.sg td{width:50%;vertical-align:top;padding:0 8mm 10mm}'+
-    'table.sg .lab{font-style:italic;font-weight:bold}table.sg .lab.r{text-align:right}table.sg .sp{height:20mm}'+
-    'table.sg .nm{border-bottom:1px solid #111;font-weight:bold;text-decoration:underline;min-height:5mm}table.sg .jb{font-weight:bold}'+
+    'table.sg{width:100%;border-collapse:collapse;margin-top:14mm}table.sg td{width:50%;vertical-align:top;padding:0 6mm 12mm}'+
+    'table.sg .lab{font-style:italic;font-weight:bold}table.sg .lab.r{text-align:right}table.sg .sp{height:18mm}'+
+    'table.sg .nm{width:58mm;margin:0 auto;border-bottom:1px solid #111;font-weight:bold;text-align:center;min-height:5mm;padding-bottom:1mm}table.sg .jb{font-weight:bold;text-align:center;margin-top:1mm}'+
     '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
     '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
     '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>';

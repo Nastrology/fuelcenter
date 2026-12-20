@@ -4516,7 +4516,7 @@ function dashSimulasi(){
 /* ===== RKB FUEL ===== */
 var RKB_ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 function rkbNo(x){ var m=+(x.tgl||'').slice(5,7)||1, y=(x.tgl||'').slice(0,4);
-  return String(x.no).padStart(3,'0')+'/RKB/SCM-FUEL/'+RKB_ROM[m-1]+'/'+y; }
+  return String(x.no).padStart(5,'0')+'/SCM-FUEL/'+RKB_ROM[m-1]+'/RKB/'+y; }
 function rkbStatus(x){
   var done=x.items.every(function(it){ return (Number(it.terima)||0)>=(Number(it.qty)||0); });
   if(done) return 'CLOSE';
@@ -4668,6 +4668,8 @@ function rkbTerima(x,i){
     var st=it.terima>=it.qty?'CLOSE':'OUTSTANDING';
     rkbSave(F.rkb,it.barang+' '+st).then(closeModal).catch(fail); };
 }
+function rkbDateEn(d){ var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }
 function rkbPrint(x){
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
   var rows=x.items.map(function(it,i){
@@ -4677,9 +4679,9 @@ function rkbPrint(x){
   for(var i=x.items.length;i<6;i++) rows+='<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
   var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>';
   var body='<h1>RENCANA KEBUTUHAN BARANG</h1><div class="no">NO. RKB : '+esc(rkbNo(x))+'</div>'+
-    '<div class="meta"><span>DATE &nbsp;: '+fdate(x.tgl)+'</span><span>Proyek &nbsp;: '+esc(x.proyek||'Girimulya')+'<br>Halaman : 1/1</span></div>'+
+    '<div class="meta"><span>DATE &nbsp;: '+rkbDateEn(x.tgl)+'</span><span>Proyek &nbsp;: '+esc((x.proyek||'Girimulya').toUpperCase())+'<br>Halaman : 1 / 1</span></div>'+
     '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
-    '<tbody>'+rows+'</tbody></table>'+
+    '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
     '<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa,</td><td>Diketahui,</td><td>Diterima Oleh,</td></tr>'+
     '<tr><td class="sp"></td><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td></tr>'+
     '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">Bagus Prayogo</div></td>'+
@@ -4702,7 +4704,7 @@ function rkbPrint(x){
     '.sg .sp{height:22mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 10mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
     '.capwrap{text-align:center}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
     'padding:6px 20px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
-    '.note{margin-top:14px;font-size:10pt}.note b{display:block}'+
+    '.note{margin-top:14px;font-size:10pt}.note b{display:block}table.it tr.bar td{background:#123a5f;height:7mm;padding:0}'+
     '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
     '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
     '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>');

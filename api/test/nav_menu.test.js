@@ -26,9 +26,9 @@ test("the sidebar shows 20 entries (17 from the plan plus the two VPS dashboards
   assert.equal(direct + groups, 20);
 });
 
-test("tab groups hold Harian, Presisi, Berita Acara and Pengaturan, and all 16 BA pages are tabs (user asked to keep them, 14 Dec)", () => {
+test("tab groups hold Harian, Presisi, Berita Acara and Pengaturan, and all 17 BA pages are tabs (16 kept 14 Dec + BAST PO Kapal 20 Dec)", () => {
   for (const l of ["Laporan Harian", "Presisi", "Berita Acara", "Pengaturan"]) assert.match(nav, new RegExp(`class="tg[^"]*" data-l="${l}"`), l);
-  assert.equal((nav.match(/data-p="tp-/g) || []).length, 16);
+  assert.equal((nav.match(/data-p="tp-/g) || []).length, 17);
   assert.equal((nav.match(/data-p="tp-\d+"[^>]*data-t="/g) || []).length, 16);
 });
 

@@ -4192,21 +4192,12 @@ function pgSimulasi(){
     if(S.page!=='fu-simulasi') return;
     F.simData=data;
     var rows=simCompute(data,m);
-    var inp=function(d,f,v,w){ return '<input class="sim-in" data-d="'+d+'" data-f="'+f+'" value="'+esc(v==null?'':v)+'" style="width:'+(w||92)+'px">'; };
-    var num=function(d,f,v){ return '<input class="sim-in num" inputmode="decimal" data-d="'+d+'" data-f="'+f+'" value="'+esc(v==null||v===''?'':Math.round(Number(v)))+'" style="width:104px">'; };
     var body=rows.map(function(x){ var r=x.r;
-      return '<tr><td class="nowrap"><b>'+fdate(x.d)+'</b></td>'+
-      '<td><select class="sim-in" data-d="'+x.d+'" data-f="jenis"><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></td>'+
-      '<td class="r num">'+(x.d===m+'-01'?num(x.d,'opening',r.opening):n0(x.opening))+'</td><td class="r num">'+n0(x.ruang)+'</td>'+
-      '<td>'+inp(x.d,'jadwal',r.jadwal,150)+'</td><td>'+inp(x.d,'ketKapal',r.ketKapal,190)+'</td><td>'+inp(x.d,'kargoPpn',r.kargoPpn,130)+'</td>'+
-      '<td class="r">'+num(x.d,'sandar',r.sandar)+'</td><td class="r num"><b>'+n0(x.kapal)+'</b></td><td class="r">'+num(x.d,'koreksiKapal',r.koreksiKapal)+'</td>'+
-      '<td class="r">'+num(x.d,'keCk',r.keCk)+'</td><td class="r">'+num(x.d,'supplyPpn',r.supplyPpn)+'</td>'+
-      '<td>'+inp(x.d,'kargoSadp',r.kargoSadp,130)+'</td><td class="r">'+num(x.d,'supplySadp',r.supplySadp)+'</td>'+
-      '<td class="r">'+num(x.d,'supplyPwp',r.supplyPwp)+'</td><td class="r">'+num(x.d,'supplyTem',r.supplyTem)+'</td>'+
-      '<td class="r">'+num(x.d,'pengembalian',r.pengembalian)+'</td><td class="r">'+num(x.d,'supplyPpi',r.supplyPpi)+'</td>'+
-      '<td class="r num"><b>'+n0(x.terima)+'</b></td><td class="r">'+num(x.d,'pengeluaran',r.pengeluaran)+'</td>'+
+      return '<tr><td class="nowrap"><button type="button" class="sim-date" data-d="'+x.d+'">'+fdate(x.d)+'</button></td>'+
+      '<td>'+esc(r.jenis||'')+'</td><td class="r num">'+n0(x.opening)+'</td>'+
+      '<td class="r num">'+n0(x.kapal)+'</td><td class="r num">'+n0(x.terima)+'</td><td class="r num">'+n0(num(r.pengeluaran))+'</td>'+
       '<td class="r num"><b>'+n0(x.closing)+'</b></td><td class="r num">'+(x.util*100).toFixed(1).replace('.',',')+'%</td>'+
-      '<td class="r num">'+n0(x.clDead)+'</td><td class="r num"><b>'+x.cov.toFixed(2).replace('.',',')+'</b></td><td>'+simStatusChip(x.status)+'</td>'+
+      '<td class="r num"><b>'+x.cov.toFixed(2).replace('.',',')+'</b></td><td>'+simStatusChip(x.status)+'</td>'+
       '<td class="r num">'+n0(x.port)+'</td><td class="r num">'+x.covPort.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusPort)+'</td>'+
       '<td class="r num">'+n0(x.gab)+'</td><td class="r num">'+x.covGab.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusGab)+'</td></tr>'; }).join('');
     var lastA=rows.filter(function(x){return x.r.jenis==='Aktual';}).pop()||rows[rows.length-1];
@@ -4220,15 +4211,11 @@ function pgSimulasi(){
     $('#simBody').innerHTML=kp+
       '<div class="card tc"><h3><span>Simulasi harian · '+monthName(m)+'</span><small class="mu">kolom putih diinput manual, sisanya otomatis</small></h3>'+
       '<div class="tbl-wrap sim-wrap"><table class="dense sim-t"><thead><tr>'+
-      '<th>Tanggal</th><th>Jenis</th><th>Opening</th><th>Ruang kosong</th><th>Jadwal loading kapal</th><th>Keterangan kapal PPN</th><th>Kargo / PO PPN</th><th>Kapal sandar</th><th>Stok kapal PPN</th><th>Koreksi stok kapal</th><th>Ke CK</th><th>Supply PPN</th><th>Kargo / PO SADP</th><th>Supply SADP</th><th>Supply PWP</th><th>Supply TEM</th><th>Pengembalian BIB</th><th>Supply PPI</th><th>Total terima</th><th>Pengeluaran</th><th>Closing</th><th>Utilisasi</th><th>Closing − deadstock</th><th>Coverage</th><th>Status</th><th>Stock port</th><th>Coverage port</th><th>Status</th><th>Gabungan</th><th>Coverage gab.</th><th>Status</th>'+
+      '<th>Tanggal</th><th>Jenis</th><th>Opening</th><th>Stok kapal PPN</th><th>Total terima</th><th>Pengeluaran</th><th>Closing</th><th>Utilisasi</th><th>Coverage</th><th>Status</th><th>Stock port</th><th>Coverage port</th><th>Status</th><th>Gabungan</th><th>Coverage gab.</th><th>Status</th>'+
       '</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
       (fc?'<div class="card tc"><h3><span>Forecast cuaca</span></h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Cuaca</th><th>Suhu (C)</th><th>RH (%)</th><th>Arah angin</th><th>Kecepatan angin</th><th>Visibility</th><th>Curah hujan</th><th>Durasi hujan</th><th>Sumber</th></tr></thead><tbody>'+fc+'</tbody></table></div></div>':'');
+    document.querySelectorAll('.sim-date').forEach(function(btn){ btn.onclick=function(){ simEditDay(data,this.dataset.d); }; });
     $('#simSave').onclick=function(){
-      document.querySelectorAll('.sim-in').forEach(function(el){
-        var d=el.dataset.d, f=el.dataset.f;
-        data.rows[d]=data.rows[d]||{};
-        data.rows[d][f]=(el.classList.contains('num')||f==='opening')?(el.value===''? '':simNum(el.value)):el.value;
-      });
       var b=this; b.disabled=true;
       run('apiSimulasiSave',S.token,data).then(function(v){ F.simData=v; toast('Simulasi tersimpan'); pgSimulasi(); })
         .catch(function(e){ b.disabled=false; fail(e); });
@@ -4236,6 +4223,39 @@ function pgSimulasi(){
     $('#simParam').onclick=function(){ simParamModal(data); };
     $('#simFcFile').onchange=function(){ simForecastUpload(this.files[0],data); };
   }).catch(fail);
+}
+function simEditDay(data,d){
+  var r=data.rows[d]||{};
+  var tx=function(id,lab,v){ return fldH(id,lab,v==null?'':v,{}); };
+  var nm=function(id,lab,v){ return fldH(id,lab,v==null||v===''?'':Math.round(Number(v)),{num:1}); };
+  modal('SIMULASI · '+fdate(d).toUpperCase(),
+    '<div class="tf"><div class="tf-g3">'+
+    '<div class="fld"><label>Jenis data</label><select id="seJenis"><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></div>'+
+    nm('seOpening','Opening stock (L) — kosong = closing kemarin',r.opening)+
+    nm('sePengeluaran','Pengeluaran (L)',r.pengeluaran)+'</div>'+
+    '<div class="tf-lb">Kapal PPN</div><div class="tf-g3">'+
+    tx('seJadwal','Jadwal loading kapal',r.jadwal)+tx('seKet','Keterangan kapal PPN',r.ketKapal)+tx('seKargoPpn','Kargo / PO PPN',r.kargoPpn)+
+    nm('seSandar','Kapal sandar (L)',r.sandar)+nm('seKoreksi','Koreksi stok kapal (L)',r.koreksiKapal)+nm('seKeCk','Ke CK (L)',r.keCk)+
+    nm('seSupplyPpn','Supply PPN (L)',r.supplyPpn)+'</div>'+
+    '<div class="tf-lb">Supply lain</div><div class="tf-g3">'+
+    tx('seKargoSadp','Kargo / PO SADP',r.kargoSadp)+nm('seSupplySadp','Supply SADP (L)',r.supplySadp)+
+    nm('seSupplyPwp','Supply PWP (L)',r.supplyPwp)+nm('seSupplyTem','Supply TEM (L)',r.supplyTem)+
+    nm('sePengembalian','Pengembalian BIB (L)',r.pengembalian)+nm('seSupplyPpi','Supply PPI (L)',r.supplyPpi)+
+    '</div></div>',
+    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="seSave">Simpan</button>');
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  $('#seSave').onclick=function(){
+    var g=function(id){ var el=$('#'+id); return el?el.value:''; };
+    var gn=function(id){ var v=g(id); return v===''? '':simNum(v); };
+    data.rows[d]={jenis:g('seJenis'),opening:gn('seOpening'),pengeluaran:gn('sePengeluaran'),
+      jadwal:g('seJadwal'),ketKapal:g('seKet'),kargoPpn:g('seKargoPpn'),sandar:gn('seSandar'),
+      koreksiKapal:gn('seKoreksi'),keCk:gn('seKeCk'),supplyPpn:gn('seSupplyPpn'),
+      kargoSadp:g('seKargoSadp'),supplySadp:gn('seSupplySadp'),supplyPwp:gn('seSupplyPwp'),
+      supplyTem:gn('seSupplyTem'),pengembalian:gn('sePengembalian'),supplyPpi:gn('seSupplyPpi')};
+    var b=this; b.disabled=true;
+    run('apiSimulasiSave',S.token,data).then(function(v){ F.simData=v; closeModal(); toast('Simulasi '+fdate(d)+' tersimpan'); pgSimulasi(); })
+      .catch(function(e){ b.disabled=false; fail(e); });
+  };
 }
 function simParamModal(data){
   var p=data.params;

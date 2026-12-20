@@ -1468,3 +1468,6 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 .ch-tip{position:fixed;z-index:9999;display:none;background:#191919;color:#fff;padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:600;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}
 .cc-big svg{width:100%;height:auto}
 .cc-big .hb-r{padding:6px 4px}
+
+.sim-date{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--text);cursor:pointer;text-align:left}
+.sim-date:hover{color:var(--accent,#c2410c);text-decoration:underline}

@@ -2247,7 +2247,7 @@ function recvForm(r){
     var bad=function(p){ return p!=null&&Math.abs(p)>FAME.dev; }, B=bTxt(c);
     var box=function(lab,val,p){ return '<div class="an'+(bad(p)?' bad':'')+'"><small>'+lab+'</small><b>'+val+'</b>'+(p==null?'':'<i>'+fpct(p)+'</i>')+'</div>'; };
     $('#pAna').innerHTML='<div class="an-h">ANALISA PENERIMAAN</div><div class="an-g">'+
-      box('Volume sounding tera',c.vol==null?'-':n0(Math.round(c.vol))+' L')+box('Qty flow',c.qty==null?'-':n0(c.qty)+' L')+
+      box('Volume sounding tera',c.vol==null?'-':n0(Math.round(c.vol))+' L')+
       box('Deviasi actual (tera − flow)',c.devAct==null?'-':dev(Math.round(c.devAct))+' L',c.lost)+box('Deviasi DO (flow − DO)',c.devDo==null?'-':dev(c.devDo)+' L',c.devDoP)+'</div>'+
       '<div class="an-b '+B.c+'"><div><small>Densitas @15°C</small><b>'+(c.d15==null?'-':fx(c.d15,1)+' kg/m³')+'</b></div><div class="an-s">'+esc(B.s)+'</div></div>'+
       ((bad(c.lost)||bad(c.devDoP))?'<div class="an-w">⚠ Deviasi di atas '+fpct(FAME.dev)+', cek sounding, flowmeter & dokumen</div>':'');

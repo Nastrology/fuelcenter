@@ -8,6 +8,22 @@ function n0(v){return nf.format(Math.round(v||0));}
 function dev(v){ v=Math.round(v||0); return v===0?'<span class="num">-</span>':'<span class="num '+(v<0?'neg':'pos')+'">'+nf.format(v)+'</span>'; }
 function pct(a,b){ return b? (a/b*100).toFixed(2).replace('.',',')+'%' : '-'; }
 function chip(t,cls){return '<span class="chip '+cls+'">'+esc(t)+'</span>';}
+function fotoRowHtml(id,label){
+  return '<label class="foto-row"><img class="foto-th hidden" id="'+id+'Th" alt="">'+
+    '<span class="foto-ic">▦</span><span class="foto-lb"><b>'+label+'</b><small id="'+id+'Nm">Belum ada foto</small></span>'+
+    '<span class="btn ghost sm">Pilih foto</span><input type="file" id="'+id+'" accept="image/*" class="hidden"></label>';
+}
+function bindFotoRow(id){
+  var inp=document.getElementById(id); if(!inp||inp.dataset.bound) return; inp.dataset.bound='1';
+  inp.addEventListener('change',function(){
+    var f=inp.files[0], th=document.getElementById(id+'Th'), nm=document.getElementById(id+'Nm');
+    if(!f) return;
+    if(nm) nm.textContent=f.name;
+    if(th){ th.src=URL.createObjectURL(f); th.classList.remove('hidden');
+      var ic=th.parentNode.querySelector('.foto-ic'); if(ic) ic.classList.add('hidden'); }
+  });
+}
+function bindFotoRows(){ ['pFotoFlow','pFotoSample','feFlow','feSample'].forEach(bindFotoRow); }
 function stChip(s,a){ if(!s&&!a) return chip('-','mute'); return Math.round(s-a)===0?chip('PRESISI','ok'):chip('TIDAK PRESISI','bad'); }
 function store(k,v){try{ if(v==null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v);}catch(e){}}
 function recall(k){try{return sessionStorage.getItem(k);}catch(e){return null;}}
@@ -2219,8 +2235,7 @@ function recvForm(r){
       '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE).replace('<div class="field">','<div>')+'</div></div>'+
       '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+'<div class="field"><label>Flowmeter akhir (otomatis)</label><input id="pEF" readonly value="'+esc(r.END_FLOW||'')+'"></div>'+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g2">'+
-      '<label class="fld"><span>Foto Flow</span><input type="file" id="pFotoFlow" accept="image/*"></label>'+
-      '<label class="fld"><span>Foto Sample Solar</span><input type="file" id="pFotoSample" accept="image/*"></label></div></div>'+
+      fotoRowHtml('pFotoFlow','Foto Flow')+fotoRowHtml('pFotoSample','Foto Sample Solar')+'</div></div>'+
     '<div class="tf-sec">'+fldH('pKET','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div>'+
     '<div class="ana" id="pAna"></div>'+
     '<div class="apr hidden" id="pApr"><div class="an-h">APPROVAL GL <span>Analisa merah, wajib approval GL untuk menyimpan</span></div><div class="tf-g2">'+
@@ -2257,7 +2272,7 @@ function recvForm(r){
   $('#modalRoot').addEventListener('change',function(e){ if(e.target.id==='pQF') calc(); });
   var fl=flowLink({box:$('#pFl'),st:$('#pSF'),jl:function(){return $('#pJL').value;},d:function(){return $('#pTGL').value;},sh:function(){return $('#pSH').value;},id:r.ID&&String(r.ID).indexOf('ROW-')!==0?r.ID:'',isNew:!r.ID,rev:r});
   ['pJL','pSH'].forEach(function(id){ $('#'+id).addEventListener('input',fl.load); }); $('#pTGL').addEventListener('change',fl.load);
-  calc(); FCrecvForm(r);
+  calc(); bindFotoRows(); FCrecvForm(r);
   if($('#pDraft')) $('#pDraft').onclick=function(){ FCdraftSave(r,draft(),this); };   // draft: boleh belum lengkap, tidak dihitung
   $('#pSave').onclick=function(){
     var d=draft(), u=unitFind(d.NOPOL);

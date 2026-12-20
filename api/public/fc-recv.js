@@ -561,10 +561,10 @@ function FCrecvFotoUpload(rec) {
 /* edit/unggah ulang foto flow + sample untuk penerimaan yang sudah tersimpan */
 function FCfotoEdit(row) {
   modal('Foto penerimaan', '<p class="mu">Dokumen ' + esc(row.NO_DOKUMEN || '-') + ' · foto tersimpan: ' + Number(row.FOTO_COUNT || 0) + '/2. Unggah ulang menimpa foto lama.</p>' +
-    '<label>Foto Flow<input type="file" id="feFlow" accept="image/*"></label>' +
-    '<label>Foto Sample Solar<input type="file" id="feSample" accept="image/*"></label>' +
+    '<div class="tf-g2">' + fotoRowHtml('feFlow', 'Foto Flow') + fotoRowHtml('feSample', 'Foto Sample Solar') + '</div>' +
     '<div id="feErr" class="neg"></div>',
     '<button type="button" class="btn" id="feSave">Simpan foto</button>');
+  bindFotoRows();
   $('#feSave').onclick = function () {
     var files = [[1, $('#feFlow').files[0]], [2, $('#feSample').files[0]]].filter(function (x) { return x[1]; });
     if (!files.length) { $('#feErr').textContent = 'Pilih minimal satu foto.'; return; }

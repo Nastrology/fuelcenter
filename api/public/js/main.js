@@ -4527,7 +4527,7 @@ function rkbChip(st){ return '<span class="bq '+(st==='CLOSE'?'ok':st==='OUTSTAN
 function rkbSave(list,msg){ return run('apiRkbSave',S.token,{list:list}).then(function(v){
   F.rkb=v; toast(msg||'RKB tersimpan'); if(S.page==='fu-rkb') pgRkb(); }); }
 function rkbDurasi(x){
-  var end=x.tglDatang||new Date().toISOString().slice(0,10);
+  var end=(rkbStatus(x)==='CLOSE'&&x.tglDatang)?x.tglDatang:fuToday();
   var d=Math.max(0,Math.round((new Date(end)-new Date(x.tgl))/864e5));
   return d===0?'Hari ini':d+' hari';
 }
@@ -4591,7 +4591,8 @@ function rkbDetail(x){
     '<button class="btn ghost" id="rkEdit">Edit</button><button class="btn ghost" id="rkDel">Hapus</button>'+
     '<span class="sp"></span><button class="btn ghost" data-close>Tutup</button>');
   $('#rkSs6').onchange=function(){ x.ss6=this.checked;
-    rkbSave(F.rkb,this.checked?'Sudah input SS6':'Ceklis SS6 dilepas').then(function(){ rkbDetail(x); }).catch(fail); };
+    rkbSave(F.rkb,this.checked?'Sudah input SS6':'Ceklis SS6 dilepas').then(function(){
+      var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y); }).catch(fail); };
   $('#rkEta').onclick=function(){ rkbEta(x); };
   $('#rkPrint').onclick=function(){ rkbPrint(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };
@@ -4677,9 +4678,12 @@ function rkbTerima(x,i){
     fldH('rkTerima','Qty diterima sekarang',it.terima||0,{num:1})+'</div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="rkTerimaSave">Save</button>');
   $('#rkTerimaSave').onclick=function(){
-    it.terima=simNum($('#rkTerima').value); if(it.terima>0) x.tglDatang=new Date().toISOString().slice(0,10);
+    it.terima=simNum($('#rkTerima').value);
+    var lengkap=x.items.every(function(z){ return (Number(z.terima)||0)>=(Number(z.qty)||0); });
+    x.tglDatang=lengkap?(x.tglDatang||fuToday()):'';
     var st=it.terima>=it.qty?'CLOSE':'OUTSTANDING';
-    rkbSave(F.rkb,it.barang+' '+st).then(function(){ rkbDetail(x); }).catch(fail); };
+    rkbSave(F.rkb,it.barang+' '+st).then(function(){
+      var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y); }).catch(fail); };
 }
 function rkbDateEn(d){ var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
   return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }

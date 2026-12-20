@@ -113,11 +113,12 @@ const BIG_ROUTES = [
   ["/api/ba/docs", "6mb"], ["/api/ba/units", "2mb"], ["/api/ba/units/check", "2mb"], ["/api/ba/data", "2mb"],
   ["/api/fuel/:table", "2mb"],                                                // bulk save, up to 500 records
   ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],
-  ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
+  ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],
+  ["/api/presisi/rkb", "2mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));
 // the /rpc adapter carries the token inside the body, so it cannot authenticate first: only the page calls that upload get a large limit
-const RPC_BIG = Object.fromEntries(Object.entries({ apiUploadChunk: "20mb", apiBaDocSave: "6mb", apiFuelSave: "2mb", apiBaUnitsSave: "2mb", apiBaUnitsCheck: "2mb", apiBaData: "2mb", apiHmUpload: "2mb", apiMasterUpload: "2mb" })
+const RPC_BIG = Object.fromEntries(Object.entries({ apiUploadChunk: "20mb", apiBaDocSave: "6mb", apiFuelSave: "2mb", apiBaUnitsSave: "2mb", apiBaUnitsCheck: "2mb", apiBaData: "2mb", apiHmUpload: "2mb", apiMasterUpload: "2mb", apiRkbSave: "2mb" })
   .map(([fn, limit]) => [fn, express.json({ limit })]));
 app.post("/rpc/:fn", (req, res, next) => (Object.prototype.hasOwnProperty.call(RPC_BIG, req.params.fn) ? RPC_BIG[req.params.fn](req, res, next) : next()));
 const smallJson = express.json({ limit: "200kb" });

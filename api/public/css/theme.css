@@ -1450,3 +1450,12 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 .sim-t th{white-space:nowrap}
 .sim-in{border:1px solid var(--border);border-radius:6px;padding:5px 7px;background:var(--surface);color:var(--text);font:inherit;font-size:12.5px}
 .sim-in.num{text-align:right;font-family:var(--fc-mono)}
+/* Posisi stock: kartu gauge/coverage setinggi isinya, tidak lonjong */
+.gauges{align-items:start!important}
+.gauges>.card{align-self:start!important;height:auto!important;min-height:0!important}
+.gauge{padding:10px 14px 8px}
+.gauge svg{max-width:132px}
+.gauge .gv{font-size:21px;margin-top:-24px}
+.gauge dl{margin-top:6px}
+.gauge details{margin-top:2px}
+.gauge details>summary{min-height:26px}

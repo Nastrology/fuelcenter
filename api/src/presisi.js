@@ -2,6 +2,7 @@
 // The old sheets _REKAP_UNIT/_FT/_HARIAN/_BELUM are not stored: they are aggregated from ss6_transactions / sap_movements
 // (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
 import { Router } from "express";
+import { SIMULASI_SEED } from "./simulasi_seed.js";
 import * as P from "./presisi_core.js";
 import { Bad, isDate, uuidRe, rangeError, blockReceivingMode } from "./util.js";
 import { toLedgerInput } from "./fuel.js";
@@ -572,6 +573,19 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json({ from, to, rows });
   }));
 
+  r.get("/simulasi", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const v = await getSetting(pool, "SIMULASI_MAINTANK");
+    res.json(v && typeof v === "object" ? v : SIMULASI_SEED);
+  }));
+  r.post("/simulasi", ...admin, wrap(async (req, res) => {
+    const v = req.body || {};
+    if (!v.params || typeof v.params !== "object" || !v.rows || typeof v.rows !== "object") return bad(res, "Data simulasi tidak lengkap.");
+    const clean = { params: v.params, rows: v.rows, forecast: Array.isArray(v.forecast) ? v.forecast.slice(0, 400) : [] };
+    await putSetting(pool, "SIMULASI_MAINTANK", clean);
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { SIMULASI_MAINTANK: "update" }]);
+    res.json(clean);
+  }));
   r.get("/dashboard", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     try { res.json(await dashboard(pool, req.query.from, req.query.to, req.user)); } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }

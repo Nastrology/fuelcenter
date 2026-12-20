@@ -1637,7 +1637,8 @@ function dashBody(R){
   var fold='<details class="fold" data-keep="dsFold" data-pr-open'+keepOpen('dsFold')+'><summary>Detail periode<small>alert, stock FT, jalur, flowmeter, mutasi stock, presisi</small></summary>'+
     alSum+ftH+'<div class="grid2">'+jt+ft+'</div>'+mv+(PR.kp||'')+(PR.barsC||'')+PR.bottom+
     (al.length?'<details class="mini" data-keep="dsAlAll" data-pr-open'+keepOpen('dsAlAll')+'><summary>Semua '+al.length+' catatan alert</summary><div class="ds-al">'+al.map(function(a){ var go=a.go&&modeOk(a.go); return '<div class="al '+a.t+(go?' clk':'')+'"'+(go?' data-att-go="'+a.go+'" role="button" tabindex="0"':'')+'><i></i><span>'+a.h+'</span></div>'; }).join('')+'</div></details>':'')+'</details>';
-  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+top+attH+fold;
+  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+top+'<div id="dsSim"></div>'+attH+fold;
+  dashSimulasi();
   $('#dsBody').querySelectorAll('[data-go]').forEach(function(b){ b.onclick=function(){ goPage(b.dataset.go); }; });
   var du=$('#dsDevUnit'); if(du) du.onchange=function(){ F.dsDevUnit=this.value; dashBody(R); };
   $('#dsBody').querySelectorAll('tr[data-u]').forEach(function(tr){ if(!modeOk('tp-1')) return; tr.onclick=function(){ goPage('tp-1'); }; });
@@ -1802,7 +1803,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -4120,6 +4121,146 @@ function pgFClosing(){
 }
 
 /* ================== REPORT: STOCK FT / FS ================== */
+/* ================== SIMULASI MAINTANK ================== */
+function simNum(v){ var x=Number(String(v==null?'':v).replace(/\./g,'').replace(',','.')); return isFinite(x)?x:0; }
+function simCompute(data,month){
+  var p=data.params||{}, rows=data.rows||{}, out=[];
+  var y=+month.slice(0,4), mo=+month.slice(5,7), nd=new Date(y,mo,0).getDate();
+  /* chain from earliest stored date so opening/stok kapal carry into the month */
+  var keys=Object.keys(rows).sort(), start=keys.length&&keys[0]<month+'-01'?keys[0]:month+'-01';
+  var opening=null, kapal=simNum(p.stokAwalKapal);
+  for(var d=new Date(start+'T00:00:00Z'); ; d.setUTCDate(d.getUTCDate()+1)){
+    var k=d.toISOString().slice(0,10); if(k>month+'-'+String(nd).padStart(2,'0')) break;
+    var r=rows[k]||{};
+    if(r.opening!==''&&r.opening!=null) opening=simNum(r.opening); else if(opening==null) opening=0;
+    var terima=simNum(r.supplyPpn)+simNum(r.supplySadp)+simNum(r.supplyPwp)+simNum(r.supplyTem)+simNum(r.pengembalian)+simNum(r.supplyPpi);
+    var keluar=simNum(r.pengeluaran), closing=opening+terima-keluar;
+    kapal=kapal+simNum(r.sandar)-simNum(r.keCk)-simNum(r.supplyPpn)+simNum(r.koreksiKapal);
+    var basis=simNum(p.basis)||1, cov=(closing-simNum(p.deadstock))/basis;
+    var port=kapal, covPort=port/basis, gab=closing+port, covGab=gab/basis;
+    var st=function(c){ return c<simNum(p.kritis)?'KRITIS':c<simNum(p.waspada)?'WASPADA':'AMAN'; };
+    if(k.slice(0,7)===month) out.push({d:k,r:r,opening:opening,ruang:simNum(p.kapasitas)-opening,terima:terima,keluar:keluar,closing:closing,
+      util:simNum(p.kapasitas)?closing/simNum(p.kapasitas):0,clDead:closing-simNum(p.deadstock),cov:cov,status:st(cov),
+      kapal:kapal,port:port,covPort:covPort,statusPort:st(covPort),gab:gab,covGab:covGab,statusGab:st(covGab)});
+    opening=closing;
+  }
+  return out;
+}
+function simStatusChip(s){ return '<span class="bq '+(s==='KRITIS'?'bad':s==='WASPADA'?'warn':'ok')+'">'+s+'</span>'; }
+function pgSimulasi(){
+  var m=F.simM||fuMonth();
+  $('#page').innerHTML=pageH('Simulasi Maintank','','<span class="st-tools"><input type="month" id="simM" value="'+m+'" aria-label="Bulan">'+
+    '<button type="button" class="btn ghost" id="simParam">Parameter</button>'+
+    '<label class="btn ghost" for="simFcFile">Upload forecast cuaca</label><input type="file" id="simFcFile" accept=".xlsx,.xls,.csv" class="hidden">'+
+    '<button type="button" class="btn" id="simSave">Simpan</button></span>')+
+    '<div id="simBody"><div class="empty">Memuat…</div></div>';
+  $('#simM').onchange=function(){ F.simM=this.value; pgSimulasi(); };
+  runC('apiSimulasi',S.token).then(function(data){
+    if(S.page!=='fu-simulasi') return;
+    F.simData=data;
+    var rows=simCompute(data,m);
+    var inp=function(d,f,v,w){ return '<input class="sim-in" data-d="'+d+'" data-f="'+f+'" value="'+esc(v==null?'':v)+'" style="width:'+(w||92)+'px">'; };
+    var num=function(d,f,v){ return '<input class="sim-in num" inputmode="decimal" data-d="'+d+'" data-f="'+f+'" value="'+esc(v==null||v===''?'':Math.round(Number(v)))+'" style="width:104px">'; };
+    var body=rows.map(function(x){ var r=x.r;
+      return '<tr><td class="nowrap"><b>'+fdate(x.d)+'</b></td>'+
+      '<td><select class="sim-in" data-d="'+x.d+'" data-f="jenis"><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></td>'+
+      '<td class="r num">'+(x.d===m+'-01'?num(x.d,'opening',r.opening):n0(x.opening))+'</td><td class="r num">'+n0(x.ruang)+'</td>'+
+      '<td>'+inp(x.d,'jadwal',r.jadwal,150)+'</td><td>'+inp(x.d,'ketKapal',r.ketKapal,190)+'</td><td>'+inp(x.d,'kargoPpn',r.kargoPpn,130)+'</td>'+
+      '<td class="r">'+num(x.d,'sandar',r.sandar)+'</td><td class="r num"><b>'+n0(x.kapal)+'</b></td><td class="r">'+num(x.d,'koreksiKapal',r.koreksiKapal)+'</td>'+
+      '<td class="r">'+num(x.d,'keCk',r.keCk)+'</td><td class="r">'+num(x.d,'supplyPpn',r.supplyPpn)+'</td>'+
+      '<td>'+inp(x.d,'kargoSadp',r.kargoSadp,130)+'</td><td class="r">'+num(x.d,'supplySadp',r.supplySadp)+'</td>'+
+      '<td class="r">'+num(x.d,'supplyPwp',r.supplyPwp)+'</td><td class="r">'+num(x.d,'supplyTem',r.supplyTem)+'</td>'+
+      '<td class="r">'+num(x.d,'pengembalian',r.pengembalian)+'</td><td class="r">'+num(x.d,'supplyPpi',r.supplyPpi)+'</td>'+
+      '<td class="r num"><b>'+n0(x.terima)+'</b></td><td class="r">'+num(x.d,'pengeluaran',r.pengeluaran)+'</td>'+
+      '<td class="r num"><b>'+n0(x.closing)+'</b></td><td class="r num">'+(x.util*100).toFixed(1).replace('.',',')+'%</td>'+
+      '<td class="r num">'+n0(x.clDead)+'</td><td class="r num"><b>'+x.cov.toFixed(2).replace('.',',')+'</b></td><td>'+simStatusChip(x.status)+'</td>'+
+      '<td class="r num">'+n0(x.port)+'</td><td class="r num">'+x.covPort.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusPort)+'</td>'+
+      '<td class="r num">'+n0(x.gab)+'</td><td class="r num">'+x.covGab.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusGab)+'</td></tr>'; }).join('');
+    var lastA=rows.filter(function(x){return x.r.jenis==='Aktual';}).pop()||rows[rows.length-1];
+    var kritis=rows.filter(function(x){return x.status==='KRITIS';}).length;
+    var kp='<div class="kpis k4">'+
+      kpiU('Closing terakhir',lastA?n0(lastA.closing):'-','L',lastA?fdate(lastA.d)+' · '+esc(lastA.r.jenis||''):'')+
+      kpiU('Coverage maintank',lastA?lastA.cov.toFixed(2).replace('.',','):'-','hari',lastA?lastA.status:'',lastA&&lastA.status==='KRITIS'?'bad':lastA&&lastA.status==='WASPADA'?'warn':'ok')+
+      kpiU('Stok kapal PPN',lastA?n0(lastA.kapal):'-','L',lastA?'coverage port '+lastA.covPort.toFixed(2).replace('.',',')+' hari':'')+
+      kpiU('Hari KRITIS bulan ini',String(kritis),'hari','coverage maintank di bawah '+esc(data.params.kritis)+' hari',kritis?'bad':'ok')+'</div>';
+    var fc=(data.forecast||[]).map(function(r){ return '<tr>'+r.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('');
+    $('#simBody').innerHTML=kp+
+      '<div class="card tc"><h3><span>Simulasi harian · '+monthName(m)+'</span><small class="mu">kolom putih diinput manual, sisanya otomatis</small></h3>'+
+      '<div class="tbl-wrap sim-wrap"><table class="dense sim-t"><thead><tr>'+
+      '<th>Tanggal</th><th>Jenis</th><th>Opening</th><th>Ruang kosong</th><th>Jadwal loading kapal</th><th>Keterangan kapal PPN</th><th>Kargo / PO PPN</th><th>Kapal sandar</th><th>Stok kapal PPN</th><th>Koreksi stok kapal</th><th>Ke CK</th><th>Supply PPN</th><th>Kargo / PO SADP</th><th>Supply SADP</th><th>Supply PWP</th><th>Supply TEM</th><th>Pengembalian BIB</th><th>Supply PPI</th><th>Total terima</th><th>Pengeluaran</th><th>Closing</th><th>Utilisasi</th><th>Closing − deadstock</th><th>Coverage</th><th>Status</th><th>Stock port</th><th>Coverage port</th><th>Status</th><th>Gabungan</th><th>Coverage gab.</th><th>Status</th>'+
+      '</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
+      (fc?'<div class="card tc"><h3><span>Forecast cuaca</span></h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Cuaca</th><th>Suhu (C)</th><th>RH (%)</th><th>Arah angin</th><th>Kecepatan angin</th><th>Visibility</th><th>Curah hujan</th><th>Durasi hujan</th><th>Sumber</th></tr></thead><tbody>'+fc+'</tbody></table></div></div>':'');
+    $('#simSave').onclick=function(){
+      document.querySelectorAll('.sim-in').forEach(function(el){
+        var d=el.dataset.d, f=el.dataset.f;
+        data.rows[d]=data.rows[d]||{};
+        data.rows[d][f]=(el.classList.contains('num')||f==='opening')?(el.value===''? '':simNum(el.value)):el.value;
+      });
+      var b=this; b.disabled=true;
+      run('apiSimulasiSave',S.token,data).then(function(v){ F.simData=v; toast('Simulasi tersimpan'); pgSimulasi(); })
+        .catch(function(e){ b.disabled=false; fail(e); });
+    };
+    $('#simParam').onclick=function(){ simParamModal(data); };
+    $('#simFcFile').onchange=function(){ simForecastUpload(this.files[0],data); };
+  }).catch(fail);
+}
+function simParamModal(data){
+  var p=data.params;
+  var f=function(id,lab,v){ return fldH(id,lab,v,{num:1}); };
+  modal('PARAMETER SIMULASI','<div class="tf"><div class="tf-g3">'+
+    f('spKap','Kapasitas maintank (L)',p.kapasitas)+f('spDead','Deadstock (L)',p.deadstock)+f('spBasis','Basis pemakaian coverage (L/hari)',p.basis)+
+    f('spKritis','Batas KRITIS (hari)',p.kritis)+f('spWaspada','Batas WASPADA (hari)',p.waspada)+f('spKapal','Stok awal kapal PPN (L)',p.stokAwalKapal)+
+    '</div><div class="tf-lb">Default harian plan</div><div class="tf-g3">'+
+    f('spPpn','Supply PPN',p.defPpn)+f('spSadp','Supply SADP',p.defSadp)+f('spPwp','Supply PWP',p.defPwp)+
+    f('spTem','Supply TEM',p.defTem)+f('spPeng','Pengembalian BIB',p.defPengembalian)+f('spPpi','Supply PPI',p.defPpi)+
+    f('spKeluar','Pengeluaran',p.defPengeluaran)+'</div></div>',
+    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="spSave">Simpan parameter</button>');
+  $('#spSave').onclick=function(){
+    p.kapasitas=num($('#spKap').value); p.deadstock=num($('#spDead').value); p.basis=num($('#spBasis').value);
+    p.kritis=num($('#spKritis').value); p.waspada=num($('#spWaspada').value); p.stokAwalKapal=num($('#spKapal').value);
+    p.defPpn=num($('#spPpn').value); p.defSadp=num($('#spSadp').value); p.defPwp=num($('#spPwp').value);
+    p.defTem=num($('#spTem').value); p.defPengembalian=num($('#spPeng').value); p.defPpi=num($('#spPpi').value);
+    p.defPengeluaran=num($('#spKeluar').value);
+    run('apiSimulasiSave',S.token,data).then(function(){ closeModal(); toast('Parameter tersimpan'); pgSimulasi(); }).catch(fail);
+  };
+}
+function simForecastUpload(file,data){
+  if(!file) return;
+  var rd=new FileReader();
+  rd.onload=function(e){ try{
+    var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+    var sheet=wb.Sheets['Forecast Cuaca']||wb.Sheets[wb.SheetNames[0]];
+    var aoa=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false});
+    var hi=aoa.findIndex(function(r){ return String(r[0]).trim().toLowerCase()==='tanggal'; });
+    var rows=aoa.slice(hi+1).filter(function(r){ return String(r[0]||'').trim(); })
+      .map(function(r){ return r.slice(0,10).map(function(c){ return String(c==null?'':c).trim(); }); });
+    if(!rows.length){ toast('Forecast tidak terbaca, cek formatnya'); return; }
+    data.forecast=rows;
+    run('apiSimulasiSave',S.token,data).then(function(){ toast('Forecast cuaca tersimpan: '+rows.length+' baris'); pgSimulasi(); }).catch(fail);
+  }catch(err){ fail(err); } };
+  rd.readAsArrayBuffer(file);
+}
+function dashSimulasi(){
+  var el=$('#dsSim'); if(!el) return;
+  runC('apiSimulasi',S.token).then(function(data){
+    var m=fuMonth(), rows=simCompute(data,m);
+    var lastA=rows.filter(function(x){return x.r.jenis==='Aktual';}).pop()||rows[rows.length-1];
+    if(!lastA){ el.innerHTML=''; return; }
+    var kritis=rows.filter(function(x){return x.status==='KRITIS';}).length;
+    var low=rows.reduce(function(a,x){ return !a||x.cov<a.cov?x:a; },null);
+    var avg=rows.length?rows.reduce(function(a,x){return a+x.cov;},0)/rows.length:0;
+    var lab=rows.map(function(x){return String(+x.d.slice(8,10));});
+    var ch=svgBars(lab,[{name:'Closing maintank',cls:'ch-s1',vals:rows.map(function(x){return Math.max(0,x.closing);})},
+      {name:'Stok kapal PPN',cls:'ch-s2',vals:rows.map(function(x){return Math.max(0,x.kapal);})}],{});
+    el.innerHTML='<div class="sec-l">Simulasi Maintank<small>'+monthName(m)+' · posisi '+fdate(lastA.d)+' · '+esc(lastA.r.jenis||'')+'</small></div>'+
+      '<div class="kpis k4">'+
+      kpiU('Closing maintank',n0(lastA.closing),'L','coverage '+lastA.cov.toFixed(2).replace('.',',')+' hari · '+lastA.status,lastA.status==='KRITIS'?'bad':lastA.status==='WASPADA'?'warn':'ok')+
+      kpiU('Stok kapal PPN',n0(lastA.kapal),'L','coverage port '+lastA.covPort.toFixed(2).replace('.',',')+' hari')+
+      kpiU('Coverage terendah',low?low.cov.toFixed(2).replace('.',','):'-','hari',low?fdate(low.d):'',low&&low.status==='KRITIS'?'bad':'')+
+      kpiU('Hari KRITIS',String(kritis),'hari','rata-rata coverage '+avg.toFixed(2).replace('.',',')+' hari',kritis?'bad':'ok')+'</div>'+
+      uiCC('Tren stok maintank & kapal PPN',monthName(m),'',ch);
+  }).catch(function(){ el.innerHTML=''; });
+}
 function pgFStock(){
   var m=F.stM||fuMonth(), c=F.stC||(ftCodes(true)[1]||ftCodes(true)[0]);
   /* phase 3: the same storages, grouped (maintank / support / fuel truck) instead of one long list */

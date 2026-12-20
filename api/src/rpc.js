@@ -182,6 +182,8 @@ const H = {
   async apiMasterUpload([t, rows, dry, namaFile]) { return api("POST", "/api/presisi/master/upload", t, { rows, dry: !!dry, namaFile: namaFile || "" }); },
   async apiDashboard([t, from, to]) { return api("GET", `/api/presisi/dashboard${qs({ from, to })}`, t); },
   async apiDashCfgSave([t, cfg]) { return api("POST", "/api/presisi/dashboard/config", t, cfg || {}); },
+  async apiSimulasi([t]) { return api("GET", "/api/presisi/simulasi", t); },
+  async apiSimulasiSave([t, v]) { return api("POST", "/api/presisi/simulasi", t, v || {}); },
 
   // admin: jalur & tandon
   async apiSettingGet([t]) { return api("GET", "/api/setting", t); },

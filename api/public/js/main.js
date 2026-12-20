@@ -2808,15 +2808,15 @@ function rpHow(k,html){ return '<details class="mini rp-how" data-keep="how-'+k+
 function rpPrintBtn(id){ return '<button type="button" class="btn ghost" id="'+id+'">Cetak</button>'; }
 function pgFDaily(){
   var d=F.dDay||fuToday();
-  $('#page').innerHTML=pageH('Daily report','',rpPrintBtn('dPrint'))+
-    uiFilter({aria:'Filter daily report',cls:'rp-fb',fields:[uiFld('Tanggal','<input type="date" id="dD" value="'+d+'">')],metaId:'dMeta',meta:'Tanggal '+fdate(d)+' · shift 1–2 · sumber ledger stok'})+
+  $('#page').innerHTML=pageH('Daily report','','<span class="st-tools"><span id="dMeta"></span>'+
+    '<input type="date" id="dD" value="'+d+'" aria-label="Tanggal">'+rpPrintBtn('dPrint')+'</span>')+
     '<div id="dBody"><div class="empty">Memuat…</div></div>';
   $('#dD').onchange=function(){F.dDay=this.value;pgFDaily();};
   $('#dPrint').onclick=function(){ window.print(); };
   runC('apiFuelDaily',S.token,d).then(function(r){ if(S.page!=='fu-daily') return; var g=r.groups, sum=function(l){return repRows(l,true).T;};
     var all=[['All Fuel Truck',sum(g.FT)],['Maintank Support',sum(g.FS10)],['All Fuel Storage',sum(g.MAINTANK)]];
     var tot={awal:0,terima:0,keluar:0,transfer:0,akhir:0,qty:0,dev:0,perDay:0}; all.forEach(function(x){Object.keys(tot).forEach(function(k){tot[k]+=x[1][k];});});
-    var mt=$('#dMeta'); if(mt) mt.innerHTML='Tanggal '+fdate(d)+' · shift 1–2 · sumber ledger stok '+rpSndChip(r.context);
+    var mt=$('#dMeta'); if(mt) mt.innerHTML=rpSndChip(r.context);
     var pctDay=tot.akhir?fpct(Math.abs(tot.perDay/tot.akhir)):'-', sc=(r.context&&r.context.sounding)||{count:0,total:0};
     $('#dBody').innerHTML='<div class="kpis k4">'+
         kpiU('Stock awal',n0(tot.awal),'L','semua storage · awal '+sdate(d))+

@@ -285,7 +285,7 @@
     'fu-ft':'Laporan fuel truck.',
     'fu-snd':'Sounding dan stock maintank.',
     'fu-sla':'SLA unit support dan sarana dari SS6 dan HM.',
-    'fu-daily':'Rekap harian stock, penerimaan, pemakaian.',
+    
     'fu-closing':'Closing stock per storage.',
     'fu-stock':'Stock tanki per storage.',
     'fu-monthly':'Rekap bulanan penerimaan per transportir dan pemakaian.',

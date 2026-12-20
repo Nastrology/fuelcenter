@@ -2744,14 +2744,13 @@ function ftForm(fi,d,s){
 function pgSnd(){
   var list=F.init.maintank||[], code=F.mtCode&&list.indexOf(F.mtCode)>=0?F.mtCode:list[0];
   var rg=F.mtRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=pageH('Input sounding maintank','Stock buku vs sounding per shift. Klik baris untuk isi / ubah.','')+
-    uiFilter({aria:'Filter maintank',cls:'rp-fb',presets:'<div class="seg rd-presets" id="mSeg" role="group" aria-label="Maintank">'+list.map(function(k){ return '<button type="button" data-ms="'+esc(k)+'"'+(k===code?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+esc(k)+'</button>'; }).join('')+'</div>',
-      fields:[uiFld('Maintank','<select id="mS" class="ft-sel">'+opt(list,code)+'</select>','mSFld'),uiFld('Dari','<input type="date" id="mA" value="'+rg[0]+'">'),uiFld('Sampai','<input type="date" id="mB" value="'+rg[1]+'">')],
-      metaId:'mMeta',meta:'Rentang '+sdate(rg[0])+' – '+sdate(rg[1])})+
+  $('#page').innerHTML=pageH('Input sounding maintank','','<span class="st-tools">'+
+    '<input type="date" id="mA" value="'+rg[0]+'" aria-label="Dari"><span class="mu">–</span>'+
+    '<input type="date" id="mB" value="'+rg[1]+'" aria-label="Sampai">'+
+    '<select id="mS" class="ft-sel" aria-label="Maintank">'+opt(list,code)+'</select></span>')+
     '<div class="kpis k3" id="mKpi"></div>'+
     '<div class="card tc'+tcCls('snd')+'"><h3><span>'+esc(code)+' · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools">'+tcBtn('snd')+'</span></h3><div class="tbl-wrap u-hnone" id="sTbl"><div class="empty">Memuat…</div></div></div>';
   $('#mS').onchange=function(){F.mtCode=this.value;pgSnd();};
-  $('#mSeg').onclick=function(e){ var b=e.target.closest('button[data-ms]'); if(!b||b.dataset.ms===code) return; $('#mS').value=b.dataset.ms; $('#mS').onchange(); };
   var ch=function(){var a=$('#mA').value,b=$('#mB').value||a; if(!a) return; if(b<a) b=a; F.mtRng=[a,b]; pgSnd();};
   $('#mA').onchange=ch; $('#mB').onchange=ch;
   F.mtCode=code;

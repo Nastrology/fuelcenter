@@ -4689,7 +4689,7 @@ function rkbPrint(x){
     '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
     '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
     '<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Diketahui,</td><td>Di Proses,</td></tr>'+
-    '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td></tr>'+
+    '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
     '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
     '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
     '<tr><td>Admin</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+

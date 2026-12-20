@@ -4403,10 +4403,11 @@ function simLineChart(rows,get,mx,refs,fmt,area){
 }
 function simStackChart(rows){
   var W=680,H=190,top=12,left=64,right=10,bot=26,n=rows.length;
-  var parts=[['PPN','#7c3aed',function(r){return simNum(r.r.supplyPpn);}],
-             ['SADP','#0ea5e9',function(r){return simNum(r.r.supplySadp);}],
-             ['PWP/TEM/PPI','#14b8a6',function(r){return simNum(r.r.supplyPwp)+simNum(r.r.supplyTem)+simNum(r.r.supplyPpi)+simNum(r.r.pengembalian);}]];
-  var mx=1; rows.forEach(function(r){ mx=Math.max(mx,r.terima,r.keluar); });
+  var parts=[['PPN','#1e3a5f',function(r){return simNum(r.r.supplyPpn);}],
+             ['SADP','#3b82a6',function(r){return simNum(r.r.supplySadp);}],
+             ['PPI','#f59e0b',function(r){return simNum(r.r.supplyPpi);}],
+             ['Pengeluaran','#9333ea',function(r){return r.keluar;}]];
+  var mx=1; rows.forEach(function(r){ mx=Math.max(mx,r.terima+r.keluar); });
   var nice=Math.pow(10,Math.floor(Math.log10(mx))); mx=Math.ceil(mx/nice)*nice;
   var bw=(W-left-right)/n, y=function(v){ return top+(H-top-bot)*(1-v/mx); }, o='';
   for(var g=0;g<=4;g++){ var gv=mx*g/4,gy=y(gv);
@@ -4416,11 +4417,55 @@ function simStackChart(rows){
     parts.forEach(function(pt){ var v=pt[2](r); if(v<=0) return;
       o+='<rect x="'+bx+'" y="'+y(acc+v)+'" width="'+(bw-5)+'" height="'+(y(acc)-y(acc+v))+'" fill="'+pt[1]+'"><title>'+pt[0]+' '+fdate(r.d)+': '+n0(v)+' L</title></rect>';
       acc+=v; });
-    o+='<line x1="'+bx+'" x2="'+(bx+bw-5)+'" y1="'+y(r.keluar)+'" y2="'+y(r.keluar)+'" stroke="#111827" stroke-width="2.4"><title>Pengeluaran '+fdate(r.d)+': '+n0(r.keluar)+' L</title></line>';
     if(i%2===0||i===n-1) o+='<text class="ch-ax" x="'+(bx+(bw-5)/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10">'+(+r.d.slice(8,10))+'</text>';
   });
-  var leg=parts.map(function(pt){ return '<span><i style="background:'+pt[1]+'"></i>'+pt[0]+'</span>'; }).join('')+'<span><i style="background:#111827"></i>Pengeluaran</span>';
+  var leg=parts.map(function(pt){ return '<span><i style="background:'+pt[1]+'"></i>'+pt[0]+'</span>'; }).join('');
   return '<div class="ch-legend">'+leg+'</div><svg viewBox="0 0 '+W+' '+H+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>';
+}
+function simKalender(rows,m,p){
+  var first=new Date(m+'-01T00:00:00Z'), lead=first.getUTCDay();
+  var cells='';
+  for(var i=0;i<lead;i++) cells+='<div class="sim-cal-x"></div>';
+  rows.forEach(function(x){
+    cells+='<div class="sim-cal '+x.status.toLowerCase()+'" data-tip="'+fdate(x.d)+' coverage '+x.cov.toFixed(2).replace('.',',')+' hari · '+x.status+'">'+
+      '<small>'+(+x.d.slice(8,10))+'</small><b>'+x.cov.toFixed(2).replace('.',',')+'</b></div>';
+  });
+  return '<div class="card tc"><h3><span>Kalender status coverage maintank (hari)</span></h3>'+
+    '<div class="sim-cal-h"><span>MIN</span><span>SEN</span><span>SEL</span><span>RAB</span><span>KAM</span><span>JUM</span><span>SAB</span></div>'+
+    '<div class="sim-cal-g">'+cells+'</div>'+
+    '<div class="ch-legend" style="margin-top:10px"><span><i style="background:#dc2626"></i>KRITIS &lt; '+simNum(p.kritis)+' hari</span>'+
+    '<span><i style="background:#d97706"></i>WASPADA &lt; '+simNum(p.waspada)+' hari</span>'+
+    '<span><i style="background:#15803d"></i>AMAN ≥ '+simNum(p.waspada)+' hari</span></div></div>';
+}
+function simKomposisi(rows,m){
+  var v=[['PPN','#1e3a5f','supplyPpn'],['SADP','#3b82a6','supplySadp'],['PWP','#7c3aed','supplyPwp'],
+         ['TEM','#14b8a6','supplyTem'],['Pengembalian BIB','#22c55e','pengembalian'],['PPI','#f59e0b','supplyPpi']]
+    .map(function(x){ return {name:x[0],color:x[1],total:rows.reduce(function(a,r){return a+simNum(r.r[x[2]]);},0)}; });
+  var tot=v.reduce(function(a,x){return a+x.total;},0)||1;
+  var acc=0, segs=v.filter(function(x){return x.total>0;}).map(function(x){
+    var a0=acc/tot*360; acc+=x.total; var a1=acc/tot*360;
+    return x.color+' '+a0.toFixed(1)+'deg '+a1.toFixed(1)+'deg';
+  }).join(',');
+  var trs=v.map(function(x){
+    return '<tr><td><i class="sim-dot" style="background:'+x.color+'"></i>'+x.name+'</td>'+
+      '<td class="r num">'+(x.total?n0(x.total):'-')+'</td><td class="r num">'+(x.total/tot*100).toFixed(1).replace('.',',')+'%</td></tr>';
+  }).join('');
+  return '<div class="card tc"><h3><span>Komposisi penerimaan '+monthName(m)+'</span></h3>'+
+    '<div class="sim-komp"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Vendor</th><th class="r">Total (L)</th><th class="r">Porsi</th></tr></thead>'+
+    '<tbody>'+trs+'<tr><td><b>TOTAL</b></td><td class="r num"><b>'+n0(tot)+'</b></td><td class="r num"><b>100,0%</b></td></tr></tbody></table></div>'+
+    '<div class="sim-donut" style="background:conic-gradient('+segs+')"><div>'+n0(tot)+'<small>L</small></div></div></div></div>';
+}
+function simAgenda(rows,minus){
+  var items=rows.filter(function(x){ return (x.r.jadwal||'').trim()||(x.r.ketKapal||'').trim(); });
+  var trs=items.map(function(x){
+    var txt=[x.r.jadwal,x.r.ketKapal].filter(function(t){return (t||'').trim();}).join(' | ');
+    return '<tr><td class="nowrap"><b>'+fdate(x.d)+'</b></td><td>'+esc(txt)+'</td></tr>';
+  }).join('');
+  return '<div class="card tc"><h3><span>Agenda kapal &amp; catatan</span></h3>'+
+    '<div class="tbl-wrap"><table class="dense"><tbody>'+(trs||'<tr><td class="empty">Belum ada agenda kapal</td></tr>')+'</tbody></table></div>'+
+    '<div class="sim-note '+(minus?'bad':'ok')+'">'+(minus
+      ? 'Stok kapal PPN minus mulai '+fdate(minus.d)+'. Rencana supply PPN melebihi stok kapal.'
+      : 'Stok kapal PPN mencukupi rencana supply PPN sepanjang periode simulasi.')+'</div></div>';
 }
 function dashSimulasi(){
   var el=$('#dsSim'); if(!el) return;
@@ -4464,7 +4509,7 @@ function dashSimulasi(){
         simLineChart(rows,function(x){return x.cov;},mxCov,[{v:simNum(p.kritis),c:'#dc2626',name:'Batas kritis'},{v:simNum(p.waspada),c:'#d97706',name:'Batas waspada'}],function(v){return v.toFixed(1).replace('.',',');},0))+
       uiCC('Penerimaan harian per vendor vs pengeluaran (L)','','',simStackChart(rows))+
       uiCC('Simulasi stok kapal PPN (L)','','',chKapal)+
-      '</div>';
+      '</div>'+simKalender(rows,m,p)+simKomposisi(rows,m)+simAgenda(rows,minus);
   }).catch(function(){ el.innerHTML=''; });
 }
 function pgFStock(){

@@ -1459,3 +1459,12 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 .gauge dl{margin-top:6px}
 .gauge details{margin-top:2px}
 .gauge details>summary{min-height:26px}
+
+.cc-xp{margin-left:auto;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:15px;line-height:1}
+.cc-xp:hover{color:var(--text)}
+.card.cc .cc-b svg,.card.cc .cc-b .hb{cursor:zoom-in}
+.card.cc svg rect:hover,.card.cc svg circle:hover{opacity:.75}
+.hb-r:hover{background:var(--surface-2,rgba(0,0,0,.04))}
+.ch-tip{position:fixed;z-index:9999;display:none;background:#191919;color:#fff;padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:600;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}
+.cc-big svg{width:100%;height:auto}
+.cc-big .hb-r{padding:6px 4px}

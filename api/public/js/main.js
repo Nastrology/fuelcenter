@@ -952,7 +952,8 @@ function svgBars(labels,series,opt){
     '<svg viewBox="0 0 '+W+' '+(H+top+20)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>'; }
 function hBars(rows,fmt,colorFn){ // rows: [{l,v,max,sub}]; colorFn returns a class ('ch-s1'..) or, on older pages, a colour
   return '<div class="hb">'+rows.map(function(r){ var w=r.max?Math.max(0,Math.min(100,r.v/r.max*100)):0, c=colorFn?colorFn(r):'ch-s1', cls=/^ch-/.test(c);
-    return '<div class="hb-r"><span class="hb-l">'+esc(r.l)+'</span><span class="hb-t"><i'+(cls?' class="'+c+'"':'')+' style="width:'+w.toFixed(1)+'%'+(cls?'':';background:'+c)+'"></i></span><span class="hb-v">'+fmt(r)+'</span></div>'; }).join('')+'</div>'; }
+    var fv=fmt(r), tip=String(r.l)+' : '+String(fv).replace(/<[^>]+>/g,'');
+    return '<div class="hb-r" data-tip="'+esc(tip)+'"><span class="hb-l">'+esc(r.l)+'</span><span class="hb-t"><i'+(cls?' class="'+c+'"':'')+' style="width:'+w.toFixed(1)+'%'+(cls?'':';background:'+c)+'"></i></span><span class="hb-v">'+fv+'</span></div>'; }).join('')+'</div>'; }
 
 /* ================== PHASE 3: SHARED PAGE BLOCKS ==================
    Presentation only: every block arranges numbers the page already has.
@@ -975,7 +976,39 @@ function kpiU(l,v,unit,sub,tone,drill,title){
   return '<div class="kpi'+(tone?' '+tone:'')+(drill!=null?' rd-click':'')+'"'+(drill!=null?' role="button" tabindex="0" data-rd-drill="'+esc(drill)+'" aria-label="Lihat transaksi '+esc(l)+'"':'')+'>'+
     '<div class="l">'+l+'</div><div class="v">'+v+(unit?'<small class="u">'+unit+'</small>':'')+'</div><div class="s"'+(title?' title="'+esc(title)+'"':'')+'>'+(sub||'&nbsp;')+'</div></div>'; }
 function uiCC(title,sub,legend,body,cls,foot){
-  return '<div class="card cc'+(cls?' '+cls:'')+'"><div class="cc-h"><div><h3>'+title+'</h3>'+(sub?'<p class="sub">'+sub+'</p>':'')+'</div>'+(legend||'')+'</div><div class="cc-b">'+body+'</div>'+(foot?'<p class="cc-f">'+foot+'</p>':'')+'</div>'; }
+  return '<div class="card cc'+(cls?' '+cls:'')+'"><div class="cc-h"><div><h3>'+title+'</h3>'+(sub?'<p class="sub">'+sub+'</p>':'')+'</div>'+(legend||'')+
+    '<button type="button" class="cc-xp" title="Perbesar" aria-label="Perbesar grafik">⤢</button></div><div class="cc-b">'+body+'</div>'+(foot?'<p class="cc-f">'+foot+'</p>':'')+'</div>'; }
+/* grafik interaktif: hover tampil angka, klik kartu melayang besar, tutup X / klik luar */
+(function(){
+  var tip=null;
+  function showTip(txt,x,y){
+    if(!tip){ tip=document.createElement('div'); tip.className='ch-tip'; document.body.appendChild(tip); }
+    tip.textContent=txt; tip.style.display='block';
+    var w=tip.offsetWidth;
+    tip.style.left=Math.min(window.innerWidth-w-10,x+14)+'px';
+    tip.style.top=Math.max(8,y-38)+'px';
+  }
+  function hideTip(){ if(tip) tip.style.display='none'; }
+  document.addEventListener('mousemove',function(e){
+    var t=e.target.closest?e.target.closest('svg rect,svg circle,svg path,[data-tip]'):null;
+    var txt='';
+    if(t){ if(t.dataset&&t.dataset.tip) txt=t.dataset.tip;
+      else { var ti=t.querySelector?t.querySelector('title'):null; txt=ti?ti.textContent:''; } }
+    if(txt) showTip(txt,e.clientX,e.clientY); else hideTip();
+  });
+  document.addEventListener('mouseleave',hideTip,true);
+  document.addEventListener('click',function(e){
+    var xp=e.target.closest?e.target.closest('.cc-xp'):null;
+    var card=xp?xp.closest('.card.cc'):(e.target.closest?e.target.closest('.card.cc .cc-b svg,.card.cc .cc-b .hb'):null);
+    if(!xp&&card) card=card.closest('.card.cc');
+    if(!card) return;
+    if(e.target.closest('select,button,a,input,label')) return;
+    var title=(card.querySelector('h3')||{}).textContent||'Grafik';
+    var body=card.querySelector('.cc-b');
+    modal(title,'<div class="cc-big">'+(body?body.innerHTML:'')+'</div>','<span class="sp"></span><button class="btn" data-close>Tutup</button>');
+    var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  });
+})();
 function uiEmpty(t,hint,act){ return '<div class="empty"><b>'+t+'</b>'+(hint?'<span>'+hint+'</span>':'')+(act||'')+'</div>'; }
 function tcOn(k){ return !!lsGet('fc.tc.'+k); }
 function tcCls(k){ return tcOn(k)?' tc-full':''; }

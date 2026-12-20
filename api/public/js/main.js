@@ -141,8 +141,10 @@ function ptabsRender(){
   var L=tg?[].slice.call(tg.querySelectorAll('.tg-pages button[data-p]')).filter(function(x){return !x.classList.contains('hidden');}):[];
   if(tg&&tg.dataset.l==='Berita Acara') L=[];   /* pilihan BA jadi satu filter di samping tanggal, bukan pill */
   box.classList.toggle('hidden',L.length<2);
-  box.innerHTML=L.length<2?'':L.map(function(x){ var bd=x.querySelector('.badge:not(.hidden)');
-    return '<button type="button" data-pt="'+esc(x.dataset.p)+'"'+(x===b?' class="on" aria-current="page"':'')+'>'+esc(tabLabel(x))+(bd?' <span class="badge">'+esc(bd.textContent)+'</span>':'')+'</button>'; }).join('');
+  /* semua grup: pilihan halaman jadi satu filter dropdown, bukan pill berjajar */
+  box.innerHTML=L.length<2?'':'<select id="ptSel" aria-label="Pilihan ' +esc(tg.dataset.l||'halaman')+'" title="Pilihan '+esc(tg.dataset.l||'halaman')+'">'+L.map(function(x){ var bd=x.querySelector('.badge:not(.hidden)');
+    return '<option value="'+esc(x.dataset.p)+'"'+(x===b?' selected':'')+'>'+esc(tabLabel(x))+(bd?' ('+esc(bd.textContent)+')':'')+'</option>'; }).join('')+'</select>';
+  var sel=$('#ptSel'); if(sel) sel.onchange=function(){ goPage(this.value); };
 }
 /* Berita Acara: semua pilihan jadi satu filter (select) di samping tanggal */
 function baSelHtml(){

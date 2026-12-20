@@ -1505,3 +1505,8 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 .sim-note.ok{background:#dcfce7;color:#166534}.sim-note.bad{background:#fee2e2;color:#991b1b}
 .gauges.g-cov{grid-auto-rows:min-content!important;align-items:start!important}
 .gauges.g-cov>.cov{align-self:start!important;height:fit-content!important;max-height:fit-content!important}
+
+.rkb-it{display:grid;grid-template-columns:130px 100px 1fr 80px 90px 1fr 36px;gap:8px;margin-bottom:8px}
+.rkb-it input{width:100%}
+.rkb-ss6{display:inline-flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}
+@media(max-width:900px){.rkb-it{grid-template-columns:1fr 1fr}}

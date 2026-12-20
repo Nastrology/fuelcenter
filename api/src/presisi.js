@@ -3,6 +3,7 @@
 // (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
 import { Router } from "express";
 import { SIMULASI_SEED } from "./simulasi_seed.js";
+import { RKB_SEED } from "./rkb_seed.js";
 import * as P from "./presisi_core.js";
 import { Bad, isDate, uuidRe, rangeError, blockReceivingMode } from "./util.js";
 import { toLedgerInput } from "./fuel.js";
@@ -615,6 +616,27 @@ export function presisiRouter({ pool, auth, wrap }) {
     await putSetting(pool, "BAST_HISTORI", clean);
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { BAST_HISTORI: clean.length }]);
     res.json(clean.map((x) => ({ ...x, feedback: x.feedback ? { name: x.feedback.name, type: x.feedback.type } : null })));
+  }));
+  r.get("/rkb", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const v = await getSetting(pool, "RKB_FUEL");
+    res.json(Array.isArray(v) ? v : RKB_SEED);
+  }));
+  r.post("/rkb", ...admin, wrap(async (req, res) => {
+    const list = Array.isArray(req.body && req.body.list) ? req.body.list.slice(0, 3000) : null;
+    if (!list) return bad(res, "Data RKB tidak lengkap.");
+    const clean = list.map((x) => ({
+      id: String(x.id || ""), tgl: String(x.tgl || ""), no: x.no, pengaju: String(x.pengaju || ""),
+      dept: String(x.dept || "SCM-FUEL"), proyek: String(x.proyek || "Girimulya"),
+      ss6: !!x.ss6, eta: String(x.eta || ""),
+      items: (Array.isArray(x.items) ? x.items : []).slice(0, 200).map((it) => ({
+        dept: String(it.dept || ""), unit: String(it.unit || "-"), barang: String(it.barang || ""),
+        qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""),
+        terima: Number(it.terima) || 0 }))
+    })).filter((x) => x.id && x.items.length);
+    await putSetting(pool, "RKB_FUEL", clean);
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { RKB_FUEL: clean.length }]);
+    res.json(clean);
   }));
   r.get("/dashboard", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;

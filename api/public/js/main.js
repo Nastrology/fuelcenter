@@ -4526,6 +4526,11 @@ function rkbStatus(x){
 function rkbChip(st){ return '<span class="bq '+(st==='CLOSE'?'ok':st==='OUTSTANDING'?'warn':st==='SS6'?'':'bad')+'">'+st+'</span>'; }
 function rkbSave(list,msg){ return run('apiRkbSave',S.token,{list:list}).then(function(v){
   F.rkb=v; toast(msg||'RKB tersimpan'); if(S.page==='fu-rkb') pgRkb(); }); }
+function rkbDurasi(x){
+  var end=x.tglDatang||new Date().toISOString().slice(0,10);
+  var d=Math.max(0,Math.round((new Date(end)-new Date(x.tgl))/864e5));
+  return d===0?'Hari ini':d+' hari';
+}
 function pgRkb(){
   var el=$('#page'); if(!el) return;
   var m=F.rkbM||fuMonth(), q=(F.rkbQ||'').toLowerCase(), st=F.rkbSt||'';
@@ -4555,42 +4560,44 @@ function pgRkb(){
       kpiU('Outstanding',String(cnt('OUTSTANDING')),'RKB','barang belum lengkap',cnt('OUTSTANDING')?'warn':'')+
       kpiU('Close',String(cnt('CLOSE')),'RKB','',cnt('CLOSE')?'ok':'')+'</div>'+
       '<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr>'+
-      '<th>Tanggal</th><th>No RKB</th><th>Pengaju</th><th>Barang</th><th class="r">Qty</th><th>Satuan</th><th>Lokasi kebutuhan</th><th class="r">Diterima</th><th>Status</th><th>SS6</th><th>ETA</th><th>Aksi</th>'+
+      '<th>Durasi</th><th>Status</th><th>Tanggal</th><th>Pemohon</th><th>No. RKB</th><th class="r">Total Item</th>'+
       '</tr></thead><tbody>'+
       (rows.length?rows.map(function(x){
-        return x.items.map(function(it,i){
-          var ist=(Number(it.terima)||0)>=(Number(it.qty)||0)?'CLOSE':(Number(it.terima)||0)>0?'OUTSTANDING':rkbStatus(x);
-          return '<tr>'+(i===0?'<td class="nowrap" rowspan="'+x.items.length+'">'+fdate(x.tgl)+'</td>'+
-            '<td class="nowrap" rowspan="'+x.items.length+'"><b>'+esc(rkbNo(x))+'</b></td>'+
-            '<td rowspan="'+x.items.length+'">'+esc(x.pengaju||'-')+'</td>':'')+
-            '<td>'+esc(it.barang)+'</td><td class="r num">'+n0(it.qty)+'</td><td>'+esc(it.satuan)+'</td>'+
-            '<td>'+esc(it.ket)+'</td><td class="r num">'+n0(it.terima||0)+'</td>'+
-            '<td>'+rkbChip(ist)+'</td>'+
-            (i===0?'<td rowspan="'+x.items.length+'"><label class="rkb-ss6"><input type="checkbox" data-rkb-ss6="'+x.id+'"'+(x.ss6?' checked':'')+'> SS6</label></td>'+
-            '<td class="nowrap" rowspan="'+x.items.length+'">'+(x.eta?fdate(x.eta):'-')+'</td>'+
-            '<td class="nowrap" rowspan="'+x.items.length+'">'+
-              '<button class="btn sm ghost" data-rkb-print="'+x.id+'">Print</button> '+
-              '<button class="btn sm ghost" data-rkb-eta="'+x.id+'">ETA</button> '+
-              '<button class="btn sm ghost" data-rkb-edit="'+x.id+'">Edit</button> '+
-              '<button class="btn sm ghost" data-rkb-del="'+x.id+'">Hapus</button></td>':'')+
-            '<td><button class="btn sm" data-rkb-terima="'+x.id+'|'+i+'">Barang datang</button></td></tr>';
-        }).join('');
-      }).join(''):'<tr><td class="empty" colspan="13">Tidak ada RKB pada filter ini</td></tr>')+
+        return '<tr data-rkb-row="'+x.id+'" style="cursor:pointer"><td class="nowrap">'+rkbDurasi(x)+'</td>'+
+          '<td>'+rkbChip(rkbStatus(x))+'</td><td class="nowrap">'+fdate(x.tgl)+'</td>'+
+          '<td>'+esc(x.pengaju||'-')+'</td><td class="nowrap"><b>'+esc(rkbNo(x))+'</b></td>'+
+          '<td class="r num">'+x.items.length+'</td></tr>';
+      }).join(''):'<tr><td class="empty" colspan="6">Tidak ada RKB pada filter ini</td></tr>')+
       '</tbody></table></div></div>';
-    var byId=function(id){ return F.rkb.filter(function(x){return x.id===id;})[0]; };
-    body.querySelectorAll('[data-rkb-ss6]').forEach(function(c){ c.onchange=function(){
-      var x=byId(this.dataset.rkbSs6); x.ss6=this.checked;
-      rkbSave(F.rkb,this.checked?'Sudah input SS6':'Ceklis SS6 dilepas').catch(fail); }; });
-    body.querySelectorAll('[data-rkb-print]').forEach(function(b){ b.onclick=function(){ rkbPrint(byId(this.dataset.rkbPrint)); }; });
-    body.querySelectorAll('[data-rkb-edit]').forEach(function(b){ b.onclick=function(){ rkbForm(byId(this.dataset.rkbEdit)); }; });
-    body.querySelectorAll('[data-rkb-eta]').forEach(function(b){ b.onclick=function(){ rkbEta(byId(this.dataset.rkbEta)); }; });
-    body.querySelectorAll('[data-rkb-del]').forEach(function(b){ b.onclick=function(){
-      var x=byId(this.dataset.rkbDel);
-      confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
-        rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').catch(fail); }); }; });
-    body.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){
-      var parts=this.dataset.rkbTerima.split('|'); rkbTerima(byId(parts[0]),+parts[1]); }; });
+    body.querySelectorAll('[data-rkb-row]').forEach(function(r){ r.onclick=function(){
+      rkbDetail(F.rkb.filter(function(x){return x.id===r.dataset.rkbRow;})[0]); }; });
   }).catch(fail);
+}
+function rkbDetail(x){
+  if(!x) return;
+  var items=x.items.map(function(it,i){
+    var ist=(Number(it.terima)||0)>=(Number(it.qty)||0)?'CLOSE':(Number(it.terima)||0)>0?'OUTSTANDING':rkbStatus(x);
+    return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:12px;align-items:center">'+
+      '<div style="flex:1"><b>'+esc(it.barang)+'</b> '+rkbChip(ist)+
+      '<div style="color:var(--muted);font-size:13px;margin-top:3px">Qty '+n0(it.qty)+' '+esc(it.satuan)+
+      ' · Diterima '+n0(it.terima||0)+(it.ket?' · '+esc(it.ket):'')+'</div></div>'+
+      '<button class="btn sm ghost" data-rkb-terima="'+i+'">Barang datang</button></div>';
+  }).join('');
+  modal(esc(rkbNo(x)),
+    '<p style="margin:0 0 14px;color:var(--muted)">'+esc(x.pengaju||'-')+' · '+fdate(x.tgl)+
+    ' · Durasi '+rkbDurasi(x)+' · ETA '+(x.eta?fdate(x.eta):'-')+' &nbsp;'+rkbChip(rkbStatus(x))+'</p>'+items,
+    '<label class="rkb-ss6"><input type="checkbox" id="rkSs6"'+(x.ss6?' checked':'')+'> SS6</label>'+
+    '<button class="btn ghost" id="rkEta">ETA</button><button class="btn" id="rkPrint">Print</button>'+
+    '<button class="btn ghost" id="rkEdit">Edit</button><button class="btn ghost" id="rkDel">Hapus</button>'+
+    '<span class="sp"></span><button class="btn ghost" data-close>Tutup</button>');
+  $('#rkSs6').onchange=function(){ x.ss6=this.checked;
+    rkbSave(F.rkb,this.checked?'Sudah input SS6':'Ceklis SS6 dilepas').then(function(){ rkbDetail(x); }).catch(fail); };
+  $('#rkEta').onclick=function(){ rkbEta(x); };
+  $('#rkPrint').onclick=function(){ rkbPrint(x); };
+  $('#rkEdit').onclick=function(){ rkbForm(x); };
+  $('#rkDel').onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
+    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
+  document.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){ rkbTerima(x,+b.dataset.rkbTerima); }; });
 }
 function rkbNextNo(list,tgl){
   var m=(tgl||'').slice(0,7);
@@ -4670,9 +4677,9 @@ function rkbTerima(x,i){
     fldH('rkTerima','Qty diterima sekarang',it.terima||0,{num:1})+'</div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="rkTerimaSave">Save</button>');
   $('#rkTerimaSave').onclick=function(){
-    it.terima=simNum($('#rkTerima').value);
+    it.terima=simNum($('#rkTerima').value); if(it.terima>0) x.tglDatang=new Date().toISOString().slice(0,10);
     var st=it.terima>=it.qty?'CLOSE':'OUTSTANDING';
-    rkbSave(F.rkb,it.barang+' '+st).then(closeModal).catch(fail); };
+    rkbSave(F.rkb,it.barang+' '+st).then(function(){ rkbDetail(x); }).catch(fail); };
 }
 function rkbDateEn(d){ var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
   return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }

@@ -4678,42 +4678,49 @@ function rkbDateEn(d){ var M=['January','February','March','April','May','June',
   return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }
 function rkbPrint(x){
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
-  var rows=x.items.map(function(it,i){
-    return '<tr><td class="c">'+(i+1)+'</td><td class="c">'+esc(it.dept||x.dept)+'</td><td class="c">'+esc(it.unit||'-')+'</td>'+
-      '<td>'+esc(it.barang)+'</td><td class="c">'+n0(it.qty)+'</td><td class="c">'+esc(it.satuan)+'</td><td>'+esc(it.ket)+'</td></tr>';
-  }).join('');
-  for(var i=x.items.length;i<6;i++) rows+='<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
   var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>';
-  var body='<h1>RENCANA KEBUTUHAN BARANG</h1><div class="no">NO. RKB : '+esc(rkbNo(x))+'</div>'+
-    '<div class="meta"><span>DATE &nbsp;: '+rkbDateEn(x.tgl)+'</span><span>Proyek &nbsp;: '+esc((x.proyek||'Girimulya').toUpperCase())+'<br>Halaman : 1 / 1</span></div>'+
-    '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
-    '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
-    '<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Diketahui,</td><td>Di Proses,</td></tr>'+
-    '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
-    '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
-    '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
-    '<tr><td>Admin</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
-    '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM-FUEL<br>** Untuk Purchasing</div>';
+  var per=12, pages=[];
+  for(var s0=0;s0<x.items.length;s0+=per) pages.push(x.items.slice(s0,s0+per));
+  if(!pages.length) pages=[[]];
+  var html=pages.map(function(items,pi){
+    var rows=items.map(function(it,i){
+      return '<tr><td class="c">'+(pi*per+i+1)+'</td><td class="c">'+esc(it.dept||x.dept)+'</td><td class="c">'+esc(it.unit||'-')+'</td>'+
+        '<td>'+esc(it.barang)+'</td><td class="c">'+n0(it.qty)+'</td><td class="c">'+esc(it.satuan)+'</td><td>'+esc(it.ket)+'</td></tr>';
+    }).join('');
+    var last=pi===pages.length-1;
+    var body='<h1>RENCANA KEBUTUHAN BARANG</h1><div class="no">NO. RKB : '+esc(rkbNo(x))+'</div>'+
+      '<div class="meta"><span>DATE &nbsp;: '+rkbDateEn(x.tgl)+'</span><span>Proyek &nbsp;: '+esc((x.proyek||'Girimulya').toUpperCase())+'<br>Halaman : '+(pi+1)+' / '+pages.length+'</span></div>'+
+      '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
+      '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
+      (last?'<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Diketahui,</td><td>Di Proses,</td></tr>'+
+      '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
+      '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
+      '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
+      '<tr><td>Admin</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
+      '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM<br>** Untuk Purchasing</div>':'');
+    return '<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+      '<div class="ft"><img src="'+BA_LH.f+'"></div></div>';
+  }).join('');
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(rkbNo(x))+'</title><style>'+
-    '@page{size:A4 landscape;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}'+
+    '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}'+
     'body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
-    '.pg{position:relative;width:297mm;height:210mm;overflow:hidden;background:#fff}'+
-    '.hd{position:absolute;top:0;left:0;width:297mm;height:58mm;overflow:hidden}.hd img{width:297mm;height:auto;display:block}'+
-    '.ft{position:absolute;bottom:0;left:0;width:297mm;height:48mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:297mm;height:auto;display:block}'+
-    '.bd{position:absolute;top:40mm;left:14mm;right:14mm;bottom:30mm;overflow:hidden}'+
-    'h1{font-size:15pt;text-align:center;text-decoration:underline;margin:0 0 4px}'+
+    '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff;page-break-after:always}'+
+    '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
+    '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
+    '.bd{position:absolute;top:44mm;left:14mm;right:14mm;bottom:36mm;overflow:hidden}'+
+    'h1{font-size:14pt;text-align:center;text-decoration:underline;margin:0 0 4px}'+
     '.no{text-align:center;border-top:1px solid #111;border-bottom:1px solid #111;padding:4px;font-weight:600}'+
-    '.meta{display:flex;justify-content:space-between;margin:8px 0;font-size:11pt}'+
-    'table.it{width:100%;border-collapse:collapse;font-size:10.5pt}table.it th{background:#123a5f;color:#fff;padding:6px;border:1px solid #123a5f}'+
-    'table.it td{border:1px solid #999;padding:4px 8px}.c{text-align:center}'+
-    '.sg{width:100%;border-collapse:collapse;margin-top:10px}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}'+
-    '.sg .sp{height:15mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 10mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    '.meta{display:flex;justify-content:space-between;margin:8px 0;font-size:10.5pt}'+
+    'table.it{width:100%;border-collapse:collapse;font-size:9.5pt}table.it th{background:#123a5f;color:#fff;padding:5px 4px;border:1px solid #123a5f}'+
+    'table.it td{border:1px solid #999;padding:4px 6px}.c{text-align:center}'+
+    'table.it tr.bar td{background:#123a5f;height:6mm;padding:0}'+
+    '.sg{width:100%;border-collapse:collapse;margin-top:14px;font-size:10pt}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}'+
+    '.sg .sp{height:18mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
     '.capwrap{text-align:center}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
-    'padding:6px 20px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
-    '.note{margin-top:8px;font-size:9.5pt}.note b{display:block}table.it tr.bar td{background:#123a5f;height:7mm;padding:0}'+
-    '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
-    '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
-    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>');
+    'padding:5px 14px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
+    '.note{margin-top:12px;font-size:9.5pt}.note b{display:block}'+
+    '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+    '</style></head><body>'+html+'</body></html>');
   w.document.close();
   setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },500);
 }

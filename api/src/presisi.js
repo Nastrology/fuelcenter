@@ -628,7 +628,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const clean = list.map((x) => ({
       id: String(x.id || ""), tgl: String(x.tgl || ""), no: x.no, pengaju: String(x.pengaju || ""),
       dept: String(x.dept || "SCM-FUEL"), proyek: String(x.proyek || "Girimulya"),
-      ss6: !!x.ss6, eta: String(x.eta || ""),
+      ss6: !!x.ss6, eta: String(x.eta || ""), gl: String(x.gl || ""),
       items: (Array.isArray(x.items) ? x.items : []).slice(0, 200).map((it) => ({
         dept: String(it.dept || ""), unit: String(it.unit || "-"), barang: String(it.barang || ""),
         qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""),

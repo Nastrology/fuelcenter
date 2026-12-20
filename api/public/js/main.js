@@ -4600,7 +4600,7 @@ function rkbNextNo(list,tgl){
 }
 function rkbForm(x){
   var list=F.rkb||[], isNew=!x;
-  x=x?JSON.parse(JSON.stringify(x)):{id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[{dept:'SCM-FUEL',unit:'-',barang:'',qty:1,satuan:'PCS',ket:'',terima:0}]};
+  x=x?JSON.parse(JSON.stringify(x)):{id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[{dept:'SCM-FUEL',unit:'-',barang:'',qty:1,satuan:'PCS',ket:'',terima:0}]};
   if(isNew) x.no=rkbNextNo(list,x.tgl);
   var itemRow=function(it,i){
     return '<div class="rkb-it" data-i="'+i+'">'+
@@ -4615,13 +4615,19 @@ function rkbForm(x){
   modal(isNew?'RKB BARU':'EDIT RKB',
     '<div class="tf"><div class="tf-g3">'+
     fldH('rkTgl','Tanggal pengajuan',x.tgl,{type:'date'})+
-    fldH('rkPengaju','Yang mengajukan',x.pengaju)+
+    fldH('rkPengaju','Yang mengajukan (akun login)',x.pengaju)+
     fldH('rkProyek','Proyek',x.proyek)+'</div>'+
+    '<div class="tf-g3"><div class="field"><label for="rkGl">Diperiksa oleh (GL Fuel)</label><select id="rkGl"><option value="">Memuat GL…</option></select></div></div>'+
     '<div class="tf-lb">No RKB: <b id="rkNo">'+esc(rkbNo(x))+'</b></div>'+
     '<div class="tf-lb">Barang</div><div id="rkItems">'+x.items.map(itemRow).join('')+'</div>'+
     '<button type="button" class="btn ghost" id="rkAdd">+ Tambah barang</button></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="rkSave">Save</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  bauGl().then(function(gs){ var sel=$('#rkGl'); if(!sel) return;
+    sel.innerHTML='<option value="">— pilih GL Fuel —</option>'+(gs||[]).map(function(g){
+      return '<option'+(g.nama===x.gl?' selected':'')+'>'+esc(g.nama)+'</option>'; }).join('');
+    if(x.gl&&!(gs||[]).some(function(g){return g.nama===x.gl;}))
+      sel.innerHTML+='<option selected>'+esc(x.gl)+'</option>'; });
   var bindDel=function(){ document.querySelectorAll('.ri-del').forEach(function(b){ b.onclick=function(){
     if(document.querySelectorAll('.rkb-it').length<=1){ toast('Minimal 1 barang'); return; }
     this.closest('.rkb-it').remove(); }; }); };
@@ -4631,7 +4637,7 @@ function rkbForm(x){
     $('#rkItems').appendChild(d.firstChild); bindDel(); };
   $('#rkTgl').onchange=function(){ if(isNew){ x.tgl=this.value; x.no=rkbNextNo(list,x.tgl); $('#rkNo').textContent=rkbNo(x); } };
   $('#rkSave').onclick=function(){
-    x.tgl=$('#rkTgl').value; x.pengaju=$('#rkPengaju').value.trim(); x.proyek=$('#rkProyek').value.trim()||'Girimulya';
+    x.tgl=$('#rkTgl').value; x.pengaju=$('#rkPengaju').value.trim(); x.gl=$('#rkGl')?$('#rkGl').value:''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
     if(!x.tgl||!x.pengaju){ toast('Tanggal dan pengaju wajib diisi'); return; }
     var oldTerima={}; (x.items||[]).forEach(function(it){ oldTerima[it.barang]=it.terima; });
     x.items=[].map.call(document.querySelectorAll('.rkb-it'),function(r){
@@ -4682,9 +4688,9 @@ function rkbPrint(x){
     '<div class="meta"><span>DATE &nbsp;: '+rkbDateEn(x.tgl)+'</span><span>Proyek &nbsp;: '+esc((x.proyek||'Girimulya').toUpperCase())+'<br>Halaman : 1 / 1</span></div>'+
     '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
     '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
-    '<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa,</td><td>Diketahui,</td><td>Diterima Oleh,</td></tr>'+
-    '<tr><td class="sp"></td><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td></tr>'+
-    '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">Bagus Prayogo</div></td>'+
+    '<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Diketahui,</td><td>Di Proses,</td></tr>'+
+    '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td></tr>'+
+    '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
     '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
     '<tr><td>Admin</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
     '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM-FUEL<br>** Untuk Purchasing</div>';

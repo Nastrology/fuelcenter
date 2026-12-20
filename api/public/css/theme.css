@@ -1471,3 +1471,6 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 
 .sim-date{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--text);cursor:pointer;text-align:left}
 .sim-date:hover{color:var(--accent,#c2410c);text-decoration:underline}
+
+.bast-up{display:inline-flex;align-items:center;cursor:pointer}
+.btn.danger{color:#b91c1c}

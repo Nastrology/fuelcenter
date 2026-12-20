@@ -2015,41 +2015,109 @@ function recvBuktiHtml(r,n){
    background kop/footer BA yang sudah ada (BA_LH), isinya saja yang diisi dari data penerimaan + Master PO. ---- */
 var BAST_SUPPLIER={PPN:'PT. PERTAMINA PATRA NIAGA',SADP:'PT. SINARALAM DUTAPERDANA II',PPI:'PT. PETRO PERKASA INDONESIA',BIB:'PT. BORNEO INDO BARA'};
 /* BAST PO KAPAL tinggal di list Berita Acara: pilih periode + PO, cetak */
+function bastVendor(noPo){
+  var m=((F.init&&F.init.po)||[]).filter(function(x){ return String(x[0])===String(noPo); })[0]||[];
+  var kode=poSupplierCode(m[1],m[2]);
+  return {kode:kode,full:BAST_SUPPLIER[kode]||'',text:String(m[2]||'')};
+}
 function pgBast(){
   var el=$('#page'); el.onclick=null;
-  el.innerHTML=pageH('BAST PO Kapal','Berita Acara · BAST',baSelHtml())+'<div class="card"><div class="empty">Memuat Master PO…</div></div>';
+  el.innerHTML=pageH('BAST PO Kapal','',baSelHtml())+'<div class="card"><div class="empty">Memuat…</div></div>';
   baSelBind();
-  fuInit().then(function(){
+  Promise.all([fuInit(),runC('apiBast',S.token)]).then(function(res){
     if(S.page!=='tp-bast') return;
-    var po=(F.init&&F.init.po)||[];
-    var sig=lsGet('bastSig')||{kapal:'',gl:'',buat:'',supplier:'',dept:''};
-    var r0=[fuMonth()+'-01',fuToday()];
-    var poOpt=po.map(function(x){ return [x[0],x[0]+' · '+(x[1]||'-')+(x[2]?' · '+x[2]:'')]; });
-    el.innerHTML=pageH('BAST PO Kapal','Berita Acara · BAST',baSelHtml()+'<span class="rng"><input type="date" id="bpA" value="'+r0[0]+'"><span>s/d</span><input type="date" id="bpB" value="'+r0[1]+'"></span><button class="btn" id="bpGo">🖨 Cetak / PDF</button>')+
-      '<div class="card"><div class="tf">'+
-      (po.length?'<div class="field"><label for="bpPO">No. PO (dari Master PO)</label><select id="bpPO">'+opt(poOpt)+'</select></div>'
-                :'<div class="hint">Master PO masih kosong. Upload Master PO dulu di Upload data.</div>')+
-      fldH('bpKapal','Nama kapal',sig.kapal,{ph:'contoh: KING OCEAN'})+
-      '<div class="tf-sec"><div class="tf-lb">Penandatangan</div>'+
-      '<div class="tf-g2">'+fldH('bpGl','Diperiksa — GL Fuel',sig.gl)+fldH('bpBuat','Dibuat Oleh — Admin Fuel',(sig.buat||(S.user&&S.user.name)||''))+'</div>'+
-      '<div class="tf-g2">'+fldH('bpSup','Mengetahui — pihak supplier',sig.supplier)+fldH('bpDept','Mengetahui — Dept. Head SCM',sig.dept)+'</div></div>'+
-      '<div class="hint">Vendor dan Text Solar otomatis dari PO. Dikirim = total Qty DO, Diterima = total Qty flow, per tanggal penerimaan PO itu.</div></div></div>';
+    var list=res[1]||[];
+    F.bastList=list;
+    var rows=list.map(function(x){
+      var v=bastVendor(x.noPo);
+      return '<tr><td class="nowrap">'+fdate(x.dibuat||x.dari)+'</td>'+
+      '<td class="nowrap">'+fdate(x.dari)+' – '+fdate(x.sampai)+'</td>'+
+      '<td class="num"><b>'+esc(x.noPo)+'</b></td><td>'+esc(x.kapal||'-')+'</td>'+
+      '<td>'+esc(v.full||v.kode||'supplier belum diisi di Master PO')+(v.text?' · '+esc(v.text):'')+'</td>'+
+      '<td>'+(x.feedback?chip('Selesai','ok'):chip('Belum feedback','warn'))+'</td>'+
+      '<td class="nowrap"><button type="button" class="btn ghost sm" data-bast="edit" data-id="'+esc(x.id)+'">Edit isi</button> '+
+      '<button type="button" class="btn ghost sm" data-bast="print" data-id="'+esc(x.id)+'">Print</button> '+
+      '<label class="btn ghost sm bast-up">'+(x.feedback?'Ganti feedback':'Upload feedback')+'<input type="file" class="hidden" data-bast-file="'+esc(x.id)+'" accept=".pdf,image/*"></label> '+
+      (x.feedback?'<button type="button" class="btn ghost sm" data-bast="open" data-id="'+esc(x.id)+'">Lihat feedback</button> ':'')+
+      '<button type="button" class="btn ghost sm danger" data-bast="del" data-id="'+esc(x.id)+'">Hapus</button></td></tr>';
+    }).join('');
+    el.innerHTML=pageH('BAST PO Kapal','',baSelHtml()+'<button type="button" class="btn" id="bpNew">+ BAST baru</button>')+
+      '<div class="card tc"><h3><span>Historical BA</span></h3><div class="tbl-wrap"><table class="dense">'+
+      '<thead><tr><th>Dibuat</th><th>Periode</th><th>No. PO</th><th>Kapal</th><th>Vendor</th><th>Status</th><th>Aksi</th></tr></thead>'+
+      '<tbody>'+(rows||'<tr><td colspan="7" class="empty">Belum ada BAST. Klik + BAST baru.</td></tr>')+'</tbody></table></div></div>';
     baSelBind();
-    $('#bpGo').onclick=function(){
-      var a=$('#bpA').value,b=$('#bpB').value||a,noPo=$('#bpPO')?$('#bpPO').value:'';
-      if(!a||!noPo){ toast('Isi periode dan No. PO dulu'); return; }
-      if(b<a){ var t=a; a=b; b=t; }
-      var sg={kapal:$('#bpKapal').value.trim(),gl:$('#bpGl').value.trim(),buat:$('#bpBuat').value.trim(),supplier:$('#bpSup').value.trim(),dept:$('#bpDept').value.trim()};
-      lsSet('bastSig',sg);
-      var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
-      w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan BAST PO KAPAL…</p>');
-      run('apiFuelList',S.token,'PENERIMAAN',a,b).then(function(rows){
-        var mine=(rows||[]).filter(function(r){ return String(r.NO_PO||'').trim()===String(noPo).trim(); });
-        if(!mine.length){ w.close(); toast('Tidak ada penerimaan PO '+noPo+' pada periode itu',5000); return; }
-        w.document.open(); w.document.write(bastPoHtml(mine,noPo,a,b,sg)); w.document.close();
-        setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
-      }).catch(function(e){ w.close(); fail(e); });
-    };
+    $('#bpNew').onclick=function(){ bastForm(null); };
+    el.querySelectorAll('[data-bast]').forEach(function(b){ b.onclick=function(){
+      var x=list.filter(function(y){ return y.id===b.dataset.id; })[0]; if(!x) return;
+      if(b.dataset.bast==='edit') bastForm(x);
+      else if(b.dataset.bast==='print') bastPrint(x);
+      else if(b.dataset.bast==='open') bastOpenFeedback(x);
+      else if(b.dataset.bast==='del') confirmBox('Hapus BAST','Hapus BAST PO '+x.noPo+' periode '+fdate(x.dari)+' – '+fdate(x.sampai)+'?',function(){
+        bastSaveList(list.filter(function(y){ return y.id!==x.id; }),'BAST dihapus');
+      });
+    }; });
+    el.querySelectorAll('[data-bast-file]').forEach(function(inp){ inp.onchange=function(){
+      var f=this.files[0]; if(!f) return;
+      if(f.size>8*1024*1024){ toast('File feedback maks 8 MB',5000); return; }
+      var rd=new FileReader();
+      rd.onload=function(){
+        var nl=list.map(function(y){ return y.id===inp.dataset.bastFile?Object.assign({},y,{feedback:{name:f.name,type:f.type,data:String(rd.result)}}):y; });
+        bastSaveList(nl,'Feedback BA terupload, status Selesai');
+      };
+      rd.readAsDataURL(f);
+    }; });
+  }).catch(fail);
+}
+function bastSaveList(list,msg){
+  run('apiBastSave',S.token,{list:list}).then(function(){ toast(msg); pgBast(); }).catch(fail);
+}
+function bastForm(x){
+  var po=(F.init&&F.init.po)||[];
+  if(!po.length){ toast('Master PO masih kosong. Upload Master PO dulu di Upload data.',5000); return; }
+  var sig=lsGet('bastSig')||{};
+  var cur=x||{dari:fuMonth()+'-01',sampai:fuToday(),noPo:po[0][0],kapal:sig.kapal||'',gl:sig.gl||'',
+    buat:sig.buat||(S.user&&S.user.name)||'',supplier:sig.supplier||'',dept:sig.dept||''};
+  var poOpt=po.map(function(m){ var v=bastVendor(m[0]);
+    return [m[0],m[0]+' · '+(v.full||v.kode||'supplier belum diisi')+(v.text?' · '+v.text:'')]; });
+  modal(x?'EDIT BAST PO KAPAL':'BAST PO KAPAL BARU',
+    '<div class="tf"><div class="tf-g2">'+fldH('bpA','Dari',cur.dari,{type:'date'})+fldH('bpB','Sampai',cur.sampai,{type:'date'})+'</div>'+
+    '<div class="field"><label for="bpPO">No. PO (dari Master PO)</label><select id="bpPO">'+opt(poOpt,cur.noPo)+'</select></div>'+
+    fldH('bpKapal','Nama kapal',cur.kapal,{ph:'contoh: KING OCEAN'})+
+    '<div class="tf-lb">Penandatangan</div><div class="tf-g2">'+
+    fldH('bpGl','Diperiksa — GL Fuel',cur.gl)+fldH('bpBuat','Dibuat Oleh — Admin Fuel',cur.buat)+'</div>'+
+    '<div class="tf-g2">'+fldH('bpSup','Mengetahui — pihak supplier',cur.supplier)+
+    fldH('bpDept','Mengetahui — Dept. Head SCM',cur.dept)+'</div></div>',
+    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="bpSave">Simpan</button>');
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  $('#bpSave').onclick=function(){
+    var item={id:x?x.id:'bast-'+Date.now(),dibuat:x?x.dibuat:fuToday(),
+      dari:$('#bpA').value,sampai:$('#bpB').value||$('#bpA').value,noPo:$('#bpPO').value,
+      kapal:$('#bpKapal').value.trim(),gl:$('#bpGl').value.trim(),buat:$('#bpBuat').value.trim(),
+      supplier:$('#bpSup').value.trim(),dept:$('#bpDept').value.trim(),feedback:x?x.feedback:null};
+    if(!item.dari||!item.noPo){ toast('Isi periode dan No. PO dulu'); return; }
+    if(item.sampai<item.dari){ var t=item.dari; item.dari=item.sampai; item.sampai=t; }
+    lsSet('bastSig',{kapal:item.kapal,gl:item.gl,buat:item.buat,supplier:item.supplier,dept:item.dept});
+    var list=(F.bastList||[]).slice();
+    if(x) list=list.map(function(y){ return y.id===x.id?item:y; }); else list.unshift(item);
+    closeModal(); bastSaveList(list,x?'BAST diperbarui':'BAST tersimpan di Historical BA');
+  };
+}
+function bastPrint(x){
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+  w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan BAST PO KAPAL…</p>');
+  run('apiFuelList',S.token,'PENERIMAAN',x.dari,x.sampai).then(function(rows){
+    var mine=(rows||[]).filter(function(r){ return String(r.NO_PO||'').trim()===String(x.noPo).trim(); });
+    if(!mine.length){ w.close(); toast('Tidak ada penerimaan PO '+x.noPo+' pada periode itu',5000); return; }
+    w.document.open(); w.document.write(bastPoHtml(mine,x.noPo,x.dari,x.sampai,x)); w.document.close();
+    setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
+  }).catch(function(e){ w.close(); fail(e); });
+}
+function bastOpenFeedback(x){
+  run('apiBastFeedback',S.token,x.id).then(function(fb){
+    var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser.',5000); return; }
+    if(/pdf/i.test(fb.type||fb.name)) w.document.write('<iframe src="'+fb.data+'" style="border:0;width:100vw;height:100vh"></iframe>');
+    else w.document.write('<img src="'+fb.data+'" style="max-width:100%">');
+    w.document.close();
   }).catch(fail);
 }
 
@@ -2086,8 +2154,8 @@ function bastPoHtml(rows,noPo,a,b,sg){
   var master=((F.init&&F.init.po)||[]).filter(function(x){ return String(x[0])===String(noPo); })[0]||[];
   var textSolar=String(master[2]||'');
   /* vendor otomatis dari PO: supplier Master PO boleh kode (PPN) atau nama lengkap SAP */
-  var kode=poSupplierCode(master[1],textSolar)||String(master[1]||'').toUpperCase();
-  var full=BAST_SUPPLIER[kode]||String(master[1]||'').replace(/^\d+\s+/,'').toUpperCase()||'-';
+  var kode=poSupplierCode(master[1],textSolar)||poSupplierCode(rows[0]&&rows[0].TRANSPORTIR,'');
+  var full=BAST_SUPPLIER[kode]||String(master[1]||'').replace(/^\d+\s+/,'').toUpperCase()||kode||'-';
   var jenis=/B50/i.test(textSolar)?'B50':/B0/i.test(textSolar)?'B0':'';
   var solar=jenis==='B50'?'BIOSOLAR':'SOLAR';
   var per={};

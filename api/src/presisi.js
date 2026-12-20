@@ -586,6 +586,36 @@ export function presisiRouter({ pool, auth, wrap }) {
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { SIMULASI_MAINTANK: "update" }]);
     res.json(clean);
   }));
+  r.get("/bast", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const v = await getSetting(pool, "BAST_HISTORI");
+    const list = Array.isArray(v) ? v : [];
+    res.json(list.map((x) => ({ ...x, feedback: x.feedback ? { name: x.feedback.name, type: x.feedback.type } : null })));
+  }));
+  r.get("/bast/feedback/:id", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const v = await getSetting(pool, "BAST_HISTORI");
+    const item = (Array.isArray(v) ? v : []).find((x) => x.id === req.params.id);
+    if (!item || !item.feedback) return bad(res, "Feedback BA belum ada.");
+    res.json(item.feedback);
+  }));
+  r.post("/bast", ...admin, wrap(async (req, res) => {
+    const list = Array.isArray(req.body && req.body.list) ? req.body.list.slice(0, 500) : null;
+    if (!list) return bad(res, "Data BAST tidak lengkap.");
+    const old = await getSetting(pool, "BAST_HISTORI");
+    const oldFb = {};
+    (Array.isArray(old) ? old : []).forEach((x) => { if (x.feedback) oldFb[x.id] = x.feedback; });
+    const clean = list.map((x) => {
+      const fb = x.feedback && x.feedback.data ? x.feedback : (x.feedback ? oldFb[x.id] || null : null);
+      if (fb && String(fb.data || "").length > 12 * 1024 * 1024) throw new Bad("File feedback terlalu besar (maks ±8 MB).");
+      return { id: String(x.id || ""), dibuat: String(x.dibuat || ""), dari: String(x.dari || ""), sampai: String(x.sampai || ""),
+        noPo: String(x.noPo || ""), kapal: String(x.kapal || ""), gl: String(x.gl || ""), buat: String(x.buat || ""),
+        supplier: String(x.supplier || ""), dept: String(x.dept || ""), feedback: fb };
+    }).filter((x) => x.id && x.noPo);
+    await putSetting(pool, "BAST_HISTORI", clean);
+    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { BAST_HISTORI: clean.length }]);
+    res.json(clean.map((x) => ({ ...x, feedback: x.feedback ? { name: x.feedback.name, type: x.feedback.type } : null })));
+  }));
   r.get("/dashboard", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     try { res.json(await dashboard(pool, req.query.from, req.query.to, req.user)); } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }

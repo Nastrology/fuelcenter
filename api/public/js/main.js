@@ -1686,8 +1686,7 @@ function dashBody(R){
   var fold='<details class="fold" data-keep="dsFold" data-pr-open'+keepOpen('dsFold')+'><summary>Detail periode<small>alert, stock FT, jalur, flowmeter, mutasi stock, presisi</small></summary>'+
     alSum+ftH+'<div class="grid2">'+jt+ft+'</div>'+mv+(PR.kp||'')+(PR.barsC||'')+PR.bottom+
     (al.length?'<details class="mini" data-keep="dsAlAll" data-pr-open'+keepOpen('dsAlAll')+'><summary>Semua '+al.length+' catatan alert</summary><div class="ds-al">'+al.map(function(a){ var go=a.go&&modeOk(a.go); return '<div class="al '+a.t+(go?' clk':'')+'"'+(go?' data-att-go="'+a.go+'" role="button" tabindex="0"':'')+'><i></i><span>'+a.h+'</span></div>'; }).join('')+'</div></details>':'')+'</details>';
-  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+top+'<div id="dsSim"></div>'+attH+fold;
-  dashSimulasi();
+  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+top+attH+fold;
   $('#dsBody').querySelectorAll('[data-go]').forEach(function(b){ b.onclick=function(){ goPage(b.dataset.go); }; });
   var du=$('#dsDevUnit'); if(du) du.onchange=function(){ F.dsDevUnit=this.value; dashBody(R); };
   $('#dsBody').querySelectorAll('tr[data-u]').forEach(function(tr){ if(!modeOk('tp-1')) return; tr.onclick=function(){ goPage('tp-1'); }; });
@@ -1852,7 +1851,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-rkb':pgRkb,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -4466,6 +4465,11 @@ function simAgenda(rows,minus){
     '<div class="sim-note '+(minus?'bad':'ok')+'">'+(minus
       ? 'Stok kapal PPN minus mulai '+fdate(minus.d)+'. Rencana supply PPN melebihi stok kapal.'
       : 'Stok kapal PPN mencukupi rencana supply PPN sepanjang periode simulasi.')+'</div></div>';
+}
+function pgDashSimulasi(){
+  var el=$('#page'); if(!el) return;
+  el.innerHTML='<div class="page-h"><h2>Dashboard Simulasi Maintank</h2></div><div id="dsSim"><div class="empty">Memuat…</div></div>';
+  dashSimulasi();
 }
 function dashSimulasi(){
   var el=$('#dsSim'); if(!el) return;

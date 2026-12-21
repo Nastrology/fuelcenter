@@ -4584,7 +4584,9 @@ function rkbDetail(x){
     return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:12px;align-items:center">'+
       '<div style="flex:1"><b>'+esc(it.barang)+'</b> '+rkbChip(ist)+
       '<div style="color:var(--muted);font-size:13px;margin-top:3px">Qty '+n0(it.qty)+' '+esc(it.satuan)+
-      ' · Diterima '+n0(it.terima||0)+(it.ket?' · '+esc(it.ket):'')+'</div></div>'+
+      ' · Diterima '+n0(it.terima||0)+(it.ket?' · '+esc(it.ket):'')+'</div>'+
+      (it.link?(/^https?:\/\//.test(it.link)?'<div style="margin-top:4px"><a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a></div>'
+        :'<div style="margin-top:4px;color:var(--muted);font-size:13px">'+esc(it.link)+'</div>'):'')+'</div>'+
       '<button class="btn sm ghost" data-rkb-terima="'+i+'">Barang datang</button></div>';
   }).join('');
   modal(esc(rkbNo(x)),
@@ -4622,7 +4624,8 @@ function rkbForm(x){
       '<input class="ri-qty" inputmode="decimal" placeholder="Qty" value="'+esc(it.qty==null?'':it.qty)+'">'+
       '<input class="ri-satuan" placeholder="Satuan" value="'+esc(it.satuan||'PCS')+'">'+
       '<input class="ri-ket" placeholder="Keterangan / lokasi kebutuhan" value="'+esc(it.ket||'')+'">'+
-      '<button type="button" class="btn sm ghost ri-del" title="Hapus barang">×</button></div>';
+      '<button type="button" class="btn sm ghost ri-del" title="Hapus barang">×</button>'+
+      '<input class="ri-link" placeholder="Link referensi (Shopee/Tokopedia)" value="'+esc(it.link||'')+'" style="grid-column:1/-1"></div>';
   };
   modal(isNew?'RKB BARU':'EDIT RKB',
     '<div class="tf"><div class="tf-g3">'+
@@ -4658,7 +4661,7 @@ function rkbForm(x){
         unit:r.querySelector('.ri-unit').value.trim()||'-',barang:barang,
         qty:simNum(r.querySelector('.ri-qty').value),
         satuan:r.querySelector('.ri-satuan').value.trim()||'PCS',
-        ket:r.querySelector('.ri-ket').value.trim(),terima:oldTerima[barang]||0};
+        ket:r.querySelector('.ri-ket').value.trim(),link:r.querySelector('.ri-link').value.trim(),terima:oldTerima[barang]||0};
     }).filter(function(it){ return it.barang; });
     if(!x.items.length){ toast('Isi minimal 1 barang'); return; }
     if(isNew) x.no=rkbNextNo(list,x.tgl);

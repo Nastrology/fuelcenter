@@ -4799,12 +4799,11 @@ function rkbEmail(x){
     '<p>No. RKB : '+esc(rkbNo(x))+'<br>Tanggal : '+esc(fdate(x.tgl))+'<br>Pengaju : '+esc(x.pengaju||'-')+
     '<br>GL Fuel : '+esc(x.gl||'-')+'</p>'+
     '<table style="border-collapse:collapse"><tr>'+
-    ['No','Nama Barang','Ukuran','Qty','Satuan','Link'].map(function(h){
+    ['No','Nama Barang','Ukuran','Qty','Satuan'].map(function(h){
       return '<th style="'+td+';background:#1f3864;color:#fff;text-align:left">'+h+'</th>'; }).join('')+'</tr>'+
     x.items.map(function(it,i){ return '<tr><td style="'+td+'">'+(i+1)+'</td><td style="'+td+'">'+esc(it.barang)+
       '</td><td style="'+td+'">'+esc(it.ukuran||'')+'</td><td style="'+td+'">'+n0(it.qty)+
-      '</td><td style="'+td+'">'+esc(it.satuan)+'</td><td style="'+td+'">'+
-      (it.link?'<a href="'+esc(it.link)+'">Link</a>':'-')+'</td></tr>'; }).join('')+
+      '</td><td style="'+td+'">'+esc(it.satuan)+'</td></tr>'; }).join('')+
     '</table><p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
   confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
     run('apiRkbEmailSend',S.token,{subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),

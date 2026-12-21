@@ -632,10 +632,18 @@ export function presisiRouter({ pool, auth, wrap }) {
     const to = String(b.to || (cfg && cfg.to) || ""), cc = String(b.cc || (cfg && cfg.cc) || "");
     if (!to) return bad(res, "Email To belum diisi di Pengaturan > EMAIL RKB.");
     const RKB_SHEET_URL = "https://script.google.com/macros/s/AKfycbywWOw8onUlY-D0Fs-Yf4xTLyL52pHelvEPL7tydBz6TK5RP3mR5pihayGL2fOfZMtl/exec";
+    const { readFileSync } = await import("node:fs");
+    let html = String(b.html || "");
+    for (const name of ["ba-header", "ba-footer"]) {
+      try {
+        const b64 = readFileSync(new URL(`../public/img/${name}.jpg`, import.meta.url)).toString("base64");
+        html = html.split(`/img/${name}.jpg`).join(`data:image/jpeg;base64,${b64}`);
+      } catch (e) { /* gambar tidak ketemu: kirim apa adanya */ }
+    }
     const resp = await fetch(RKB_SHEET_URL, { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "email", to, cc, subject: String(b.subject || ""),
-        body: String(b.body || ""), html: String(b.html || ""), filename: String(b.filename || "RKB.pdf") }) });
+        body: String(b.body || ""), html, filename: String(b.filename || "RKB.pdf") }) });
     if (!resp.ok) return bad(res, "Email gagal terkirim.");
     res.json({ ok: true, to, cc });
   }));

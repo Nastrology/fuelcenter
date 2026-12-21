@@ -4790,8 +4790,8 @@ function rkbEmail(x){
   var body='Terlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :\n\n'+
     'No. RKB   : '+rkbNo(x)+'\nTanggal   : '+fdate(x.tgl)+'\nPengaju   : '+(x.pengaju||'-')+
     '\nGL Fuel   : '+(x.gl||'-')+'\n\nBarang:\n'+
-    x.items.map(function(it,i){ return (i+1)+'. '+it.barang+(it.ukuran?' '+it.ukuran:'')+' - '+n0(it.qty)+' '+it.satuan+
-      (it.link?'\n   Link: '+it.link:''); }).join('\n')+
+    x.items.map(function(it,i){ return (i+1)+'. '+it.barang+(it.ukuran?' '+it.ukuran:'')+' - '+n0(it.qty)+' '+it.satuan; }).join('\n')+
+    '\n\nLINK REFERENCE :\nhttps://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0'+
     '\n\nMohon untuk dapat di ajukan dan diproses di SS6 \nPDF RKB terlampir. Terima kasih.';
   var td='border:1px solid #999;padding:6px 8px;font-size:13px';
   var htmlBody='<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">'+
@@ -4804,7 +4804,8 @@ function rkbEmail(x){
     x.items.map(function(it,i){ return '<tr><td style="'+td+'">'+(i+1)+'</td><td style="'+td+'">'+esc(it.barang)+
       '</td><td style="'+td+'">'+esc(it.ukuran||'')+'</td><td style="'+td+'">'+n0(it.qty)+
       '</td><td style="'+td+'">'+esc(it.satuan)+'</td></tr>'; }).join('')+
-    '</table><p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
+    '</table><p>LINK REFERENCE :<br><a href="https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0">https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0</a></p>'+
+    '<p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
   confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
     run('apiRkbEmailSend',S.token,{subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),
       filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'})

@@ -4625,8 +4625,9 @@ function rkbDetail(x){
   modal(esc(rkbNo(x)),
     '<p style="margin:0 0 14px;color:var(--muted)">'+esc(x.pengaju||'-')+' · '+fdate(x.tgl)+
     ' · Durasi '+rkbDurasi(x)+' &nbsp;'+rkbChip(rkbStatus(x))+'</p>'+items,
-    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span><button class="btn" id="rkPrint">PRINT BA</button>');
+    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span><button class="btn ghost" id="rkEmail">Kirim Email</button><button class="btn" id="rkPrint">PRINT BA</button>');
   $('#rkPrint').onclick=function(){ rkbPrint(x); };
+  $('#rkEmail').onclick=function(){ rkbEmail(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };
   document.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){ rkbTerima(x,+b.dataset.rkbTerima); }; });
   document.querySelectorAll('[data-rkb-idss6]').forEach(function(inp){ inp.onchange=function(){
@@ -4731,8 +4732,7 @@ function rkbTerima(x,i){
 }
 function rkbDateEn(d){ var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
   return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }
-function rkbPrint(x){
-  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+function rkbPrintHtml(x){
   var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>';
   var per=12, pages=[];
   for(var s0=0;s0<x.items.length;s0+=per) pages.push(x.items.slice(s0,s0+per));
@@ -4756,7 +4756,7 @@ function rkbPrint(x){
     return '<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
       '<div class="ft"><img src="'+BA_LH.f+'"></div></div>';
   }).join('');
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(rkbNo(x))+'</title><style>'+
+  return '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(rkbNo(x))+'</title><style>'+
     '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}'+
     'body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
     '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff;page-break-after:always}'+
@@ -4775,9 +4775,26 @@ function rkbPrint(x){
     'padding:5px 14px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
     '.note{margin-top:12px;font-size:9.5pt}.note b{display:block}'+
     '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
-    '</style></head><body>'+html+'</body></html>');
-  w.document.close();
+    '</style></head><body>'+html+'</body></html>';
+}
+function rkbPrint(x){
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+  w.document.write(rkbPrintHtml(x)); w.document.close();
   setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },500);
+}
+function rkbEmail(x){
+  var M=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
+  var subject='PENGAJUAN RKB SCM-FUEL NO. '+String(x.no).padStart(5,'0')+' '+M[(+x.tgl.slice(5,7))-1]+' '+x.tgl.slice(0,4);
+  var body='Terlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :\n\n'+
+    'No. RKB   : '+rkbNo(x)+'\nTanggal   : '+fdate(x.tgl)+'\nPengaju   : '+(x.pengaju||'-')+
+    '\nGL Fuel   : '+(x.gl||'-')+'\n\nBarang:\n'+
+    x.items.map(function(it,i){ return (i+1)+'. '+it.barang+(it.ukuran?' '+it.ukuran:'')+' - '+n0(it.qty)+' '+it.satuan+
+      (it.link?'\n   Link: '+it.link:''); }).join('\n')+
+    '\n\nMohon untuk dapat di ajukan dan diproses di SS6 \nPDF RKB terlampir. Terima kasih.';
+  confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
+    run('apiRkbEmailSend',S.token,{subject:subject,body:body,html:rkbPrintHtml(x),
+      filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'})
+      .then(function(v){ toast('Email terkirim ke '+v.to); }).catch(fail); });
 }
 function pgFStock(){
   var m=F.stM||fuMonth(), c=F.stC||(ftCodes(true)[1]||ftCodes(true)[0]);

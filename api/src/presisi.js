@@ -626,6 +626,19 @@ export function presisiRouter({ pool, auth, wrap }) {
     await putSetting(pool, "RKB_EMAIL", v);
     res.json(v);
   }));
+  r.post("/rkb-email/send", ...admin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const cfg = await getSetting(pool, "RKB_EMAIL");
+    const to = String(b.to || (cfg && cfg.to) || ""), cc = String(b.cc || (cfg && cfg.cc) || "");
+    if (!to) return bad(res, "Email To belum diisi di Pengaturan > EMAIL RKB.");
+    const RKB_SHEET_URL = "https://script.google.com/macros/s/AKfycbywWOw8onUlY-D0Fs-Yf4xTLyL52pHelvEPL7tydBz6TK5RP3mR5pihayGL2fOfZMtl/exec";
+    const resp = await fetch(RKB_SHEET_URL, { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "email", to, cc, subject: String(b.subject || ""),
+        body: String(b.body || ""), html: String(b.html || ""), filename: String(b.filename || "RKB.pdf") }) });
+    if (!resp.ok) return bad(res, "Email gagal terkirim.");
+    res.json({ ok: true, to, cc });
+  }));
   r.get("/rkb", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     const v = await getSetting(pool, "RKB_FUEL");

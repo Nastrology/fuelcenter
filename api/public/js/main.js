@@ -4734,7 +4734,7 @@ function rkbTerima(x,i){
 function rkbDateEn(d){ var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
   return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }
 function rkbPrintHtml(x){
-  var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>';
+  var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>',capC='<div class="capwrap"><span class="cap">CREATED</span></div>';
   var per=12, pages=[];
   for(var s0=0;s0<x.items.length;s0+=per) pages.push(x.items.slice(s0,s0+per));
   if(!pages.length) pages=[[]];
@@ -4749,7 +4749,7 @@ function rkbPrintHtml(x){
       '<table class="it"><thead><tr><th>NO.</th><th>DEPARTEMEN</th><th>UNIT / ALAT</th><th>NAMA BARANG</th><th colspan="2">JUMLAH</th><th>KETERANGAN</th></tr></thead>'+
       '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
       (last?'<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Diketahui,</td><td>Di Proses,</td></tr>'+
-      '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
+      '<tr><td class="sp">'+capC+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
       '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
       '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
       '<tr><td>'+esc(x.jabatan||'Admin')+'</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+

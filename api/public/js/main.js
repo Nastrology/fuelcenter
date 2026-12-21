@@ -4587,9 +4587,11 @@ function pgRkbEmail(){
   var el=$('#page'); if(!el) return;
   el.innerHTML='<div class="page-h"><h2>Email RKB</h2></div><div id="rkEmailBody"><div class="empty">Memuat…</div></div>';
   runC('apiRkbEmail',S.token).then(function(v){
-    $('#rkEmailBody').innerHTML='<div class="card"><div class="tf">'+fldH('rkTo','To',v.to||'')+fldH('rkCc','CC',v.cc||'')+
-      '<p style="color:var(--muted);margin:0">Bisa lebih dari satu alamat, pisahkan dengan koma.</p>'+
-      '<div><button class="btn" id="rkSetSave">Save</button></div></div></div>';
+    $('#rkEmailBody').innerHTML='<div class="card" style="max-width:640px;padding:20px">'+
+      '<div class="field"><label for="rkTo">To</label><input id="rkTo" placeholder="email@tujuan.com" value="'+esc(v.to||'')+'"></div>'+
+      '<div class="field" style="margin-top:14px"><label for="rkCc">CC</label><input id="rkCc" placeholder="email@cc.com" value="'+esc(v.cc||'')+'"></div>'+
+      '<p style="color:var(--muted);margin:12px 0">Bisa lebih dari satu alamat, pisahkan dengan koma.</p>'+
+      '<button class="btn" id="rkSetSave">Save</button></div>';
     $('#rkSetSave').onclick=function(){
       run('apiRkbEmailSave',S.token,{to:$('#rkTo').value.trim(),cc:$('#rkCc').value.trim()})
         .then(function(){ toast('Setting email tersimpan'); }).catch(fail); };

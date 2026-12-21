@@ -4525,7 +4525,7 @@ function rkbStatus(x){
   var done=x.items.every(function(it){ return (Number(it.terima)||0)>=(Number(it.qty)||0); });
   if(done) return 'CLOSE';
   if(x.items.some(function(it){ return (Number(it.terima)||0)>0; })) return 'OUTSTANDING';
-  return x.ss6?'SS6':'BARU';
+  return x.items.some(function(it){ return it.idss6; })?'SS6':'BARU';
 }
 function rkbChip(st){ return '<span class="bq '+(st==='CLOSE'?'ok':st==='OUTSTANDING'?'warn':st==='SS6'?'':'bad')+'">'+st+'</span>'; }
 function rkbSave(list,msg){ return run('apiRkbSave',S.token,{list:list}).then(function(v){
@@ -4560,7 +4560,7 @@ function pgRkb(){
     var body=$('#rkbBody'); if(!body) return;
     body.innerHTML='<div class="kpis k4">'+
       kpiU('Pengajuan '+monthName(m),String(all.length),'RKB',all.reduce(function(a,x){return a+x.items.length;},0)+' barang')+
-      kpiU('Belum SS6',String(cnt('BARU')),'RKB','')+
+      kpiU('Belum ID SS6',String(cnt('BARU')),'RKB','')+
       kpiU('Outstanding',String(cnt('OUTSTANDING')),'RKB','barang belum lengkap',cnt('OUTSTANDING')?'warn':'')+
       kpiU('Close',String(cnt('CLOSE')),'RKB','',cnt('CLOSE')?'ok':'')+'</div>'+
       '<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr>'+
@@ -4595,13 +4595,10 @@ function rkbDetail(x){
   modal(esc(rkbNo(x)),
     '<p style="margin:0 0 14px;color:var(--muted)">'+esc(x.pengaju||'-')+' · '+fdate(x.tgl)+
     ' · Durasi '+rkbDurasi(x)+' · ETA '+(x.eta?fdate(x.eta):'-')+' &nbsp;'+rkbChip(rkbStatus(x))+'</p>'+items,
-    '<label class="rkb-ss6"><input type="checkbox" id="rkSs6"'+(x.ss6?' checked':'')+'> SS6</label>'+
+    ''+
     '<button class="btn ghost" id="rkEta">ETA</button><button class="btn" id="rkPrint">Print</button>'+
     '<button class="btn ghost" id="rkEdit">Edit</button><button class="btn ghost" id="rkDel">Hapus</button>'+
     '<span class="sp"></span><button class="btn ghost" data-close>Tutup</button>');
-  $('#rkSs6').onchange=function(){ x.ss6=this.checked;
-    rkbSave(F.rkb,this.checked?'Sudah input SS6':'Ceklis SS6 dilepas').then(function(){
-      var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y); }).catch(fail); };
   $('#rkEta').onclick=function(){ rkbEta(x); };
   $('#rkPrint').onclick=function(){ rkbPrint(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };

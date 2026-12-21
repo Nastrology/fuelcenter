@@ -1512,3 +1512,5 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 @media(max-width:900px){.rkb-it{grid-template-columns:1fr 1fr}}
 
 .tf-t{width:100%;table-layout:auto;font-size:13px}.tf-t th,.tf-t td{padding:7px 8px;white-space:nowrap}.tf-t td:nth-child(15){white-space:normal;min-width:140px}
+
+@media(max-width:900px){.rk-form-grid{grid-template-columns:1fr!important}}

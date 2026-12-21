@@ -4666,7 +4666,7 @@ function rkbForm(x){
     '<div class="tf"><div class="tf-g3">'+fldH('rkTgl','Tanggal pengajuan',x.tgl,{type:'date'})+
     '<div class="field"><label for="rkGl">Diperiksa oleh (GL Fuel)</label><select id="rkGl">'+(x.gl?'<option selected>'+esc(x.gl)+'</option>':'<option value="">Memuat GL…</option>')+'</select></div></div>'+
     '<div class="tf-lb">No RKB: <b id="rkNo">'+esc(rkbNo(x))+'</b></div>'+
-    '<div style="display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start">'+
+    '<div class="rk-form-grid" style="display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start">'+
     '<div style="border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">'+
     fld('riBarang','Nama Barang','e.g. Camlock Type C')+
     '<div class="tf-g3">'+fld('riUkuran','Ukuran / Dimensi','e.g. 3 inch')+fld('riQty','Jumlah','min 1')+fld('riSatuan','Satuan','PCS')+'</div>'+
@@ -4694,7 +4694,7 @@ function rkbForm(x){
       (it.harga?' · Kisaran Rp '+esc(it.harga):'')+'</div>'+
       (it.link?'<div style="font-size:13px;margin-top:3px"><a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a></div>':'')+
       '<button type="button" class="btn sm ghost" data-rk-edit="'+i+'" style="margin-top:8px">Edit</button></div>'; }).join('')||'<div class="empty">Belum ada barang</div>';
-    document.querySelectorAll('[data-rk-del]').forEach(function(b){ b.onclick=function(){ items.splice(+b.dataset.rkDel,1); if(editI===+b.dataset.rkDel) editI=-1; draw(); }; });
+    document.querySelectorAll('[data-rk-del]').forEach(function(b){ b.onclick=function(){ var di=+b.dataset.rkDel; items.splice(di,1); if(editI===di) editI=-1; else if(editI>di) editI--; draw(); }; });
     document.querySelectorAll('[data-rk-edit]').forEach(function(b){ b.onclick=function(){ var it=items[+b.dataset.rkEdit]; editI=+b.dataset.rkEdit;
       $('#riBarang').value=it.barang||''; $('#riUkuran').value=it.ukuran||''; $('#riQty').value=it.qty==null?'':it.qty;
       $('#riSatuan').value=it.satuan||'PCS'; $('#riKet').value=it.ket||''; $('#riPart').value=it.part||'';
@@ -4713,6 +4713,7 @@ function rkbForm(x){
     $('#riSatuan').value='PCS'; $('#rkAdd').textContent='Tambah Barang'; draw(); };
   $('#rkTgl').onchange=function(){ if(isNew){ x.tgl=this.value; x.no=rkbNextNo(list,x.tgl); $('#rkNo').textContent=rkbNo(x); } };
   $('#rkSave').onclick=function(){
+    if($('#riBarang').value.trim()) $('#rkAdd').onclick();
     x.tgl=$('#rkTgl').value; if(isNew){ x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||''; }
     x.gl=($('#rkGl')&&$('#rkGl').value)||x.gl||''; x.proyek=x.proyek||'Girimulya';
     if(!x.tgl){ toast('Tanggal wajib diisi'); return; }

@@ -1023,6 +1023,8 @@ function uiCC(title,sub,legend,body,cls,foot){
     var body=card.querySelector('.cc-b');
     modal(title,'<div class="cc-big">'+(body?body.innerHTML:'')+'</div>','<span class="sp"></span><button class="btn" data-close>Tutup</button>');
     var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
+    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   });
 })();
 function uiEmpty(t,hint,act){ return '<div class="empty"><b>'+t+'</b>'+(hint?'<span>'+hint+'</span>':'')+(act||'')+'</div>'; }
@@ -2104,6 +2106,8 @@ function bastForm(x){
     fldH('bpDept','Mengetahui — Dept. Head SCM',cur.dept)+'</div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="bpSave">Simpan</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
+    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   $('#bpSave').onclick=function(){
     var item={id:x?x.id:'bast-'+Date.now(),dibuat:x?x.dibuat:fuToday(),
       dari:$('#bpA').value,sampai:$('#bpB').value||$('#bpA').value,noPo:$('#bpPO').value,
@@ -4332,6 +4336,8 @@ function simEditDay(data,d,x){
     '</div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="seSave">Simpan</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
+    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   $('#seSave').onclick=function(){
     var g=function(id){ var el=$('#'+id); return el?el.value:''; };
     var gn=function(id){ var v=g(id); return v===''? '':simNum(v); };
@@ -4587,23 +4593,18 @@ function rkbDetail(x){
       (it.part?'Part '+esc(it.part)+' · ':'')+(it.harga?'Kisaran Rp '+esc(it.harga)+' · ':'')+
       'Qty '+n0(it.qty)+' '+esc(it.satuan)+
       ' · Diterima '+n0(it.terima||0)+(it.ket?' · '+esc(it.ket):'')+'</div>'+
-      (it.link?(/^https?:\/\//.test(it.link)?'<div style="margin-top:4px"><a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a></div>'
-        :'<div style="margin-top:4px;color:var(--muted);font-size:13px">'+esc(it.link)+'</div>'):'')+'</div>'+
+      '<div style="margin-top:4px">'+(it.link?(/^https?:\/\//.test(it.link)?'<a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a>'
+        :'<span style="color:var(--muted);font-size:13px">'+esc(it.link)+'</span>'):'')+
+      ' <span style="color:var(--muted)">ETA '+(it.eta?fdate(it.eta):'-')+'</span></div></div>'+
       '<div style="display:flex;flex-direction:column;gap:6px"><input data-rkb-idss6="'+i+'" placeholder="ID SS6" value="'+esc(it.idss6||'')+'" style="width:150px">'+
       '<button class="btn sm ghost" data-rkb-terima="'+i+'">Barang datang</button></div></div>';
   }).join('');
   modal(esc(rkbNo(x)),
     '<p style="margin:0 0 14px;color:var(--muted)">'+esc(x.pengaju||'-')+' · '+fdate(x.tgl)+
-    ' · Durasi '+rkbDurasi(x)+' · ETA '+(x.eta?fdate(x.eta):'-')+' &nbsp;'+rkbChip(rkbStatus(x))+'</p>'+items,
-    ''+
-    '<button class="btn ghost" id="rkEta">ETA</button><button class="btn" id="rkPrint">Print</button>'+
-    '<button class="btn ghost" id="rkEdit">Edit</button><button class="btn ghost" id="rkDel">Hapus</button>'+
-    '<span class="sp"></span><button class="btn ghost" data-close>Tutup</button>');
-  $('#rkEta').onclick=function(){ rkbEta(x); };
+    ' · Durasi '+rkbDurasi(x)+' &nbsp;'+rkbChip(rkbStatus(x))+'</p>'+items,
+    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span><button class="btn" id="rkPrint">PRINT BA</button>');
   $('#rkPrint').onclick=function(){ rkbPrint(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };
-  $('#rkDel').onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
-    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   document.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){ rkbTerima(x,+b.dataset.rkbTerima); }; });
   document.querySelectorAll('[data-rkb-idss6]').forEach(function(inp){ inp.onchange=function(){
     x.items[+inp.dataset.rkbIdss6].idss6=inp.value.trim();
@@ -4641,8 +4642,10 @@ function rkbForm(x){
     '<div class="tf-lb">No RKB: <b id="rkNo">'+esc(rkbNo(x))+'</b></div>'+
     '<div class="tf-lb">Barang</div><div id="rkItems">'+x.items.map(itemRow).join('')+'</div>'+
     '<button type="button" class="btn ghost" id="rkAdd">+ Tambah barang</button></div>',
-    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="rkSave">Save</button>');
+    (isNew?'':'<button class="btn ghost" id="rkDel2">Hapus RKB</button>')+'<span class="sp"></span><button class="btn" id="rkSave">Save</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
+    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   bauGl().then(function(gs){ var sel=$('#rkGl'); if(!sel) return;
     sel.innerHTML='<option value="">— pilih GL Fuel —</option>'+(gs||[]).map(function(g){
       return '<option'+(g.nama===x.gl?' selected':'')+'>'+esc(g.nama)+'</option>'; }).join('');
@@ -4690,12 +4693,15 @@ function rkbTerima(x,i){
   modal('BARANG DATANG',
     '<div class="tf"><p style="margin:0 0 12px"><b>'+esc(it.barang)+'</b><br>Qty RKB '+n0(it.qty)+' '+esc(it.satuan)+
     ' · sudah diterima '+n0(it.terima||0)+' · sisa '+n0(Math.max(0,it.qty-(it.terima||0)))+'</p>'+
-    fldH('rkTerima','Qty diterima sekarang',it.terima||0,{num:1})+'</div>',
-    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="rkTerimaSave">Save</button>');
+    fldH('rkEtaTgl','ETA tgl',it.eta||'',{type:'date'})+
+    fldH('rkTglDatang','Barang diterima tgl',it.tglDatang||'',{type:'date'})+
+    fldH('rkTerima','Qty',it.terima||0,{num:1})+'</div>',
+    '<span class="sp"></span><button class="btn" id="rkTerimaSave">Save</button>');
   $('#rkTerimaSave').onclick=function(){
+    it.eta=$('#rkEtaTgl').value; it.tglDatang=$('#rkTglDatang').value;
     it.terima=simNum($('#rkTerima').value);
     var lengkap=x.items.every(function(z){ return (Number(z.terima)||0)>=(Number(z.qty)||0); });
-    x.tglDatang=lengkap?(x.tglDatang||fuToday()):'';
+    x.tglDatang=lengkap?(it.tglDatang||x.tglDatang||fuToday()):'';
     var st=it.terima>=it.qty?'CLOSE':'OUTSTANDING';
     rkbSave(F.rkb,it.barang+' '+st).then(function(){
       var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y); }).catch(fail); };

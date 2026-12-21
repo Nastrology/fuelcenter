@@ -4585,11 +4585,12 @@ function rkbDetail(x){
       '<div style="flex:1"><b>'+esc(it.barang)+'</b> '+rkbChip(ist)+
       '<div style="color:var(--muted);font-size:13px;margin-top:3px">'+(it.ukuran?'Ukuran '+esc(it.ukuran)+' · ':'')+
       (it.part?'Part '+esc(it.part)+' · ':'')+(it.harga?'Kisaran Rp '+esc(it.harga)+' · ':'')+
-      (it.idss6?'ID SS6 '+esc(it.idss6)+' · ':'')+'Qty '+n0(it.qty)+' '+esc(it.satuan)+
+      'Qty '+n0(it.qty)+' '+esc(it.satuan)+
       ' · Diterima '+n0(it.terima||0)+(it.ket?' · '+esc(it.ket):'')+'</div>'+
       (it.link?(/^https?:\/\//.test(it.link)?'<div style="margin-top:4px"><a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a></div>'
         :'<div style="margin-top:4px;color:var(--muted);font-size:13px">'+esc(it.link)+'</div>'):'')+'</div>'+
-      '<button class="btn sm ghost" data-rkb-terima="'+i+'">Barang datang</button></div>';
+      '<div style="display:flex;flex-direction:column;gap:6px"><input data-rkb-idss6="'+i+'" placeholder="ID SS6" value="'+esc(it.idss6||'')+'" style="width:150px">'+
+      '<button class="btn sm ghost" data-rkb-terima="'+i+'">Barang datang</button></div></div>';
   }).join('');
   modal(esc(rkbNo(x)),
     '<p style="margin:0 0 14px;color:var(--muted)">'+esc(x.pengaju||'-')+' · '+fdate(x.tgl)+
@@ -4607,6 +4608,10 @@ function rkbDetail(x){
   $('#rkDel').onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
     rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   document.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){ rkbTerima(x,+b.dataset.rkbTerima); }; });
+  document.querySelectorAll('[data-rkb-idss6]').forEach(function(inp){ inp.onchange=function(){
+    x.items[+inp.dataset.rkbIdss6].idss6=inp.value.trim();
+    rkbSave(F.rkb,'ID SS6 tersimpan').then(function(){
+      var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y); }).catch(fail); }; });
 }
 function rkbNextNo(list,tgl){
   var m=(tgl||'').slice(0,7);
@@ -4657,7 +4662,7 @@ function rkbForm(x){
   $('#rkSave').onclick=function(){
     x.tgl=$('#rkTgl').value; x.pengaju=$('#rkPengaju').value.trim(); x.gl=$('#rkGl')?$('#rkGl').value:''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
     if(!x.tgl||!x.pengaju){ toast('Tanggal dan pengaju wajib diisi'); return; }
-    var oldTerima={}; (x.items||[]).forEach(function(it){ oldTerima[it.barang]=it.terima; });
+    var oldTerima={},oldId={}; (x.items||[]).forEach(function(it){ oldTerima[it.barang]=it.terima; oldId[it.barang]=it.idss6||''; });
     x.items=[].map.call(document.querySelectorAll('.rkb-it'),function(r){
       var barang=r.querySelector('.ri-barang').value.trim();
       return {dept:'SCM-FUEL',unit:'-',barang:barang,
@@ -4667,7 +4672,7 @@ function rkbForm(x){
         part:r.querySelector('.ri-part').value.trim(),
         ket:r.querySelector('.ri-ket').value.trim(),
         harga:r.querySelector('.ri-harga').value.trim(),
-        link:r.querySelector('.ri-link').value.trim(),terima:oldTerima[barang]||0};
+        link:r.querySelector('.ri-link').value.trim(),idss6:oldId[barang]||'',terima:oldTerima[barang]||0};
     }).filter(function(it){ return it.barang; });
     if(!x.items.length){ toast('Isi minimal 1 barang'); return; }
     if(isNew) x.no=rkbNextNo(list,x.tgl);
@@ -4709,7 +4714,7 @@ function rkbPrint(x){
   var html=pages.map(function(items,pi){
     var rows=items.map(function(it,i){
       return '<tr><td class="c">'+(pi*per+i+1)+'</td><td class="c">'+esc(it.dept||x.dept)+'</td><td class="c">'+esc(it.unit||'-')+'</td>'+
-        '<td>'+esc(it.barang)+'</td><td class="c">'+n0(it.qty)+'</td><td class="c">'+esc(it.satuan)+'</td><td>'+esc(it.ket)+'</td></tr>';
+        '<td>'+esc(it.barang+(it.ukuran?' '+it.ukuran:''))+'</td><td class="c">'+n0(it.qty)+'</td><td class="c">'+esc(it.satuan)+'</td><td>'+esc(it.ket)+'</td></tr>';
     }).join('');
     var last=pi===pages.length-1;
     var body='<h1>RENCANA KEBUTUHAN BARANG</h1><div class="no">NO. RKB : '+esc(rkbNo(x))+'</div>'+

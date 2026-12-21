@@ -4662,7 +4662,6 @@ function rkbForm(x){
   modal(isNew?'RKB BARU':'EDIT RKB',
     '<div class="tf"><div class="tf-g3">'+
     fldH('rkTgl','Tanggal pengajuan',x.tgl,{type:'date'})+
-    fldH('rkPengaju','Yang mengajukan (akun login)',x.pengaju)+
     fldH('rkProyek','Proyek',x.proyek)+'</div>'+
     '<div class="tf-g3"><div class="field"><label for="rkGl">Diperiksa oleh (GL Fuel)</label><select id="rkGl"><option value="">Memuat GL…</option></select></div></div>'+
     '<div class="tf-lb">No RKB: <b id="rkNo">'+esc(rkbNo(x))+'</b></div>'+
@@ -4686,8 +4685,8 @@ function rkbForm(x){
     $('#rkItems').appendChild(d.firstChild); bindDel(); };
   $('#rkTgl').onchange=function(){ if(isNew){ x.tgl=this.value; x.no=rkbNextNo(list,x.tgl); $('#rkNo').textContent=rkbNo(x); } };
   $('#rkSave').onclick=function(){
-    x.tgl=$('#rkTgl').value; x.pengaju=$('#rkPengaju').value.trim(); x.gl=$('#rkGl')?$('#rkGl').value:''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
-    if(!x.tgl||!x.pengaju){ toast('Tanggal dan pengaju wajib diisi'); return; }
+    x.tgl=$('#rkTgl').value; x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||x.jabatan||''; x.gl=$('#rkGl')?$('#rkGl').value:''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
+    if(!x.tgl){ toast('Tanggal wajib diisi'); return; }
     var oldTerima={},oldId={}; (x.items||[]).forEach(function(it){ oldTerima[it.barang]=it.terima; oldId[it.barang]=it.idss6||''; });
     x.items=[].map.call(document.querySelectorAll('.rkb-it'),function(r){
       var barang=r.querySelector('.ri-barang').value.trim();
@@ -4753,7 +4752,7 @@ function rkbPrintHtml(x){
       '<tr><td class="sp">'+cap+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
       '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
       '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
-      '<tr><td>Admin</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
+      '<tr><td>'+esc(x.jabatan||'Admin')+'</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
       '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM<br>** Untuk Purchasing</div>':'');
     return '<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
       '<div class="ft"><img src="'+BA_LH.f+'"></div></div>';

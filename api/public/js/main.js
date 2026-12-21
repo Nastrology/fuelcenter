@@ -4675,7 +4675,7 @@ function rkbForm(x){
   modal(isNew?'RKB BARU':'EDIT RKB',
     '<div class="tf"><div class="tf-g3">'+
     fldH('rkTgl','Tanggal pengajuan',x.tgl,{type:'date'})+
-    fldH('rkProyek','Proyek',x.proyek)+'</div>'+
+'</div>'+
     '<div class="tf-g3"><div class="field"><label for="rkGl">Diperiksa oleh (GL Fuel)</label><select id="rkGl">'+(x.gl?'<option selected>'+esc(x.gl)+'</option>':'<option value="">Memuat GL…</option>')+'</select></div></div>'+
     '<div class="tf-lb">No RKB: <b id="rkNo">'+esc(rkbNo(x))+'</b></div>'+
     '<div class="tf-lb">Barang</div><div id="rkItems">'+x.items.map(itemRow).join('')+'</div>'+
@@ -4698,7 +4698,7 @@ function rkbForm(x){
     $('#rkItems').appendChild(d.firstChild); bindDel(); };
   $('#rkTgl').onchange=function(){ if(isNew){ x.tgl=this.value; x.no=rkbNextNo(list,x.tgl); $('#rkNo').textContent=rkbNo(x); } };
   $('#rkSave').onclick=function(){
-    x.tgl=$('#rkTgl').value; if(isNew){ x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||''; } x.gl=($('#rkGl')&&$('#rkGl').value)||x.gl||''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
+    x.tgl=$('#rkTgl').value; if(isNew){ x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||''; } x.gl=($('#rkGl')&&$('#rkGl').value)||x.gl||''; x.proyek=x.proyek||'Girimulya';
     if(!x.tgl){ toast('Tanggal wajib diisi'); return; }
     if(!x.gl){ toast('Pilih GL Fuel dulu'); return; }
     var oldItems=x.items||[];

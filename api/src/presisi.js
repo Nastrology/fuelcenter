@@ -643,7 +643,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const resp = await fetch(RKB_SHEET_URL, { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "email", to, cc, subject: String(b.subject || ""),
-        body: String(b.body || ""), html, filename: String(b.filename || "RKB.pdf") }) });
+        body: String(b.body || ""), htmlBody: String(b.htmlBody || ""), html, filename: String(b.filename || "RKB.pdf") }) });
     if (!resp.ok) return bad(res, "Email gagal terkirim.");
     res.json({ ok: true, to, cc });
   }));

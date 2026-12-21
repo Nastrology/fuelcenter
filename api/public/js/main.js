@@ -4793,8 +4793,21 @@ function rkbEmail(x){
     x.items.map(function(it,i){ return (i+1)+'. '+it.barang+(it.ukuran?' '+it.ukuran:'')+' - '+n0(it.qty)+' '+it.satuan+
       (it.link?'\n   Link: '+it.link:''); }).join('\n')+
     '\n\nMohon untuk dapat di ajukan dan diproses di SS6 \nPDF RKB terlampir. Terima kasih.';
+  var td='border:1px solid #999;padding:6px 8px;font-size:13px';
+  var htmlBody='<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">'+
+    '<p>Terlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :</p>'+
+    '<p>No. RKB : '+esc(rkbNo(x))+'<br>Tanggal : '+esc(fdate(x.tgl))+'<br>Pengaju : '+esc(x.pengaju||'-')+
+    '<br>GL Fuel : '+esc(x.gl||'-')+'</p>'+
+    '<table style="border-collapse:collapse"><tr>'+
+    ['No','Nama Barang','Ukuran','Qty','Satuan','Link'].map(function(h){
+      return '<th style="'+td+';background:#1f3864;color:#fff;text-align:left">'+h+'</th>'; }).join('')+'</tr>'+
+    x.items.map(function(it,i){ return '<tr><td style="'+td+'">'+(i+1)+'</td><td style="'+td+'">'+esc(it.barang)+
+      '</td><td style="'+td+'">'+esc(it.ukuran||'')+'</td><td style="'+td+'">'+n0(it.qty)+
+      '</td><td style="'+td+'">'+esc(it.satuan)+'</td><td style="'+td+'">'+
+      (it.link?'<a href="'+esc(it.link)+'">Link</a>':'-')+'</td></tr>'; }).join('')+
+    '</table><p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
   confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
-    run('apiRkbEmailSend',S.token,{subject:subject,body:body,html:rkbPrintHtml(x),
+    run('apiRkbEmailSend',S.token,{subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),
       filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'})
       .then(function(v){ toast('Email terkirim ke '+v.to); }).catch(fail); });
 }

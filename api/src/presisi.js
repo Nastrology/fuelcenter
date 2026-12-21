@@ -631,7 +631,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       ss6: !!x.ss6, eta: String(x.eta || ""), tglDatang: String(x.tglDatang || ""), gl: String(x.gl || ""),
       items: (Array.isArray(x.items) ? x.items : []).slice(0, 200).map((it) => ({
         dept: String(it.dept || ""), unit: String(it.unit || "-"), barang: String(it.barang || ""),
-        qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""), link: String(it.link || ""),
+        qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""), link: String(it.link || ""), ukuran: String(it.ukuran || ""), part: String(it.part || ""), harga: String(it.harga || ""), idss6: String(it.idss6 || ""),
         terima: Number(it.terima) || 0 }))
     })).filter((x) => x.id && x.items.length);
     await putSetting(pool, "RKB_FUEL", clean);

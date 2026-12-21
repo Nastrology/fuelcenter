@@ -4685,9 +4685,9 @@ function rkbForm(x){
     $('#rkItems').appendChild(d.firstChild); bindDel(); };
   $('#rkTgl').onchange=function(){ if(isNew){ x.tgl=this.value; x.no=rkbNextNo(list,x.tgl); $('#rkNo').textContent=rkbNo(x); } };
   $('#rkSave').onclick=function(){
-    x.tgl=$('#rkTgl').value; x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||x.jabatan||''; x.gl=$('#rkGl')?$('#rkGl').value:''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
+    x.tgl=$('#rkTgl').value; if(isNew){ x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||''; } x.gl=$('#rkGl')?$('#rkGl').value:''; x.proyek=$('#rkProyek').value.trim()||'Girimulya';
     if(!x.tgl){ toast('Tanggal wajib diisi'); return; }
-    var oldTerima={},oldId={}; (x.items||[]).forEach(function(it){ oldTerima[it.barang]=it.terima; oldId[it.barang]=it.idss6||''; });
+    var oldIt={}; (x.items||[]).forEach(function(it){ oldIt[it.barang]=it; });
     x.items=[].map.call(document.querySelectorAll('.rkb-it'),function(r){
       var barang=r.querySelector('.ri-barang').value.trim();
       return {dept:'SCM-FUEL',unit:'-',barang:barang,
@@ -4697,7 +4697,7 @@ function rkbForm(x){
         part:r.querySelector('.ri-part').value.trim(),
         ket:r.querySelector('.ri-ket').value.trim(),
         harga:r.querySelector('.ri-harga').value.trim(),
-        link:r.querySelector('.ri-link').value.trim(),idss6:oldId[barang]||'',terima:oldTerima[barang]||0};
+        link:r.querySelector('.ri-link').value.trim(),idss6:(oldIt[barang]||{}).idss6||'',eta:(oldIt[barang]||{}).eta||'',tglDatang:(oldIt[barang]||{}).tglDatang||'',synced:!!(oldIt[barang]||{}).synced,terima:(oldIt[barang]||{}).terima||0};
     }).filter(function(it){ return it.barang; });
     if(!x.items.length){ toast('Isi minimal 1 barang'); return; }
     if(isNew) x.no=rkbNextNo(list,x.tgl);

@@ -628,12 +628,28 @@ export function presisiRouter({ pool, auth, wrap }) {
     const clean = list.map((x) => ({
       id: String(x.id || ""), tgl: String(x.tgl || ""), no: x.no, pengaju: String(x.pengaju || ""),
       dept: String(x.dept || "SCM-FUEL"), proyek: String(x.proyek || "Girimulya"),
-      ss6: !!x.ss6, eta: String(x.eta || ""), tglDatang: String(x.tglDatang || ""), gl: String(x.gl || ""),
+      sheet: !!x.sheet, ss6: !!x.ss6, eta: String(x.eta || ""), tglDatang: String(x.tglDatang || ""), gl: String(x.gl || ""),
       items: (Array.isArray(x.items) ? x.items : []).slice(0, 200).map((it) => ({
         dept: String(it.dept || ""), unit: String(it.unit || "-"), barang: String(it.barang || ""),
         qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""), link: String(it.link || ""), ukuran: String(it.ukuran || ""), part: String(it.part || ""), harga: String(it.harga || ""), idss6: String(it.idss6 || ""), eta: String(it.eta || ""), tglDatang: String(it.tglDatang || ""),
-        terima: Number(it.terima) || 0 }))
+        terima: Number(it.terima) || 0, synced: !!it.synced }))
     })).filter((x) => x.id && x.items.length);
+    // RKB baru dari web diteruskan ke spreadsheet RKB (Apps Script).
+    const RKB_SHEET_URL = "https://script.google.com/macros/s/AKfycbywWOw8onUlY-D0Fs-Yf4xTLyL52pHelvEPL7tydBz6TK5RP3mR5pihayGL2fOfZMtl/exec";
+    const rows = [];
+    clean.forEach((x) => { if (!x.sheet) return;
+      x.items.forEach((it) => { if (it.synced) return;
+        rows.push({ idss6: it.idss6, tanggal: x.tgl, no: x.no, pengaju: x.pengaju,
+          dibuat: x.pengaju, departemen: x.dept, nama: it.barang, ukuran: it.ukuran,
+          kuantitas: it.qty, satuan: it.satuan, part_number: it.part,
+          keterangan: it.ket, kisaran_harga: it.harga, link: it.link }); }); });
+    if (rows.length) {
+      try {
+        const resp = await fetch(RKB_SHEET_URL, { method: "POST",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+        if (resp.ok) clean.forEach((x) => { if (x.sheet) x.items.forEach((it) => { it.synced = true; }); });
+      } catch (e) { /* sheet tidak terjangkau: RKB tetap tersimpan di web, dicoba lagi save berikutnya */ }
+    }
     await putSetting(pool, "RKB_FUEL", clean);
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { RKB_FUEL: clean.length }]);
     res.json(clean);

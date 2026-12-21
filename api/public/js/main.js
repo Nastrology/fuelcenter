@@ -4619,7 +4619,7 @@ function rkbNextNo(list,tgl){
 }
 function rkbForm(x){
   var list=F.rkb||[], isNew=!x;
-  x=x?JSON.parse(JSON.stringify(x)):{id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[{dept:'SCM-FUEL',unit:'-',barang:'',ukuran:'',qty:1,satuan:'PCS',part:'',ket:'',harga:'',link:'',terima:0}]};
+  x=x?JSON.parse(JSON.stringify(x)):{sheet:true,id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[{dept:'SCM-FUEL',unit:'-',barang:'',ukuran:'',qty:1,satuan:'PCS',part:'',ket:'',harga:'',link:'',terima:0}]};
   if(isNew) x.no=rkbNextNo(list,x.tgl);
   var itemRow=function(it,i){
     return '<div class="rkb-it" data-i="'+i+'">'+

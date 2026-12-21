@@ -37,6 +37,6 @@ export function pageSource() {
     if (main.split(old).length - 1 !== 1) throw new Error(`page_source: ${f} in js/main.js`);
     main = main.replace(old, () => `${key}:"${dataUri(f, "image/jpeg")}"`);
   }
-  once('<script src="/js/main.js?v=20261221v"></script>', `<script>${main}</script>`, "js/main.js");
+  once('<script src="/js/main.js?v=20261221w"></script>', `<script>${main}</script>`, "js/main.js");
   return s;
 }

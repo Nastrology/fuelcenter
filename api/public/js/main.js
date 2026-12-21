@@ -4786,7 +4786,7 @@ function rkbPrint(x){
 function rkbEmail(x){
   var M=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
   var subject='PENGAJUAN RKB SCM-FUEL NO. '+String(x.no).padStart(5,'0')+' '+M[(+x.tgl.slice(5,7))-1]+' '+x.tgl.slice(0,4);
-  var body='Terlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :\n\n'+
+  var body='Dear Admin General SCM-FAW\n\nTerlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :\n\n'+
     'No. RKB   : '+rkbNo(x)+'\nTanggal   : '+fdate(x.tgl)+'\nPengaju   : '+(x.pengaju||'-')+
     '\nGL Fuel   : '+(x.gl||'-')+'\n\nBarang:\n'+
     x.items.map(function(it,i){ return (i+1)+'. '+it.barang+(it.ukuran?' '+it.ukuran:'')+' - '+n0(it.qty)+' '+it.satuan; }).join('\n')+
@@ -4794,7 +4794,7 @@ function rkbEmail(x){
     '\n\nMohon untuk dapat di ajukan dan diproses di SS6 \nPDF RKB terlampir. Terima kasih.';
   var td='border:1px solid #999;padding:6px 8px;font-size:13px';
   var htmlBody='<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">'+
-    '<p>Terlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :</p>'+
+    '<p>Dear Admin General SCM-FAW</p><p>Terlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :</p>'+
     '<p>No. RKB : '+esc(rkbNo(x))+'<br>Tanggal : '+esc(fdate(x.tgl))+'<br>Pengaju : '+esc(x.pengaju||'-')+
     '<br>GL Fuel : '+esc(x.gl||'-')+'</p>'+
     '<table style="border-collapse:collapse"><tr>'+

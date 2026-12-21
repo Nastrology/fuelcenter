@@ -186,6 +186,8 @@ const H = {
   async apiSimulasiSave([t, v]) { return api("POST", "/api/presisi/simulasi", t, v || {}); },
   async apiRkb([t]) { return api("GET", "/api/presisi/rkb", t); },
   async apiRkbSave([t, v]) { return api("POST", "/api/presisi/rkb", t, v || {}); },
+  async apiRkbEmail([t]) { return api("GET", "/api/presisi/rkb-email", t); },
+  async apiRkbEmailSave([t, v]) { return api("POST", "/api/presisi/rkb-email", t, v || {}); },
   async apiBast([t]) { return api("GET", "/api/presisi/bast", t); },
   async apiBastSave([t, v]) { return api("POST", "/api/presisi/bast", t, v || {}); },
   async apiBastFeedback([t, id]) { return api("GET", "/api/presisi/bast/feedback/" + encodeURIComponent(id), t); },

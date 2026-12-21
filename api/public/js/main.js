@@ -4554,6 +4554,7 @@ function pgRkb(){
   $('#rkbQ').oninput=function(){ F.rkbQ=this.value; pgRkb(); var i=$('#rkbQ'); i.focus(); i.setSelectionRange(i.value.length,i.value.length); };
   $('#rkbSt').onchange=function(){ F.rkbSt=this.value; pgRkb(); };
   $('#rkbNew').onclick=function(){ rkbForm(null); };
+  $('#rkbSet').onclick=function(){ rkbEmailSetting(); };
   runC('apiRkb',S.token).then(function(list){
     F.rkb=list||[];
     var rows=F.rkb.filter(function(x){ return (x.tgl||'').slice(0,7)===m; })
@@ -4581,6 +4582,17 @@ function pgRkb(){
       '</tbody></table></div></div>';
     body.querySelectorAll('[data-rkb-row]').forEach(function(r){ r.onclick=function(){
       rkbDetail(F.rkb.filter(function(x){return x.id===r.dataset.rkbRow;})[0]); }; });
+  }).catch(fail);
+}
+function rkbEmailSetting(){
+  runC('apiRkbEmail',S.token).then(function(v){
+    modal('SETTING EMAIL RKB',
+      '<div class="tf">'+fldH('rkTo','To',v.to||'')+fldH('rkCc','CC',v.cc||'')+
+      '<p style="color:var(--muted);margin:0">Bisa lebih dari satu alamat, pisahkan dengan koma.</p></div>',
+      '<span class="sp"></span><button class="btn" id="rkSetSave">Save</button>');
+    $('#rkSetSave').onclick=function(){
+      run('apiRkbEmailSave',S.token,{to:$('#rkTo').value.trim(),cc:$('#rkCc').value.trim()})
+        .then(function(){ toast('Setting email tersimpan'); closeModal(); }).catch(fail); };
   }).catch(fail);
 }
 function rkbDetail(x){

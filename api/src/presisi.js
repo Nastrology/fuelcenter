@@ -617,6 +617,15 @@ export function presisiRouter({ pool, auth, wrap }) {
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { BAST_HISTORI: clean.length }]);
     res.json(clean.map((x) => ({ ...x, feedback: x.feedback ? { name: x.feedback.name, type: x.feedback.type } : null })));
   }));
+  r.get("/rkb-email", auth(), wrap(async (req, res) => {
+    const v = await getSetting(pool, "RKB_EMAIL");
+    res.json(v && typeof v === "object" ? v : { to: "", cc: "" });
+  }));
+  r.post("/rkb-email", ...admin, wrap(async (req, res) => {
+    const v = { to: String((req.body || {}).to || ""), cc: String((req.body || {}).cc || "") };
+    await putSetting(pool, "RKB_EMAIL", v);
+    res.json(v);
+  }));
   r.get("/rkb", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     const v = await getSetting(pool, "RKB_FUEL");

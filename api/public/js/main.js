@@ -4246,16 +4246,16 @@ function simCompute(data,month){
   var y=+month.slice(0,4), mo=+month.slice(5,7), nd=new Date(y,mo,0).getDate();
   /* chain from earliest stored date so opening/stok kapal carry into the month */
   var keys=Object.keys(rows).sort(), start=keys.length&&keys[0]<month+'-01'?keys[0]:month+'-01';
-  var opening=null, kapal=simNum(p.stokAwalKapal);
+  var opening=null, kapal=simNum(p.stokAwalKapal), prevSupply=0, prevKeCk=0;
   for(var d=new Date(start+'T00:00:00Z'); ; d.setUTCDate(d.getUTCDate()+1)){
     var k=d.toISOString().slice(0,10); if(k>month+'-'+String(nd).padStart(2,'0')) break;
     var r=rows[k]||{};
     if(r.opening!==''&&r.opening!=null) opening=simNum(r.opening); else if(opening==null) opening=0;
     var terima=simNum(r.supplyPpn)+simNum(r.supplySadp)+simNum(r.supplyPwp)+simNum(r.supplyTem)+simNum(r.pengembalian)+simNum(r.supplyPpi);
     var keluar=simNum(r.pengeluaran), closing=opening+terima-keluar;
-    kapal=kapal+simNum(r.sandar)-simNum(r.keCk)-simNum(r.supplyPpn)+simNum(r.koreksiKapal);
+    kapal=kapal-prevSupply-prevKeCk+simNum(r.sandar)+simNum(r.koreksiKapal); prevSupply=simNum(r.supplyPpn); prevKeCk=simNum(r.keCk);
     var basis=simNum(p.basis)||1, cov=(closing-simNum(p.deadstock))/basis;
-    var port=kapal, covPort=port/basis, gab=closing+port, covGab=gab/basis;
+    var port=kapal-simNum(r.keCk)-simNum(r.supplyPpn), covPort=port/basis, gab=closing+port, covGab=gab/basis;
     var st=function(c){ return c<simNum(p.kritis)?'KRITIS':c<simNum(p.waspada)?'WASPADA':'AMAN'; };
     if(k.slice(0,7)===month) out.push({d:k,r:r,opening:opening,ruang:simNum(p.kapasitas)-opening,terima:terima,keluar:keluar,closing:closing,
       util:simNum(p.kapasitas)?closing/simNum(p.kapasitas):0,clDead:closing-simNum(p.deadstock),cov:cov,status:st(cov),

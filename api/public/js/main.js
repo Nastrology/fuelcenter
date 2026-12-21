@@ -4608,34 +4608,47 @@ function rkbEmailSetting(){
         .then(function(){ toast('Setting email tersimpan'); closeModal(); }).catch(fail); };
   }).catch(fail);
 }
-function rkbDetail(x){
+function rkbDetail(x,sel){
   if(!x) return;
+  sel=(sel==null?0:sel);
+  var info=function(l,v){ return '<div style="flex:1;border:1px solid var(--line);padding:10px 14px"><div style="color:var(--muted);font-size:12px">'+l+'</div><b>'+v+'</b></div>'; };
   var items=x.items.map(function(it,i){
     var ist=(Number(it.terima)||0)>=(Number(it.qty)||0)?'CLOSE':(Number(it.terima)||0)>0?'OUTSTANDING':rkbStatus(x);
-    return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:12px;align-items:center">'+
-      '<div style="flex:1"><b>'+esc(it.barang)+'</b> '+rkbChip(ist)+
+    return '<div data-rkb-sel="'+i+'" style="border:1px solid '+(i===sel?'var(--acc,#2563eb)':'var(--line)')+';border-radius:10px;padding:12px 14px;margin-bottom:10px;cursor:pointer;position:relative">'+
+      '<span style="position:absolute;top:0;right:0">'+rkbChip(ist)+'</span><b>'+esc(it.barang)+'</b>'+
       '<div style="color:var(--muted);font-size:13px;margin-top:3px">'+(it.ukuran?'Ukuran '+esc(it.ukuran)+' · ':'')+
-      (it.part?'Part '+esc(it.part)+' · ':'')+(it.harga?'Kisaran Rp '+esc(it.harga)+' · ':'')+
-      'Qty '+n0(it.qty)+' '+esc(it.satuan)+
-      ' · Diterima '+n0(it.terima||0)+(it.ket?' · '+esc(it.ket):'')+'</div>'+
+      'Qty '+n0(it.qty)+' '+esc(it.satuan)+' · Diterima '+n0(it.terima||0)+'</div>'+
+      '<div style="color:var(--muted);font-size:13px">'+(it.harga?'Kisaran Rp '+esc(it.harga)+' · ':'')+'ETA '+(it.eta?fdate(it.eta):'-')+'</div>'+
       '<div style="margin-top:4px">'+(it.link?(/^https?:\/\//.test(it.link)?'<a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a>'
-        :'<span style="color:var(--muted);font-size:13px">'+esc(it.link)+'</span>'):'')+
-      ' <span style="color:var(--muted)">ETA '+(it.eta?fdate(it.eta):'-')+'</span></div></div>'+
-      '<div style="display:flex;flex-direction:column;gap:6px"><input data-rkb-idss6="'+i+'" placeholder="ID SS6" value="'+esc(it.idss6||'')+'" style="width:150px">'+
-      '<button class="btn sm ghost" data-rkb-terima="'+i+'">Barang datang</button></div></div>';
+        :'<span style="color:var(--muted);font-size:13px">'+esc(it.link)+'</span>'):'')+'</div></div>';
   }).join('');
-  modal(esc(rkbNo(x)),
-    '<p style="margin:0 0 14px;color:var(--muted)">'+esc(x.pengaju||'-')+' · '+fdate(x.tgl)+
-    ' · Durasi '+rkbDurasi(x)+' &nbsp;'+rkbChip(rkbStatus(x))+'</p>'+items,
+  var it=x.items[sel]||{};
+  var panel='<div style="border:1px solid var(--line);border-radius:10px;padding:16px"><b>'+esc(it.barang||'')+'</b>'+
+    '<div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;font-size:14px">'+
+    '<label>ID SS6<br><input data-rkb-idss6="'+sel+'" placeholder="ID SS6" value="'+esc(it.idss6||'')+'" style="width:100%"></label>'+
+    '<div>ETA : <b>'+(it.eta?fdate(it.eta):'-')+'</b></div>'+
+    '<div>Barang diterima : <b>'+n0(it.terima||0)+' / '+n0(it.qty)+' '+esc(it.satuan||'')+'</b></div>'+
+    (it.ket?'<div>Keterangan : '+esc(it.ket)+'</div>':'')+
+    (it.part?'<div>Part number : '+esc(it.part)+'</div>':'')+
+    '<button class="btn sm ghost" data-rkb-terima="'+sel+'" style="align-self:flex-start">Barang datang</button></div></div>';
+  modal('Informasi Pengajuan RKB',
+    '<div style="color:var(--muted);margin-bottom:12px">RKB Nomor '+esc(rkbNo(x))+'</div>'+
+    '<div style="border:1px solid var(--line);border-radius:8px;text-align:center;padding:8px;margin-bottom:12px"><b>Informasi Umum</b></div>'+
+    '<div style="display:flex;margin-bottom:14px">'+info('Pemohon RKB',esc(x.pengaju||'-'))+info('Departemen','SCM-FUEL')+
+    info('Status',rkbChip(rkbStatus(x)))+info('Tanggal Pengajuan',fdate(x.tgl))+info('Total Barang',x.items.length+' Jenis')+'</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start"><div>'+items+'</div>'+panel+'</div>',
     '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span><button class="btn ghost" id="rkEmail">Kirim Email</button><button class="btn" id="rkPrint">PRINT BA</button>');
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
   $('#rkPrint').onclick=function(){ rkbPrint(x); };
   $('#rkEmail').onclick=function(){ rkbEmail(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };
+  document.querySelectorAll('[data-rkb-sel]').forEach(function(c){ c.onclick=function(e){
+    if(e.target.tagName==='A') return; rkbDetail(x,+c.dataset.rkbSel); }; });
   document.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){ rkbTerima(x,+b.dataset.rkbTerima); }; });
   document.querySelectorAll('[data-rkb-idss6]').forEach(function(inp){ inp.onchange=function(){
     x.items[+inp.dataset.rkbIdss6].idss6=inp.value.trim();
     rkbSave(F.rkb,'ID SS6 tersimpan').then(function(){
-      var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y); }).catch(fail); }; });
+      var y=F.rkb.filter(function(z){return z.id===x.id;})[0]; if(y) rkbDetail(y,sel); }).catch(fail); }; });
 }
 function rkbNextNo(list,tgl){
   var m=(tgl||'').slice(0,7);

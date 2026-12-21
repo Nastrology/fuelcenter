@@ -4658,62 +4658,67 @@ function rkbNextNo(list,tgl){
 }
 function rkbForm(x){
   var list=F.rkb||[], isNew=!x;
-  x=x?JSON.parse(JSON.stringify(x)):{sheet:true,id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[{dept:'SCM-FUEL',unit:'-',barang:'',ukuran:'',qty:1,satuan:'PCS',part:'',ket:'',harga:'',link:'',terima:0}]};
+  x=x?JSON.parse(JSON.stringify(x)):{sheet:true,id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[]};
   if(isNew) x.no=rkbNextNo(list,x.tgl);
-  var itemRow=function(it,i){
-    return '<div class="rkb-it" data-i="'+i+'">'+
-      '<input class="ri-barang" placeholder="Nama" value="'+esc(it.barang||'')+'">'+
-      '<input class="ri-ukuran" placeholder="Ukuran" value="'+esc(it.ukuran||'')+'">'+
-      '<input class="ri-qty" inputmode="decimal" placeholder="Kuantitas" value="'+esc(it.qty==null?'':it.qty)+'">'+
-      '<input class="ri-satuan" placeholder="Satuan" value="'+esc(it.satuan||'PCS')+'">'+
-      '<input class="ri-part" placeholder="Part number" value="'+esc(it.part||'')+'">'+
-      '<input class="ri-ket" placeholder="Keterangan" value="'+esc(it.ket||'')+'">'+
-      '<input class="ri-harga" inputmode="decimal" placeholder="Kisaran harga" value="'+esc(it.harga||'')+'">'+
-      '<button type="button" class="btn sm ghost ri-del" title="Hapus barang">×</button>'+
-      '<input class="ri-link" placeholder="Ref link (Shopee/Tokopedia)" value="'+esc(it.link||'')+'" style="grid-column:1/-1"></div>';
-  };
-  modal(isNew?'RKB BARU':'EDIT RKB',
-    '<div class="tf"><div class="tf-g3">'+
-    fldH('rkTgl','Tanggal pengajuan',x.tgl,{type:'date'})+
-'</div>'+
-    '<div class="tf-g3"><div class="field"><label for="rkGl">Diperiksa oleh (GL Fuel)</label><select id="rkGl">'+(x.gl?'<option selected>'+esc(x.gl)+'</option>':'<option value="">Memuat GL…</option>')+'</select></div></div>'+
+  var items=(x.items||[]).filter(function(it){return it.barang;}), editI=-1;
+  var fld=function(id,lab,ph){ return '<div class="field"><label for="'+id+'">'+lab+'</label><input id="'+id+'" placeholder="'+ph+'"></div>'; };
+  modal(isNew?'Tambah Pengajuan RKB':'Edit Pengajuan RKB',
+    '<div class="tf"><div class="tf-g3">'+fldH('rkTgl','Tanggal pengajuan',x.tgl,{type:'date'})+
+    '<div class="field"><label for="rkGl">Diperiksa oleh (GL Fuel)</label><select id="rkGl">'+(x.gl?'<option selected>'+esc(x.gl)+'</option>':'<option value="">Memuat GL…</option>')+'</select></div></div>'+
     '<div class="tf-lb">No RKB: <b id="rkNo">'+esc(rkbNo(x))+'</b></div>'+
-    '<div class="tf-lb">Barang</div><div id="rkItems">'+x.items.map(itemRow).join('')+'</div>'+
-    '<button type="button" class="btn ghost" id="rkAdd">+ Tambah barang</button></div>',
+    '<div style="display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start">'+
+    '<div style="border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">'+
+    fld('riBarang','Nama Barang','e.g. Camlock Type C')+
+    '<div class="tf-g3">'+fld('riUkuran','Ukuran / Dimensi','e.g. 3 inch')+fld('riQty','Jumlah','min 1')+fld('riSatuan','Satuan','PCS')+'</div>'+
+    fld('riKet','Keterangan Tambahan','e.g. Maintenance control box')+
+    fld('riPart','Nomor Komponen * Optional','e.g. XXX-000-XXX')+
+    fld('riHarga','Estimasi Harga','e.g. 245000')+
+    fld('riLink','Link Referensi','e.g. https://www.tokopedia.com/...')+
+    '<button type="button" class="btn ghost" id="rkAdd" style="align-self:flex-end">Tambah Barang</button></div>'+
+    '<div style="border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--surface-muted,#f9fafb)"><b id="rkListN"></b><div id="rkList" style="margin-top:12px"></div></div></div></div>',
     (isNew?'':'<button class="btn ghost" id="rkDel2">Hapus RKB</button>')+'<span class="sp"></span><button class="btn" id="rkSave">Save</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
-  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
+  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+items.length+' barang)?',function(){
     rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   bauGl().then(function(gs){ var sel=$('#rkGl'); if(!sel) return;
     sel.innerHTML='<option value="">— pilih GL Fuel —</option>'+(gs||[]).map(function(g){
       return '<option'+(g.nama===x.gl?' selected':'')+'>'+esc(g.nama)+'</option>'; }).join('');
     if(x.gl&&!(gs||[]).some(function(g){return g.nama===x.gl;}))
       sel.innerHTML+='<option selected>'+esc(x.gl)+'</option>'; });
-  var bindDel=function(){ document.querySelectorAll('.ri-del').forEach(function(b){ b.onclick=function(){
-    if(document.querySelectorAll('.rkb-it').length<=1){ toast('Minimal 1 barang'); return; }
-    this.closest('.rkb-it').remove(); }; }); };
-  bindDel();
+  var draw=function(){
+    $('#rkListN').textContent='Barang ditambahkan ('+items.length+')';
+    $('#rkList').innerHTML=items.map(function(it,i){
+      return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--surface,#fff);position:relative">'+
+      '<button type="button" data-rk-del="'+i+'" title="Hapus barang" style="position:absolute;top:8px;right:10px;border:0;background:none;cursor:pointer;font-size:16px">×</button>'+
+      '<b>'+esc(it.barang)+'</b><div style="color:var(--muted);font-size:13px;margin-top:3px">Qty '+n0(it.qty)+' '+esc(it.satuan||'PCS')+
+      (it.harga?' · Kisaran Rp '+esc(it.harga):'')+'</div>'+
+      (it.link?'<div style="font-size:13px;margin-top:3px"><a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a></div>':'')+
+      '<button type="button" class="btn sm ghost" data-rk-edit="'+i+'" style="margin-top:8px">Edit</button></div>'; }).join('')||'<div class="empty">Belum ada barang</div>';
+    document.querySelectorAll('[data-rk-del]').forEach(function(b){ b.onclick=function(){ items.splice(+b.dataset.rkDel,1); if(editI===+b.dataset.rkDel) editI=-1; draw(); }; });
+    document.querySelectorAll('[data-rk-edit]').forEach(function(b){ b.onclick=function(){ var it=items[+b.dataset.rkEdit]; editI=+b.dataset.rkEdit;
+      $('#riBarang').value=it.barang||''; $('#riUkuran').value=it.ukuran||''; $('#riQty').value=it.qty==null?'':it.qty;
+      $('#riSatuan').value=it.satuan||'PCS'; $('#riKet').value=it.ket||''; $('#riPart').value=it.part||'';
+      $('#riHarga').value=it.harga||''; $('#riLink').value=it.link||''; $('#rkAdd').textContent='Simpan Barang'; }; });
+  };
+  draw();
   $('#rkAdd').onclick=function(){
-    var d=document.createElement('div'); d.innerHTML=itemRow({dept:'SCM-FUEL',unit:'-',barang:'',ukuran:'',qty:1,satuan:'PCS',part:'',ket:'',harga:'',link:''},-1);
-    $('#rkItems').appendChild(d.firstChild); bindDel(); };
+    var barang=$('#riBarang').value.trim(); if(!barang){ toast('Nama barang wajib diisi'); return; }
+    var old=editI>=0?items[editI]:{};
+    var it={dept:'SCM-FUEL',unit:'-',barang:barang,ukuran:$('#riUkuran').value.trim(),
+      qty:simNum($('#riQty').value)||1,satuan:$('#riSatuan').value.trim()||'PCS',
+      part:$('#riPart').value.trim(),ket:$('#riKet').value.trim(),harga:$('#riHarga').value.trim(),
+      link:$('#riLink').value.trim(),idss6:old.idss6||'',eta:old.eta||'',tglDatang:old.tglDatang||'',synced:!!old.synced,terima:old.terima||0};
+    if(editI>=0) items[editI]=it; else items.push(it);
+    editI=-1; ['riBarang','riUkuran','riQty','riKet','riPart','riHarga','riLink'].forEach(function(id){ $('#'+id).value=''; });
+    $('#riSatuan').value='PCS'; $('#rkAdd').textContent='Tambah Barang'; draw(); };
   $('#rkTgl').onchange=function(){ if(isNew){ x.tgl=this.value; x.no=rkbNextNo(list,x.tgl); $('#rkNo').textContent=rkbNo(x); } };
   $('#rkSave').onclick=function(){
-    x.tgl=$('#rkTgl').value; if(isNew){ x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||''; } x.gl=($('#rkGl')&&$('#rkGl').value)||x.gl||''; x.proyek=x.proyek||'Girimulya';
+    x.tgl=$('#rkTgl').value; if(isNew){ x.pengaju=(S.user&&S.user.name)||x.pengaju; x.jabatan=(S.user&&S.user.jabatan)||''; }
+    x.gl=($('#rkGl')&&$('#rkGl').value)||x.gl||''; x.proyek=x.proyek||'Girimulya';
     if(!x.tgl){ toast('Tanggal wajib diisi'); return; }
     if(!x.gl){ toast('Pilih GL Fuel dulu'); return; }
-    var oldItems=x.items||[];
-    x.items=[].map.call(document.querySelectorAll('.rkb-it'),function(r){
-      var barang=r.querySelector('.ri-barang').value.trim(), oldIt=oldItems[+r.dataset.i]||{};
-      return {dept:'SCM-FUEL',unit:'-',barang:barang,
-        ukuran:r.querySelector('.ri-ukuran').value.trim(),
-        qty:simNum(r.querySelector('.ri-qty').value),
-        satuan:r.querySelector('.ri-satuan').value.trim()||'PCS',
-        part:r.querySelector('.ri-part').value.trim(),
-        ket:r.querySelector('.ri-ket').value.trim(),
-        harga:r.querySelector('.ri-harga').value.trim(),
-        link:r.querySelector('.ri-link').value.trim(),idss6:oldIt.idss6||'',eta:oldIt.eta||'',tglDatang:oldIt.tglDatang||'',synced:!!oldIt.synced,terima:oldIt.terima||0};
-    }).filter(function(it){ return it.barang; });
-    if(!x.items.length){ toast('Isi minimal 1 barang'); return; }
+    if(!items.length){ toast('Tambah minimal 1 barang'); return; }
+    x.items=items;
     if(isNew) x.no=rkbNextNo(list,x.tgl);
     var next=isNew?list.concat([x]):list.map(function(y){ return y.id===x.id?x:y; });
     var b=this; b.disabled=true;

@@ -23,7 +23,7 @@ export function pageSource() {
        '<link rel="preload" as="image" href="/img/ba-footer.jpg">\n', "", "preload");
   once('<link rel="stylesheet" href="/css/main.css">',
        `<style>${read("css/main.css")}</style>`, "css/main.css");
-  once('<link rel="stylesheet" href="/css/theme.css?v=20261221e">',
+  once('<link rel="stylesheet" href="/css/theme.css?v=20261221f">',
        `<style id="fc-theme">\n${read("css/theme.css")}</style>`, "css/theme.css");
   once('<script src="/js/theme.js?v=20261221c"></script>',
        `<script>\n${read("js/theme.js")}</script>`, "js/theme.js");
@@ -37,6 +37,6 @@ export function pageSource() {
     if (main.split(old).length - 1 !== 1) throw new Error(`page_source: ${f} in js/main.js`);
     main = main.replace(old, () => `${key}:"${dataUri(f, "image/jpeg")}"`);
   }
-  once('<script src="/js/main.js?v=20261221z7"></script>', `<script>${main}</script>`, "js/main.js");
+  once('<script src="/js/main.js?v=20261221z8"></script>', `<script>${main}</script>`, "js/main.js");
   return s;
 }

@@ -1853,7 +1853,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -4554,7 +4554,6 @@ function pgRkb(){
   $('#rkbQ').oninput=function(){ F.rkbQ=this.value; pgRkb(); var i=$('#rkbQ'); i.focus(); i.setSelectionRange(i.value.length,i.value.length); };
   $('#rkbSt').onchange=function(){ F.rkbSt=this.value; pgRkb(); };
   $('#rkbNew').onclick=function(){ rkbForm(null); };
-  $('#rkbSet').onclick=function(){ rkbEmailSetting(); };
   runC('apiRkb',S.token).then(function(list){
     F.rkb=list||[];
     var rows=F.rkb.filter(function(x){ return (x.tgl||'').slice(0,7)===m; })
@@ -4582,6 +4581,18 @@ function pgRkb(){
       '</tbody></table></div></div>';
     body.querySelectorAll('[data-rkb-row]').forEach(function(r){ r.onclick=function(){
       rkbDetail(F.rkb.filter(function(x){return x.id===r.dataset.rkbRow;})[0]); }; });
+  }).catch(fail);
+}
+function pgRkbEmail(){
+  var el=$('#page'); if(!el) return;
+  el.innerHTML='<div class="page-h"><h2>Email RKB</h2></div><div id="rkEmailBody"><div class="empty">Memuat…</div></div>';
+  runC('apiRkbEmail',S.token).then(function(v){
+    $('#rkEmailBody').innerHTML='<div class="card"><div class="tf">'+fldH('rkTo','To',v.to||'')+fldH('rkCc','CC',v.cc||'')+
+      '<p style="color:var(--muted);margin:0">Bisa lebih dari satu alamat, pisahkan dengan koma.</p>'+
+      '<div><button class="btn" id="rkSetSave">Save</button></div></div></div>';
+    $('#rkSetSave').onclick=function(){
+      run('apiRkbEmailSave',S.token,{to:$('#rkTo').value.trim(),cc:$('#rkCc').value.trim()})
+        .then(function(){ toast('Setting email tersimpan'); }).catch(fail); };
   }).catch(fail);
 }
 function rkbEmailSetting(){

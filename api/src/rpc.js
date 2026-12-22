@@ -130,6 +130,8 @@ const H = {
   async apiFuelDelete([t, table, id]) { await api("DELETE", `/api/fuel/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, t); return true; },
   async apiFuelTera([t, code]) { return api("GET", `/api/fuel/tera/${encodeURIComponent(code)}`, t); },
   async apiFuelRefresh() { return true; },
+  async apiGrSapSave([t, recs]) { return api("POST", "/api/fuel/gr-sap", t, recs); },
+  async apiGrSapList([t, from, to]) { return api("GET", `/api/fuel/gr-sap${qs({ from, to })}`, t); },
   async apiMonitoringPo([t]) { return api("GET", "/api/fuel/monitoring-po", t); },
   async apiMonitoringPoDetail([t, noPo]) { return api("GET", `/api/fuel/monitoring-po/${encodeURIComponent(noPo)}`, t); },
   async apiJalurLast([t, jalur, tanggal, shift, exclude]) { return api("GET", `/api/fuel/jalur-last${qs({ jalur, tanggal, shift, exclude })}`, t); },

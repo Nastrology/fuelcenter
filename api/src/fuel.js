@@ -228,6 +228,14 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
   return { saved, summary };
 }
 
+let grReady = null;
+function ensureGrSap(pool) {
+  if (!grReady) grReady = pool.query(`CREATE TABLE IF NOT EXISTS gr_sap (
+    md text NOT NULL, item text NOT NULL DEFAULT '1', tanggal date, no_po text, storage text,
+    qty numeric, amount numeric, movement text, material text, teks text,
+    PRIMARY KEY (md, item))`).catch((e) => { grReady = null; throw e; });
+  return grReady;
+}
 let poColsReady = null;
 function ensurePoCols(pool) {
   if (!poColsReady) poColsReady = pool.query(`ALTER TABLE purchase_orders
@@ -270,6 +278,36 @@ export function fuelRouter({ pool, auth, wrap }) {
     res.json({ storages: sto, maintank: mt.map((x) => x.kode), jalur: jl, po, lokasi: lok.map((x) => x.lokasi) });
   }));
 
+  r.post("/gr-sap", auth(), wrap(async (req, res) => {
+    if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
+    await ensureGrSap(pool);
+    const recs = Array.isArray(req.body) ? req.body : [req.body];
+    if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
+    let saved = 0;
+    for (const x of recs) {
+      const md = String(x.md || "").trim(), item = String(x.item || "1").trim() || "1";
+      if (!md) continue;
+      await pool.query(`INSERT INTO gr_sap (md,item,tanggal,no_po,storage,qty,amount,movement,material,teks)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        ON CONFLICT (md,item) DO UPDATE SET tanggal=EXCLUDED.tanggal,no_po=EXCLUDED.no_po,storage=EXCLUDED.storage,
+        qty=EXCLUDED.qty,amount=EXCLUDED.amount,movement=EXCLUDED.movement,material=EXCLUDED.material,teks=EXCLUDED.teks`,
+        [md, item, isDate(x.tanggal) ? x.tanggal : null, String(x.no_po || "").trim() || null,
+         String(x.storage || "").trim() || null, toNum(x.qty), toNum(x.amount),
+         String(x.movement || "").trim() || null, String(x.material || "").trim() || null, String(x.teks || "").trim() || null]);
+      saved++;
+    }
+    res.json({ saved });
+  }));
+  r.get("/gr-sap", auth(), wrap(async (req, res) => {
+    await ensureGrSap(pool);
+    const { from, to } = req.query, w = [], p = [];
+    if (from && isDate(from)) { p.push(from); w.push(`tanggal >= $${p.length}`); }
+    if (to && isDate(to)) { p.push(to); w.push(`tanggal <= $${p.length}`); }
+    const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,no_po,storage,
+      qty::float AS qty,amount::float AS amount,movement,material,teks FROM gr_sap
+      ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md`, p);
+    res.json({ rows });
+  }));
   r.get("/monitoring-po", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     await ensurePoCols(pool);

@@ -5113,23 +5113,52 @@ function moExport(m){
   Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',a,b),runC('apiFuelList',S.token,'TRANSFER',a,b),runC('apiRkb',S.token).catch(function(){return [];})])
   .then(function(x){
     var pen=x[0]||[], trf=x[1]||[], rkb=(x[2]&&x[2].rows)||x[2]||[];
-    var wb=XLSX.utils.book_new();
-    var add=function(name,aoa){ var ws=XLSX.utils.aoa_to_sheet(aoa); XLSX.utils.book_append_sheet(wb,ws,name); };
-    add('Penerimaan',[['Tanggal','Shift','Supplier/Transportir','No Polisi','No Dokumen','No PO','Jalur','Storage','Qty flow (L)','Deviasi Actual (L)','Deviasi DO (L)']].concat(
-      pen.map(function(r){ var c=recvCalc(r); return [r.TANGGAL,r.SHIFT,r.SUP||r.TRANSPORTIR||'',r.NOPOL||'',r.NO_DOKUMEN||'',r.NO_PO||'',r.JALUR?jalurN(r.JALUR):'',r.STORAGE||'',r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0),r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):(c.devAct==null?'':Math.round(c.devAct)),r.DEV_DO!==''&&r.DEV_DO!=null?Number(r.DEV_DO):(c.devDo==null?'':Math.round(c.devDo))]; })));
-    add('Transfer',[['Tanggal','Shift','Pengisian','Dari','Ke','Jalur','Start flow','End flow','Qty (L)','Deviasi (L)','Keterangan','Input oleh']].concat(
-      trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
-        return [r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.JALUR?jalurN(r.JALUR):'',r.START_FLOW,r.END_FLOW,q,d===''?'':Math.round(d),r.KETERANGAN||'',r.UPDATED_BY||r.CREATED_BY||'']; })));
-    add('Deviasi',[['Jenis','Tanggal','Keterangan','Qty (L)','Deviasi (L)','%']].concat(
-      pen.map(function(r){ var c=recvCalc(r), q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0), d=r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):c.devAct;
-        return ['Penerimaan',r.TANGGAL,(r.SUP||r.TRANSPORTIR||'')+' '+(r.NOPOL||''),q,d==null?'':Math.round(d),q&&d!=null?+(d/q*100).toFixed(2):'']; })
-      .concat(trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
-        return ['Transfer',r.TANGGAL,r.DARI+' ke '+r.KE,q,d===''?'':Math.round(d),q&&d!==''?+(d/q*100).toFixed(2):'']; }))));
     var rkRows=[];
     (Array.isArray(rkb)?rkb:[]).filter(function(y){return (y.tgl||'').slice(0,7)===m;}).forEach(function(y){
       (y.items||[]).forEach(function(it){ rkRows.push([y.tgl,rkbNo(y),y.pengaju||'',y.gl||'',y.approval||'',it.barang||'',it.ukuran||'',it.qty||'',it.satuan||'',it.idss6||'',it.eta||'',it.terima||0]); }); });
-    add('RKB',[['Tanggal','No RKB','Pengaju','GL','Approval','Nama barang','Ukuran','Qty','Satuan','ID SS6','ETA','Qty diterima']].concat(rkRows));
-    XLSX.writeFile(wb,'FuelCenter-'+m+'.xlsx'); loading(false); toast('Export: FuelCenter-'+m+'.xlsx');
+    var sheets=[
+      {name:'Penerimaan',title:'LAPORAN PENERIMAAN SOLAR',head:['Tanggal','Shift','Supplier/Transportir','No Polisi','No Dokumen','No PO','Jalur','Storage','Qty flow (L)','Deviasi Actual (L)','Deviasi DO (L)'],num:[8,9,10],rows:pen.map(function(r){ var c=recvCalc(r); return [r.TANGGAL,r.SHIFT,r.SUP||r.TRANSPORTIR||'',r.NOPOL||'',r.NO_DOKUMEN||'',r.NO_PO||'',r.JALUR?jalurN(r.JALUR):'',r.STORAGE||'',r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0),r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):(c.devAct==null?'':Math.round(c.devAct)),r.DEV_DO!==''&&r.DEV_DO!=null?Number(r.DEV_DO):(c.devDo==null?'':Math.round(c.devDo))]; })},
+      {name:'Transfer',title:'LAPORAN TRANSFER STOCK',head:['Tanggal','Shift','Pengisian','Dari','Ke','Jalur','Start flow','End flow','Qty (L)','Deviasi (L)','Keterangan','Input oleh'],num:[6,7,8,9],rows:trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
+        return [r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.JALUR?jalurN(r.JALUR):'',r.START_FLOW,r.END_FLOW,q,d===''?'':Math.round(d),r.KETERANGAN||'',r.UPDATED_BY||r.CREATED_BY||'']; })},
+      {name:'Deviasi',title:'LAPORAN DEVIASI',head:['Jenis','Tanggal','Keterangan','Qty (L)','Deviasi (L)','%'],num:[3,4],pct:[5],rows:pen.map(function(r){ var c=recvCalc(r), q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0), d=r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):c.devAct;
+        return ['Penerimaan',r.TANGGAL,(r.SUP||r.TRANSPORTIR||'')+' '+(r.NOPOL||''),q,d==null?'':Math.round(d),q&&d!=null?+(d/q*100).toFixed(2):'']; })
+      .concat(trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
+        return ['Transfer',r.TANGGAL,r.DARI+' ke '+r.KE,q,d===''?'':Math.round(d),q&&d!==''?+(d/q*100).toFixed(2):'']; }))},
+      {name:'RKB',title:'LAPORAN RKB FUEL',head:['Tanggal','No RKB','Pengaju','GL','Approval','Nama barang','Ukuran','Qty','Satuan','ID SS6','ETA','Qty diterima'],num:[7,11],rows:rkRows}
+    ];
+    var xe=function(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+    var cell=function(v,style){ var n=typeof v==='number'&&isFinite(v);
+      return '<Cell'+(style?' ss:StyleID="'+style+'"':'')+'><Data ss:Type="'+(n?'Number':'String')+'">'+xe(n?v:(v==null?'':v))+'</Data></Cell>'; };
+    var xml='<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
+      +'<Styles>'
+      +'<Style ss:ID="title"><Font ss:Bold="1" ss:Size="14" ss:Color="#1E3A5F"/><Alignment ss:Vertical="Center"/></Style>'
+      +'<Style ss:ID="sub"><Font ss:Size="10" ss:Color="#475569"/></Style>'
+      +'<Style ss:ID="head"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A5F" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style>'
+      +'<Style ss:ID="txt"><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/></Borders></Style>'
+      +'<Style ss:ID="num" ss:Parent="txt"><NumberFormat ss:Format="#,##0"/><Alignment ss:Horizontal="Right"/></Style>'
+      +'<Style ss:ID="pct" ss:Parent="txt"><NumberFormat ss:Format="0.00"/><Alignment ss:Horizontal="Right"/></Style>'
+      +'<Style ss:ID="tot"><Font ss:Bold="1"/><Interior ss:Color="#E2E8F0" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style>'
+      +'<Style ss:ID="totnum" ss:Parent="tot"><NumberFormat ss:Format="#,##0"/><Alignment ss:Horizontal="Right"/></Style>'
+      +'</Styles>';
+    sheets.forEach(function(sh){
+      var w=sh.head.map(function(h,i){ var mx=h.length; sh.rows.forEach(function(r){ mx=Math.max(mx,String(r[i]==null?'':r[i]).length); }); return Math.min(42,Math.max(11,mx+2)); });
+      xml+='<Worksheet ss:Name="'+xe(sh.name)+'"><Table>'
+        +w.map(function(x){ return '<Column ss:Width="'+(x*7)+'"/>'; }).join('')
+        +'<Row ss:Height="22"><Cell ss:MergeAcross="'+(sh.head.length-1)+'" ss:StyleID="title"><Data ss:Type="String">'+xe(sh.title)+'</Data></Cell></Row>'
+        +'<Row><Cell ss:MergeAcross="'+(sh.head.length-1)+'" ss:StyleID="sub"><Data ss:Type="String">PT Putra Perkasa Abadi · Site Borneo Indo Bara · Periode '+xe(monthName(m))+' · '+sh.rows.length+' baris</Data></Cell></Row>'
+        +'<Row/>'
+        +'<Row ss:Height="30">'+sh.head.map(function(h){ return cell(h,'head'); }).join('')+'</Row>'
+        +sh.rows.map(function(r){ return '<Row>'+r.map(function(v,i){ return cell(v,(sh.pct||[]).indexOf(i)>=0?'pct':sh.num.indexOf(i)>=0?'num':'txt'); }).join('')+'</Row>'; }).join('');
+      var tot=sh.head.map(function(h,i){ if(sh.num.indexOf(i)<0) return i===0?'TOTAL ('+sh.rows.length+')':'';
+        return sh.rows.reduce(function(s,r){ return s+(typeof r[i]==='number'?r[i]:0); },0); });
+      xml+='<Row>'+tot.map(function(v,i){ return cell(v,typeof v==='number'?'totnum':'tot'); }).join('')+'</Row>'
+        +'</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>4</SplitHorizontal><TopRowBottomPane>4</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>';
+    });
+    xml+='</Workbook>';
+    var blob=new Blob(['\ufeff'+xml],{type:'application/vnd.ms-excel'}), u=URL.createObjectURL(blob), aEl=document.createElement('a');
+    aEl.href=u; aEl.download='FuelCenter-'+m+'.xls'; document.body.appendChild(aEl); aEl.click(); aEl.remove();
+    setTimeout(function(){ URL.revokeObjectURL(u); },2000);
+    loading(false); toast('Export: FuelCenter-'+m+'.xls');
   }).catch(function(e){ loading(false); fail(e); });
 }
 

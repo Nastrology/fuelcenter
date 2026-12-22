@@ -625,10 +625,14 @@ var UPF=[
     return {saved:(res.baru||0)+(res.diperbarui||0), errors:errors, warnings:warnings}; }); }},
  {id:'MPO',ic:'PO',t:'MASTER PO',d:'PO \u2192 supplier + Text Solar (B50/B0)',table:'PO',cols:['No. PO','Supplier','Text Solar'],
   note:['Wajib: No. PO, Supplier','Supplier boleh nama lengkap dari SAP, contoh: 1000000104 PERTAMINA PATRA NIAGA','Supplier dibaca jadi kode: PERTAMINA PATRA NIAGA = PPN, SINARALAM DUTAPERDANA II = SADP, PETRO PERKASA INDONESIA = PPI','Text Solar contoh: SOLAR B50 (PPN) atau SOLAR B0 (PPN)','No. PO yang sudah ada di-update, bukan dobel','Text Solar kosong = Text Solar lama dipertahankan'],
-  build:function(R){ return [{t:'PO',rows:R.map(function(r){ var o={NO_PO:String(r.NO_PO==null?'':r.NO_PO).trim().replace(/\.0$/,''),SUPPLIER:poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)};
-      var ts=String(r.TEXT_SOLAR==null?'':r.TEXT_SOLAR).trim(); if(ts) o.KETERANGAN=ts; return o; })}]; },
+  build:function(R){ return [{t:'PO',rows:R.filter(function(r){ return String(r.DELETION||'').trim().toUpperCase()!=='L'; }).map(function(r){ var o={NO_PO:String(r.NO_PO==null?'':r.NO_PO).trim().replace(/\.0$/,''),SUPPLIER:poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)};
+      var ts=String(r.TEXT_SOLAR==null?'':r.TEXT_SOLAR).trim(); if(ts) o.KETERANGAN=ts;
+      if(r.TANGGAL_PO) o.TANGGAL_PO=r.TANGGAL_PO; if(r.MATERIAL) o.MATERIAL=r.MATERIAL;
+      if(r.QTY_PO!==''&&r.QTY_PO!=null) o.QTY_PO=r.QTY_PO; if(r.SISA_PO!==''&&r.SISA_PO!=null) o.SISA_PO=r.SISA_PO;
+      o.DELETION=String(r.DELETION||'').trim().toUpperCase(); return o; })}]; },
   validate:function(R){ for(var i=0;i<R.length;i++){ var r=R[i], n=i+2;
       if(!String(r.NO_PO==null?'':r.NO_PO).trim()) return 'Baris '+n+': No. PO wajib diisi';
+      if(String(r.DELETION||'').trim().toUpperCase()==='L') continue;
       if(!poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)) return 'Baris '+n+': Supplier tidak dikenal (PPN / SADP / PPI)';
     } return ''; }},
  // Kartu MASTER UNIT: tidak ikut bindFuelUpload (baca file + dry-run 2 langkah, lihat bindMasterUpload).
@@ -653,7 +657,13 @@ function bindFuelUpload(){
       var fr=new FileReader(); fr.onload=function(e){ try{
         var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
         var sn=wb.SheetNames.filter(function(n){return fuNormKey(n)!=='PETUNJUK';})[0]; if(!sn) throw new Error('Sheet data tidak ada');
-        var R=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:'',raw:true}).map(function(r){ var o={}; Object.keys(r).forEach(function(k){ var nk=fuNormKey(k); if(nk&&!/^__EMPTY/.test(nk)) o[nk]=typeof r[k]==='string'?r[k].trim():r[k]; });
+        var R=null;
+        if(d.id==='MPO'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
+          var sap=A.filter(function(a){ return /^\d{6,}$/.test(String(a[2]==null?'':a[2]).trim().replace(/\.0$/,''))&&upIsNum(a[10]); });
+          if(sap.length) R=sap.map(function(a){ return {NO_PO:String(a[2]).trim().replace(/\.0$/,''),DELETION:String(a[4]==null?'':a[4]).trim(),
+            TANGGAL_PO:fuDateKey(a[6]),SUPPLIER:String(a[7]==null?'':a[7]).trim(),MATERIAL:String(a[9]==null?'':a[9]).trim(),
+            TEXT_SOLAR:String(a[9]==null?'':a[9]).trim(),QTY_PO:a[10],SISA_PO:a[14]}; }); }
+        if(!R) R=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:'',raw:true}).map(function(r){ var o={}; Object.keys(r).forEach(function(k){ var nk=fuNormKey(k); if(nk&&!/^__EMPTY/.test(nk)) o[nk]=typeof r[k]==='string'?r[k].trim():r[k]; });
             if('TANGGAL' in o) o.TANGGAL=fuDateKey(o.TANGGAL); ['JAM_START','JAM_STOP'].forEach(function(k){ if(k in o) o[k]=fuJam(o[k]); }); return o; })
           .filter(function(r){ return Object.keys(r).some(function(k){return r[k]!=='';}); });
         if(!R.length) throw new Error('File kosong');
@@ -1854,7 +1864,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -5113,52 +5123,16 @@ function moExport(m){
   Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',a,b),runC('apiFuelList',S.token,'TRANSFER',a,b),runC('apiRkb',S.token).catch(function(){return [];})])
   .then(function(x){
     var pen=x[0]||[], trf=x[1]||[], rkb=(x[2]&&x[2].rows)||x[2]||[];
-    var rkRows=[];
-    (Array.isArray(rkb)?rkb:[]).filter(function(y){return (y.tgl||'').slice(0,7)===m;}).forEach(function(y){
-      (y.items||[]).forEach(function(it){ rkRows.push([y.tgl,rkbNo(y),y.pengaju||'',y.gl||'',y.approval||'',it.barang||'',it.ukuran||'',it.qty||'',it.satuan||'',it.idss6||'',it.eta||'',it.terima||0]); }); });
-    var sheets=[
-      {name:'Penerimaan',title:'LAPORAN PENERIMAAN SOLAR',head:['Tanggal','Shift','Supplier/Transportir','No Polisi','No Dokumen','No PO','Jalur','Storage','Qty flow (L)','Deviasi Actual (L)','Deviasi DO (L)'],num:[8,9,10],rows:pen.map(function(r){ var c=recvCalc(r); return [r.TANGGAL,r.SHIFT,r.SUP||r.TRANSPORTIR||'',r.NOPOL||'',r.NO_DOKUMEN||'',r.NO_PO||'',r.JALUR?jalurN(r.JALUR):'',r.STORAGE||'',r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0),r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):(c.devAct==null?'':Math.round(c.devAct)),r.DEV_DO!==''&&r.DEV_DO!=null?Number(r.DEV_DO):(c.devDo==null?'':Math.round(c.devDo))]; })},
-      {name:'Transfer',title:'LAPORAN TRANSFER STOCK',head:['Tanggal','Shift','Pengisian','Dari','Ke','Jalur','Start flow','End flow','Qty (L)','Deviasi (L)','Keterangan','Input oleh'],num:[6,7,8,9],rows:trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
-        return [r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.JALUR?jalurN(r.JALUR):'',r.START_FLOW,r.END_FLOW,q,d===''?'':Math.round(d),r.KETERANGAN||'',r.UPDATED_BY||r.CREATED_BY||'']; })},
-      {name:'Deviasi',title:'LAPORAN DEVIASI',head:['Jenis','Tanggal','Keterangan','Qty (L)','Deviasi (L)','%'],num:[3,4],pct:[5],rows:pen.map(function(r){ var c=recvCalc(r), q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0), d=r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):c.devAct;
-        return ['Penerimaan',r.TANGGAL,(r.SUP||r.TRANSPORTIR||'')+' '+(r.NOPOL||''),q,d==null?'':Math.round(d),q&&d!=null?+(d/q*100).toFixed(2):'']; })
-      .concat(trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
-        return ['Transfer',r.TANGGAL,r.DARI+' ke '+r.KE,q,d===''?'':Math.round(d),q&&d!==''?+(d/q*100).toFixed(2):'']; }))},
-      {name:'RKB',title:'LAPORAN RKB FUEL',head:['Tanggal','No RKB','Pengaju','GL','Approval','Nama barang','Ukuran','Qty','Satuan','ID SS6','ETA','Qty diterima'],num:[7,11],rows:rkRows}
-    ];
-    var xe=function(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
-    var cell=function(v,style){ var n=typeof v==='number'&&isFinite(v);
-      return '<Cell'+(style?' ss:StyleID="'+style+'"':'')+'><Data ss:Type="'+(n?'Number':'String')+'">'+xe(n?v:(v==null?'':v))+'</Data></Cell>'; };
-    var xml='<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
-      +'<Styles>'
-      +'<Style ss:ID="title"><Font ss:Bold="1" ss:Size="14" ss:Color="#1E3A5F"/><Alignment ss:Vertical="Center"/></Style>'
-      +'<Style ss:ID="sub"><Font ss:Size="10" ss:Color="#475569"/></Style>'
-      +'<Style ss:ID="head"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A5F" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style>'
-      +'<Style ss:ID="txt"><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/></Borders></Style>'
-      +'<Style ss:ID="num" ss:Parent="txt"><NumberFormat ss:Format="#,##0"/><Alignment ss:Horizontal="Right"/></Style>'
-      +'<Style ss:ID="pct" ss:Parent="txt"><NumberFormat ss:Format="0.00"/><Alignment ss:Horizontal="Right"/></Style>'
-      +'<Style ss:ID="tot"><Font ss:Bold="1"/><Interior ss:Color="#E2E8F0" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style>'
-      +'<Style ss:ID="totnum" ss:Parent="tot"><NumberFormat ss:Format="#,##0"/><Alignment ss:Horizontal="Right"/></Style>'
-      +'</Styles>';
-    sheets.forEach(function(sh){
-      var w=sh.head.map(function(h,i){ var mx=h.length; sh.rows.forEach(function(r){ mx=Math.max(mx,String(r[i]==null?'':r[i]).length); }); return Math.min(42,Math.max(11,mx+2)); });
-      xml+='<Worksheet ss:Name="'+xe(sh.name)+'"><Table>'
-        +w.map(function(x){ return '<Column ss:Width="'+(x*7)+'"/>'; }).join('')
-        +'<Row ss:Height="22"><Cell ss:MergeAcross="'+(sh.head.length-1)+'" ss:StyleID="title"><Data ss:Type="String">'+xe(sh.title)+'</Data></Cell></Row>'
-        +'<Row><Cell ss:MergeAcross="'+(sh.head.length-1)+'" ss:StyleID="sub"><Data ss:Type="String">PT Putra Perkasa Abadi · Site Borneo Indo Bara · Periode '+xe(monthName(m))+' · '+sh.rows.length+' baris</Data></Cell></Row>'
-        +'<Row/>'
-        +'<Row ss:Height="30">'+sh.head.map(function(h){ return cell(h,'head'); }).join('')+'</Row>'
-        +sh.rows.map(function(r){ return '<Row>'+r.map(function(v,i){ return cell(v,(sh.pct||[]).indexOf(i)>=0?'pct':sh.num.indexOf(i)>=0?'num':'txt'); }).join('')+'</Row>'; }).join('');
-      var tot=sh.head.map(function(h,i){ if(sh.num.indexOf(i)<0) return i===0?'TOTAL ('+sh.rows.length+')':'';
-        return sh.rows.reduce(function(s,r){ return s+(typeof r[i]==='number'?r[i]:0); },0); });
-      xml+='<Row>'+tot.map(function(v,i){ return cell(v,typeof v==='number'?'totnum':'tot'); }).join('')+'</Row>'
-        +'</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>4</SplitHorizontal><TopRowBottomPane>4</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>';
-    });
-    xml+='</Workbook>';
-    var blob=new Blob(['\ufeff'+xml],{type:'application/vnd.ms-excel'}), u=URL.createObjectURL(blob), aEl=document.createElement('a');
-    aEl.href=u; aEl.download='FuelCenter-'+m+'.xls'; document.body.appendChild(aEl); aEl.click(); aEl.remove();
-    setTimeout(function(){ URL.revokeObjectURL(u); },2000);
-    loading(false); toast('Export: FuelCenter-'+m+'.xls');
+    var wb=XLSX.utils.book_new();
+    var add=function(name,rows){ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{Keterangan:'Tidak ada data'}]),name); };
+    add('Penerimaan',pen.map(function(r){ return {Tanggal:r.TANGGAL,Shift:r.SHIFT,Transportir:r.TRANSPORTIR||'',NoPolisi:r.NOPOL||'',NoDokumen:r.NO_DOKUMEN||'',NoPO:r.NO_PO||'',Jalur:r.JALUR||'',Storage:r.STORAGE||'',QtyFlow:r.QTY_FLOW}; }));
+    add('Transfer',trf.map(function(r){ return {Tanggal:r.TANGGAL,Shift:r.SHIFT,Pengisian:r.PENGISIAN,Dari:r.DARI,Ke:r.KE,Jalur:r.JALUR||'',StartFlow:r.START_FLOW,EndFlow:r.END_FLOW,Qty:(r.END_FLOW||0)-(r.START_FLOW||0)}; }));
+    add('Deviasi',pen.map(function(r){ return {Jenis:'Penerimaan',Tanggal:r.TANGGAL,QtyFlow:r.QTY_FLOW,DeviasiActual:r.DEV_ACT,DeviasiDO:r.DEV_DO}; }));
+    var rk=[]; (Array.isArray(rkb)?rkb:[]).filter(function(y){return (y.tgl||'').slice(0,7)===m;}).forEach(function(y){
+      (y.items||[]).forEach(function(it){ rk.push({Tanggal:y.tgl,NoRKB:rkbNo(y),Pengaju:y.pengaju||'',GL:y.gl||'',Barang:it.barang||'',Qty:it.qty||'',Satuan:it.satuan||''}); }); });
+    add('RKB',rk);
+    XLSX.writeFile(wb,'FuelCenter-'+m+'.xlsx');
+    loading(false); toast('Export: FuelCenter-'+m+'.xlsx');
   }).catch(function(e){ loading(false); fail(e); });
 }
 
@@ -5244,6 +5218,26 @@ function fuImportForm(keys,after){
     var st=resume; resume=[0,0]; if(jobs[st[0]]) delete jobs[st[0]].err; next(st[0],st[1]); };
 }
 
+
+function pgMonitoringPo(){
+  $('#page').innerHTML=pageH('Monitoring PO','','')+'<div class="card"><div class="tbl-wrap" id="mpoTbl"><div class="empty">Memuat…</div></div></div>';
+  runC('apiMonitoringPo',S.token).then(function(res){ if(S.page!=='fu-monpo') return; var rows=(res&&res.rows)||[];
+    $('#mpoTbl').innerHTML='<table class="dense"><thead><tr><th>No PO</th><th>Tanggal</th><th>Vendor</th><th>Material</th><th class="r">Qty PO</th><th class="r">Terpakai</th><th class="r">Sisa</th><th class="r">%</th></tr></thead><tbody>'+
+    (rows.map(function(r,i){ var q=fn(r.qty_po), sisa=fn(r.sisa), pakai=q-sisa;
+      return '<tr class="click" data-po="'+i+'"><td class="mono"><b>'+esc(r.no_po)+'</b></td><td>'+fdate(r.tanggal)+'</td><td>'+esc(r.supplier||'-')+'</td><td>'+esc(r.material||'-')+'</td><td class="r num">'+n0(q)+'</td><td class="r num">'+n0(pakai)+'</td><td class="r num"><b>'+n0(sisa)+'</b></td><td class="r num">'+(q?Math.round(pakai/q*100):0)+'%</td></tr>'; }).join('')
+      ||'<tr><td colspan="8" class="empty">Belum ada data. Upload Master PO format SAP di Upload Data.</td></tr>')+'</tbody></table>';
+    $('#mpoTbl').querySelectorAll('[data-po]').forEach(function(tr){ tr.onclick=function(){ var r=rows[+tr.dataset.po], q=fn(r.qty_po), sisa=fn(r.sisa);
+      modal('PO '+r.no_po,'<div class="tbl-wrap" id="mpoDet"><div class="empty">Memuat…</div></div>','<button class="btn ghost" data-close>Tutup</button>');
+      runC('apiMonitoringPoDetail',S.token,r.no_po).then(function(d){ var det=(d&&d.rows)||[], tot=det.reduce(function(a,x){return a+fn(x.qty_flow);},0);
+        var el=$('#mpoDet'); if(!el) return;
+        el.innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>No Lambung</th><th class="r">Qty Flow</th></tr></thead><tbody>'+
+        (det.map(function(x){ return '<tr><td>'+fdate(x.tanggal)+'</td><td class="c">'+esc(x.shift)+'</td><td>'+esc(x.transportir||'-')+'</td><td>'+esc(x.no_lambung||'-')+'</td><td class="r num">'+n0(x.qty_flow)+'</td></tr>'; }).join('')
+          ||'<tr><td colspan="5" class="empty">Belum ada penerimaan memakai PO ini.</td></tr>')+
+        '</tbody><tfoot><tr><td colspan="4"><b>Total penerimaan</b></td><td class="r num"><b>'+n0(tot)+'</b></td></tr>'+
+        '<tr><td colspan="4">Qty PO '+n0(q)+' · Terpakai '+n0(q-sisa)+' · Sisa '+n0(sisa)+'</td><td></td></tr></tfoot></table>';
+      }).catch(fail); }; });
+  }).catch(fail);
+}
 function pgFMasterAdm(){ if(!S.user||S.user.role!=='ADMIN'){ $('#page').innerHTML=pageH('Stock awal','','')+'<div class="empty">Khusus admin.</div>'; return; } pgFMaster(); }
 function pgFMaster(){
   $('#page').innerHTML=pageH('Stock awal','Stock pembuka per storage, daftar FT / FS, dan master PO ke supplier','')+

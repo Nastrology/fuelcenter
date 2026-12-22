@@ -34,7 +34,8 @@ const T = {
   STORAGE: { table: "storages", pk: "kode", key: ["kode"], req: ["kode", "jenis"], cols: {
     kode: "code", jenis: "code", keterangan: "text", aktif: "bool", urut: "int" } },
   PO: { table: "purchase_orders", pk: "no_po", key: ["no_po"], req: ["no_po", "supplier"], cols: {
-    no_po: "text", supplier: "code", keterangan: "text" } },
+    no_po: "text", supplier: "code", keterangan: "text", tanggal_po: "date", material: "text",
+    qty_po: "num", sisa_po: "num", deletion: "text" } },
 };
 
 /** Normalise + validate one record (same rules as fuClean_). Returns {col: value}. */
@@ -227,6 +228,15 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
   return { saved, summary };
 }
 
+let poColsReady = null;
+function ensurePoCols(pool) {
+  if (!poColsReady) poColsReady = pool.query(`ALTER TABLE purchase_orders
+    ADD COLUMN IF NOT EXISTS tanggal_po date, ADD COLUMN IF NOT EXISTS material text,
+    ADD COLUMN IF NOT EXISTS qty_po numeric, ADD COLUMN IF NOT EXISTS sisa_po numeric,
+    ADD COLUMN IF NOT EXISTS deletion text`).catch((e) => { poColsReady = null; throw e; });
+  return poColsReady;
+}
+
 export function fuelRouter({ pool, auth, wrap }) {
   const r = Router();
   r.use(receivingRouter({ pool, auth, wrap }));   // PENERIMAAN (must come before the generic /:table routes)
@@ -260,6 +270,24 @@ export function fuelRouter({ pool, auth, wrap }) {
     res.json({ storages: sto, maintank: mt.map((x) => x.kode), jalur: jl, po, lokasi: lok.map((x) => x.lokasi) });
   }));
 
+  r.get("/monitoring-po", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    await ensurePoCols(pool);
+    const { rows } = await pool.query(`SELECT no_po, to_char(tanggal_po,'YYYY-MM-DD') AS tanggal, supplier,
+      coalesce(material, keterangan) AS material, qty_po::float AS qty_po, sisa_po::float AS sisa
+      FROM purchase_orders WHERE qty_po IS NOT NULL AND coalesce(upper(deletion),'') <> 'L'
+      ORDER BY tanggal_po DESC NULLS LAST, no_po DESC`);
+    res.json({ rows });
+  }));
+  r.get("/monitoring-po/:noPo", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    await ensurePoCols(pool);
+    const { rows } = await pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir,
+      coalesce(t.no_lambung,'') AS no_lambung, r.qty_flow::float AS qty_flow
+      FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id
+      WHERE r.deleted_at IS NULL AND r.no_po = $1 ORDER BY r.tanggal DESC, r.shift DESC`, [req.params.noPo]);
+    res.json({ rows });
+  }));
   r.get("/:table", auth(), wrap(async (req, res) => {
     // PENERIMAAN/NONPO ditangani router khusus sebelum rute generik ini; tabel lain menu tersembunyi untuk RECEIVING.
     if (blockReceivingMode(req, res)) return;
@@ -282,6 +310,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     if (!modeAllows(req.user.mode, name, false)) return res.status(403).json({ error: `Mode ${req.user.mode} tidak boleh input ${name}.` });
     const recs = Array.isArray(req.body) ? req.body : [req.body];
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
+    if (name === "PO") await ensurePoCols(pool);
     const client = await pool.connect();
     try {
       await client.query("BEGIN");

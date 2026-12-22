@@ -2879,7 +2879,6 @@ function sndForm(si,i,d){
     '<div class="tf-sec"><div class="tf-lb">Sounding aktual</div><div class="tf-g4">'+fldH('sfS','Sounding (cm)',o.sounding,{num:1,ph:'0'})+fldH('sfT','Temp (°C)',o.temp!==undefined&&o.temp!==''?o.temp:(F.lastTemp||''),{num:1,ph:'31'})+fldH('sfQ','Qty aktual (L)',o.qty,{num:1,ph:'0'})+'<div class="tf-qty" id="sfDb"><small>Deviasi</small><b id="sfD">-</b></div></div></div>'+
     '<div class="tf-sec">'+fldH('sfK','Keterangan',o.ket,{ph:'opsional'})+'</div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="sfSave">Simpan</button>');
-  $('#modalRoot .modal').classList.add('m-sm');
   var c=function(){var q=num($('#sfQ').value); $('#sfD').innerHTML=q===''?'-':fdev(q-o.akhir); $('#sfDb').classList.toggle('bad',q!==''&&Math.round(q-o.akhir)!==0);}; $('#sfQ').addEventListener('input',c); c(); teraBind($('#sfS'),$('#sfQ'),x.kode,$('#sfT'),c);
   $('#sfSave').onclick=function(){ var rec={ID:o.id||'',TANGGAL:d,SHIFT:si+1,STORAGE:x.kode,SOUNDING:$('#sfS').value,TEMP:$('#sfT').value,QTY:$('#sfQ').value,KETERANGAN:$('#sfK').value}; F.lastTemp=rec.TEMP;
     loading(true,'Menyimpan sounding…'); run('apiFuelSave',S.token,'SOUNDING',[rec]).then(function(){loading(false);closeModal();toast('Sounding '+x.kode+' tersimpan');pgSnd();}).catch(fail); };

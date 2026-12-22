@@ -1516,3 +1516,6 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 @media(max-width:900px){.rk-form-grid{grid-template-columns:1fr!important}}
 
 .tf-t th:first-child,.tf-t td:first-child{width:130px;max-width:130px}
+
+.rv-row{cursor:pointer}.rv-row:hover td{background:rgba(37,99,235,.06)}
+.kv-t{width:100%;border-collapse:collapse}.kv-t td{padding:7px 10px;border-bottom:1px solid var(--line,#e5e7eb);vertical-align:top}.kv-t td:first-child{width:150px;color:var(--mut,#64748b);font-weight:600}

@@ -332,7 +332,7 @@ function pgDaily(){
   var zl='Tampilkan '+nZr+' hari tanpa data';
   return pageH('Presisi harian · '+monthName(S.data.month),'SS6 vs SAP per hari. Klik baris untuk rincian unit.',pMonthTool())+
    '<div class="card tc mv-c'+tcCls('pd')+'"><h3><span>Rekap harian</span><span class="tools">'+(nZr?'<button type="button" class="btn ghost sm" data-zr="'+zl+'" data-zr-hide="Sembunyikan hari tanpa data">'+zl+'</button>':'')+tcBtn('pd')+'</span></h3><div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Jumlah Transaksi</th><th>Jml Unit SS6</th><th>Jml Unit SAP</th><th>Total SS6</th><th>Total SAP</th><th>GAP</th><th>% SAP/SS6</th><th>Status</th><th>Incorrect Units</th><th>Status Inputan</th><th>Validasi Data</th></tr></thead><tbody>'+rows+
-   '</tbody><tfoot><tr><td>TOTAL</td><td class="r num">'+n0(T.trx)+'</td><td></td><td></td><td class="r num">'+n0(T.s)+'</td><td class="r num">'+n0(T.a)+'</td><td class="r">'+dev(T.s-T.a)+'</td><td class="c">'+pct(T.a,T.s)+'</td><td colspan="4"></td></tr></tfoot></table></div>'+
+   '</tbody><tfoot><tr><td>TOTAL</td><td class="r num">'+n0(T.trx)+'</td><td></td><td></td><td class="r num">'+n0(T.s)+'</td><td class="r num">'+n0(T.a)+'</td><td class="r">'+dev(T.s-T.a)+'</td><td class="c">'+pct(T.a,T.s)+'</td><td colspan="3"></td></tr></tfoot></table></div>'+
    '<div class="note">“ADA BELUM DI LIST” = ada liter yang belum masuk unit (cek Unit Bermasalah).'+(tk?' “Hari berjalan” = SAP hari ini belum lengkap.':'')+'</div></div>';
 }
 function openDay(k){
@@ -1899,14 +1899,14 @@ function pgRecv(){
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
   $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
-    uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
+    uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     FCdraftCard()+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
     '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Rekap SAP (GR)</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
-  $('#rvA').onchange=ch; $('#rvB').onchange=ch; var _jam=Number(new Intl.DateTimeFormat('en-GB',{hour:'numeric',hour12:false,timeZone:'Asia/Makassar'}).format(new Date())); $('#rvShift').value=(_jam>=6&&_jam<18)?'1':'2'; $('#rvShift').onchange=function(){ if(typeof FCflowEmbed==='function') FCflowEmbed(); };
+  $('#rvA').onchange=ch; $('#rvB').onchange=ch; $('#rvShift').value=F.recvShift||''; $('#rvShift').onchange=function(){ F.recvShift=this.value; if(F.recvDraw) F.recvDraw(); if(typeof FCflowEmbed==='function') FCflowEmbed(); };
   if($('#rvSnd')) $('#rvSnd').onclick=FCsoundingModal; if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
   $('#rvAdd').onclick=function(){ if(field) FCrecvNew(); else recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
   if($('#rvSap')) $('#rvSap').onclick=recvSapXls;
@@ -1914,7 +1914,7 @@ function pgRecv(){
   var draw=function(){
     var q=(F.recvQ||'').trim().toUpperCase(), fv=recvF();
     recvFSel(F.recvRows||[]);
-    var rows=(F.recvRows||[]).filter(function(r){return (!q||[r.TRANSPORTIR,r.DRIVER,r.NO_LAMBUNG,r.NOPOL,r.NO_DOKUMEN,r.NO_PO,r.JALUR,r.STORAGE,r.KETERANGAN].join(' ').toUpperCase().indexOf(q)>=0)&&recvFHit(r,fv);});
+    var sh=F.recvShift||''; var rows=(F.recvRows||[]).filter(function(r){return (!sh||String(r.SHIFT)===sh)&&(!q||[r.TRANSPORTIR,r.DRIVER,r.NO_LAMBUNG,r.NOPOL,r.NO_DOKUMEN,r.NO_PO,r.JALUR,r.STORAGE,r.KETERANGAN].join(' ').toUpperCase().indexOf(q)>=0)&&recvFHit(r,fv);});
     F.recvView=rows; var T={k:0,f:0,a:0,d:0,red:0}, V={}; rows.forEach(function(r){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty; var vk=r.TRANSPORTIR||'-'; if(!V[vk])V[vk]={q:0,n:0,d:0}; V[vk].q+=Number(qf)||0; V[vk].n++; V[vk].d+=Number(r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct)||0; });
     var h=rows.map(function(r,i){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?r.DEV_DO:c.devDo,
         lp=r.LOST_PCT!==''&&r.LOST_PCT!=null?r.LOST_PCT:c.lost, dp=r.DEV_DO_PCT!==''&&r.DEV_DO_PCT!=null?r.DEV_DO_PCT:c.devDoP, vt=r.VOL_TERA!==''&&r.VOL_TERA!=null?r.VOL_TERA:c.vol, B=bTxt(c);
@@ -1922,15 +1922,15 @@ function pgRecv(){
       var qn=Number(qf)||0;   // same rule as Dashboard Penerimaan "Ritase > 0,30%" (merahActual): |dev. actual / qty flow| over 0,30%
       if(qn&&da!==''&&da!=null&&Math.abs(da/qn)>DEV_LIM) T.red++;
       var pc=function(x){ return x===''||x==null?'-':'<span class="'+(Math.abs(x)>FAME.dev?'neg':'')+'">'+fpct(x)+'</span>'; };
-      return '<tr><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+r.SHIFT+'</td><td>'+esc(r.TRANSPORTIR)+'</td><td>'+esc(r.DRIVER)+'</td><td class="mono">'+esc(r.NO_LAMBUNG)+'</td><td class="mono">'+esc(r.NOPOL)+'</td><td class="mono">'+esc(r.NO_DOKUMEN)+'</td><td class="mono">'+esc(r.NO_PO)+'</td>'+
+      return '<tr class="rv-row" data-rv="'+i+'" title="Klik untuk detail"><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+r.SHIFT+'</td><td>'+esc(r.TRANSPORTIR)+'</td><td>'+esc(r.DRIVER)+'</td><td class="mono">'+esc(r.NO_LAMBUNG)+'</td><td class="mono">'+esc(r.NOPOL)+'</td><td class="mono">'+esc(r.NO_DOKUMEN)+'</td><td class="mono">'+esc(r.NO_PO)+'</td>'+
         '<td class="r num">'+fn0(r.KAPASITAS)+'</td><td class="r num">'+v(r.T2_DEPAN,1)+' / '+v(r.T2_BELAKANG,1)+'</td><td class="r num">'+v(r.TERA_DEPAN,1)+' / '+v(r.TERA_BELAKANG,1)+'</td><td class="r num">'+v(r.SELISIH!==''?r.SELISIH:c.sel,1)+'</td>'+
         '<td class="c">'+esc(r.VISUAL||'-')+'</td><td class="r num">'+v(r.DENSITY,4)+'</td><td class="r num">'+v(r.TEMP,1)+'</td><td class="c"><span class="chip '+(B.c||'mute')+'" title="'+esc(B.s)+(c.d15?' · D15 '+c.d15.toFixed(1):'')+'">'+B.t+'</span></td>'+
         '<td class="c">'+esc(r.JALUR||'-')+'</td><td class="c"><b>'+esc(r.STORAGE)+'</b></td><td class="c mono">'+esc(r.JAM_START||'-')+'–'+esc(r.JAM_STOP||'-')+'</td>'+
         '<td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+fn0(qf)+'</b></td><td class="r num">'+fn0(vt==null?'':Math.round(vt))+'</td>'+
         '<td class="r">'+fdev(da==null?'':Math.round(da))+'</td><td class="c">'+pc(lp)+'</td><td class="r">'+fdev(dd==null?'':dd)+'</td><td class="c">'+pc(dp)+'</td>'+
-        '<td>'+(r.APPROVAL_GL?'<span class="chip warn" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'<span class="mu">-</span>')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td><td class="c nowrap">'+(recvStaff()?'<button class="btn ghost sm" data-b="'+i+'" title="Bukti penerimaan / BA">Bukti</button> <button class="btn ghost sm" data-f="'+i+'">Foto</button> <button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button>':'')+'</td></tr>';}).join('');
-    $('#rvTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>Driver</th><th>No lambung</th><th>No polisi</th><th>No dokumen</th><th>No PO</th><th>Kapasitas</th><th>T2 D / B</th><th>Tera site D / B</th><th>Selisih (cm)</th><th>Visual</th><th>Density</th><th>Temp</th><th>Blend</th><th>Jalur</th><th>Tandon</th><th>Jam</th><th>Flow awal</th><th>Flow akhir</th><th>Qty flow</th><th>Vol. tera</th><th>Dev. actual</th><th>Lost %</th><th>Dev. DO</th><th>Dev. DO %</th><th>Approval GL</th><th>Keterangan</th><th>Input oleh</th><th></th></tr></thead><tbody>'+
-      (h||'<tr><td colspan="31" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
+        '<td>'+(r.APPROVAL_GL?'<span class="chip warn" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'<span class="mu">-</span>')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td></tr>';}).join('');
+    $('#rvTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>Driver</th><th>No lambung</th><th>No polisi</th><th>No dokumen</th><th>No PO</th><th>Kapasitas</th><th>T2 D / B</th><th>Tera site D / B</th><th>Selisih (cm)</th><th>Visual</th><th>Density</th><th>Temp</th><th>Blend</th><th>Jalur</th><th>Tandon</th><th>Jam</th><th>Flow awal</th><th>Flow akhir</th><th>Qty flow</th><th>Vol. tera</th><th>Dev. actual</th><th>Lost %</th><th>Dev. DO</th><th>Dev. DO %</th><th>Approval GL</th><th>Keterangan</th><th>Input oleh</th></tr></thead><tbody>'+
+      (h||'<tr><td colspan="30" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
     tcOpt($('#rvTbl table'),[3,4,5,7,8,9,10,11,12,13,14,18,19,20,25,26,28,29]);
     var avg=T.f?T.a/T.f:null;   // the table's total Lost %
     var vnd=['PPN','SADP','PPI']; Object.keys(V).forEach(function(k){ if(vnd.indexOf(k)<0)vnd.push(k); });
@@ -1938,11 +1938,9 @@ function pgRecv(){
       vnd.slice(0,3).map(function(k){ var x=V[k]||{q:0,n:0,d:0}, pc=x.q?x.d/x.q:null;
         return kpiU(k,n0(x.q)+' <small class="u">L</small> <small style="font-size:15px;color:'+(pc!=null&&Math.abs(pc)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(pc==null?'-':fpct(pc))+'</small>','',dev(Math.round(x.d))+' L · '+x.n+' penerimaan'); }).join('');
     $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'')+(recvFOn()?' · difilter':'');
-    $('#rvTbl').querySelectorAll('[data-b]').forEach(function(b){b.onclick=function(){recvBukti(F.recvView[+b.dataset.b]);};});
-    $('#rvTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){recvForm(F.recvView[+b.dataset.e]);};});
-    $('#rvTbl').querySelectorAll('[data-f]').forEach(function(b){b.onclick=function(){FCfotoEdit(F.recvView[+b.dataset.f]);};});
-    $('#rvTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('PENERIMAAN',F.recvView[+b.dataset.d].ID,pgRecv);});
+    $('#rvTbl').querySelectorAll('tr[data-rv]').forEach(function(tr){tr.onclick=function(){recvDetail(F.recvView[+tr.dataset.rv]);};});
   };
+  F.recvDraw=draw;
   $('#rvQ').oninput=function(){F.recvQ=this.value; draw();};
   RECV_F.forEach(function(x){ $('#'+x[0]).onchange=function(){ recvF()[x[1]]=this.value; draw(); }; });
   FCdraftLoad();
@@ -1965,6 +1963,17 @@ function recvFSel(rows){
 }
 /* ---- ADMIN: rekap penerimaan format SAP (GR 101) untuk ditempel di SAP. Server menyusun kolom (GET /api/reports/penerimaan-sap);
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
+function recvDetail(r){
+  if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct;
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  modal('Detail penerimaan','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
+    recvStaff()?'<button class="btn ghost" id="rvdB">Bukti / Print BA</button><button class="btn ghost" id="rvdF">Foto</button><span class="sp"></span><button class="btn ghost" id="rvdD">Hapus</button><button class="btn" id="rvdE">Edit</button>':'<button class="btn ghost" data-close>Tutup</button>');
+  if(!recvStaff()) return;
+  $('#rvdB').onclick=function(){ recvBukti(r); };
+  $('#rvdF').onclick=function(){ closeModal(); FCfotoEdit(r); };
+  $('#rvdE').onclick=function(){ closeModal(); recvForm(r); };
+  $('#rvdD').onclick=function(){ closeModal(); delBtn('PENERIMAAN',r.ID,pgRecv)(); };
+}
 function recvStaff(){ return S.user&&((S.mode==='GENERAL'&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0)||(S.mode==='RECEIVING'&&S.user.role==='FUELMAN')); }
 function recvSapXls(){
   var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim()||(recvFOn()?'filter':'');

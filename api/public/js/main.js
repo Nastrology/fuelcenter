@@ -2005,7 +2005,7 @@ function recvBuktiHtml(r,n){
   var c=recvCalc(r), B=bTxt(c), tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
   var pick=function(a,b){ return a!==''&&a!=null?a:b; };
   var qf=pick(r.QTY_FLOW,c.qty), vt=pick(r.VOL_TERA,c.vol), da=pick(r.DEV_ACT,c.devAct), dd=pick(r.DEV_DO,c.devDo), lp=pick(r.LOST_PCT,c.lost), dp=pick(r.DEV_DO_PCT,c.devDoP);
-  var L=function(v){ return v===''||v==null||!isFinite(v)?'-':n0(v)+' L'; }, D=function(v,d){ return v===''||v==null?'-':String(+(+v).toFixed(d)).replace('.',','); };
+  var L=function(v){ var m=String(v==null?'':v).match(/[0-9][0-9.,]*/); var n=m?simNum(m[0]):0; return n?n0(n*1000)+' L':'- L'; };
   var P=function(v){ return v===''||v==null?'':' ('+fpct(v)+')'; };
   var rows=[['Transportir',esc(r.TRANSPORTIR||'-')],['Driver',esc(r.DRIVER||'-')],['No polisi / lambung',esc(r.NOPOL||'-')+' / '+esc(r.NO_LAMBUNG||'-')],
     ['No dokumen (DO)',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Qty DO',L(r.KAPASITAS)],
@@ -4593,7 +4593,7 @@ function lapText(R,man,pen){
   var sup=function(v){ var p=pen[v]||{1:0,2:0}; return p; };
   var sub=function(sh){ return ['SADP','PPN','PPI'].reduce(function(a,v){ return a+(sup(v)[sh]||0); },0); };
   var kl=function(v){ return v?n0(simNum(v)*1000)+' L':'- L'; };
-  var L=function(v){ var n=simNum(v); return n?n0(n*1000)+' L':'- L'; };
+  var L=function(v){ var m=String(v==null?'':v).match(/[0-9][0-9.,]*/); var n=m?simNum(m[0]):0; return n?n0(n*1000)+' L':'- L'; };
   var poTot=['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){ return a+(simNum((man.planOrder||{})[v])||0); },0);
   var portSup=function(v){ var ks=man.kapal.filter(function(k){return k.supplier===v;});
     var st=ks.reduce(function(a,k){return a+(simNum(k.port)||0);},0);
@@ -4622,7 +4622,7 @@ function lapFoto(R,man,pen){
   var row=function(a,b,bold){ return '<tr style="'+(bold?'background:#eef2f7;font-weight:800;':'border-bottom:1px solid #e5e7eb')+'"><td style="padding:6px">'+a+'</td><td style="padding:6px;text-align:right">'+b+'</td></tr>'; };
   var kapal=man.kapal.map(function(k){
     return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+esc(k.warna+' '+k.nama)+' ('+esc(k.supplier)+')<br><span style="color:#555">Kap. '+(simNum(k.kap)?n0(simNum(k.kap)*1000)+' L':'-')+(k.normal?' · Normal '+n0(simNum(k.normal)*1000)+' L':'')+'</span></td>'+
-    '<td style="padding:6px">'+esc(k.start)+'</td><td style="padding:6px">'+esc(k.plan)+'</td><td style="padding:6px;text-align:right">'+esc(k.cargo)+'</td><td style="padding:6px;text-align:right">'+esc(k.sisa)+'</td></tr>'; }).join('');
+    '<td style="padding:6px">'+esc(k.start)+'</td><td style="padding:6px">'+esc(k.plan)+'</td><td style="padding:6px;text-align:right">'+(simNum(String(k.cargo).match(/[0-9][0-9.,]*/)?String(k.cargo).match(/[0-9][0-9.,]*/)[0]:0)?n0(simNum(String(k.cargo).match(/[0-9][0-9.,]*/)[0])*1000)+' L':'- L')+'</td><td style="padding:6px;text-align:right">'+(simNum(k.sisa)?n0(simNum(k.sisa)*1000)+' L':'- L')+'</td></tr>'; }).join('');
   var sup=function(v){ return pen[v]||{1:0,2:0}; };
   var html='<div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Calibri,Arial,sans-serif;background:#fff;color:#111;width:860px;font-size:15px">'+
   '<img src="/img/ba-header.jpg" style="width:860px;display:block"/><div style="padding:18px 26px">'+

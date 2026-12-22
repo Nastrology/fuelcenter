@@ -1483,6 +1483,7 @@ function dashRender(){
   var rg=F.dsRng;
   var pre=function(id,lab){ return '<button type="button" data-r="'+id+'"'+(F.dsPre===id?' class="on"':'')+' aria-pressed="'+(F.dsPre===id)+'">'+lab+'</button>'; };
   el.innerHTML=pageH('Dashboard','<span id="dsLead">Memuat posisi stock…</span>',
+       '<button type="button" class="btn sm" id="dsLap">Laporan Fuel</button>'+
       '<button type="button" class="btn ghost sm tv-btn" id="dsTv" title="Tampilkan di TV (layar penuh)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg> Mode TV</button>'+
       (adm?'<button type="button" class="btn ghost sm" id="dsCfg" title="Pemakaian per hari & kapasitas maintank"><svg class="u-va2" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Setting</button>':''))+
     uiFilter({aria:'Periode dashboard',presets:'<div class="seg rd-presets ds-pre" id="dsPre" role="group" aria-label="Preset periode">'+pre('d','Hari ini')+pre('w','7 hari')+pre('m','Bulan ini')+'</div>',
@@ -1498,6 +1499,7 @@ function dashRender(){
   $('#dsA').onchange=ch; $('#dsB').onchange=ch;
   if($('#dsCfg')) $('#dsCfg').onclick=function(){ if(F.dsR) dashCfg(F.dsR.cfg); };
   $('#dsTv').onclick=tvOpen;
+  $('#dsLap').onclick=lapFuel;
   runC('apiDashboard',S.token,rg[0],rg[1]).then(function(R){ if(S.page!=='dash') return; F.dsR=R; dashHead(R); dashBody(R); })
     .catch(function(e){ var x=$('#dsHead'); if(x) x.innerHTML=uiEmpty('Dashboard belum bisa dimuat',esc(e&&e.message||e)); $('#dsBody').innerHTML=''; var l=$('#dsLead'); if(l) l.textContent=''; });
 }
@@ -4528,6 +4530,121 @@ function dashSimulasi(){
       uiCC('Simulasi stok kapal PPN (L)','','',chKapal)+
       '</div>'+simKalender(rows,m,p)+simKomposisi(rows,m)+simAgenda(rows,minus);
   }).catch(function(){ el.innerHTML=''; });
+}
+
+
+/* ===== LAPORAN FUEL (Opening Stock) ===== */
+function lapSeed(){ return {kapal:[
+ {supplier:'PPN',nama:'Royal Rey 3001',warna:'🟢',kap:'2.800',normal:'1.800',start:'-',plan:'24 Des 2026',cargo:'1.800 KL',sisa:'- KL',port:'-'},
+ {supplier:'PPN',nama:'King Ocean',warna:'🔵',kap:'2.500 KL',normal:'1.500 KL',start:'21 Desember 2026',plan:'-',cargo:'1.500 KL (B0)',sisa:'1490 KL',port:'929'},
+ {supplier:'PPN',nama:'Ocean Brave',warna:'🔴',kap:'3.500 KL',normal:'2.100 KL',start:'-',plan:'On Proses Sailing to IBT (22 Desember 2026)',cargo:'2.100 KL',sisa:'-',port:'-'},
+ {supplier:'PPI',nama:'OB.Coastway 20100',warna:'🔴',kap:'3.000 KL',normal:'',start:'-',plan:'Waiting PO',cargo:'-',sisa:'-',port:'-'}],
+ planOrder:{PPN:'600',SADP:'60',PPI:'',PWP:'',BIB:''}}; }
+function lapFuel(){
+  runC('apiLaporanFuel',S.token).then(function(R){
+    var man=R.manual||lapSeed();
+    var pen={}; R.pen.forEach(function(r){ var v=/PPN|PERTAMINA/.test(r.v||'')?'PPN':/SADP/.test(r.v||'')?'SADP':/PPI/.test(r.v||'')?'PPI':(r.v||'LAINNYA');
+      pen[v]=pen[v]||{1:0,2:0}; pen[v][r.shift]=(pen[v][r.shift]||0)+r.q; });
+    var fld=function(i,k,lab){ return '<div class="field"><label>'+lab+'</label><input data-lap="'+i+':'+k+'" value="'+esc(man.kapal[i][k]||'')+'"></div>'; };
+    var cards=man.kapal.map(function(k,i){
+      return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px"><b>'+esc(k.warna+' '+k.nama)+'</b>'+
+      '<div class="tf-g3" style="margin-top:8px">'+fld(i,'supplier','Supplier')+fld(i,'nama','Nama kapal')+fld(i,'warna','Warna status')+
+      fld(i,'kap','Kapasitas')+fld(i,'normal','Normal')+fld(i,'port','Stock port (KL)')+
+      fld(i,'start','Start penyaluran')+fld(i,'plan','Plan loading')+fld(i,'cargo','Stock cargo PPA')+fld(i,'sisa','Sisa stock')+'</div>'+
+      '<button type="button" class="btn sm ghost" data-lap-del="'+i+'">Hapus kapal</button></div>'; }).join('');
+    var po=['PPN','SADP','PPI','PWP','BIB'].map(function(v){
+      return '<div class="field"><label>Plan order '+v+' (KL)</label><input data-lap-po="'+v+'" value="'+esc((man.planOrder||{})[v]||'')+'"></div>'; }).join('');
+    modal('LAPORAN FUEL · OPENING STOCK',
+      '<div class="tf"><div class="tf-lb">Kapal (stock port & plan kapal)</div>'+cards+
+      '<button type="button" class="btn ghost" id="lapAdd">+ Tambah kapal</button>'+
+      '<div class="tf-lb" style="margin-top:14px">Plan order hari ini</div><div class="tf-g3">'+po+'</div>'+
+      '<div class="tf-lb" style="margin-top:14px">Pratinjau teks WA</div><textarea id="lapTxt" rows="16" style="width:100%;font-family:monospace;font-size:12px"></textarea></div>',
+      '<span class="sp"></span><button class="btn ghost" id="lapSave">Simpan</button><button class="btn ghost" id="lapCopy">Salin Teks</button><button class="btn" id="lapFoto">Unduh Foto</button>');
+    var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+    var read=function(){
+      document.querySelectorAll('[data-lap]').forEach(function(inp){ var a=inp.dataset.lap.split(':'); man.kapal[+a[0]][a[1]]=inp.value; });
+      man.planOrder=man.planOrder||{};
+      document.querySelectorAll('[data-lap-po]').forEach(function(inp){ man.planOrder[inp.dataset.lapPo]=inp.value; });
+      return man; };
+    var draw=function(){ $('#lapTxt').value=lapText(R,read(),pen); };
+    document.querySelectorAll('[data-lap],[data-lap-po]').forEach(function(inp){ inp.oninput=draw; });
+    document.querySelectorAll('[data-lap-del]').forEach(function(b){ b.onclick=function(){ read(); man.kapal.splice(+b.dataset.lapDel,1);
+      run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(); }).catch(fail); }; });
+    $('#lapAdd').onclick=function(){ read(); man.kapal.push({supplier:'PPN',nama:'Kapal baru',warna:'🔴',kap:'',normal:'',start:'-',plan:'-',cargo:'-',sisa:'-',port:'-'});
+      run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(); }).catch(fail); };
+    $('#lapSave').onclick=function(){ run('apiLaporanFuelSave',S.token,read()).then(function(){ toast('Laporan Fuel tersimpan'); draw(); }).catch(fail); };
+    $('#lapCopy').onclick=function(){ read(); var t=lapText(R,man,pen);
+      run('apiLaporanFuelSave',S.token,man).catch(function(){});
+      if(navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ toast('Laporan tersalin, tinggal paste ke WA'); });
+      else { $('#lapTxt').select(); document.execCommand('copy'); toast('Laporan tersalin'); } };
+    $('#lapFoto').onclick=function(){ read(); run('apiLaporanFuelSave',S.token,man).catch(function(){}); lapFoto(R,man,pen); };
+    draw();
+  }).catch(fail);
+}
+function lapCalc(R,man){
+  var tot=R.stock.mt+R.stock.fs10+R.stock.ft;
+  var port=man.kapal.reduce(function(a,k){ return a+(simNum(k.port)||0); },0);
+  var cov=function(v){ return (v/(R.basis||680000)).toFixed(1).replace('.',','); };
+  return {tot:tot,port:port,gab:tot+port*1000,covP:cov(tot),covPort:cov(port*1000),covGab:cov(tot+port*1000)};
+}
+function lapText(R,man,pen){
+  var c=lapCalc(R,man), HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  var dstr=function(d){ return HARI[new Date(d+'T00:00:00Z').getUTCDay()]+', '+baTgl(d); };
+  var sup=function(v){ var p=pen[v]||{1:0,2:0}; return p; };
+  var sub=function(sh){ return ['SADP','PPN','PPI'].reduce(function(a,v){ return a+(sup(v)[sh]||0); },0); };
+  var kl=function(v){ return v?esc(v)+' KL':'KL'; };
+  var poTot=['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){ return a+(simNum((man.planOrder||{})[v])||0); },0);
+  var portSup=function(v){ var ks=man.kapal.filter(function(k){return k.supplier===v;});
+    var st=ks.reduce(function(a,k){return a+(simNum(k.port)||0);},0);
+    return '⚓ '+v+'\n'+ks.map(function(k){ return '* '+k.nama+' : '+(simNum(k.port)?n0(simNum(k.port)):'-')+' KL'; }).join('\n')+
+      '\n🧮 Subtotal '+v+' : '+(st?n0(st):'-')+' KL\n'; };
+  var planSup=function(v){ var ks=man.kapal.filter(function(k){return k.supplier===v;}); if(!ks.length) return '';
+    return '⚓ #'+v+'#\n'+ks.map(function(k){
+      return k.warna+' '+k.nama+' (Kap. '+k.kap+(k.normal?' | Normal '+k.normal+' KL':'')+')\n'+
+      '   📍 Start Penyaluran : '+k.start+'\n   📍 Plan Loading : '+k.plan+'\n'+
+      '   📍 Stock Cargo PPA : '+k.cargo+'\n   📍 Sisa Stock : '+k.sisa; }).join('\n\n')+'\n'; };
+  return 'OPENING STOCK FUEL PPA - BIB\n📅 '+dstr(R.today)+' | Shift 1\n━━━━━━━━━━━━━━━━━\n'+
+  '📦 OPENING STOCK PPA SHIFT 1\n⛽ FS 10 = '+n0(R.stock.fs10)+' L\n🛢️ MAINTANK = '+n0(R.stock.mt)+' L\n🚛 FUEL TRUCK = '+n0(R.stock.ft)+' L\n'+
+  '🛢️ Total Stock PPA : '+n0(c.tot)+' L\n⏱️ Cover Day PPA : ± '+c.covP+' Hari\n━━━━━━━━━━━━━━━━━━\n🏭 STOCK PORT\n\n'+
+  portSup('PPN')+'\n'+portSup('PPI')+'\n📍 Total Stock Port : '+n0(c.port)+' KL\n⏱️ Cover Day Port : ± '+c.covPort+' Hari\n━━━━━━━━━━━━━━━━━━\n'+
+  '🧮 TOTAL GABUNGAN (TOTAL PPA + PORT)\n🛢️ Total Stock : '+n0(c.gab)+' L\n⏱️ Cover Day : ± '+c.covGab+' Hari\n━━━━━━━━━━━━━━━━━\n'+
+  '🚢 PLAN KAPAL\nℹ️ Alokasi cargo normal PPA = 60% kapasitas\n\n'+planSup('PPN')+'\n'+planSup('PPI')+
+  '━━━━━━━━━━━━━━━━━━\n📊 PENERIMAAN KEMARIN\n📆 '+dstr(R.yest)+'\n\n☀️ Shift 1\n'+
+  ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[1]||0)+' L'; }).join('\n')+'\n🧮 Subtotal : '+n0(sub(1))+' L\n\n🌙 Shift 2\n'+
+  ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[2]||0)+' L'; }).join('\n')+'\n🧮 Subtotal : '+n0(sub(2))+' L\n'+
+  '✅ TOTAL PENERIMAAN : '+n0(sub(1)+sub(2))+' L\n━━━━━━━━━━━━━━━━\n📝 PLAN ORDER HARI INI\n📆 '+dstr(R.today)+'\n'+
+  ['PPN','SADP','PPI','PWP','BIB'].map(function(v){ return '* '+v+' : '+kl((man.planOrder||{})[v]); }).join('\n')+
+  '\n📌 Total Plan Order : '+n0(poTot)+' KL\n━━━━━━━━━━━━━━━━\n\n🙏🏻 Terima kasih 🙏🏻\n🔥 Synergy To Be Number One 🔥';
+}
+function lapFoto(R,man,pen){
+  var c=lapCalc(R,man);
+  var row=function(a,b,bold){ return '<tr style="'+(bold?'background:#eef2f7;font-weight:800;':'border-bottom:1px solid #e5e7eb')+'"><td style="padding:6px">'+a+'</td><td style="padding:6px;text-align:right">'+b+'</td></tr>'; };
+  var kapal=man.kapal.map(function(k){
+    return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+esc(k.warna+' '+k.nama)+' ('+esc(k.supplier)+')<br><span style="color:#555">Kap. '+esc(k.kap)+(k.normal?' · Normal '+esc(k.normal)+' KL':'')+'</span></td>'+
+    '<td style="padding:6px">'+esc(k.start)+'</td><td style="padding:6px">'+esc(k.plan)+'</td><td style="padding:6px;text-align:right">'+esc(k.cargo)+'</td><td style="padding:6px;text-align:right">'+esc(k.sisa)+'</td></tr>'; }).join('');
+  var sup=function(v){ return pen[v]||{1:0,2:0}; };
+  var html='<div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Calibri,Arial,sans-serif;background:#fff;color:#111;width:860px;font-size:15px">'+
+  '<img src="/img/ba-header.jpg" style="width:860px;display:block"/><div style="padding:18px 26px">'+
+  '<div style="display:flex;justify-content:space-between;border-bottom:3px solid #123a5f;padding-bottom:8px"><div style="font-size:24px;font-weight:800">OPENING STOCK FUEL PPA - BIB</div><div style="text-align:right">'+esc(fdate(R.today))+'<br/><b>Shift 1</b></div></div>'+
+  '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">OPENING STOCK PPA SHIFT 1</div><table style="width:100%;border-collapse:collapse">'+
+  row('FS 10',n0(R.stock.fs10)+' L')+row('Maintank',n0(R.stock.mt)+' L')+row('Fuel Truck',n0(R.stock.ft)+' L')+
+  row('Total Stock PPA · Cover Day ±'+c.covP+' Hari',n0(c.tot)+' L',1)+'</table>'+
+  '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">STOCK PORT</div><table style="width:100%;border-collapse:collapse">'+
+  man.kapal.map(function(k){ return row(esc(k.supplier)+' · '+esc(k.nama),(simNum(k.port)?n0(simNum(k.port)):'-')+' KL'); }).join('')+
+  row('Total Stock Port · Cover Day ±'+c.covPort+' Hari',n0(c.port)+' KL',1)+'</table>'+
+  '<div style="background:#123a5f;color:#fff;font-weight:800;padding:10px;margin-top:12px;display:flex;justify-content:space-between"><span>TOTAL GABUNGAN (PPA + PORT) · Cover ±'+c.covGab+' Hari</span><span>'+n0(c.gab)+' L</span></div>'+
+  '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">PLAN KAPAL · Alokasi cargo normal PPA = 60% kapasitas</div>'+
+  '<table style="width:100%;border-collapse:collapse"><tr style="background:#eef2f7;text-align:left"><th style="padding:6px">Kapal</th><th style="padding:6px">Start Penyaluran</th><th style="padding:6px">Plan Loading</th><th style="padding:6px;text-align:right">Stock Cargo</th><th style="padding:6px;text-align:right">Sisa</th></tr>'+kapal+'</table>'+
+  '<div style="display:flex;gap:18px;margin-top:16px"><div style="flex:1.2"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">PENERIMAAN KEMARIN · '+esc(fdate(R.yest))+'</div>'+
+  '<table style="width:100%;border-collapse:collapse"><tr style="background:#eef2f7"><th style="padding:6px;text-align:left">Supplier</th><th style="padding:6px;text-align:right">Shift 1</th><th style="padding:6px;text-align:right">Shift 2</th></tr>'+
+  ['SADP','PPN','PPI'].map(function(v){ return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+v+'</td><td style="padding:6px;text-align:right">'+n0(sup(v)[1]||0)+' L</td><td style="padding:6px;text-align:right">'+n0(sup(v)[2]||0)+' L</td></tr>'; }).join('')+'</table></div>'+
+  '<div style="flex:1"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">PLAN ORDER HARI INI · '+esc(fdate(R.today))+'</div>'+
+  '<table style="width:100%;border-collapse:collapse">'+['PPN','SADP','PPI','PWP','BIB'].map(function(v){ return row(v,((man.planOrder||{})[v]||'-')+' KL'); }).join('')+'</table></div></div>'+
+  '</div><img src="/img/ba-footer.jpg" style="width:860px;display:block"/></div>';
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser'); return; }
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Opening Stock '+R.today+'</title></head><body style="margin:0;background:#7d8590">'+html+
+    '<script>setTimeout(function(){window.print()},600)<\/script></body></html>'); w.document.close();
+  toast('Foto laporan terbuka, simpan sebagai PDF/gambar dari menu cetak');
 }
 
 /* ===== RKB FUEL ===== */

@@ -1562,7 +1562,7 @@ function dashHead(R){
       '<div class="po-r"><span>Ruang kosong maintank</span><b>'+(headValid?n0(rk):'tidak valid')+'</b></div><div class="po-r"><span>Pengeluaran FT shift 1 · '+fdate(R.yest)+'</span><b>+ '+n0(R.out1)+'</b></div>'+
       '<div class="po-r t"><span>Total kebutuhan</span><b>'+(headValid?n0(need):'tidak valid')+'</b></div>'+
       '<small>'+(V.kapasitasResmi?'Kapasitas maintank '+n0(cap)+' L':'Kapasitas maintank belum resmi (default total '+n0(cap)+' L)')+'</small></details></div>';
-  hx.innerHTML='<div class="sec-l">Posisi stock<small>'+fdate(R.pos.d)+' · shift '+R.pos.s+'</small></div>'+
+  hx.innerHTML=(headValid&&cov<3?'<div class="note" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px 14px;margin-bottom:12px"><b>STOK KRITIS</b> · coverage '+covTxt+' hari · total stock '+n0(tot.a)+' L</div>':'')+'<div class="sec-l">Posisi stock<small>'+fdate(R.pos.d)+' · shift '+R.pos.s+'</small></div>'+
     (headValid?'':'<div class="note"><b>Coverage, ruang kosong, persen kapasitas, dan plan order '+esc(invalidNote)+'.</b></div>')+
     '<div class="gauges g-cov" style="align-items:start;--gn:'+Math.max(1,MT.length)+'">'+gs+covH+'</div>';
   var ld=$('#dsLead'); if(ld) ld.innerHTML='Stock akhir <b class="num">'+n0(tot.a)+' L</b>'+(headValid?' · coverage <b class="num">'+covTxt+' hari</b>':'')+(low?' · tangki terendah <b>'+esc(low.k)+'</b> ('+Math.round(low.p)+'%)':'');
@@ -4303,12 +4303,15 @@ function pgSimulasi(){
       kpiU('Coverage maintank',lastA?lastA.cov.toFixed(2).replace('.',','):'-','hari',lastA?lastA.status:'',lastA&&lastA.status==='KRITIS'?'bad':lastA&&lastA.status==='WASPADA'?'warn':'ok')+
       kpiU('Stok kapal PPN',lastA?n0(lastA.kapal):'-','L',lastA?'coverage port '+lastA.covPort.toFixed(2).replace('.',',')+' hari':'')+
       kpiU('Hari KRITIS bulan ini',String(kritis),'hari','coverage maintank di bawah '+esc(data.params.kritis)+' hari',kritis?'bad':'ok')+'</div>';
+    var kapalRows=rows.filter(function(x){var r=x.r||{};return r.jadwal||r.ketKapal||r.kargoPpn||r.kargoSadp;}).map(function(x){var r=x.r;
+      return '<tr><td class="nowrap">'+fdate(x.d)+'</td><td>'+esc(r.jadwal||'-')+'</td><td>'+esc(r.ketKapal||'-')+'</td><td>'+esc(r.kargoPpn||'-')+'</td><td>'+esc(r.kargoSadp||'-')+'</td></tr>';}).join('');
+    var kapalCard='<div class="card tc"><h3><span>Jadwal kapal · '+monthName(m)+'</span></h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Jadwal loading kapal</th><th>Keterangan kapal PPN</th><th>Kargo / PO PPN</th><th>Kargo / PO SADP</th></tr></thead><tbody>'+(kapalRows||'<tr><td colspan="5" class="empty">Belum ada jadwal kapal bulan ini</td></tr>')+'</tbody></table></div></div>';
     var fc=(data.forecast||[]).map(function(r){ return '<tr>'+r.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('');
     $('#simBody').innerHTML=kp+
       '<div class="card tc"><h3><span>Simulasi harian · '+monthName(m)+'</span><small class="mu">Actual otomatis dari penerimaan & SS6, Plan diinput manual</small></h3>'+
       '<div class="tbl-wrap sim-wrap"><table class="dense sim-t"><thead><tr>'+
       '<th>Tanggal</th><th>Jenis</th><th>Opening</th><th>Stok kapal PPN</th><th>Total terima</th><th>Pengeluaran</th><th>Closing</th><th>Utilisasi</th><th>Coverage</th><th>Status</th><th>Stock port</th><th>Coverage port</th><th>Status</th><th>Gabungan</th><th>Coverage gab.</th><th>Status</th>'+
-      '</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
+      '</tr></thead><tbody>'+body+'</tbody></table></div></div>'+kapalCard+
       (fc?'<div class="card tc"><h3><span>Forecast cuaca</span></h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Cuaca</th><th>Suhu (C)</th><th>RH (%)</th><th>Arah angin</th><th>Kecepatan angin</th><th>Visibility</th><th>Curah hujan</th><th>Durasi hujan</th><th>Sumber</th></tr></thead><tbody>'+fc+'</tbody></table></div></div>':'');
     document.querySelectorAll('.sim-date').forEach(function(btn){ btn.onclick=function(){ var x=rows.filter(function(y){return y.d===btn.dataset.d;})[0]; simEditDay(data,this.dataset.d,x); }; });
     $('#simSave').onclick=function(){
@@ -4559,6 +4562,7 @@ function lapFuel(){
       '<div class="tf"><div class="tf-lb">Kapal (stock port & plan kapal)</div>'+cards+
       '<button type="button" class="btn ghost" id="lapAdd">+ Tambah kapal</button>'+
       '<div class="tf-lb" style="margin-top:14px">Plan order hari ini</div><div class="tf-g3">'+po+'</div>'+
+      '<div class="tf-lb" style="margin-top:14px">Fuel Supply Achievement</div><div id="lapAch"></div>'+
       '<div class="tf-lb" style="margin-top:14px">Pratinjau teks WA</div><textarea id="lapTxt" rows="16" style="width:100%;font-family:monospace;font-size:12px"></textarea></div>',
       '<span class="sp"></span><button class="btn ghost" id="lapSave">Simpan</button><button class="btn ghost" id="lapCopy">Salin Teks</button><button class="btn" id="lapFoto">Unduh Foto</button>');
     var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
@@ -4567,7 +4571,12 @@ function lapFuel(){
       man.planOrder=man.planOrder||{};
       document.querySelectorAll('[data-lap-po]').forEach(function(inp){ man.planOrder[inp.dataset.lapPo]=inp.value; });
       return man; };
-    var draw=function(){ $('#lapTxt').value=lapText(R,read(),pen); };
+    var draw=function(){ $('#lapTxt').value=lapText(R,read(),pen);
+      var ach=['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var ord=(simNum((man.planOrder||{})[v])||0)*1000;
+        var act=pen[v]?(pen[v][1]||0)+(pen[v][2]||0):0;
+        return '<tr><td><b>'+v+'</b></td><td class="r num">'+(ord?n0(ord):'-')+'</td><td class="r num">'+n0(act)+'</td><td class="r num">'+(ord?Math.round(act/ord*100)+'%':'-')+'</td></tr>'; }).join('');
+      var anyOrd=['PPN','SADP','PPI','PWP','BIB'].some(function(v){return simNum((man.planOrder||{})[v]);});
+      $('#lapAch').innerHTML=anyOrd?'<div class="tbl-wrap"><table class="dense"><thead><tr><th>Vendor</th><th>Plan order (L)</th><th>Aktual kemarin (L)</th><th>Achievement</th></tr></thead><tbody>'+ach+'</tbody></table></div>':'<div class="empty">Plan order belum diisi</div>'; };
     document.querySelectorAll('[data-lap],[data-lap-po]').forEach(function(inp){ inp.oninput=draw; });
     document.querySelectorAll('[data-lap-del]').forEach(function(b){ b.onclick=function(){ read(); man.kapal.splice(+b.dataset.lapDel,1);
       run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(); }).catch(fail); }; });
@@ -5057,10 +5066,11 @@ function pgFStock(){
 /* ================== REPORT: MONTHLY ================== */
 function pgFMonthly(){
   var m=F.moM||fuMonth();
-  $('#page').innerHTML=pageH('Monthly report','','')+
+  $('#page').innerHTML=pageH('Monthly report','','<button type="button" class="btn" id="moExport">Export Excel</button>')+
     uiFilter({aria:'Filter monthly report',cls:'rp-fb',fields:[uiFld('Bulan','<input type="month" id="moM" value="'+m+'">')],metaId:'moMeta',meta:monthName(m)})+
     '<div id="moBody"><div class="empty">Memuat…</div></div>';
   $('#moM').onchange=function(){F.moM=this.value;pgFMonthly();};
+  $('#moExport').onclick=function(){ moExport(m); };
   runC('apiFuelMonthly',S.token,m).then(function(r){
     var sup=r.transportirs||r.suppliers, ft=r.ftCodes, act=r.rows.filter(function(x){return x.terima||x.totKeluar||x.aktual!==''||Number(x.akhir);});
     var T={terima:0,keluar:0,sup:{},ft:{}}; sup.forEach(function(k){T.sup[k]=0;}); ft.forEach(function(k){T.ft[k]=0;});
@@ -5095,6 +5105,32 @@ function pgFMonthly(){
       '<div class="up-grid"><div class="card u-m0"><h3>Validasi flowmeter (Laporan FT) vs SS6 per shift</h3><div class="tbl-wrap">'+(r.hasShift?'':'<div class="note">Data SS6 per shift belum ada. Jalankan Hitung Ulang di modul Presisi setelah upload SS6.</div>')+'<table class="dense"><thead><tr><th>Tanggal</th><th>Flow S1</th><th>SS6 S1</th><th>Selisih</th><th>Flow S2</th><th>SS6 S2</th><th>Selisih</th><th>Status</th></tr></thead><tbody>'+(val||'<tr><td colspan="8" class="empty">Belum ada data</td></tr>')+'</tbody></table></div></div>'+
       '<div class="card u-m0"><h3>Validasi per FT (1 bulan)</h3><div class="tbl-wrap"><table class="dense"><thead><tr><th>FT</th><th>Flow (Laporan FT)</th><th>SS6</th><th>Selisih</th><th>Status</th></tr></thead><tbody>'+(pf||'<tr><td colspan="5" class="empty">Belum ada data</td></tr>')+'</tbody></table></div></div></div>';
   }).catch(fail);
+}
+
+function moExport(m){
+  var a=m+'-01', last=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate(), b=m+'-'+p2(last);
+  loading(true,'Menyiapkan export…');
+  Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',a,b),runC('apiFuelList',S.token,'TRANSFER',a,b),runC('apiRkb',S.token).catch(function(){return [];})])
+  .then(function(x){
+    var pen=x[0]||[], trf=x[1]||[], rkb=(x[2]&&x[2].rows)||x[2]||[];
+    var wb=XLSX.utils.book_new();
+    var add=function(name,aoa){ var ws=XLSX.utils.aoa_to_sheet(aoa); XLSX.utils.book_append_sheet(wb,ws,name); };
+    add('Penerimaan',[['Tanggal','Shift','Supplier/Transportir','No Polisi','No Dokumen','No PO','Jalur','Storage','Qty flow (L)','Deviasi Actual (L)','Deviasi DO (L)']].concat(
+      pen.map(function(r){ var c=recvCalc(r); return [r.TANGGAL,r.SHIFT,r.SUP||r.TRANSPORTIR||'',r.NOPOL||'',r.NO_DOKUMEN||'',r.NO_PO||'',r.JALUR?jalurN(r.JALUR):'',r.STORAGE||'',r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0),r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):(c.devAct==null?'':Math.round(c.devAct)),r.DEV_DO!==''&&r.DEV_DO!=null?Number(r.DEV_DO):(c.devDo==null?'':Math.round(c.devDo))]; })));
+    add('Transfer',[['Tanggal','Shift','Pengisian','Dari','Ke','Jalur','Start flow','End flow','Qty (L)','Deviasi (L)','Keterangan','Input oleh']].concat(
+      trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
+        return [r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.JALUR?jalurN(r.JALUR):'',r.START_FLOW,r.END_FLOW,q,d===''?'':Math.round(d),r.KETERANGAN||'',r.UPDATED_BY||r.CREATED_BY||'']; })));
+    add('Deviasi',[['Jenis','Tanggal','Keterangan','Qty (L)','Deviasi (L)','%']].concat(
+      pen.map(function(r){ var c=recvCalc(r), q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0), d=r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):c.devAct;
+        return ['Penerimaan',r.TANGGAL,(r.SUP||r.TRANSPORTIR||'')+' '+(r.NOPOL||''),q,d==null?'':Math.round(d),q&&d!=null?+(d/q*100).toFixed(2):'']; })
+      .concat(trf.map(function(r){ var q=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW, d=trfDev(r);
+        return ['Transfer',r.TANGGAL,r.DARI+' ke '+r.KE,q,d===''?'':Math.round(d),q&&d!==''?+(d/q*100).toFixed(2):'']; }))));
+    var rkRows=[];
+    (Array.isArray(rkb)?rkb:[]).filter(function(y){return (y.tgl||'').slice(0,7)===m;}).forEach(function(y){
+      (y.items||[]).forEach(function(it){ rkRows.push([y.tgl,rkbNo(y),y.pengaju||'',y.gl||'',y.approval||'',it.barang||'',it.ukuran||'',it.qty||'',it.satuan||'',it.idss6||'',it.eta||'',it.terima||0]); }); });
+    add('RKB',[['Tanggal','No RKB','Pengaju','GL','Approval','Nama barang','Ukuran','Qty','Satuan','ID SS6','ETA','Qty diterima']].concat(rkRows));
+    XLSX.writeFile(wb,'FuelCenter-'+m+'.xlsx'); loading(false); toast('Export: FuelCenter-'+m+'.xlsx');
+  }).catch(function(e){ loading(false); fail(e); });
 }
 
 /* ================== STOCK AWAL & MASTER ================== */

@@ -1024,9 +1024,6 @@ function uiCC(title,sub,legend,body,cls,foot){
     var body=card.querySelector('.cc-b');
     modal(title,'<div class="cc-big">'+(body?body.innerHTML:'')+'</div>','<span class="sp"></span><button class="btn" data-close>Tutup</button>');
     var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
-  if(auto) ['sePengeluaran','seSupplyPpn','seSupplySadp','seSupplyPwp','seSupplyTem','sePengembalian','seSupplyPpi'].forEach(function(id){ var el=$('#'+id); if(el){ el.disabled=true; el.title='Actual otomatis dari penerimaan / SS6'; } });
-  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
-    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   });
 })();
 function uiEmpty(t,hint,act){ return '<div class="empty"><b>'+t+'</b>'+(hint?'<span>'+hint+'</span>':'')+(act||'')+'</div>'; }
@@ -4296,7 +4293,7 @@ function pgSimulasi(){
       '<td class="r num"><b>'+x.cov.toFixed(2).replace('.',',')+'</b></td><td>'+simStatusChip(x.status)+'</td>'+
       '<td class="r num">'+n0(x.port)+'</td><td class="r num">'+x.covPort.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusPort)+'</td>'+
       '<td class="r num">'+n0(x.gab)+'</td><td class="r num">'+x.covGab.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusGab)+'</td></tr>'; }).join('');
-    var lastA=rows.filter(function(x){return x.r.jenis==='Aktual';}).pop()||rows[rows.length-1];
+    var lastA=rows.filter(function(x){return x.d<=fuToday();}).pop()||rows[rows.length-1];
     var kritis=rows.filter(function(x){return x.status==='KRITIS';}).length;
     var kp='<div class="kpis k4">'+
       kpiU('Closing terakhir',lastA?n0(lastA.closing):'-','L',lastA?fdate(lastA.d)+' · '+esc(lastA.r.jenis||''):'')+
@@ -4347,8 +4344,7 @@ function simEditDay(data,d,x){
     '</div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="seSave">Simpan</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
-  var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
-    rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
+  if(auto) ['sePengeluaran','seSupplyPpn','seSupplySadp','seSupplyPwp','seSupplyTem','sePengembalian','seSupplyPpi'].forEach(function(id){ var el=$('#'+id); if(el){ el.disabled=true; el.title='Actual otomatis dari penerimaan / SS6'; } });
   $('#seSave').onclick=function(){
     var g=function(id){ var el=$('#'+id); return el?el.value:''; };
     var gn=function(id){ var v=g(id); return v===''? '':simNum(v); };
@@ -4492,7 +4488,7 @@ function dashSimulasi(){
   var el=$('#dsSim'); if(!el) return;
   runC('apiSimulasi',S.token).then(function(data){
     var m=fuMonth(), rows=simCompute(data,m), p=data.params||{};
-    var lastA=rows.filter(function(x){return x.r.jenis==='Aktual';}).pop()||rows[rows.length-1];
+    var lastA=rows.filter(function(x){return x.d<=fuToday();}).pop()||rows[rows.length-1];
     if(!lastA){ el.innerHTML=''; return; }
     var first=rows[0], last=rows[rows.length-1];
     var kritis=rows.filter(function(x){return x.status==='KRITIS';}).length;

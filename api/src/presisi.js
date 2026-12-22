@@ -593,26 +593,34 @@ export function presisiRouter({ pool, auth, wrap }) {
         WHERE tanggal <= $1::date GROUP BY 1`, [today]),
     ]);
     const act = {};
-    const blank = () => ({ supplyPpn: 0, supplySadp: 0, supplyPwp: 0, supplyTem: 0, supplyPpi: 0, pengembalian: 0, pengeluaran: 0 });
-    for (const r of rec.rows) { const a = act[r.d] = act[r.d] || blank();
+    const blank = () => ({ supplyPpn: 0, supplySadp: 0, supplyPwp: 0, supplyTem: 0, supplyPpi: 0, pengembalian: 0, pengeluaran: 0, _rec: false, _npo: false, _ss6: false });
+    for (const r of rec.rows) { const a = act[r.d] = act[r.d] || blank(); a._rec = true;
       if (/PPN|PERTAMINA/.test(r.v || "")) a.supplyPpn += r.q;
       else if (/SADP/.test(r.v || "")) a.supplySadp += r.q;
       else if (/PWP/.test(r.v || "")) a.supplyPwp += r.q;
       else if (/TEM/.test(r.v || "")) a.supplyTem += r.q;
       else if (/PPI/.test(r.v || "")) a.supplyPpi += r.q; }
-    for (const r of npo.rows) (act[r.d] = act[r.d] || blank()).pengembalian += r.q;
-    for (const r of ss6.rows) (act[r.d] = act[r.d] || blank()).pengeluaran += r.q;
+    for (const r of npo.rows) { const a = act[r.d] = act[r.d] || blank(); a._npo = true; a.pengembalian += r.q; }
+    for (const r of ss6.rows) { const a = act[r.d] = act[r.d] || blank(); a._ss6 = true; a.pengeluaran += r.q; }
     data.rows = data.rows || {};
     for (const [d, a] of Object.entries(act)) {
       // hanya timpa tanggal yang memang ada datanya, seed Excel lama tidak di-nol-kan
-      data.rows[d] = { ...(data.rows[d] || {}), ...a, jenis: "Aktual", auto: true };
+      const row = { ...(data.rows[d] || {}), jenis: "Aktual", auto: true };
+      if (a._rec) Object.assign(row, { supplyPpn: a.supplyPpn, supplySadp: a.supplySadp, supplyPwp: a.supplyPwp, supplyTem: a.supplyTem, supplyPpi: a.supplyPpi });
+      if (a._npo) row.pengembalian = a.pengembalian;
+      if (a._ss6) row.pengeluaran = a.pengeluaran;
+      data.rows[d] = row;
     }
     res.json(data);
   }));
   r.post("/simulasi", ...admin, wrap(async (req, res) => {
     const v = req.body || {};
     if (!v.params || typeof v.params !== "object" || !v.rows || typeof v.rows !== "object") return bad(res, "Data simulasi tidak lengkap.");
-    const clean = { params: v.params, rows: v.rows, forecast: Array.isArray(v.forecast) ? v.forecast.slice(0, 400) : [] };
+    const rowsIn = JSON.parse(JSON.stringify(v.rows));
+    for (const row of Object.values(rowsIn)) if (row && row.auto) {
+      delete row.auto; delete row.supplyPpn; delete row.supplySadp; delete row.supplyPwp;
+      delete row.supplyTem; delete row.supplyPpi; delete row.pengembalian; delete row.pengeluaran; }
+    const clean = { params: v.params, rows: rowsIn, forecast: Array.isArray(v.forecast) ? v.forecast.slice(0, 400) : [] };
     await putSetting(pool, "SIMULASI_MAINTANK", clean);
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { SIMULASI_MAINTANK: "update" }]);
     res.json(clean);

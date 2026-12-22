@@ -1875,7 +1875,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -5267,6 +5267,68 @@ function pgMonitoringPo(){
       }).catch(fail); }; });
   }).catch(fail);
 }
+function pgPresisiRecv(){
+  var r0=F.prRng||[fuMonth()+'-01',fuToday()];
+  $('#page').innerHTML=pageH('Presisi Penerimaan','','')+
+    uiFilter({aria:'Filter presisi penerimaan',cls:'rp-fb',fields:[
+      uiFld('By Tanggal dari','<input type="date" id="prA" value="'+r0[0]+'">'),
+      uiFld('Sampai','<input type="date" id="prB" value="'+r0[1]+'">'),
+      uiFld('By Vendor','<select id="prV"><option value="">Semua Vendor</option><option>PPN</option><option>SADP</option><option>PPI</option></select>'),
+      uiFld('By Qty','<select id="prQ"><option value="tgl">Tanggal terbaru</option><option value="besar">Qty terbesar</option><option value="kecil">Qty terkecil</option><option value="selisih">Selisih terbesar</option></select>')],
+      meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
+    '<div class="card"><div class="tbl-wrap" id="prTbl"><div class="empty">Memuat…</div></div></div>';
+  $('#prV').value=F.prVendor||''; $('#prQ').value=F.prQty||'tgl';
+  var ch=function(){var a=$('#prA').value,b=$('#prB').value||a; if(!a) return; if(b<a)b=a; F.prRng=[a,b]; pgPresisiRecv();};
+  $('#prA').onchange=ch; $('#prB').onchange=ch;
+  $('#prV').onchange=function(){F.prVendor=this.value; draw();};
+  $('#prQ').onchange=function(){F.prQty=this.value; draw();};
+  var groups=[];
+  var draw=function(){
+    var rows=groups.filter(function(g){return !F.prVendor||g.vendor===F.prVendor;}).slice();
+    if(F.prQty==='besar') rows.sort(function(a,b){return Math.max(b.sap,b.web)-Math.max(a.sap,a.web);});
+    else if(F.prQty==='kecil') rows.sort(function(a,b){return Math.max(a.sap,a.web)-Math.max(b.sap,b.web);});
+    else if(F.prQty==='selisih') rows.sort(function(a,b){return Math.abs(b.sap-b.web)-Math.abs(a.sap-a.web);});
+    else rows.sort(function(a,b){return String(b.tanggal).localeCompare(String(a.tanggal))||String(a.po).localeCompare(String(b.po));});
+    var chip=function(st){ return '<span class="chip '+(st==='Cocok'?'ok':st==='Belum GR'?'warn':'bad')+'">'+(st==='Cocok'?'✓ ':'')+st+'</span>'; };
+    var tSap=0,tWeb=0;
+    $('#prTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>PO</th><th>Vendor</th><th class="r">Qty SAP</th><th class="r">Qty Penerimaan (Web)</th><th>Status</th></tr></thead><tbody>'+
+      (rows.map(function(g,i){ tSap+=g.sap; tWeb+=g.web;
+        return '<tr class="click" data-pr="'+i+'"><td>'+fdate(g.tanggal)+'</td><td class="mono"><b>'+esc(g.po||'-')+'</b></td><td>'+esc(g.vendor||'-')+'</td><td class="r num">'+n0(g.sap)+'</td><td class="r num">'+n0(g.web)+'</td><td>'+chip(g.status)+'</td></tr>'; }).join('')
+        ||'<tr><td colspan="6" class="empty">Belum ada data pada rentang ini.</td></tr>')+
+      '</tbody><tfoot><tr><td colspan="3"><b>TOTAL ('+rows.length+' grup)</b></td><td class="r num"><b>'+n0(tSap)+'</b></td><td class="r num"><b>'+n0(tWeb)+'</b></td><td></td></tr></tfoot></table>';
+    $('#prTbl').querySelectorAll('[data-pr]').forEach(function(tr){ tr.onclick=function(){ var g=rows[+tr.dataset.pr];
+      var tbl=function(list){ return '<table class="dense"><thead><tr><th>No Material Document</th><th>Tanggal GR</th><th>Storage</th><th class="r">Qty</th><th class="r">Amount in LC</th><th>Status</th></tr></thead><tbody>'+
+        list.map(function(x){ return '<tr><td class="mono"><b>'+esc(x[0].md)+'</b></td><td>'+fdate(x[0].tanggal)+'</td><td>'+esc(x[0].storage||'-')+'</td><td class="r num">'+n0(x[0].qty)+'</td><td class="r num">'+rpTxt(x[0].amount)+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</tbody></table>'; };
+      var h=g.aktif.length?tbl(g.aktif.map(function(x){return [x,'GR'];})):'<div class="empty">Belum GR</div>';
+      if(g.hist.length){ var hr=[]; g.hist.forEach(function(pr){ if(pr[0]) hr.push([pr[0],'GR awal']); hr.push([pr[1],'Cancel']); });
+        h+='<h3 style="margin:14px 0 8px">History cancel</h3>'+tbl(hr); }
+      modal('Presisi Penerimaan · '+(g.po||'-'),'<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>'); }; });
+  };
+  Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),
+    runC('apiGrSapList',S.token,r0[0],r0[1]).catch(function(){return {rows:[]};}),
+    runC('apiMonitoringPo',S.token).catch(function(){return {rows:[]};})]).then(function(x){
+    if(S.page!=='fu-presisi-recv') return;
+    var poVendor={}; ((x[2]&&x[2].rows)||[]).forEach(function(r){ poVendor[String(r.no_po||'').trim()]=poSupplierCode(r.supplier,r.material); });
+    (F.init&&F.init.po||[]).forEach(function(r){ var po=String(r.no_po||'').trim(); if(po&&!poVendor[po]) poVendor[po]=poSupplierCode(r.supplier,r.keterangan); });
+    var m={}, get=function(tgl,po){ var k=String(tgl||'').slice(0,10)+'|'+String(po||'').trim();
+      return m[k]=m[k]||{tanggal:String(tgl||'').slice(0,10),po:String(po||'').trim(),vendor:'',sap:0,web:0,aktif:[],hist:[]}; };
+    (x[0]||[]).forEach(function(r){ var g=get(r.TANGGAL,r.NO_PO);
+      var q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?fn(r.QTY_FLOW):fn(r.END_FLOW)-fn(r.START_FLOW);
+      g.web+=q; if(!g.vendor) g.vendor=poSupplierCode(r.TRANSPORTIR,'')||poVendor[g.po]||''; });
+    var gr=((x[1]&&x[1].rows)||[]).slice().sort(function(a,b){return String(a.md).localeCompare(String(b.md));});
+    gr.forEach(function(g0){ var g=get(g0.tanggal,g0.no_po); if(!g.vendor) g.vendor=poVendor[g.po]||'';
+      if(fn(g0.qty)<0){ var idx=-1; for(var i=0;i<g.aktif.length;i++) if(Math.round(Math.abs(fn(g.aktif[i].qty)))===Math.round(Math.abs(fn(g0.qty)))){ idx=i; break; }
+        var awal=idx>=0?g.aktif.splice(idx,1)[0]:null; g.hist.push([awal,g0]); }
+      else g.aktif.push(g0); });
+    groups=Object.keys(m).map(function(k){ var g=m[k];
+      g.sap=g.aktif.reduce(function(a,x){return a+fn(x.qty);},0);
+      var sap=Math.round(g.sap), web=Math.round(g.web);
+      g.status=sap===web?'Cocok':(web>0&&sap===0?'Belum GR':(sap>0&&web===0?'GR, belum input web':(sap<web?'GR sebagian':'Selisih')));
+      return g; });
+    draw();
+  }).catch(fail);
+}
+
 function pgFMasterAdm(){ if(!S.user||S.user.role!=='ADMIN'){ $('#page').innerHTML=pageH('Stock awal','','')+'<div class="empty">Khusus admin.</div>'; return; } pgFMaster(); }
 function pgFMaster(){
   $('#page').innerHTML=pageH('Stock awal','Stock pembuka per storage, daftar FT / FS, dan master PO ke supplier','')+

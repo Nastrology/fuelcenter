@@ -41,7 +41,7 @@ function terimaCell(u, i) {
 }
 function settingUserRows(list, meNrp) {
   return (list || []).map(function (u, i) {
-    var badges = [u.aktif ? '' : '<span class="chip bad">Nonaktif</span>', u.locked ? '<span class="chip bad">Terkunci</span>' : '', u.initial_pw ? '<span class="chip warn">Password awal</span>' : ''].filter(Boolean).join('<span class="sep"> · </span>') || '<span class="chip ok">Aktif</span>';
+    var badges = [u.aktif ? '<span class="chip ok">Aktif</span>' : '<span class="chip bad">Nonaktif</span>', u.locked ? '<span class="chip bad">Terkunci</span>' : '', u.initial_pw ? '<span class="chip warn">Password awal</span>' : ''].filter(Boolean).join('<span class="sep"> · </span>');
     var md = ['GENERAL', 'TRANSFER', 'RECEIVING'].indexOf(u.mode) >= 0 ? u.mode : 'GENERAL';
     var mdSel = '<select data-md="' + i + '"' + (u.nrp === meNrp ? ' disabled' : '') + ' title="Mode login. Ganti mode = semua sesi akun ini logout">' +
       ['GENERAL', 'TRANSFER', 'RECEIVING'].map(function (m) { return '<option' + (md === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>';

@@ -5458,22 +5458,44 @@ function pgPresisiTrf(){
           var c=cell[code+'|'+t+'|'+dir];
           if(!c||(!Math.round(c.web)&&!Math.round(c.sap))) return '<td class="r num"><span class="mu">-</span></td>';
           var ok=Math.round(c.web)===Math.round(c.sap);
-          return '<td class="r num" data-pt="'+esc(code+'|'+t+'|'+dir)+'" title="Klik detail" style="cursor:pointer;font-weight:700;color:'+(ok?'#15803d':'#b91c1c')+';background:'+(ok?'rgba(21,128,61,.08)':'rgba(185,28,28,.08)')+'">'+n0(c.web)+' '+(ok?'✓':'✕')+'</td>';
+          return '<td class="r num" data-pt="'+esc(code+'|'+t+'|'+dir)+'" title="Klik detail" style="cursor:pointer;font-weight:700;color:'+(ok?'#15803d':'#9f1239')+';background:'+(ok?'rgba(21,128,61,.10)':'#ffe4e6')+'">'+n0(c.web)+' '+(ok?'✓':'✕')+'</td>';
         }).join(''); }).join('')+'</tr>';
     }).join('');
     $('#ptTbl').innerHTML='<table class="dense"><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';
     $('#ptTbl').querySelectorAll('td[data-pt]').forEach(function(td){ td.onclick=function(){
       var c=F.ptCells[td.dataset.pt]; if(!c) return;
       var ok=Math.round(c.web)===Math.round(c.sap);
-      var h='<div style="font-size:14px;margin-bottom:10px"><b style="color:'+(ok?'#15803d':'#b91c1c')+'">'+(ok?'✓ Sesuai SAP':'✕ Tidak sesuai SAP')+'</b>'+
+      var wq=function(r){ return (r.START_FLOW===''||r.END_FLOW==='')?0:fn(r.END_FLOW)-fn(r.START_FLOW); };
+      var wLeft=c.webRows.map(function(r){return {r:r,q:wq(r),dari:upCode(r.DARI),ke:upCode(r.KE)};});
+      var sLeft=c.sapRows.map(function(p){return {p:p,q:fn(p.qty),dari:upCode(p.dari),ke:upCode(p.ke)};});
+      var cocok=[];
+      wLeft=wLeft.filter(function(w){ var i=-1;
+        for(var j=0;j<sLeft.length;j++) if(sLeft[j].dari===w.dari&&sLeft[j].ke===w.ke&&Math.round(sLeft[j].q)===Math.round(w.q)){ i=j; break; }
+        if(i>=0){ cocok.push([w,sLeft.splice(i,1)[0]]); return false; } return true; });
+      var bedaQty=[];
+      wLeft=wLeft.filter(function(w){ var i=-1;
+        for(var j=0;j<sLeft.length;j++) if(sLeft[j].dari===w.dari&&sLeft[j].ke===w.ke){ i=j; break; }
+        if(i>=0){ bedaQty.push([w,sLeft.splice(i,1)[0]]); return false; } return true; });
+      var belumWeb=sLeft, kelebihanWeb=wLeft;
+      var sum=function(a,f){return a.reduce(function(t,x){return t+f(x);},0);};
+      var tBelum=sum(belumWeb,function(x){return x.q;}), tLebih=sum(kelebihanWeb,function(x){return x.q;});
+      var tBeda=sum(bedaQty,function(x){return x[0].q-x[1].q;});
+      var h='<div style="font-size:14px;margin-bottom:10px"><b style="color:'+(ok?'#15803d':'#9f1239')+'">'+(ok?'✓ Sesuai SAP':'✕ Tidak sesuai SAP')+'</b>'+
         ' · Total web <b>'+n0(c.web)+'</b> · Total SAP <b>'+n0(c.sap)+'</b> · Selisih <b>'+n0(c.web-c.sap)+'</b></div>';
-      h+='<h3 style="margin:8px 0">Transaksi web</h3><table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Dari</th><th>Ke</th><th>Jalur</th><th class="r">Qty</th></tr></thead><tbody>'+
-        (c.webRows.map(function(r){ var q=(r.START_FLOW===''||r.END_FLOW==='')?0:fn(r.END_FLOW)-fn(r.START_FLOW);
-          return '<tr><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(String(r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+n0(q)+'</td></tr>'; }).join('')
-          ||'<tr><td colspan="6" class="empty">Tidak ada transaksi web</td></tr>')+'</tbody></table>';
-      h+='<h3 style="margin:14px 0 8px">Pasangan SAP</h3><table class="dense"><thead><tr><th>No Material Document</th><th>Tanggal</th><th>Dari</th><th>Ke</th><th class="r">Qty</th><th>FM</th></tr></thead><tbody>'+
-        (c.sapRows.map(function(p){ return '<tr><td class="mono"><b>'+esc(p.md)+'</b></td><td>'+fdate(p.tanggal)+'</td><td class="c"><b>'+esc(p.dari)+'</b></td><td class="c"><b>'+esc(p.ke)+'</b></td><td class="r num">'+n0(p.qty)+'</td><td class="mono">'+esc(p.fm||'-')+'</td></tr>'; }).join('')
-          ||'<tr><td colspan="6" class="empty">Tidak ada pasangan SAP aktif</td></tr>')+'</tbody></table>';
+      var tblW=function(list){ return '<table class="dense"><thead><tr><th>Dari</th><th>Ke</th><th>Shift</th><th>Jalur</th><th class="r">Qty Web</th></tr></thead><tbody>'+
+        list.map(function(w){ return '<tr><td class="c"><b>'+esc(w.r.DARI)+'</b></td><td class="c"><b>'+esc(w.r.KE)+'</b></td><td class="c">'+w.r.SHIFT+'</td><td class="c">'+esc(String(w.r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+n0(w.q)+'</td></tr>'; }).join('')+'</tbody></table>'; };
+      var tblS=function(list){ return '<table class="dense"><thead><tr><th>No Material Document</th><th>Dari</th><th>Ke</th><th>FM</th><th class="r">Qty SAP</th></tr></thead><tbody>'+
+        list.map(function(x){ return '<tr><td class="mono"><b>'+esc(x.p.md)+'</b></td><td class="c"><b>'+esc(x.p.dari)+'</b></td><td class="c"><b>'+esc(x.p.ke)+'</b></td><td class="mono">'+esc(x.p.fm||'-')+'</td><td class="r num">'+n0(x.q)+'</td></tr>'; }).join('')+'</tbody></table>'; };
+      if(belumWeb.length) h+='<h3 style="margin:12px 0 8px;color:#9f1239">Belum masuk web — ada di SAP, tidak ada di web ('+n0(tBelum)+' L)</h3>'+tblS(belumWeb);
+      if(kelebihanWeb.length) h+='<h3 style="margin:12px 0 8px;color:#9f1239">Kelebihan — ada di web, belum ada di SAP ('+n0(tLebih)+' L)</h3>'+tblW(kelebihanWeb);
+      if(bedaQty.length) h+='<h3 style="margin:12px 0 8px;color:#9f1239">Qty beda — '+(tBeda>0?'kelebihan':'kekurangan')+' '+n0(Math.abs(tBeda))+' L</h3>'+
+        '<table class="dense"><thead><tr><th>Dari</th><th>Ke</th><th>No Material Document</th><th class="r">Qty Web</th><th class="r">Qty SAP</th><th class="r">Selisih</th><th>Keterangan</th></tr></thead><tbody>'+
+        bedaQty.map(function(x){ var df=x[0].q-x[1].q;
+          return '<tr><td class="c"><b>'+esc(x[0].r.DARI)+'</b></td><td class="c"><b>'+esc(x[0].r.KE)+'</b></td><td class="mono">'+esc(x[1].p.md)+'</td><td class="r num">'+n0(x[0].q)+'</td><td class="r num">'+n0(x[1].q)+'</td><td class="r num"><b>'+n0(df)+'</b></td><td>'+(df>0?'Kelebihan di web':'Kekurangan di web')+'</td></tr>'; }).join('')+'</tbody></table>';
+      if(cocok.length) h+='<h3 style="margin:12px 0 8px;color:#15803d">✓ Cocok ('+cocok.length+' transaksi, '+n0(sum(cocok,function(x){return x[0].q;}))+' L)</h3>'+
+        '<table class="dense"><thead><tr><th>Dari</th><th>Ke</th><th>No Material Document</th><th class="r">Qty</th></tr></thead><tbody>'+
+        cocok.map(function(x){ return '<tr><td class="c"><b>'+esc(x[0].r.DARI)+'</b></td><td class="c"><b>'+esc(x[0].r.KE)+'</b></td><td class="mono">'+esc(x[1].p.md)+'</td><td class="r num">'+n0(x[0].q)+'</td></tr>'; }).join('')+'</tbody></table>';
+      if(!belumWeb.length&&!kelebihanWeb.length&&!bedaQty.length&&!cocok.length) h+='<div class="empty">Tidak ada transaksi</div>';
       modal('Presisi Transfer · '+c.code+' · '+c.dir+' · '+fdate(c.tanggal),'<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>');
     }; });
   }).catch(fail);

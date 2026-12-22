@@ -583,6 +583,7 @@ function FCfotoEdit(row) {
 
 function FCsoundingModal() {
   modal('Sounding Akhir — closing stok maintank', '<div id="snBody"><div class="empty">Memuat…</div></div>');
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
   run('apiClosingInfo', S.token).then(function (I) { FCsndDraw(I, F.sndSlot || 0); })
     .catch(function (e) { var b = $('#snBody'); if (b) b.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
 }

@@ -4607,7 +4607,7 @@ function lapText(R,man,pen){
   return 'OPENING STOCK FUEL PPA - BIB\n📅 '+dstr(R.today)+' | Shift 1\n━━━━━━━━━━━━━━━━━\n'+
   '📦 OPENING STOCK PPA SHIFT 1\n⛽ FS 10 = '+n0(R.stock.fs10)+' L\n🛢️ MAINTANK = '+n0(R.stock.mt)+' L\n🚛 FUEL TRUCK = '+n0(R.stock.ft)+' L\n'+
   '🛢️ Total Stock PPA : '+n0(c.tot)+' L\n⏱️ Cover Day PPA : ± '+c.covP+' Hari\n━━━━━━━━━━━━━━━━━━\n🏭 STOCK PORT\n\n'+
-  portSup('PPN')+'\n'+portSup('PPI')+'\n📍 Total Stock Port : '+n0(c.port)+' KL\n⏱️ Cover Day Port : ± '+c.covPort+' Hari\n━━━━━━━━━━━━━━━━━━\n'+
+  portSup('PPN')+'\n'+portSup('PPI')+'\n📍 Total Stock Port : '+n0(c.port*1000)+' L\n⏱️ Cover Day Port : ± '+c.covPort+' Hari\n━━━━━━━━━━━━━━━━━━\n'+
   '🧮 TOTAL GABUNGAN (TOTAL PPA + PORT)\n🛢️ Total Stock : '+n0(c.gab)+' L\n⏱️ Cover Day : ± '+c.covGab+' Hari\n━━━━━━━━━━━━━━━━━\n'+
   '🚢 PLAN KAPAL\nℹ️ Alokasi cargo normal PPA = 60% kapasitas\n\n'+planSup('PPN')+'\n'+planSup('PPI')+
   '━━━━━━━━━━━━━━━━━━\n📊 PENERIMAAN KEMARIN\n📆 '+dstr(R.yest)+'\n\n☀️ Shift 1\n'+
@@ -4615,7 +4615,7 @@ function lapText(R,man,pen){
   ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[2]||0)+' L'; }).join('\n')+'\n🧮 Subtotal : '+n0(sub(2))+' L\n'+
   '✅ TOTAL PENERIMAAN : '+n0(sub(1)+sub(2))+' L\n━━━━━━━━━━━━━━━━\n📝 PLAN ORDER HARI INI\n📆 '+dstr(R.today)+'\n'+
   ['PPN','SADP','PPI','PWP','BIB'].map(function(v){ return '* '+v+' : '+kl((man.planOrder||{})[v]); }).join('\n')+
-  '\n📌 Total Plan Order : '+n0(poTot)+' KL\n━━━━━━━━━━━━━━━━\n\n🙏🏻 Terima kasih 🙏🏻\n🔥 Synergy To Be Number One 🔥';
+  '\n📌 Total Plan Order : '+n0(poTot*1000)+' L\n━━━━━━━━━━━━━━━━\n\n🙏🏻 Terima kasih 🙏🏻\n🔥 Synergy To Be Number One 🔥';
 }
 function lapFoto(R,man,pen){
   var c=lapCalc(R,man);

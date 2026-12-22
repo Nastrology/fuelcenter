@@ -628,6 +628,9 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
   r.post("/rkb-email/send", ...admin, wrap(async (req, res) => {
     const b = req.body || {};
+    if (b.rkbId) { const all = await getSetting(pool, "RKB_FUEL");
+      const rk = (Array.isArray(all) ? all : []).find((x) => x.id === b.rkbId);
+      if (rk && rk.approval && rk.approval !== "APPROVED") return bad(res, "RKB belum di-approve GL."); }
     const cfg = await getSetting(pool, "RKB_EMAIL");
     const to = String(b.to || (cfg && cfg.to) || ""), cc = String(b.cc || (cfg && cfg.cc) || "");
     if (!to) return bad(res, "Email To belum diisi di Pengaturan > EMAIL RKB.");
@@ -658,16 +661,17 @@ export function presisiRouter({ pool, auth, wrap }) {
     const clean = list.map((x) => ({
       id: String(x.id || ""), tgl: String(x.tgl || ""), no: x.no, pengaju: String(x.pengaju || ""),
       jabatan: String(x.jabatan || ""), dept: String(x.dept || "SCM-FUEL"), proyek: String(x.proyek || "Girimulya"),
-      sheet: !!x.sheet, ss6: !!x.ss6, eta: String(x.eta || ""), tglDatang: String(x.tglDatang || ""), gl: String(x.gl || ""),
+      sheet: !!x.sheet, approval: String(x.approval || ""), approvedBy: String(x.approvedBy || ""), approvedAt: String(x.approvedAt || ""),
+      hist: (Array.isArray(x.hist) ? x.hist : []).slice(-200).map((h) => ({ t: String(h.t || ""), aksi: String(h.aksi || ""), oleh: String(h.oleh || ""), ke: String(h.ke || "") })), ss6: !!x.ss6, eta: String(x.eta || ""), tglDatang: String(x.tglDatang || ""), gl: String(x.gl || ""),
       items: (Array.isArray(x.items) ? x.items : []).slice(0, 200).map((it) => ({
         dept: String(it.dept || ""), unit: String(it.unit || "-"), barang: String(it.barang || ""),
         qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""), link: String(it.link || ""), ukuran: String(it.ukuran || ""), part: String(it.part || ""), harga: String(it.harga || ""), idss6: String(it.idss6 || ""), eta: String(it.eta || ""), tglDatang: String(it.tglDatang || ""),
-        terima: Number(it.terima) || 0, synced: !!it.synced }))
+        terima: Number(it.terima) || 0, qtyAwal: Number(it.qtyAwal) || 0, synced: !!it.synced }))
     })).filter((x) => x.id && x.items.length);
     // RKB baru dari web diteruskan ke spreadsheet RKB (Apps Script).
     const RKB_SHEET_URL = "https://script.google.com/macros/s/AKfycbywWOw8onUlY-D0Fs-Yf4xTLyL52pHelvEPL7tydBz6TK5RP3mR5pihayGL2fOfZMtl/exec";
     const rows = [];
-    clean.forEach((x) => { if (!x.sheet) return;
+    clean.forEach((x) => { if (!x.sheet || x.approval !== "APPROVED") return;
       x.items.forEach((it) => { if (it.synced) return;
         rows.push({ idss6: it.idss6, tanggal: x.tgl, no: x.no, pengaju: x.pengaju,
           dibuat: x.pengaju, departemen: x.dept, nama: it.barang, ukuran: it.ukuran,
@@ -677,7 +681,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       try {
         const resp = await fetch(RKB_SHEET_URL, { method: "POST",
           headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
-        if (resp.ok) clean.forEach((x) => { if (x.sheet) x.items.forEach((it) => { it.synced = true; }); });
+        if (resp.ok) clean.forEach((x) => { if (x.sheet && x.approval === "APPROVED") x.items.forEach((it) => { it.synced = true; }); });
       } catch (e) { /* sheet tidak terjangkau: RKB tetap tersimpan di web, dicoba lagi save berikutnya */ }
     }
     await putSetting(pool, "RKB_FUEL", clean);

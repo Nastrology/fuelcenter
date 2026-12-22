@@ -131,6 +131,7 @@ function modeOk(p){ var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.index
 function roleHide(){
   document.querySelectorAll('.adm').forEach(function(b){b.classList.toggle('hidden',!S.user||S.user.role!=='ADMIN');});
   document.querySelectorAll('.admU').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
+  document.querySelectorAll('.glOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||S.user.role!=='GL');});
 }
 function applyMode(){
   S.mode=(S.user&&S.user.mode)||'GENERAL';
@@ -1853,7 +1854,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -4536,13 +4537,17 @@ function dashSimulasi(){
 var RKB_ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 function rkbNo(x){ var m=+(x.tgl||'').slice(5,7)||1, y=(x.tgl||'').slice(0,4);
   return String(x.no).padStart(5,'0')+'/SCM-FUEL/'+RKB_ROM[m-1]+'/RKB/'+y; }
+function rkbPending(x){ return x.approval==='MENUNGGU'; }
+function rkbHist(x,aksi,ke){ x.hist=x.hist||[]; x.hist.push({t:new Date().toISOString(),aksi:aksi,oleh:(S.user&&S.user.name)||'',ke:ke||''}); }
 function rkbStatus(x){
+  if(rkbPending(x)) return 'MENUNGGU APPROVAL';
+  if(x.approval==='DITOLAK') return 'DITOLAK GL';
   var done=x.items.every(function(it){ return (Number(it.terima)||0)>=(Number(it.qty)||0); });
   if(done) return 'CLOSE';
   if(x.items.some(function(it){ return (Number(it.terima)||0)>0; })) return 'OUTSTANDING';
   return x.items.some(function(it){ return it.idss6; })?'SS6':'BARU';
 }
-function rkbChip(st){ return '<span class="bq '+(st==='CLOSE'?'ok':st==='OUTSTANDING'?'warn':st==='SS6'?'':'bad')+'">'+st+'</span>'; }
+function rkbChip(st){ return '<span class="bq '+(st==='CLOSE'?'ok':st==='OUTSTANDING'||st==='MENUNGGU APPROVAL'?'warn':st==='SS6'?'':'bad')+'">'+st+'</span>'; }
 function rkbSave(list,msg){ return run('apiRkbSave',S.token,{list:list}).then(function(v){
   F.rkb=v; toast(msg||'RKB tersimpan'); if(S.page==='fu-rkb') pgRkb(); }); }
 function rkbDurasi(x){
@@ -4557,7 +4562,7 @@ function pgRkb(){
     '<input type="month" id="rkbM" value="'+m+'">'+
     '<input id="rkbQ" placeholder="Cari barang / pengaju / No RKB" value="'+esc(F.rkbQ||'')+'" style="min-width:230px">'+
     '<select id="rkbSt"><option value="">Semua status</option>'+
-    ['BARU','SS6','OUTSTANDING','CLOSE'].map(function(x){return '<option'+(st===x?' selected':'')+'>'+x+'</option>';}).join('')+'</select>'+
+    ['MENUNGGU APPROVAL','BARU','SS6','OUTSTANDING','CLOSE'].map(function(x){return '<option'+(st===x?' selected':'')+'>'+x+'</option>';}).join('')+'</select>'+
     '<button class="btn" id="rkbNew">+ RKB baru</button></div></div><div id="rkbBody"><div class="empty">Memuat…</div></div>';
   $('#rkbM').onchange=function(){ F.rkbM=this.value; pgRkb(); };
   $('#rkbQ').oninput=function(){ F.rkbQ=this.value; pgRkb(); var i=$('#rkbQ'); i.focus(); i.setSelectionRange(i.value.length,i.value.length); };
@@ -4591,6 +4596,53 @@ function pgRkb(){
     body.querySelectorAll('[data-rkb-row]').forEach(function(r){ r.onclick=function(){
       rkbDetail(F.rkb.filter(function(x){return x.id===r.dataset.rkbRow;})[0]); }; });
   }).catch(fail);
+}
+
+function rkbLockBtn(lab){ return '<button class="btn ghost" disabled title="Terkunci sampai GL approve"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px;margin-right:6px"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'+lab+'</button>'; }
+function rkbHistHtml(x){
+  if(!x.hist||!x.hist.length) return '';
+  var rows=x.hist.slice().reverse().map(function(h){ var d=new Date(h.t);
+    return '<tr><td class="nowrap">'+d.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})+' '+p2(d.getHours())+'.'+p2(d.getMinutes())+'</td><td>'+esc(h.aksi)+'</td><td>'+esc(h.oleh||'-')+'</td><td>'+esc(h.ke||'-')+'</td></tr>'; }).join('');
+  return '<div style="margin-top:16px"><b>Riwayat</b><div class="tbl-wrap" style="margin-top:8px"><table class="dense"><thead><tr><th>Waktu</th><th>Aksi</th><th>Oleh</th><th>Ke</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+}
+function pgRkbApproval(){
+  var el=$('#page'); if(!el) return;
+  el.innerHTML='<div class="page-h"><h2>Approval RKB</h2></div><div id="rkbApBody"><div class="empty">Memuat…</div></div>';
+  runC('apiRkb',S.token).then(function(list){
+    F.rkb=list||[];
+    var me=String((S.user&&S.user.name)||'').trim().toUpperCase();
+    var rows=F.rkb.filter(function(x){ return rkbPending(x)&&String(x.gl||'').trim().toUpperCase()===me; })
+      .sort(function(a,b){ return a.tgl<b.tgl?-1:1; });
+    var body=$('#rkbApBody'); if(!body) return;
+    body.innerHTML='<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Pemohon</th><th>No. RKB</th><th class="r">Total Item</th><th>Status</th></tr></thead><tbody>'+
+      (rows.length?rows.map(function(x){ return '<tr data-rkb-ap="'+x.id+'" style="cursor:pointer"><td class="nowrap">'+fdate(x.tgl)+'</td><td>'+esc(x.pengaju||'-')+'</td><td class="nowrap"><b>'+esc(rkbNo(x))+'</b></td><td class="r num">'+x.items.length+'</td><td>'+rkbChip('MENUNGGU APPROVAL')+'</td></tr>'; }).join('')
+      :'<tr><td class="empty" colspan="5">Tidak ada RKB menunggu approval</td></tr>')+'</tbody></table></div></div>';
+    body.querySelectorAll('[data-rkb-ap]').forEach(function(r){ r.onclick=function(){
+      rkbApprovalDetail(F.rkb.filter(function(x){return x.id===r.dataset.rkbAp;})[0]); }; });
+  }).catch(fail);
+}
+function rkbApprovalDetail(x){
+  if(!x) return;
+  var rows=x.items.map(function(it,i){
+    return '<tr><td class="c"><input type="checkbox" data-ap-acc="'+i+'" checked></td><td><b>'+esc(it.barang)+'</b>'+(it.ukuran?'<div style="color:var(--muted);font-size:13px">Ukuran '+esc(it.ukuran)+'</div>':'')+(it.ket?'<div style="color:var(--muted);font-size:13px">'+esc(it.ket)+'</div>':'')+'</td>'+
+    '<td class="r num">'+n0(it.qty)+' '+esc(it.satuan)+'</td><td><input data-ap-qty="'+i+'" inputmode="decimal" value="'+esc(it.qty)+'" style="width:90px"></td></tr>'; }).join('');
+  modal('Approval RKB · '+rkbNo(x),
+    '<div style="color:var(--muted);margin-bottom:12px">'+fdate(x.tgl)+' · Pengaju '+esc(x.pengaju||'-')+' · '+x.items.length+' barang. Centang barang yang di-ACC, ganti qty kalau dikurangi. Tidak dicentang berarti cancel.</div>'+
+    '<div class="tbl-wrap"><table class="dense"><thead><tr><th>ACC</th><th>Barang</th><th>Qty diajukan</th><th>Qty disetujui</th></tr></thead><tbody>'+rows+'</tbody></table></div>',
+    '<button class="btn ghost" id="rkApReject">Tolak semua</button><span class="sp"></span><button class="btn" id="rkApOk">Approve</button>');
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  $('#rkApReject').onclick=function(){ confirmBox('Tolak RKB','Tolak semua barang di '+rkbNo(x)+'?',function(){
+    x.approval='DITOLAK'; rkbHist(x,'Ditolak GL');
+    rkbSave(F.rkb,'RKB ditolak').then(function(){ closeModal(); pgRkbApproval(); }).catch(fail); }); };
+  $('#rkApOk').onclick=function(){
+    var kept=[],cancel=[];
+    x.items.forEach(function(it,i){ var acc=document.querySelector('[data-ap-acc="'+i+'"]').checked;
+      var q=simNum(document.querySelector('[data-ap-qty="'+i+'"]').value);
+      if(acc&&q>0){ var y=JSON.parse(JSON.stringify(it)); y.qtyAwal=it.qty; y.qty=q; kept.push(y); } else cancel.push(it.barang); });
+    if(!kept.length){ toast('Centang minimal 1 barang, atau Tolak semua'); return; }
+    x.items=kept; x.approval='APPROVED'; x.approvedBy=(S.user&&S.user.name)||x.gl; x.approvedAt=new Date().toISOString();
+    rkbHist(x,'Approve GL ('+kept.length+' barang'+(cancel.length?', cancel: '+cancel.join(', '):'')+')');
+    rkbSave(F.rkb,'RKB '+rkbNo(x)+' di-approve').then(function(){ closeModal(); pgRkbApproval(); }).catch(fail); };
 }
 function pgRkbEmail(){
   var el=$('#page'); if(!el) return;
@@ -4645,11 +4697,11 @@ function rkbDetail(x,sel){
     '<div style="border:1px solid var(--line);border-radius:8px;text-align:center;padding:8px;margin-bottom:12px"><b>Informasi Umum</b></div>'+
     '<div style="display:flex;margin-bottom:14px">'+info('Pemohon RKB',esc(x.pengaju||'-'))+info('Departemen','SCM-FUEL')+
     info('Status',rkbChip(rkbStatus(x)))+info('Tanggal Pengajuan',fdate(x.tgl))+info('Total Barang',x.items.length+' Jenis')+'</div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start"><div>'+items+'</div>'+panel+'</div>',
-    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span><button class="btn ghost" id="rkEmail">Kirim Email</button><button class="btn" id="rkPrint">PRINT BA</button>');
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start"><div>'+items+'</div>'+panel+'</div>'+rkbHistHtml(x),
+    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span>'+(rkbPending(x)||x.approval==='DITOLAK'?rkbLockBtn('Kirim Email')+rkbLockBtn('PRINT BA'):'<button class="btn ghost" id="rkEmail">Kirim Email</button><button class="btn" id="rkPrint">PRINT BA</button>'));
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
-  $('#rkPrint').onclick=function(){ rkbPrint(x); };
-  $('#rkEmail').onclick=function(){ rkbEmail(x); };
+  if($('#rkPrint')) $('#rkPrint').onclick=function(){ rkbPrint(x); };
+  if($('#rkEmail')) $('#rkEmail').onclick=function(){ rkbEmail(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };
   document.querySelectorAll('[data-rkb-sel]').forEach(function(c){ c.onclick=function(e){
     if(e.target.tagName==='A') return; rkbDetail(x,+c.dataset.rkbSel); }; });
@@ -4667,7 +4719,7 @@ function rkbNextNo(list,tgl){
 }
 function rkbForm(x){
   var list=F.rkb||[], isNew=!x;
-  x=x?JSON.parse(JSON.stringify(x)):{sheet:true,id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[]};
+  x=x?JSON.parse(JSON.stringify(x)):{sheet:true,approval:'MENUNGGU',hist:[],id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[]};
   if(isNew) x.no=rkbNextNo(list,x.tgl);
   var items=(x.items||[]).filter(function(it){return it.barang;}), editI=-1;
   var fld=function(id,lab,ph){ return '<div class="field"><label for="'+id+'">'+lab+'</label><input id="'+id+'" placeholder="'+ph+'"></div>'; };
@@ -4729,6 +4781,8 @@ function rkbForm(x){
     if(!x.gl){ toast('Pilih GL Fuel dulu'); return; }
     if(!items.length){ toast('Tambah minimal 1 barang'); return; }
     x.items=items;
+    if(isNew){ x.approval='MENUNGGU'; rkbHist(x,'RKB dibuat, menunggu approval '+x.gl); }
+    else if(x.approval==='APPROVED'){ x.approval='MENUNGGU'; rkbHist(x,'RKB diubah, menunggu approval ulang '+x.gl); }
     if(isNew) x.no=rkbNextNo(list,x.tgl);
     var next=isNew?list.concat([x]):list.map(function(y){ return y.id===x.id?x:y; });
     var b=this; b.disabled=true;
@@ -4762,7 +4816,7 @@ function rkbTerima(x,i){
 }
 function rkbDateEn(d){ var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
   return (+d.slice(8,10))+' '+M[(+d.slice(5,7))-1]+' '+d.slice(0,4); }
-function rkbPrintHtml(x){
+function rkbPrintHtml(x,printNo){
   var cap='<div class="capwrap"><span class="cap">APPROVE</span></div>',capC='<div class="capwrap"><span class="cap">CREATED</span></div>';
   var per=12, pages=[];
   for(var s0=0;s0<x.items.length;s0+=per) pages.push(x.items.slice(s0,s0+per));
@@ -4784,6 +4838,7 @@ function rkbPrintHtml(x){
       '<tr><td>'+esc(x.jabatan||'Admin')+'</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
       '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM<br>** Untuk Purchasing</div>':'');
     return '<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+      (printNo?'<div style="position:absolute;bottom:5mm;left:14mm;right:14mm;z-index:3;font-size:7.5pt;color:#777;display:flex;justify-content:space-between"><span>PRINT-'+String(printNo).padStart(3,'0')+'</span><span>dicetak '+baTgl(new Date())+' '+p2(new Date().getHours())+':'+p2(new Date().getMinutes())+' · '+esc((S.user&&S.user.name)||'')+'</span></div>':'')+
       '<div class="ft"><img src="'+BA_LH.f+'"></div></div>';
   }).join('');
   return '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(rkbNo(x))+'</title><style>'+
@@ -4808,11 +4863,17 @@ function rkbPrintHtml(x){
     '</style></head><body>'+html+'</body></html>';
 }
 function rkbPrint(x){
+  if(rkbPending(x)||x.approval==='DITOLAK'){ toast('Print BA terkunci sampai GL approve'); return; }
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
-  w.document.write(rkbPrintHtml(x)); w.document.close();
-  setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },500);
+  var n=(x.hist||[]).filter(function(h){return h.aksi.indexOf('Print BA')===0;}).length+1;
+  rkbHist(x,'Print BA ke-'+n);
+  rkbSave(F.rkb,'Print BA ke-'+n+' tercatat').then(function(){
+    w.document.write(rkbPrintHtml(x,n)); w.document.close();
+    setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },500);
+  }).catch(function(e){ w.close(); fail(e); });
 }
 function rkbEmail(x){
+  if(rkbPending(x)||x.approval==='DITOLAK'){ toast('Kirim Email terkunci sampai GL approve'); return; }
   var M=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
   var subject='PENGAJUAN RKB SCM-FUEL NO. '+String(x.no).padStart(5,'0')+' '+M[(+x.tgl.slice(5,7))-1]+' '+x.tgl.slice(0,4);
   var body='Dear Admin General SCM-FAW\n\nTerlampir Rencana Kebutuhan Barang (RKB) SCM-FUEL dengan rincian sebagai berikut :\n\n'+
@@ -4835,9 +4896,11 @@ function rkbEmail(x){
     '</table><p>LINK REFERENCE :<br><a href="https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0">https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0</a></p>'+
     '<p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
   confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
-    run('apiRkbEmailSend',S.token,{subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),
+    run('apiRkbEmailSend',S.token,{rkbId:x.id,subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),
       filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'})
-      .then(function(v){ toast('Email terkirim ke '+v.to); }).catch(fail); });
+      .then(function(v){ var n=(x.hist||[]).filter(function(h){return h.aksi.indexOf('Kirim Email')===0;}).length+1;
+        rkbHist(x,'Kirim Email ke-'+n,v.to+(v.cc?' · CC '+v.cc:''));
+        return rkbSave(F.rkb,'Email terkirim ke '+v.to); }).catch(fail); });
 }
 function pgFStock(){
   var m=F.stM||fuMonth(), c=F.stC||(ftCodes(true)[1]||ftCodes(true)[0]);

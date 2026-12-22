@@ -549,7 +549,7 @@ function poSupplierCode(supplier,textSolar){ var x=(String(supplier||'')+' '+Str
   return ''; }
 function upPick(r,keys){ var o={}; keys.forEach(function(k){ if(r[k]!==undefined&&r[k]!=='') o[k]=r[k]; }); return o; }
 function upIsNum(v){ if(v===''||v==null) return false; if(typeof v==='number') return isFinite(v); var n=Number(String(v).trim().replace(/\./g,'').replace(',','.')); return isFinite(n); }
-var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MPO:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',GRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
+var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MPO:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',TRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',GRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
 var UPF=[
  {id:'PEN',ic:'IN',t:'PENERIMAAN',d:'Ke sheet UNLOADING, per DO',table:'PENERIMAAN',cols:['TANGGAL','SHIFT','TRANSPORTIR','NAMA_DRIVER','NO_LAMBUNG','NO_POLISI','NO_DOKUMEN','NO_PO','KAPASITAS','TERA_SITE_DEPAN','TERA_SITE_BELAKANG','VISUAL','DENSITY','TEMP','JALUR','TANDON','JAM_START','JAM_STOP','FLOWMETER_AWAL','FLOWMETER_AKHIR','KETERANGAN','APPROVAL_GL','CATATAN_APPROVAL'],
   note:['Wajib: TANGGAL, SHIFT, NO_POLISI, TANDON','NO_POLISI harus sudah ada di DATA UNIT','NO_DOKUMEN sama = di-update','Kolom rumus (T2, kepekaan, selisih, volume tera, deviasi) tidak perlu diisi','JAM_START / JAM_STOP format 07:30'],
@@ -558,6 +558,9 @@ var UPF=[
  {id:'GRS',ic:'GR',t:'Upload SAP Penerimaan',d:'GR SAP',cols:['No Material Document','Tanggal','No PO','Qty','Amount in LC'],
   note:['File penerimaan SAP apa adanya, tanpa header','Baris cancel qty negatif ikut terbaca'],
   build:function(R){ return [{t:'GRSAP',rows:R}]; }},
+ {id:'TRS',ic:'TS',t:'Upload SAP Transfer',d:'Transfer SAP',cols:['No Material Document','Tanggal','Dari','Ke','Qty'],
+  note:['File transfer stock SAP apa adanya, tanpa header','Baris cancel movement 312 ikut terbaca'],
+  build:function(R){ return [{t:'TRFSAP',rows:R}]; }},
  {id:'TRF',ic:'TF',t:'TRANSFER STOCK',d:'FS → FT, FT → FT, FT → FS',table:'TRANSFER',cols:['TANGGAL','SHIFT','PENGISIAN','DARI','KE','START_FLOW','END_FLOW','JALUR','SND_AWAL','QTY_AWAL','SND_AKHIR','QTY_AKHIR','KETERANGAN'],
   note:['Wajib: TANGGAL, SHIFT, PENGISIAN, DARI, KE, START_FLOW','DARI / KE: FS11–FS15, FS10, atau nomor FT (2505)','SND_AWAL / SND_AKHIR = sounding FT tujuan (cm), QTY kosong = otomatis dari tera','Tanggal + KE (FT) + total qty (END_FLOW-START_FLOW) + START_FLOW + END_FLOW sama = replace data lama'],
   build:function(R){ return [{t:'TRANSFER',rows:R.map(function(r){ var o=Object.assign({},r); o.DARI=upCode(o.DARI); o.KE=upCode(o.KE); if(o.JALUR!=null&&o.JALUR!=='') o.JALUR=jalurN(o.JALUR); return o; })}]; }},
@@ -669,6 +672,14 @@ function bindFuelUpload(){
               movement:String(a[4]==null?'':a[4]).trim(),material:String(a[1]==null?'':a[1]).trim(),
               teks:String(a[12]==null?'':a[12]).trim()}; })
             .map(function(r){ r.tanggal=r.TANGGAL; return r; }); }
+        if(d.id==='TRS'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
+          R=A.filter(function(a){ return /^\d{6,}$/.test(String(a[6]==null?'':a[6]).trim().replace(/\.0$/,''))&&upIsNum(a[9]); })
+            .map(function(a){ return {md:String(a[6]).trim().replace(/\.0$/,''),item:String(a[7]==null?'1':a[7]).trim()||'1',
+              TANGGAL:fuDateKey(a[8]),storage:String(a[3]==null?'':a[3]).trim(),qty:a[9],
+              movement:String(a[4]==null?'':a[4]).trim(),material:String(a[1]==null?'':a[1]).trim(),
+              fm:String(a[22]==null?'':a[22]).trim(),shift:String(a[23]==null?'':a[23]).trim(),
+              teks:String(a[12]==null?'':a[12]).trim()}; })
+            .map(function(r){ r.tanggal=r.TANGGAL; return r; }); }
         if(d.id==='MPO'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
           var sap=A.filter(function(a){ return /^\d{6,}$/.test(String(a[2]==null?'':a[2]).trim().replace(/\.0$/,''))&&upIsNum(a[10]); });
           if(sap.length) R=sap.map(function(a){ return {NO_PO:String(a[2]).trim().replace(/\.0$/,''),DELETION:String(a[4]==null?'':a[4]).trim(),
@@ -711,7 +722,7 @@ function bindFuelUpload(){
           info.insertAdjacentHTML('beforeend','<br><span style="color:var(--ok)">✔ '+msg+'</span>'+(sum.warnings.length?'<br><span style="color:var(--warn,#b45309)">'+sum.warnings.slice(0,5).map(esc).join('<br>')+(sum.warnings.length>5?'<br>…dan '+(sum.warnings.length-5)+' peringatan lagi':'')+'</span>':'')); F.init=null; fuInit(); toast(d.t+' berhasil diupload');
           if(jobs.range){ if(d.id==='PEN') F.recvRng=jobs.range; if(d.id==='TRF') F.trfRng=jobs.range; if(d.id==='FM'||d.id==='SND') F.ftRng=jobs.range; } jobs=null; return; }
         var j=jobs[ji]; if(i>=j.rows.length) return next(ji+1,0);
-        (j.t==='GRSAP'?run('apiGrSapSave',S.token,j.rows.slice(i,i+N)):run('apiFuelSave',S.token,j.t,j.rows.slice(i,i+N),j.t==='TRANSFER'?{upload:true}:undefined)).then(function(res){ var sm=res&&res.summary; if(sm){ sum.inserted+=sm.inserted||0; sum.replaced+=sm.replaced||0; sum.skipped+=sm.skipped||0; sum.failed+=sm.failed||0; sum.multiMatch+=sm.multiMatch||0; sum.warnings=sum.warnings.concat(sm.warnings||[]); } done+=Math.min(N,j.rows.length-i); bar.style.width=Math.round(done/total*100)+'%'; next(ji,i+N); })
+        (j.t==='GRSAP'?run('apiGrSapSave',S.token,j.rows.slice(i,i+N)):j.t==='TRFSAP'?run('apiTrfSapSave',S.token,j.rows.slice(i,i+N)):run('apiFuelSave',S.token,j.t,j.rows.slice(i,i+N),j.t==='TRANSFER'?{upload:true}:undefined)).then(function(res){ var sm=res&&res.summary; if(sm){ sum.inserted+=sm.inserted||0; sum.replaced+=sm.replaced||0; sum.skipped+=sm.skipped||0; sum.failed+=sm.failed||0; sum.multiMatch+=sm.multiMatch||0; sum.warnings=sum.warnings.concat(sm.warnings||[]); } done+=Math.min(N,j.rows.length-i); bar.style.width=Math.round(done/total*100)+'%'; next(ji,i+N); })
           .catch(function(e){ sum.failed+=Math.min(N,j.rows.length-i); info.insertAdjacentHTML('beforeend','<br><span class="neg">Gagal di '+j.t+' baris '+(i+2)+': '+esc(e.message||e)+' ('+n0(sum.inserted)+' baru · '+n0(sum.replaced)+' replace · '+n0(sum.failed)+' gagal)</span>'); btn.disabled=false; btn.textContent='Coba lagi'; jobs=jobs.slice(ji); jobs[0].rows=jobs[0].rows.slice(i); });
       };
       next(0,0); };
@@ -1875,7 +1886,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -2387,6 +2398,48 @@ function pgUnitDT(){
 
 /* ================== TRANSFER FS -> FT ================== */
 function trfDev(r){ var f=r.START_FLOW===''||r.END_FLOW===''?'':r.END_FLOW-r.START_FLOW; return (r.QTY_AWAL===''||r.QTY_AKHIR===''||r.QTY_AWAL==null||r.QTY_AKHIR==null||f==='')?'':r.QTY_AKHIR-(r.QTY_AWAL+f); }
+
+/* ---- Transfer SAP: satu transfer = sepasang baris satu MD (asal -, tujuan +).
+   Movement 312 = cancel: pasangan terbalik membatalkan transfer aktif tertua
+   tanggal + dari + ke + qty sama. ---- */
+function trfSapPairs(list){
+  var byMd={}; (list||[]).forEach(function(x){ (byMd[x.md]=byMd[x.md]||[]).push(x); });
+  var pairs=[];
+  Object.keys(byMd).sort().forEach(function(md){
+    var rows=byMd[md].slice().sort(function(a,b){return (parseInt(a.item,10)||0)-(parseInt(b.item,10)||0);});
+    var used={};
+    rows.forEach(function(x,i){ if(used[i]) return;
+      var q=fn(x.qty); if(!q) return;
+      for(var j=i+1;j<rows.length;j++){ if(used[j]) continue; var y=rows[j];
+        if(Math.round(Math.abs(fn(y.qty)))===Math.round(Math.abs(q))&&Math.sign(fn(y.qty))===-Math.sign(q)&&(y.fm||'')===(x.fm||'')){
+          used[i]=used[j]=1;
+          var neg=q<0?x:y, pos=q<0?y:x;
+          pairs.push({md:md,tanggal:String(x.tanggal||'').slice(0,10),dari:neg.storage,ke:pos.storage,
+            qty:Math.abs(q),fm:x.fm||y.fm||'',shift:x.shift||y.shift||'',movement:String(x.movement||y.movement||'')});
+          break; } }
+    });
+  });
+  return pairs;
+}
+function trfSapIndex(list){
+  var m={}, pairs=trfSapPairs(list);
+  var key=function(t,d,k,q){return String(t||'').slice(0,10)+'|'+upCode(d)+'|'+upCode(k)+'|'+Math.round(Math.abs(Number(q)||0));};
+  pairs.forEach(function(pr){
+    if(pr.movement==='312'){ var k=key(pr.tanggal,pr.ke,pr.dari,pr.qty);
+      if(!m[k]) m[k]={aktif:[],hist:[]};
+      var awal=m[k].aktif.shift()||null; m[k].hist.push([awal,pr]); }
+    else { var k2=key(pr.tanggal,pr.dari,pr.ke,pr.qty);
+      if(!m[k2]) m[k2]={aktif:[],hist:[]}; m[k2].aktif.push(pr); }
+  });
+  return {idx:m,pairs:pairs,key:key};
+}
+function trfSapModal(info){
+  var tbl=function(rows){ return '<table class="dense"><thead><tr><th>No Material Document</th><th>Tanggal</th><th>Dari</th><th>Ke</th><th class="r">Qty</th><th>FM</th><th>Shift</th><th>Status</th></tr></thead><tbody>'+
+    rows.map(function(x){ return '<tr><td class="mono"><b>'+esc(x[0].md)+'</b></td><td>'+fdate(x[0].tanggal)+'</td><td class="c"><b>'+esc(x[0].dari)+'</b></td><td class="c"><b>'+esc(x[0].ke)+'</b></td><td class="r num">'+n0(x[0].qty)+'</td><td class="mono">'+esc(x[0].fm||'-')+'</td><td class="c">'+esc(String(x[0].shift||'-').replace('SHIFT-',''))+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</tbody></table>'; };
+  var h=info&&info.aktif.length?tbl([[info.aktif[0],'Transfer']]):'<div class="empty" style="color:#b91c1c;font-weight:700">✕ Belum cocok ke SAP</div>';
+  if(info&&info.hist.length){ var hr=[]; info.hist.forEach(function(pr){ if(pr[0]) hr.push([pr[0],'Transfer awal']); hr.push([pr[1],'Cancel']); });
+    h+='<h3 style="margin:14px 0 8px">History cancel</h3>'+tbl(hr); }
+  modal('Validasi Transfer SAP','<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>'); }
 function pgTrfM(){
   var d=F.mtDay||fuToday(), all=!!F.mtAll, me=String(S.user.name);
   $('#crumb').innerHTML='<b>TRANSFER STOCK</b>';
@@ -2428,14 +2481,17 @@ function pgTrf(){
   var draw=function(){
     var q=(F.trfQ||'').trim().toUpperCase();
     var rows=(F.trfRows||[]).filter(function(r){return !q||[r.DARI,r.KE,r.KETERANGAN,r.UPDATED_BY||r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0;});
-    F.trfView=rows; var tot=0, by={}, K={calc:0,d:0,red:0,apr:0}, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|'); dup[k]=(dup[k]||0)+1;});
+    F.trfView=rows; var tot=0, by={}, K={calc:0,d:0,red:0,apr:0}, dup={}, ndup=0, tvSeen={}; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|'); dup[k]=(dup[k]||0)+1;});
     var h=rows.map(function(r,i){var qq=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW; tot+=qq; by[r.DARI]=(by[r.DARI]||0)+qq;
       var dx=trfDev(r); if(r.APPROVAL_GL) K.apr++; if(dx!==''){ K.calc++; K.d+=dx; if(qq&&Math.abs(dx/qq)>DEV_LIM) K.red++; }   // same rule as the dashboard
       var sq=function(s,q){return '<td class="r num"'+(s===''||s==null?'':' title="Sounding '+String(s).replace('.',',')+' cm"')+'>'+fn0(q)+'</td>';};
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|')]>1; if(isDup) ndup++;
-      return '<tr'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c">'+r.PENGISIAN+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(String(r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+n0(qq)+'</b></td>'+
-        '<td class="r num">'+(r.SND_AWAL===''||r.SND_AWAL==null?'<span class="mu">-</span>':String(r.SND_AWAL).replace('.',','))+'</td>'+sq('',r.QTY_AWAL)+'<td class="r num">'+(r.SND_AKHIR===''||r.SND_AKHIR==null?'<span class="mu">-</span>':String(r.SND_AKHIR).replace('.',','))+'</td>'+sq('',r.QTY_AKHIR)+'<td class="r">'+fdev(trfDev(r))+(r.APPROVAL_GL?' <span class="chip warn" title="'+esc(r.ALASAN_GL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY)+'</td><td class="c"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td></tr>';}).join('');
-    $('#tfTbl').innerHTML='<table class="dense tf-t"><thead><tr><th>Tanggal</th><th>Shift</th><th>Pengisian</th><th>Dari</th><th>Ke</th><th>Jalur</th><th>Start flow</th><th>End flow</th><th>Qty</th><th>Sounding awal</th><th>Stock awal</th><th>Sounding akhir</th><th>Stock akhir</th><th>Deviasi</th><th>Keterangan</th><th>Input oleh</th><th></th></tr></thead><tbody>'+(h||'<tr><td colspan="17" class="empty">Belum ada transfer</td></tr>')+
+      var tvk=F.trfSap?F.trfSap.key(r.TANGGAL,r.DARI,r.KE,qq):'', tvi=F.trfSap?F.trfSap.idx[tvk]:null, tvn=tvSeen[tvk]=(tvSeen[tvk]||0)+1;
+      var tvInfo=tvi&&tvi.aktif[tvn-1]?{aktif:[tvi.aktif[tvn-1]],hist:tvi.hist}:(tvi?{aktif:[],hist:tvi.hist}:null); r._tv=tvInfo;
+      var tvCell='<td class="c" data-tv="'+i+'" title="Validasi SAP" style="cursor:pointer;font-weight:700;color:'+(tvInfo&&tvInfo.aktif.length?'#15803d':'#b91c1c')+'">'+(tvInfo&&tvInfo.aktif.length?'✓':'✕')+'</td>';
+      return '<tr'+(isDup?' style="background:#fef3c7"':'')+'><td class="c">'+sdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c">'+r.PENGISIAN+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(String(r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+n0(qq)+'</b></td>'+
+        '<td class="r num">'+(r.SND_AWAL===''||r.SND_AWAL==null?'<span class="mu">-</span>':String(r.SND_AWAL).replace('.',','))+'</td>'+sq('',r.QTY_AWAL)+'<td class="r num">'+(r.SND_AKHIR===''||r.SND_AKHIR==null?'<span class="mu">-</span>':String(r.SND_AKHIR).replace('.',','))+'</td>'+sq('',r.QTY_AKHIR)+'<td class="r">'+fdev(trfDev(r))+(r.APPROVAL_GL?' <span class="chip warn" title="'+esc(r.ALASAN_GL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY)+'</td><td class="c"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td>'+tvCell+'</tr>';}).join('');
+    $('#tfTbl').innerHTML='<table class="dense tf-t"><thead><tr><th>Tanggal</th><th>Shift</th><th>Pengisian</th><th>Dari</th><th>Ke</th><th>Jalur</th><th>Start flow</th><th>End flow</th><th>Qty</th><th>Sounding awal</th><th>Stock awal</th><th>Sounding akhir</th><th>Stock akhir</th><th>Deviasi</th><th>Keterangan</th><th>Input oleh</th><th></th><th>Validasi</th></tr></thead><tbody>'+(h||'<tr><td colspan="18" class="empty">Belum ada transfer</td></tr>')+
       '</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' transfer)</td><td class="r num">'+n0(tot)+'</td><td colspan="8"></td></tr></tfoot></table>';
     tcOpt($('#tfTbl table'),[6,7,9,10,11,12,14,15]);
     $('#tfKpi').innerHTML=kpiU('Total transfer',n0(tot),'L',rows.length+' transfer · '+Object.keys(by).length+' FS')+
@@ -2444,9 +2500,12 @@ function pgTrf(){
     $('#tfN').textContent=rows.length+' baris'+(ndup?' · '+ndup+' dobel':'');
     $('#tfTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){trfForm(F.trfView[+b.dataset.e]);};});
     $('#tfTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('TRANSFER',F.trfView[+b.dataset.d].ID,pgTrf);});
+    $('#tfTbl').querySelectorAll('td[data-tv]').forEach(function(td){td.onclick=function(ev){ev.stopPropagation(); var r=F.trfView[+td.dataset.tv]; trfSapModal(r&&r._tv);};});
   };
   $('#tfQ').oninput=function(){F.trfQ=this.value; draw();};
-  runC('apiFuelList',S.token,'TRANSFER',r0[0],r0[1]).then(function(rows){
+  Promise.all([runC('apiFuelList',S.token,'TRANSFER',r0[0],r0[1]),
+    runC('apiTrfSapList',S.token,r0[0],r0[1]).catch(function(){return {rows:[]};})]).then(function(x){ var rows=x[0];
+    F.trfSap=trfSapIndex((x[1]&&x[1].rows)||[]);
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||a.SHIFT-b.SHIFT||a.PENGISIAN-b.PENGISIAN||String(a.KE).localeCompare(String(b.KE),'id',{numeric:true});});
     F.trfRows=rows; draw(); }).catch(fail);
 }
@@ -5357,4 +5416,65 @@ function pgFMaster(){
     run('apiFuelSave',S.token,'PO',rec).then(function(){F.init=null;return fuInit();}).then(function(){toast('PO '+n+' tersimpan');$('#poN').value='';$('#poT').value='';drawPo();}).catch(fail);};
   loadSA(); drawSt(); drawPo();
 }
-
+function pgPresisiTrf(){
+  var r0=F.ptRng||[fuMonth()+'-01',fuToday()];
+  $('#page').innerHTML=pageH('Presisi Transfer Stock','','')+
+    uiFilter({aria:'Filter presisi transfer',cls:'rp-fb',fields:[
+      uiFld('Dari','<input type="date" id="ptA" value="'+r0[0]+'">'),
+      uiFld('Sampai','<input type="date" id="ptB" value="'+r0[1]+'">')],
+      meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
+    '<div class="card"><div class="tbl-wrap" id="ptTbl"><div class="empty">Memuat…</div></div></div>';
+  var ch=function(){var a=$('#ptA').value,b=$('#ptB').value||a; if(!a) return; if(b<a)b=a; F.ptRng=[a,b]; pgPresisiTrf();};
+  $('#ptA').onchange=ch; $('#ptB').onchange=ch;
+  Promise.all([runC('apiFuelList',S.token,'TRANSFER',r0[0],r0[1]),
+    runC('apiTrfSapList',S.token,r0[0],r0[1]).catch(function(){return {rows:[]};})]).then(function(x){
+    if(S.page!=='fu-presisi-trf') return;
+    var web=x[0]||[], sap=trfSapIndex((x[1]&&x[1].rows)||[]);
+    var aktif=[]; Object.keys(sap.idx).forEach(function(k){ sap.idx[k].aktif.forEach(function(p){ aktif.push(p); }); });
+    var dates=[], d=new Date(r0[0]+'T00:00:00Z'), end=new Date(r0[1]+'T00:00:00Z');
+    while(d<=end&&dates.length<92){ dates.push(d.toISOString().slice(0,10)); d.setUTCDate(d.getUTCDate()+1); }
+    var mt=['FS11','FS12','FS13','FS14','FS15'].filter(function(c){return mtCodes().indexOf(c)>=0;});
+    if(!mt.length) mt=mtCodes();
+    var seen={}, ft=[];
+    ftCodes(true).forEach(function(c){ if(mt.indexOf(c)<0&&!seen[c]){seen[c]=1;ft.push(c);} });
+    web.forEach(function(r){ [r.DARI,r.KE].forEach(function(c){ c=upCode(c); if(c&&mt.indexOf(c)<0&&!seen[c]){seen[c]=1;ft.push(c);} }); });
+    aktif.forEach(function(p){ [p.dari,p.ke].forEach(function(c){ c=upCode(c); if(c&&mt.indexOf(c)<0&&!seen[c]){seen[c]=1;ft.push(c);} }); });
+    ft.sort(function(a,b){return String(a).localeCompare(String(b),'id',{numeric:true});});
+    var codes=mt.concat(ft);
+    var cell={}, get=function(code,tgl,dir){ var k=code+'|'+tgl+'|'+dir;
+      return cell[k]=cell[k]||{code:code,tanggal:tgl,dir:dir,web:0,sap:0,webRows:[],sapRows:[]}; };
+    web.forEach(function(r){ var q=(r.START_FLOW===''||r.END_FLOW==='')?0:fn(r.END_FLOW)-fn(r.START_FLOW);
+      var a=get(upCode(r.DARI),String(r.TANGGAL).slice(0,10),'OUT'); a.web+=q; a.webRows.push(r);
+      var b=get(upCode(r.KE),String(r.TANGGAL).slice(0,10),'IN'); b.web+=q; b.webRows.push(r); });
+    aktif.forEach(function(p){ var a=get(upCode(p.dari),p.tanggal,'OUT'); a.sap+=p.qty; a.sapRows.push(p);
+      var b=get(upCode(p.ke),p.tanggal,'IN'); b.sap+=p.qty; b.sapRows.push(p); });
+    F.ptCells=cell;
+    var head='<tr><th rowspan="2" style="position:sticky;left:0;background:var(--card,#fff);z-index:2">KODE</th>'+
+      dates.map(function(t){return '<th colspan="2" class="c">'+sdate(t)+'</th>';}).join('')+'</tr><tr>'+
+      dates.map(function(){return '<th class="r">IN</th><th class="r">OUT</th>';}).join('')+'</tr>';
+    var body=codes.map(function(code){
+      return '<tr><td style="position:sticky;left:0;background:var(--card,#fff);font-weight:700">'+esc(code)+'</td>'+
+        dates.map(function(t){ return ['IN','OUT'].map(function(dir){
+          var c=cell[code+'|'+t+'|'+dir];
+          if(!c||(!Math.round(c.web)&&!Math.round(c.sap))) return '<td class="r num"><span class="mu">-</span></td>';
+          var ok=Math.round(c.web)===Math.round(c.sap);
+          return '<td class="r num" data-pt="'+esc(code+'|'+t+'|'+dir)+'" title="Klik detail" style="cursor:pointer;font-weight:700;color:'+(ok?'#15803d':'#b91c1c')+';background:'+(ok?'rgba(21,128,61,.08)':'rgba(185,28,28,.08)')+'">'+n0(c.web)+' '+(ok?'✓':'✕')+'</td>';
+        }).join(''); }).join('')+'</tr>';
+    }).join('');
+    $('#ptTbl').innerHTML='<table class="dense"><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';
+    $('#ptTbl').querySelectorAll('td[data-pt]').forEach(function(td){ td.onclick=function(){
+      var c=F.ptCells[td.dataset.pt]; if(!c) return;
+      var ok=Math.round(c.web)===Math.round(c.sap);
+      var h='<div style="font-size:14px;margin-bottom:10px"><b style="color:'+(ok?'#15803d':'#b91c1c')+'">'+(ok?'✓ Sesuai SAP':'✕ Tidak sesuai SAP')+'</b>'+
+        ' · Total web <b>'+n0(c.web)+'</b> · Total SAP <b>'+n0(c.sap)+'</b> · Selisih <b>'+n0(c.web-c.sap)+'</b></div>';
+      h+='<h3 style="margin:8px 0">Transaksi web</h3><table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Dari</th><th>Ke</th><th>Jalur</th><th class="r">Qty</th></tr></thead><tbody>'+
+        (c.webRows.map(function(r){ var q=(r.START_FLOW===''||r.END_FLOW==='')?0:fn(r.END_FLOW)-fn(r.START_FLOW);
+          return '<tr><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(String(r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+n0(q)+'</td></tr>'; }).join('')
+          ||'<tr><td colspan="6" class="empty">Tidak ada transaksi web</td></tr>')+'</tbody></table>';
+      h+='<h3 style="margin:14px 0 8px">Pasangan SAP</h3><table class="dense"><thead><tr><th>No Material Document</th><th>Tanggal</th><th>Dari</th><th>Ke</th><th class="r">Qty</th><th>FM</th></tr></thead><tbody>'+
+        (c.sapRows.map(function(p){ return '<tr><td class="mono"><b>'+esc(p.md)+'</b></td><td>'+fdate(p.tanggal)+'</td><td class="c"><b>'+esc(p.dari)+'</b></td><td class="c"><b>'+esc(p.ke)+'</b></td><td class="r num">'+n0(p.qty)+'</td><td class="mono">'+esc(p.fm||'-')+'</td></tr>'; }).join('')
+          ||'<tr><td colspan="6" class="empty">Tidak ada pasangan SAP aktif</td></tr>')+'</tbody></table>';
+      modal('Presisi Transfer · '+c.code+' · '+c.dir+' · '+fdate(c.tanggal),'<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>');
+    }; });
+  }).catch(fail);
+}

@@ -236,6 +236,14 @@ function ensureGrSap(pool) {
     PRIMARY KEY (md, item))`).catch((e) => { grReady = null; throw e; });
   return grReady;
 }
+let trfReady = null;
+function ensureTrfSap(pool) {
+  if (!trfReady) trfReady = pool.query(`CREATE TABLE IF NOT EXISTS trf_sap (
+    md text NOT NULL, item text NOT NULL DEFAULT '1', tanggal date, storage text,
+    qty numeric, movement text, material text, fm text, shift text, teks text,
+    PRIMARY KEY (md, item))`).catch((e) => { trfReady = null; throw e; });
+  return trfReady;
+}
 let poColsReady = null;
 function ensurePoCols(pool) {
   if (!poColsReady) poColsReady = pool.query(`ALTER TABLE purchase_orders
@@ -306,6 +314,36 @@ export function fuelRouter({ pool, auth, wrap }) {
     const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,no_po,storage,
       qty::float AS qty,amount::float AS amount,movement,material,teks FROM gr_sap
       ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md`, p);
+    res.json({ rows });
+  }));
+  r.post("/trf-sap", auth(), wrap(async (req, res) => {
+    if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
+    await ensureTrfSap(pool);
+    const recs = Array.isArray(req.body) ? req.body : [req.body];
+    if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
+    let saved = 0;
+    for (const x of recs) {
+      const md = String(x.md || "").trim(), item = String(x.item || "1").trim() || "1";
+      if (!md) continue;
+      await pool.query(`INSERT INTO trf_sap (md,item,tanggal,storage,qty,movement,material,fm,shift,teks)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        ON CONFLICT (md,item) DO UPDATE SET tanggal=EXCLUDED.tanggal,storage=EXCLUDED.storage,
+        qty=EXCLUDED.qty,movement=EXCLUDED.movement,material=EXCLUDED.material,fm=EXCLUDED.fm,shift=EXCLUDED.shift,teks=EXCLUDED.teks`,
+        [md, item, isDate(x.tanggal) ? x.tanggal : null, String(x.storage || "").trim() || null,
+         toNum(x.qty), String(x.movement || "").trim() || null, String(x.material || "").trim() || null,
+         String(x.fm || "").trim() || null, String(x.shift || "").trim() || null, String(x.teks || "").trim() || null]);
+      saved++;
+    }
+    res.json({ saved });
+  }));
+  r.get("/trf-sap", auth(), wrap(async (req, res) => {
+    await ensureTrfSap(pool);
+    const { from, to } = req.query, w = [], p = [];
+    if (from && isDate(from)) { p.push(from); w.push(`tanggal >= $${p.length}`); }
+    if (to && isDate(to)) { p.push(to); w.push(`tanggal <= $${p.length}`); }
+    const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,storage,
+      qty::float AS qty,movement,material,fm,shift,teks FROM trf_sap
+      ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md, item::int NULLS LAST, item`, p);
     res.json({ rows });
   }));
   r.get("/monitoring-po", auth(), wrap(async (req, res) => {

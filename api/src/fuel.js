@@ -182,6 +182,7 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
       if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
       await teraFill(client, name, rec, o);                       // liters from sounding when not sent
+      if (name === "TRANSFER" && !upload && !o.jalur && !(old && old.jalur)) throw new Bad("Jalur wajib diisi.");
       if (name === "TRANSFER") o.jalur = await resolveJalur(client, o.jalur, "transfer", old ? old.jalur : null);   // only the admin's registered, active jalur
       // Non-upload paths keep the old duplicate key (tanggal+dari+jalur+flow_awal). Upload may create a
       // different-key row beside it; manual new entries and edits may not collide with another active row.

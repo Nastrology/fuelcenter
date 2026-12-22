@@ -577,7 +577,37 @@ export function presisiRouter({ pool, auth, wrap }) {
   r.get("/simulasi", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     const v = await getSetting(pool, "SIMULASI_MAINTANK");
-    res.json(v && typeof v === "object" ? v : SIMULASI_SEED);
+    const data = JSON.parse(JSON.stringify(v && typeof v === "object" ? v : SIMULASI_SEED));
+    // Tanggal yang sudah lewat / hari ini: Actual otomatis dari Penerimaan (qty flow per
+    // supplier/transportir), Pengembalian BIB dari Non-PO PASOK ke maintank, dan
+    // Pengeluaran dari total SS6 presisi. Besok ke depan tetap Plan manual.
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const [rec, npo, ss6] = await Promise.all([
+      pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') d, upper(coalesce(nullif(btrim(po.supplier),''), r.transportir)) v,
+        sum(r.qty_flow)::float q FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po
+        WHERE r.deleted_at IS NULL AND r.tanggal <= $1::date GROUP BY 1,2`, [today]),
+      pool.query(`SELECT to_char(n.tanggal,'YYYY-MM-DD') d, sum(n.qty)::float q FROM non_po_movements n
+        JOIN storages st ON st.kode=n.ke AND st.jenis='MAINTANK'
+        WHERE n.deleted_at IS NULL AND n.jenis='PASOK' AND n.tanggal <= $1::date GROUP BY 1`, [today]),
+      pool.query(`SELECT to_char(tanggal,'YYYY-MM-DD') d, sum(volume)::float q FROM ss6_transactions
+        WHERE tanggal <= $1::date GROUP BY 1`, [today]),
+    ]);
+    const act = {};
+    const blank = () => ({ supplyPpn: 0, supplySadp: 0, supplyPwp: 0, supplyTem: 0, supplyPpi: 0, pengembalian: 0, pengeluaran: 0 });
+    for (const r of rec.rows) { const a = act[r.d] = act[r.d] || blank();
+      if (/PPN|PERTAMINA/.test(r.v || "")) a.supplyPpn += r.q;
+      else if (/SADP/.test(r.v || "")) a.supplySadp += r.q;
+      else if (/PWP/.test(r.v || "")) a.supplyPwp += r.q;
+      else if (/TEM/.test(r.v || "")) a.supplyTem += r.q;
+      else if (/PPI/.test(r.v || "")) a.supplyPpi += r.q; }
+    for (const r of npo.rows) (act[r.d] = act[r.d] || blank()).pengembalian += r.q;
+    for (const r of ss6.rows) (act[r.d] = act[r.d] || blank()).pengeluaran += r.q;
+    data.rows = data.rows || {};
+    for (const [d, a] of Object.entries(act)) {
+      // hanya timpa tanggal yang memang ada datanya, seed Excel lama tidak di-nol-kan
+      data.rows[d] = { ...(data.rows[d] || {}), ...a, jenis: "Aktual", auto: true };
+    }
+    res.json(data);
   }));
   r.post("/simulasi", ...admin, wrap(async (req, res) => {
     const v = req.body || {};

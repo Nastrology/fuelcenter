@@ -1024,6 +1024,7 @@ function uiCC(title,sub,legend,body,cls,foot){
     var body=card.querySelector('.cc-b');
     modal(title,'<div class="cc-big">'+(body?body.innerHTML:'')+'</div>','<span class="sp"></span><button class="btn" data-close>Tutup</button>');
     var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  if(auto) ['sePengeluaran','seSupplyPpn','seSupplySadp','seSupplyPwp','seSupplyTem','sePengembalian','seSupplyPpi'].forEach(function(id){ var el=$('#'+id); if(el){ el.disabled=true; el.title='Actual otomatis dari penerimaan / SS6'; } });
   var del2=$('#rkDel2'); if(del2) del2.onclick=function(){ confirmBox('Hapus RKB','Hapus '+rkbNo(x)+' ('+x.items.length+' barang)?',function(){
     rkbSave(F.rkb.filter(function(y){return y.id!==x.id;}),'RKB dihapus').then(closeModal).catch(fail); }); };
   });
@@ -4290,7 +4291,7 @@ function pgSimulasi(){
     var body=rows.map(function(x){ var r=x.r;
       return '<tr><td class="nowrap"><button type="button" class="sim-date" data-d="'+x.d+'">'+fdate(x.d)+'</button></td>'+
       '<td>'+esc(r.jenis||'')+'</td><td class="r num">'+n0(x.opening)+'</td>'+
-      '<td class="r num">'+n0(x.kapal)+'</td><td class="r num">'+n0(x.terima)+'</td><td class="r num">'+n0(num(r.pengeluaran))+'</td>'+
+      '<td class="r num">'+n0(x.kapal)+'</td><td class="r num">'+n0(x.terima)+'</td><td class="r num">'+n0(x.keluar)+'</td>'+
       '<td class="r num"><b>'+n0(x.closing)+'</b></td><td class="r num">'+(x.util*100).toFixed(1).replace('.',',')+'%</td>'+
       '<td class="r num"><b>'+x.cov.toFixed(2).replace('.',',')+'</b></td><td>'+simStatusChip(x.status)+'</td>'+
       '<td class="r num">'+n0(x.port)+'</td><td class="r num">'+x.covPort.toFixed(2).replace('.',',')+'</td><td>'+simStatusChip(x.statusPort)+'</td>'+
@@ -4304,7 +4305,7 @@ function pgSimulasi(){
       kpiU('Hari KRITIS bulan ini',String(kritis),'hari','coverage maintank di bawah '+esc(data.params.kritis)+' hari',kritis?'bad':'ok')+'</div>';
     var fc=(data.forecast||[]).map(function(r){ return '<tr>'+r.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('');
     $('#simBody').innerHTML=kp+
-      '<div class="card tc"><h3><span>Simulasi harian · '+monthName(m)+'</span><small class="mu">kolom putih diinput manual, sisanya otomatis</small></h3>'+
+      '<div class="card tc"><h3><span>Simulasi harian · '+monthName(m)+'</span><small class="mu">Actual otomatis dari penerimaan & SS6, Plan diinput manual</small></h3>'+
       '<div class="tbl-wrap sim-wrap"><table class="dense sim-t"><thead><tr>'+
       '<th>Tanggal</th><th>Jenis</th><th>Opening</th><th>Stok kapal PPN</th><th>Total terima</th><th>Pengeluaran</th><th>Closing</th><th>Utilisasi</th><th>Coverage</th><th>Status</th><th>Stock port</th><th>Coverage port</th><th>Status</th><th>Gabungan</th><th>Coverage gab.</th><th>Status</th>'+
       '</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
@@ -4320,7 +4321,7 @@ function pgSimulasi(){
   }).catch(fail);
 }
 function simEditDay(data,d,x){
-  var r=data.rows[d]||{};
+  var r=data.rows[d]||{}, auto=!!r.auto;
   var tx=function(id,lab,v){ return fldH(id,lab,v==null?'':v,{ph:'-'}); };
   var nm=function(id,lab,v){ return fldH(id,lab,Math.round(simNum(v)),{num:1}); };
   var ro=function(lab,v){ return '<div class="an"><small>'+lab+'</small><b>'+v+'</b></div>'; };
@@ -4332,7 +4333,7 @@ function simEditDay(data,d,x){
     ro('Coverage gabungan',x.covGab.toFixed(2).replace('.',',')+' hari · '+x.statusGab)+'</div>':'';
   modal('SIMULASI · '+fdate(d).toUpperCase(),
     '<div class="tf">'+disp+'<div class="tf-g3">'+
-    '<div class="field"><label for="seJenis">Jenis data</label><select id="seJenis"><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></div>'+
+    '<div class="field"><label for="seJenis">Jenis data</label><select id="seJenis"'+(auto?' disabled':'')+'><option'+(r.jenis==='Aktual'?' selected':'')+'>Aktual</option><option'+(r.jenis==='Plan'?' selected':'')+'>Plan</option></select></div>'+
     nm('seOpening','Opening stock (L)',(r.opening===''||r.opening==null)&&x?x.opening:r.opening)+
     nm('sePengeluaran','Pengeluaran (L)',r.pengeluaran)+'</div>'+
     '<div class="tf-lb">Kapal PPN</div><div class="tf-g3">'+

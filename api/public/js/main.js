@@ -4589,7 +4589,7 @@ function lapCalc(R,man){
 }
 function lapText(R,man,pen){
   var c=lapCalc(R,man), HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
-  var dstr=function(d){ return HARI[new Date(d+'T00:00:00Z').getUTCDay()]+', '+baTgl(d); };
+  var dstr=function(d){ return HARI[new Date(d+'T00:00:00Z').getUTCDay()]+', '+baTgl(new Date(d+'T00:00:00Z')); };
   var sup=function(v){ var p=pen[v]||{1:0,2:0}; return p; };
   var sub=function(sh){ return ['SADP','PPN','PPI'].reduce(function(a,v){ return a+(sup(v)[sh]||0); },0); };
   var kl=function(v){ return v?n0(simNum(v)*1000)+' L':'- L'; };

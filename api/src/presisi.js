@@ -270,6 +270,56 @@ export function presisiRouter({ pool, auth, wrap }) {
 
   r.get("/month", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await monthData(pool, req.query.month)); }));
 
+  // Form Rekapan Refueling Unit (PPA-LAC-F-FALOG-01A): satu FT, satu tanggal, satu shift.
+  // Penerimaan = transfer masuk ke FT; pengeluaran = SS6 (volume 0 batal); flow/sounding dari
+  // laporan FT (ft_reports) bila ada, kalau tidak dari transfer masuk shift itu.
+  r.get("/rekapan-ft", auth(), wrap(async (req, res) => {
+    const ft = String(req.query.ft || "").trim().toUpperCase();
+    const tanggal = String(req.query.tanggal || "");
+    const shift = Number(req.query.shift) === 2 ? 2 : 1;
+    if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
+    const trf = (await pool.query(
+      `SELECT dari, pengisian, flow_awal::float fa, flow_akhir::float fb, snd_awal::float sa, qty_awal::float qa,
+              snd_akhir::float sb, qty_akhir::float qb
+         FROM transfers WHERE deleted_at IS NULL AND upper(ke)=$1 AND tanggal=$2 AND shift=$3
+        ORDER BY pengisian, created_at`, [ft, tanggal, shift])).rows;
+    const rep = (await pool.query(
+      `SELECT pengisian, transfer_in::float ti, flow_awal::float fa, flow_akhir::float fb,
+              sounding::float snd, sounding_qty::float sq
+         FROM ft_reports WHERE deleted_at IS NULL AND upper(ft)=$1 AND tanggal=$2 AND shift=$3
+        ORDER BY pengisian`, [ft, tanggal, shift])).rows;
+    const lok = (await pool.query(
+      "SELECT lokasi FROM ft_locations WHERE deleted_at IS NULL AND upper(ft)=$1 AND tanggal=$2 AND shift=$3",
+      [ft, tanggal, shift])).rows[0];
+    const ss6 = (await pool.query(
+      `SELECT unit_raw unit, hm::float hm, volume::float v, to_char(jam,'HH24:MI') jam, lokasi, fuelman
+         FROM ss6_transactions
+        WHERE coalesce(volume,0) <> 0 AND tanggal=$1 AND shift=$2
+          AND regexp_replace(upper(gas_station),'[^A-Z0-9]','','g') IN ($3, 'FT' || $3)
+        ORDER BY jam NULLS LAST, transaction_id`,
+      [tanggal, shift, ft.replace(/[^A-Z0-9]/g, "")])).rows;
+    const first = (rows, k) => { const r = rows.find((x) => x[k] !== null && x[k] !== undefined); return r ? r[k] : null; };
+    const last = (rows, k) => { const r = [...rows].reverse().find((x) => x[k] !== null && x[k] !== undefined); return r ? r[k] : null; };
+    const penerimaan = trf.reduce((a, r) => a + flowQty(r.fa, r.fb), 0);
+    const pengeluaran = ss6.reduce((a, r) => a + (r.v || 0), 0);
+    const stockAwal = first(trf, "qa");
+    const stockAkhir = last(trf, "qb") ?? last(rep, "sq");
+    res.json({
+      ft, tanggal, shift,
+      penerimaan,
+      flowAwal: first(rep, "fa") ?? first(trf, "fa"),
+      flowAkhir: last(rep, "fb") ?? last(trf, "fb"),
+      sndAwal: first(trf, "sa"), stockAwal,
+      sndAkhir: last(trf, "sb") ?? last(rep, "snd"), stockAkhir,
+      pengeluaran,
+      deviasi: stockAwal !== null && stockAkhir !== null
+        ? Math.round(stockAwal + penerimaan - pengeluaran - stockAkhir) : null,
+      lokasi: (lok && lok.lokasi) || (ss6.find((r) => r.lokasi) || {}).lokasi || "",
+      fuelman: (ss6.find((r) => r.fuelman) || {}).fuelman || "",
+      rows: ss6.map((r) => ({ unit: r.unit, hm: r.hm, liter: r.v, jam: r.jam || "" })),
+    });
+  }));
+
   r.get("/transactions", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     const { std, day } = req.query;

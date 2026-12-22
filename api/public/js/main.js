@@ -4836,6 +4836,7 @@ function rkbNextNo(list,tgl){
 function rkbForm(x){
   var list=F.rkb||[], isNew=!x;
   x=x?JSON.parse(JSON.stringify(x)):{sheet:true,approval:'MENUNGGU',hist:[],id:'rkb-'+Date.now(),tgl:fuToday(),no:0,pengaju:(S.user&&S.user.name)||'',gl:'',dept:'SCM-FUEL',proyek:'Girimulya',ss6:false,eta:'',items:[]};
+  if(isNew){ try{ var dr=JSON.parse(localStorage.getItem('fc_rkb_draft')||'null'); if(dr&&dr.items&&dr.items.length){ x.tgl=dr.tgl||x.tgl; x.gl=dr.gl||''; x.items=dr.items; setTimeout(function(){toast('Draft RKB dipulihkan ('+dr.items.length+' barang)');},300); } }catch(e){} }
   if(isNew) x.no=rkbNextNo(list,x.tgl);
   var items=(x.items||[]).filter(function(it){return it.barang;}), editI=-1;
   var fld=function(id,lab,ph){ return '<div class="field"><label for="'+id+'">'+lab+'</label><input id="'+id+'" placeholder="'+ph+'"></div>'; };
@@ -4863,6 +4864,7 @@ function rkbForm(x){
     if(x.gl&&!(gs||[]).some(function(g){return g.nama===x.gl;}))
       sel.innerHTML+='<option selected>'+esc(x.gl)+'</option>'; });
   var draw=function(){
+    if(isNew){ try{ localStorage.setItem('fc_rkb_draft',JSON.stringify({tgl:($('#rkTgl')||{}).value||x.tgl,gl:($('#rkGl')||{}).value||x.gl||'',items:items})); }catch(e){} }
     $('#rkListN').textContent='Barang ditambahkan ('+items.length+')';
     $('#rkList').innerHTML=items.map(function(it,i){
       return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--surface,#fff);position:relative">'+
@@ -4902,7 +4904,7 @@ function rkbForm(x){
     if(isNew) x.no=rkbNextNo(list,x.tgl);
     var next=isNew?list.concat([x]):list.map(function(y){ return y.id===x.id?x:y; });
     var b=this; b.disabled=true;
-    rkbSave(next,'RKB '+rkbNo(x)+' tersimpan').then(closeModal).catch(function(e){ b.disabled=false; fail(e); });
+    rkbSave(next,'RKB '+rkbNo(x)+' tersimpan').then(function(){ try{localStorage.removeItem('fc_rkb_draft');}catch(e){} closeModal(); }).catch(function(e){ b.disabled=false; fail(e); });
   };
 }
 function rkbEta(x){

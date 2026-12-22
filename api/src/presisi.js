@@ -582,13 +582,10 @@ export function presisiRouter({ pool, auth, wrap }) {
     // supplier/transportir), Pengembalian BIB dari Non-PO PASOK ke maintank, dan
     // Pengeluaran dari total SS6 presisi. Besok ke depan tetap Plan manual.
     const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-    const [rec, npo, ss6] = await Promise.all([
+    const [rec, ss6] = await Promise.all([
       pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') d, upper(coalesce(nullif(btrim(po.supplier),''), r.transportir)) v,
         sum(r.qty_flow)::float q FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po
         WHERE r.deleted_at IS NULL AND r.tanggal <= $1::date GROUP BY 1,2`, [today]),
-      pool.query(`SELECT to_char(n.tanggal,'YYYY-MM-DD') d, sum(n.qty)::float q FROM non_po_movements n
-        JOIN storages st ON st.kode=n.ke AND st.jenis='MAINTANK'
-        WHERE n.deleted_at IS NULL AND n.jenis='PASOK' AND n.tanggal <= $1::date GROUP BY 1`, [today]),
       pool.query(`SELECT to_char(tanggal,'YYYY-MM-DD') d, sum(volume)::float q FROM ss6_transactions
         WHERE tanggal <= $1::date GROUP BY 1`, [today]),
     ]);
@@ -600,14 +597,13 @@ export function presisiRouter({ pool, auth, wrap }) {
       else if (/PWP/.test(r.v || "")) a.supplyPwp += r.q;
       else if (/TEM/.test(r.v || "")) a.supplyTem += r.q;
       else if (/PPI/.test(r.v || "")) a.supplyPpi += r.q; }
-    for (const r of npo.rows) { const a = act[r.d] = act[r.d] || blank(); a._npo = true; a.pengembalian += r.q; }
     for (const r of ss6.rows) { const a = act[r.d] = act[r.d] || blank(); a._ss6 = true; a.pengeluaran += r.q; }
     data.rows = data.rows || {};
     for (const [d, a] of Object.entries(act)) {
       // hanya timpa tanggal yang memang ada datanya, seed Excel lama tidak di-nol-kan
       const row = { ...(data.rows[d] || {}), jenis: "Aktual", auto: true };
-      if (a._rec) Object.assign(row, { supplyPpn: a.supplyPpn, supplySadp: a.supplySadp, supplyPwp: a.supplyPwp, supplyTem: a.supplyTem, supplyPpi: a.supplyPpi });
-      if (a._npo) row.pengembalian = a.pengembalian;
+      if (a._rec) Object.assign(row, { supplyPpn: a.supplyPpn, supplySadp: a.supplySadp, supplyPwp: 0, supplyTem: 0, supplyPpi: a.supplyPpi });
+      row.pengembalian = 0; // Pengembalian BIB tidak masuk Simulasi Maintank (Joseph 2026-12-23); supply hanya PPN/SADP/PPI
       if (a._ss6) row.pengeluaran = a.pengeluaran;
       data.rows[d] = row;
     }

@@ -80,10 +80,10 @@ export function baRouter({ pool, auth, wrap }) {
     stds.forEach((c) => { const info = M.info[P.norm(c)]; if (info) byId[info.id] = String(c); });
     const ids = Object.keys(byId); if (!ids.length) return res.json(out);
     const add = (id, d, k, v) => { const c = byId[id], o = out.grid[c] || (out.grid[c] = {}), x = o[d] || (o[d] = { s: 0, a: 0 }); x[k] += v; };
-    (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3 GROUP BY 1,2", [ids, from, to])).rows.forEach((x) => add(x.unit_id, x.d, "s", x.v));
+    (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3 GROUP BY 1,2", [ids, from, to])).rows.forEach((x) => add(x.unit_id, x.d, "s", x.v));
     (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_id, (-sum(qty))::float v FROM sap_movements WHERE unit_id = ANY($1::uuid[]) AND doc_date BETWEEN $2 AND $3 GROUP BY 1,2", [ids, from, to])).rows.forEach((x) => add(x.unit_id, x.d, "a", x.v));
     if (mode === "SARANA") {
-      out.trx = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, volume::float v, hm::float hm, shift, to_char(jam,'HH24:MI:SS') t, transaction_id FROM ss6_transactions WHERE unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3 ORDER BY tanggal, jam, transaction_id", [ids, from, to]))
+      out.trx = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, volume::float v, hm::float hm, shift, to_char(jam,'HH24:MI:SS') t, transaction_id FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3 ORDER BY tanggal, jam, transaction_id", [ids, from, to]))
         .rows.map((x) => ({ d: x.d, unit: byId[x.unit_id], vol: x.v, hm: x.hm || 0, shift: Math.round(x.shift || 0) || "", time: x.t || "", trx: x.transaction_id }));
     }
     res.json(out);

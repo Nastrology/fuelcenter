@@ -299,7 +299,7 @@ app.get("/api/reports/harian", auth(), wrap(async (req, res) => {
   const { from, to } = req.query;
   if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
   const { rows } = await pool.query(
-    `WITH s AS (SELECT tanggal d, count(*) trx, sum(volume) liter FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 GROUP BY 1),
+    `WITH s AS (SELECT tanggal d, count(*) trx, sum(volume) liter FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1),
           p AS (SELECT posting_date d,
                   -sum(qty) FILTER (WHERE unit_id IS NOT NULL) non_maintank,
                   -sum(qty) FILTER (WHERE unit_id IS NULL) maintank
@@ -322,7 +322,7 @@ app.get("/api/reports/belum-terdaftar", auth(), wrap(async (req, res) => {
   const ss6Where = hasRange ? "WHERE unit_id IS NULL AND tanggal BETWEEN $1 AND $2" : "WHERE unit_id IS NULL";
   const sapWhere = hasRange ? "WHERE unit_id IS NULL AND doc_date BETWEEN $1 AND $2" : "WHERE unit_id IS NULL";
   const { rows } = await pool.query(
-    `SELECT 'SS6' sumber, unit_raw kode, count(*)::int trx, sum(volume)::float liter FROM ss6_transactions ${ss6Where} GROUP BY unit_raw
+    `SELECT 'SS6' sumber, unit_raw kode, count(*)::int trx, sum(volume)::float liter FROM ss6_transactions ${ss6Where} AND coalesce(volume,0) <> 0 GROUP BY unit_raw
      UNION ALL
      SELECT 'SAP', unit_raw, count(*)::int, (-sum(qty))::float FROM sap_movements ${sapWhere} GROUP BY unit_raw
      ORDER BY liter DESC NULLS LAST LIMIT 500`, params);

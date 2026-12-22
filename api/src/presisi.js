@@ -51,7 +51,7 @@ export async function resolveUnitIds(pool) {
 export async function activePeriod(q) {
   const p = await getSetting(q, "PERIODE");
   if (typeof p === "string" && /^\d{4}-\d{2}$/.test(p)) return p;
-  const r = (await q.query("SELECT to_char(tanggal,'YYYY-MM') m, count(*) c FROM ss6_transactions GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 1")).rows[0];
+  const r = (await q.query("SELECT to_char(tanggal,'YYYY-MM') m, count(*) c FROM ss6_transactions WHERE coalesce(volume,0) <> 0 GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 1")).rows[0];
   return r ? r.m : makassarToday().slice(0, 7);
 }
 
@@ -59,7 +59,7 @@ export async function activePeriod(q) {
 async function belumRows(pool, M, from, to) {
   const out = {}, mt = up(await maintankCodes(pool));
   const add = (d, src, asli, hasil, c, lit) => { const k = [d, src, asli, hasil].join("|"); const o = out[k] || (out[k] = [d, src, asli, hasil, 0, 0]); o[4] += c; o[5] += lit; };
-  (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_raw, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND unit_id IS NULL GROUP BY 1,2", [from, to]))
+  (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_raw, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NULL GROUP BY 1,2", [from, to]))
     .rows.forEach((r) => add(r.d, "SS6", P.norm(r.unit_raw), P.lookupStd(r.unit_raw, M), r.c, r.v));
   (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_raw, count(*)::int c, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NULL AND coalesce(unit_raw,'') <> '' AND upper(trim(coalesce(sloc,''))) <> ALL($3::text[]) GROUP BY 1,2", [from, to, mt]))
     .rows.forEach((r) => { if (P.norm(r.unit_raw)) add(r.d, "SAP", P.norm(r.unit_raw), P.lookupStd(r.unit_raw, M), r.c, r.v); });
@@ -70,13 +70,13 @@ async function rebuildSummary(pool, M) {
   const periode = await activePeriod(pool);
   const belum = await belumRows(pool, M, periode + "-01", P.lastDayKey(periode));
   const kode = {}; belum.forEach((b) => { kode[b[1] + "|" + b[2]] = 1; });
-  const c = (await pool.query("SELECT (SELECT count(*) FROM ss6_transactions)::int s, (SELECT count(*) FROM sap_movements)::int p")).rows[0];
+  const c = (await pool.query("SELECT (SELECT count(*) FROM ss6_transactions WHERE coalesce(volume,0) <> 0)::int s, (SELECT count(*) FROM sap_movements)::int p")).rows[0];
   return { periode, ss6Rows: c.s, sapRows: c.p, belumKode: Object.keys(kode).length };
 }
 
 /* ---------- month data (apiMonthData) ---------- */
 export async function monthData(pool, monthIn) {
-  const mrows = (await pool.query(`SELECT m FROM (SELECT to_char(tanggal,'YYYY-MM') m FROM ss6_transactions UNION SELECT to_char(doc_date,'YYYY-MM') FROM sap_movements WHERE doc_date IS NOT NULL) x ORDER BY m DESC`)).rows;
+  const mrows = (await pool.query(`SELECT m FROM (SELECT to_char(tanggal,'YYYY-MM') m FROM ss6_transactions WHERE coalesce(volume,0) <> 0 UNION SELECT to_char(doc_date,'YYYY-MM') FROM sap_movements WHERE doc_date IS NOT NULL) x ORDER BY m DESC`)).rows;
   const months = mrows.map((r) => r.m);
   const periode = await activePeriod(pool);
   const month = monthIn && /^\d{4}-\d{2}$/.test(monthIn) ? monthIn : (months.includes(periode) ? periode : (months[0] || periode || ""));
@@ -89,7 +89,7 @@ export async function monthData(pool, monthIn) {
   const from = month + "-01", to = P.lastDayKey(month), day = (d) => Number(d.slice(8, 10));
 
   // per unit per day
-  const u6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
+  const u6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
   const us = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_id, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
   const ud = {};
   const addU = (d, id, a, b) => { const k = d + "|" + idx[id]; const o = ud[k] || (ud[k] = [d, idx[id], 0, 0]); o[2] += a; o[3] += b; };
@@ -97,7 +97,7 @@ export async function monthData(pool, monthIn) {
   const udOut = Object.values(ud).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : P.norm(units[a[1]][0]) < P.norm(units[b[1]][0]) ? -1 : 1)).map((o) => [o[1], day(o[0]), o[2], o[3]]);
 
   // per gas station per day
-  const f6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, trim(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
+  const f6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, trim(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
   const fs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, trim(coalesce(sloc,'')) g, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
   const fd = {};
   const addF = (d, g, a, b) => { const k = d + "|" + g; const o = fd[k] || (fd[k] = [d, g, 0, 0]); o[2] += a; o[3] += b; };
@@ -105,7 +105,7 @@ export async function monthData(pool, monthIn) {
   const fdOut = Object.keys(fd).sort().map((k) => [fd[k][1], day(fd[k][0]), fd[k][2], fd[k][3]]);
 
   // per day: trx, SS6 total, SAP non-maintank, SAP maintank
-  const h6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 GROUP BY 1", [from, to])).rows;
+  const h6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1", [from, to])).rows;
   const hs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, (-sum(qty) FILTER (WHERE upper(trim(coalesce(sloc,''))) <> ALL($3::text[])))::float nm, (-sum(qty) FILTER (WHERE upper(trim(coalesce(sloc,''))) = ANY($3::text[])))::float mt FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to, up(await maintankCodes(pool))])).rows;
   const har = {};
   const addH = (d) => har[d] || (har[d] = [d, 0, 0, 0, 0]);
@@ -228,7 +228,7 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   /* presisi SS6 vs SAP per day, per unit */
   const pre = { ss6: 0, sap: 0, days: 0, ok: 0 }, byDay = {}, bad = new Set();
   (await pool.query(`SELECT to_char(d,'YYYY-MM-DD') d, unit_id, sum(s)::float s, sum(a)::float a FROM (
-      SELECT tanggal d, unit_id, volume s, 0 a FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL
+      SELECT tanggal d, unit_id, volume s, 0 a FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL
       UNION ALL SELECT doc_date, unit_id, 0, -qty FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL) x GROUP BY 1,2`, [fromKey, toKey]))
     .rows.forEach((r) => {
       pre.ss6 += r.s; pre.sap += r.a;
@@ -276,7 +276,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!std || !isDate(day)) return bad(res, "std and day (YYYY-MM-DD) required");
     const info = (await loadMaster(pool)).info[P.norm(std)];
     if (!info) return res.json({ ss6: [], sap: [] });
-    const a = (await pool.query("SELECT transaction_id, unit_raw, shift, to_char(jam,'HH24:MI:SS') jam, volume::float v, gas_station, fuelman FROM ss6_transactions WHERE unit_id=$1 AND tanggal=$2 ORDER BY jam, transaction_id", [info.id, day])).rows;
+    const a = (await pool.query("SELECT transaction_id, unit_raw, shift, to_char(jam,'HH24:MI:SS') jam, volume::float v, gas_station, fuelman FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id=$1 AND tanggal=$2 ORDER BY jam, transaction_id", [info.id, day])).rows;
     const b = (await pool.query("SELECT material_document, mvt_type, sloc, order_no, text, reference, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id=$1 AND doc_date=$2 ORDER BY material_document, doc_item", [info.id, day])).rows;
     res.json({ ss6: a.map((x) => [x.transaction_id, x.unit_raw, String(x.shift ?? ""), x.jam || "", x.v, x.gas_station, x.fuelman || ""]),
       sap: b.map((x) => [x.material_document, x.mvt_type || "", x.sloc || "", x.order_no || "", x.text || "", x.reference || "", x.t || "", x.q]) });
@@ -292,7 +292,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const info = (await loadMaster(pool)).info[P.norm(std)];
     if (!info) return bad(res, "Unit tidak ada di Master Unit.", 404);
     const a = (await pool.query(`SELECT to_char(tanggal,'YYYY-MM-DD') d, transaction_id id, unit_raw raw, shift, to_char(jam,'HH24:MI:SS') jam,
-      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE unit_id=$1 AND tanggal BETWEEN $2 AND $3
+      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id=$1 AND tanggal BETWEEN $2 AND $3
       ORDER BY tanggal, jam, transaction_id`, [info.id, from, to])).rows;
     const b = (await pool.query(`SELECT to_char(doc_date,'YYYY-MM-DD') d, material_document doc, doc_item item, mvt_type mvt, sloc, order_no "order", text,
       reference ref, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id=$1 AND doc_date BETWEEN $2 AND $3
@@ -316,7 +316,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!units.length) return bad(res, "Unit tidak ada di Master Unit.", 404);
     const ids = units.map((u) => u.id);
     const a = (await pool.query(`SELECT unit_id::text, to_char(tanggal,'YYYY-MM-DD') d, transaction_id id, unit_raw raw, shift, to_char(jam,'HH24:MI:SS') jam,
-      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3
+      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3
       ORDER BY tanggal, jam, transaction_id`, [ids, from, to])).rows;
     const b = (await pool.query(`SELECT unit_id::text, to_char(doc_date,'YYYY-MM-DD') d, material_document doc, doc_item item, mvt_type mvt, sloc, order_no "order", text,
       reference ref, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id = ANY($1::uuid[]) AND doc_date BETWEEN $2 AND $3
@@ -587,7 +587,7 @@ export function presisiRouter({ pool, auth, wrap }) {
         sum(r.qty_flow)::float q FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po
         WHERE r.deleted_at IS NULL AND r.tanggal <= $1::date GROUP BY 1,2`, [today]),
       pool.query(`SELECT to_char(tanggal,'YYYY-MM-DD') d, sum(volume)::float q FROM ss6_transactions
-        WHERE tanggal <= $1::date GROUP BY 1`, [today]),
+        WHERE coalesce(volume,0) <> 0 AND tanggal <= $1::date GROUP BY 1`, [today]),
     ]);
     const act = {};
     const blank = () => ({ supplyPpn: 0, supplySadp: 0, supplyPwp: 0, supplyTem: 0, supplyPpi: 0, pengembalian: 0, pengeluaran: 0, _rec: false, _npo: false, _ss6: false });

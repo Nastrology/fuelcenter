@@ -27,11 +27,11 @@ export const generalOnly = (req, res) => {
 };
 const S1_SQL = `SELECT transaction_id, unit_raw, unit_id, to_char(tanggal,'YYYY-MM-DD') tanggal, shift,
   jam::text jam, volume::float volume, hm::float hm, gas_station, lokasi, fuelman
-  FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 ORDER BY unit_raw, tanggal, jam, transaction_id`;
+  FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 ORDER BY unit_raw, tanggal, jam, transaction_id`;
 const S2_SQL = `SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, shift, nrp,
   hm_awal::float hm_awal, hm_akhir::float hm_akhir FROM hm_readings WHERE tanggal BETWEEN $1 AND $2`;
 async function slaMeta(pool) {
-  const m = (await pool.query("SELECT to_char(min(tanggal),'YYYY-MM-DD') mn, to_char(max(tanggal),'YYYY-MM-DD') mx, array_agg(DISTINCT to_char(tanggal,'YYYY-MM')) months FROM ss6_transactions")).rows[0];
+  const m = (await pool.query("SELECT to_char(min(tanggal),'YYYY-MM-DD') mn, to_char(max(tanggal),'YYYY-MM-DD') mx, array_agg(DISTINCT to_char(tanggal,'YYYY-MM')) months FROM ss6_transactions WHERE coalesce(volume,0) <> 0")).rows[0];
   const upd = (await pool.query("SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches")).rows[0];
   return { months: (m.months || []).sort(), min: m.mn, max: m.mx, updated: upd.u || null };
 }
@@ -56,9 +56,9 @@ export function validateSlaRangeQuery(q) {
 /** SS6 / SAP per FT, as the old _REKAP_FT / _REKAP_FT_SHIFT sheets (validated against the workbook: 341 + 613 rows, 0 diff). */
 export async function loadRekap(pool, from, to) {
   const ss6 = {}, ss6s = {}, ss6Ft = {}, sapFt = {};
-  const a = await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, upper(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to]);
+  const a = await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, upper(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to]);
   a.rows.forEach((r) => { ss6[r.d + "|" + r.g] = r.v; ss6Ft[r.g] = (ss6Ft[r.g] || 0) + r.v; });
-  const b = await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, shift, sum(volume)::float v FROM ss6_transactions WHERE tanggal BETWEEN $1 AND $2 AND shift IS NOT NULL GROUP BY 1,2", [from, to]);
+  const b = await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, shift, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND shift IS NOT NULL GROUP BY 1,2", [from, to]);
   b.rows.forEach((r) => { ss6s[r.d + "|" + r.shift] = r.v; });
   const c = await pool.query("SELECT upper(sloc) s, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to]);
   c.rows.forEach((r) => { sapFt[r.s] = r.v; });

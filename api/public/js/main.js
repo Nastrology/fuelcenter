@@ -2436,7 +2436,7 @@ function trfSapIndex(list){
 function trfSapModal(info){
   var tbl=function(rows){ return '<table class="dense"><thead><tr><th>No Material Document</th><th>Tanggal</th><th>Dari</th><th>Ke</th><th class="r">Qty</th><th>FM</th><th>Shift</th><th>Status</th></tr></thead><tbody>'+
     rows.map(function(x){ return '<tr><td class="mono"><b>'+esc(x[0].md)+'</b></td><td>'+fdate(x[0].tanggal)+'</td><td class="c"><b>'+esc(x[0].dari)+'</b></td><td class="c"><b>'+esc(x[0].ke)+'</b></td><td class="r num">'+n0(x[0].qty)+'</td><td class="mono">'+esc(x[0].fm||'-')+'</td><td class="c">'+esc(String(x[0].shift||'-').replace('SHIFT-',''))+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</tbody></table>'; };
-  var h=info&&info.aktif.length?tbl([[info.aktif[0],'Transfer']]):'<div class="empty" style="color:#b91c1c;font-weight:700">✕ Belum cocok ke SAP</div>';
+  var h=info&&info.aktif.length?tbl([[info.aktif[0],'Transfer']]):'<div class="empty" style="color:#b91c1c;font-weight:700">✕ Belum masuk SAP</div>';
   if(info&&info.hist.length){ var hr=[]; info.hist.forEach(function(pr){ if(pr[0]) hr.push([pr[0],'Transfer awal']); hr.push([pr[1],'Cancel']); });
     h+='<h3 style="margin:14px 0 8px">History cancel</h3>'+tbl(hr); }
   modal('Validasi Transfer SAP','<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>'); }
@@ -5480,7 +5480,7 @@ function pgPresisiTrf(){
       var sum=function(a,f){return a.reduce(function(t,x){return t+f(x);},0);};
       var tBelum=sum(belumWeb,function(x){return x.q;}), tLebih=sum(kelebihanWeb,function(x){return x.q;});
       var tBeda=sum(bedaQty,function(x){return x[0].q-x[1].q;});
-      var h='<div style="font-size:14px;margin-bottom:10px"><b style="color:'+(ok?'#15803d':'#9f1239')+'">'+(ok?'✓ Sesuai SAP':'✕ Tidak sesuai SAP')+'</b>'+
+      var h='<div style="font-size:14px;margin-bottom:10px"><b style="color:'+(ok?'#15803d':'#9f1239')+'">'+(ok?'✓':'✕ Tidak sesuai SAP')+'</b>'+
         ' · Total web <b>'+n0(c.web)+'</b> · Total SAP <b>'+n0(c.sap)+'</b> · Selisih <b>'+n0(c.web-c.sap)+'</b></div>';
       var tblW=function(list){ return '<table class="dense"><thead><tr><th>Dari</th><th>Ke</th><th>Shift</th><th>Jalur</th><th class="r">Qty Web</th></tr></thead><tbody>'+
         list.map(function(w){ return '<tr><td class="c"><b>'+esc(w.r.DARI)+'</b></td><td class="c"><b>'+esc(w.r.KE)+'</b></td><td class="c">'+w.r.SHIFT+'</td><td class="c">'+esc(String(w.r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+n0(w.q)+'</td></tr>'; }).join('')+'</tbody></table>'; };
@@ -5492,7 +5492,7 @@ function pgPresisiTrf(){
         '<table class="dense"><thead><tr><th>Dari</th><th>Ke</th><th>No Material Document</th><th class="r">Qty Web</th><th class="r">Qty SAP</th><th class="r">Selisih</th><th>Keterangan</th></tr></thead><tbody>'+
         bedaQty.map(function(x){ var df=x[0].q-x[1].q;
           return '<tr><td class="c"><b>'+esc(x[0].r.DARI)+'</b></td><td class="c"><b>'+esc(x[0].r.KE)+'</b></td><td class="mono">'+esc(x[1].p.md)+'</td><td class="r num">'+n0(x[0].q)+'</td><td class="r num">'+n0(x[1].q)+'</td><td class="r num"><b>'+n0(df)+'</b></td><td>'+(df>0?'Kelebihan di web':'Kekurangan di web')+'</td></tr>'; }).join('')+'</tbody></table>';
-      if(cocok.length) h+='<h3 style="margin:12px 0 8px;color:#15803d">✓ Cocok ('+cocok.length+' transaksi, '+n0(sum(cocok,function(x){return x[0].q;}))+' L)</h3>'+
+      if(cocok.length) h+='<h3 style="margin:12px 0 8px;color:#15803d">✓ ('+cocok.length+' transaksi, '+n0(sum(cocok,function(x){return x[0].q;}))+' L)</h3>'+
         '<table class="dense"><thead><tr><th>Dari</th><th>Ke</th><th>No Material Document</th><th class="r">Qty</th></tr></thead><tbody>'+
         cocok.map(function(x){ return '<tr><td class="c"><b>'+esc(x[0].r.DARI)+'</b></td><td class="c"><b>'+esc(x[0].r.KE)+'</b></td><td class="mono">'+esc(x[1].p.md)+'</td><td class="r num">'+n0(x[0].q)+'</td></tr>'; }).join('')+'</tbody></table>';
       if(!belumWeb.length&&!kelebihanWeb.length&&!bedaQty.length&&!cocok.length) h+='<div class="empty">Tidak ada transaksi</div>';

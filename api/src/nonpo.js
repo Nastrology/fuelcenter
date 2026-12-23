@@ -88,12 +88,12 @@ export async function saveNonPo(client, rec, user) {
     if (!full.dari) throw new Bad("Kolom DARI (FS/FT) wajib diisi untuk PEMBUANGAN LIMBAH BIOSOLAR.");
     await checkStorage(full.dari, "DARI", old ? old.dari : null);
   } else {
-    if (!full.ke) throw new Bad("Kolom KE wajib diisi untuk PASOK.");
+    if (!full.ke) throw new Bad("Kolom KE wajib diisi untuk PENERIMAAN.");
   }
   if (full.jenis !== "LIMBAH") await checkStorage(full.ke, "KE", old ? old.ke : null);
   if (full.jenis === "PASOK") {
-    if (!full.sumber || !["BIB", "UNIT"].includes(full.sumber)) throw new Bad("Sumber PASOK harus BIB (luar) atau UNIT (pengurasan).");
-    if (!full.no_dokumen) throw new Bad("No. BA (Berita Acara) wajib diisi untuk PASOK.");
+    if (!full.sumber || !["BIB", "UNIT"].includes(full.sumber)) throw new Bad("Sumber penerimaan harus BIB (luar) atau UNIT (pengurasan).");
+    if (!full.no_dokumen) throw new Bad("No. BA (Berita Acara) wajib diisi untuk PENERIMAAN.");
     if (full.sumber === "UNIT") {
       // dari/sumber teks bebas (ember, tank, IBC, unit apa pun): yang penting ada, tidak perlu terdaftar
       if (!full.unit_sumber) throw new Bad("Isi dari/sumbernya (ember, tank, IBC, atau unit apa saja).");

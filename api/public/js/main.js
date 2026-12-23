@@ -2801,12 +2801,13 @@ function trfDetail(r){
   $('#tfdD').onclick=function(){ closeModal(); delBtn('TRANSFER',r.ID,pgTrf)(); };
 }
 /* ================== NON-PO: penerimaan / transfer tanpa PO ke maintank atau FT ================== */
+function npJenisLabel(j){ return j==='PASOK'?'PENERIMAAN':j==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':(j||'-'); }
 function pgNonPo(){
   if(!modeOk('fu-nonpo')){ $('#page').innerHTML='<div class="empty">Menu ini hanya untuk Mode General.</div>'; return; }
   var r0=F.npRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=pageH('Non-PO','Transfer / pasok / pembuangan limbah biosolar tanpa PO','<button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
-    uiFilter({aria:'Filter Non-PO',cls:'rp-fb',presets:'<div class="seg rd-presets" id="npSeg" role="group" aria-label="Jenis">'+[['','Semua'],['TRANSFER','Transfer'],['PASOK','Pasok'],['LIMBAH','Limbah']].map(function(x){ return '<button type="button" data-npj="'+x[0]+'"'+((F.npJ||'')===x[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+x[1]+'</button>'; }).join('')+'</div>'+
-        '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PASOK</option><option value="LIMBAH">LIMBAH</option></select>',
+  $('#page').innerHTML=pageH('Non-PO','Transfer / penerimaan / pembuangan limbah biosolar tanpa PO','<button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
+    uiFilter({aria:'Filter Non-PO',cls:'rp-fb',presets:'<div class="seg rd-presets" id="npSeg" role="group" aria-label="Jenis">'+[['','Semua'],['TRANSFER','Transfer'],['PASOK','Penerimaan'],['LIMBAH','Limbah']].map(function(x){ return '<button type="button" data-npj="'+x[0]+'"'+((F.npJ||'')===x[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+x[1]+'</button>'; }).join('')+'</div>'+
+        '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PENERIMAAN</option><option value="LIMBAH">LIMBAH</option></select>',
       fields:[uiFld('Dari','<input type="date" id="npA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="npB" value="'+r0[1]+'">'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="npQ" class="q" placeholder="Storage / No. BA / alasan / unit…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     '<div class="kpis k3" id="npKpi"></div>'+
@@ -2822,15 +2823,15 @@ function pgNonPo(){
     F.npView=rows; var totT=0,totP=0,totL=0, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|'); dup[k]=(dup[k]||0)+1;});
     var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else if(r.JENIS==='LIMBAH') totL+=qq; else totP+=qq;
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
-      return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':r.JENIS==='LIMBAH'?'warn':'info')+'">'+esc(r.JENIS==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':r.JENIS)+'</span></td>'+
+      return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':r.JENIS==='LIMBAH'?'warn':'info')+'">'+esc(npJenisLabel(r.JENIS))+'</span></td>'+
         '<td class="c"><b>'+esc(r.DARI||r.UNIT_SUMBER||'(luar)')+'</b> → <b>'+esc(r.KE||'LIMBAH')+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
         '<td class="c">'+esc(r.JALUR?String(r.JALUR).replace('Jalur ',''):'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
         '</tr>';}).join('');
     $('#npTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Dari → Ke</th><th>Sumber</th><th>Jalur</th><th>Qty (L)</th><th>No. BA</th><th>Alasan</th><th>Input oleh</th><th>Foto</th></tr></thead><tbody>'+(h||'<tr><td colspan="11" class="empty">Belum ada data Non-PO</td></tr>')+
-      '</tbody><tfoot><tr><td colspan="6">TOTAL ('+rows.length+')</td><td class="r num">'+n0(totT+totP+totL)+'</td><td colspan="5"><span class="pill">TRANSFER '+n0(totT)+'</span> <span class="pill">PASOK '+n0(totP)+'</span> <span class="pill">LIMBAH '+n0(totL)+'</span></td></tr></tfoot></table>';
+      '</tbody><tfoot><tr><td colspan="6">TOTAL ('+rows.length+')</td><td class="r num">'+n0(totT+totP+totL)+'</td><td colspan="5"><span class="pill">TRANSFER '+n0(totT)+'</span> <span class="pill">PENERIMAAN '+n0(totP)+'</span> <span class="pill">LIMBAH '+n0(totL)+'</span></td></tr></tfoot></table>';
     tcOpt($('#npTbl table'),[9,10]);
     var nT=rows.filter(function(r){return r.JENIS==='TRANSFER';}).length, nL=rows.filter(function(r){return r.JENIS==='LIMBAH';}).length;
-    $('#npKpi').innerHTML=kpiU('Total Non-PO',n0(totT+totP+totL),'L',rows.length+' transaksi')+kpiU('Transfer / Pasok',n0(totT+totP),'L',(rows.length-nL)+' transaksi')+kpiU('Pembuangan Limbah',n0(totL),'L',nL+' transaksi');
+    $('#npKpi').innerHTML=kpiU('Total Non-PO',n0(totT+totP+totL),'L',rows.length+' transaksi')+kpiU('Transfer / Penerimaan',n0(totT+totP),'L',(rows.length-nL)+' transaksi')+kpiU('Pembuangan Limbah',n0(totL),'L',nL+' transaksi');
     $('#npN').textContent=rows.length+' baris'+(ndup?' · '+ndup+' dobel':'');
     $('#npTbl').querySelectorAll('tr[data-np]').forEach(function(tr){tr.onclick=function(){nonpoDetail(F.npView[+tr.dataset.np]);};});
   };
@@ -2844,7 +2845,7 @@ function pgNonPo(){
 }
 function nonpoDetail(r){
   if(!r) return;
-  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Jenis',esc(r.JENIS==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':(r.JENIS||'-'))],
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Jenis',esc(npJenisLabel(r.JENIS))],
     ['Dari → Ke',esc(r.DARI||r.UNIT_SUMBER||'(luar)')+' → '+esc(r.KE||'-')],
     ['Sumber',esc(r.SUMBER||'-')+(r.UNIT_SUMBER?' · '+esc(r.UNIT_SUMBER):'')],
     ['Jalur',esc(r.JALUR||'-')],['Qty',n0(Number(r.QTY)||0)+' L'],['No. BA',esc(r.NO_DOKUMEN||'-')],
@@ -2910,11 +2911,11 @@ function nonpoForm(r){
   modal(r.ID?'EDIT NON-PO':'FORM NON-PO',
     '<div class="tf">'+
     '<div class="tf-sec"><div class="tf-lb">Waktu &amp; jenis</div><div class="tf-g3">'+
-      '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+segH('nJenis','Jenis transaksi',[['TRANSFER','TRANSFER'],['PASOK','PASOK'],['LIMBAH','PEMBUANGAN LIMBAH BIOSOLAR']],r.JENIS||'TRANSFER')+'</div></div>'+
+      '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+'<div class="field"><label>Jenis transaksi</label><select id="nJenis">'+[['TRANSFER','Transfer'],['PASOK','Penerimaan'],['LIMBAH','Pembuangan Limbah Biosolar']].map(function(x){return '<option value="'+x[0]+'"'+(x[0]===(r.JENIS||'TRANSFER')?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route" id="nRoute">'+
       '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow" id="nArrow">→</div>'+
       '<div class="field" id="nKeW"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
-      '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber PASOK',[['BIB','BIB (luar)'],['UNIT','Penyedotan (ember/tank/unit)']],r.SUMBER||'BIB')+'</div>'+
+      '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber penerimaan',[['BIB','BIB (luar)'],['UNIT','Penyedotan (ember/tank/unit)']],r.SUMBER||'BIB')+'</div>'+
       '<div class="mt hidden" id="nUnitW"><div class="field"><label>Dari / sumber</label><input id="nUnit" placeholder="ember / tank / IBC / unit apa saja…" value="'+esc(fv(r.UNIT_SUMBER))+'"></div></div></div>'+
     '<div class="tf-sec" id="nJalurSec"><div class="tf-lb" id="nJalurLb">Jalur &amp; flowmeter (opsional)</div>'+
       '<div class="tf-g2" id="nJalurW"><div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div></div>'+
@@ -2924,7 +2925,7 @@ function nonpoForm(r){
       '<div class="tf-g2 mt hidden" id="nQtyRow">'+fldH('nQty','Qty (liter)',r.QTY,{num:1,ph:'isi liter bila tanpa jalur'})+'</div></div>'+
     '<div class="tf-sec hidden" id="nGlSec"><div class="tf-lb">Penandatangan</div><div class="tf-g2"><div class="field"><label>GL Fuel</label><select id="nGl"><option value="">— pilih GL —</option>'+(F.gl||[]).map(function(g){ var n=typeof g==='string'?g:(g.nama||g.name||''); return '<option value="'+esc(n)+'"'+(n===(r.REV_GL||'')?' selected':'')+'>'+esc(n)+'</option>'; }).join('')+'</select></div></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Dokumen &amp; alasan</div><div class="tf-g3">'+
-      fldH('nBA','No. BA (Berita Acara)',r.NO_DOKUMEN,{ph:'wajib untuk PASOK'})+fldH('nAlasan','Alasan',r.ALASAN,{ph:'wajib, contoh: pasok darurat tanpa PO'})+
+      fldH('nBA','No. BA (Berita Acara)',r.NO_DOKUMEN,{ph:'wajib untuk PENERIMAAN'})+fldH('nAlasan','Alasan',r.ALASAN,{ph:'wajib, contoh: penerimaan darurat tanpa PO'})+
       fldH('nKet','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Foto (opsional)</div><div class="tf-g2">'+
       [1,2].map(function(sl){ return '<div class="field"><label>Foto '+sl+'</label><div class="u-row">'+
@@ -2942,7 +2943,7 @@ function nonpoForm(r){
     $('#nRoute').classList.toggle('np-pasok',pasok||limbah);
     $('#nJalurLb').classList.toggle('hidden',limbah); $('#nJalurW').classList.toggle('hidden',limbah); $('#nFlowRow').classList.toggle('hidden',limbah); $('#nFl').classList.toggle('hidden',limbah);
     $('#nGlSec').classList.toggle('hidden',!limbah);
-    $('#nBA').placeholder=limbah?'kosong = nomor otomatis berurutan':'wajib untuk PASOK';
+    $('#nBA').placeholder=limbah?'kosong = nomor otomatis berurutan':'wajib untuk PENERIMAAN';
     $('#nSumberW').classList.toggle('hidden',!pasok);
     $('#nUnitW').classList.toggle('hidden',!(pasok&&sumber()==='UNIT'));
     if(limbah){ $('#nQtyRow').classList.remove('hidden'); return; }
@@ -2972,7 +2973,7 @@ function nonpoForm(r){
   $('#nJalur').addEventListener('input',function(){ fl.load(); toggle(); });
   $('#nD').addEventListener('change',fl.load);
   $('#nShift').addEventListener('input',function(){ setTimeout(fl.load,0); });
-  $('#nJenis').addEventListener('input',toggle);
+  $('#nJenis').addEventListener('input',toggle); $('#nJenis').addEventListener('change',toggle);
   $('#nSumber').addEventListener('input',toggle);
   toggle();
   $('#nSave').onclick=function(){
@@ -2989,7 +2990,7 @@ function nonpoForm(r){
       if(num(rec.QTY)===''||num(rec.QTY)<=0){toast('Isi liter limbah (lebih dari 0)');$('#nQty').focus();return;} }
     if(rec.JENIS==='TRANSFER'&&rec.DARI===rec.KE){toast('Dari dan Ke tidak boleh sama');return;}
     if(rec.JENIS==='PASOK'){ rec.DARI='';
-      if(!rec.NO_DOKUMEN){toast('No. BA wajib diisi untuk PASOK');$('#nBA').focus();return;}
+      if(!rec.NO_DOKUMEN){toast('No. BA wajib diisi untuk PENERIMAAN');$('#nBA').focus();return;}
       if(rec.SUMBER==='UNIT'&&!rec.UNIT_SUMBER){toast('Isi dari/sumbernya (ember, tank, IBC, atau unit apa saja)');$('#nUnit').focus();return;}
       if(rec.SUMBER!=='UNIT') rec.UNIT_SUMBER='';
     } else { rec.SUMBER=''; rec.UNIT_SUMBER=''; }
@@ -4172,7 +4173,7 @@ function rdRender(D){
   /*RD_STAGE2_END*/
 
   html+='<p class="rd-note">Volume = qty flow (flow akhir − flow awal), sama dengan stok dan Monthly Report. '+
-    'Pasok Non-PO tidak masuk total. Persen deviasi tertimbang volume.</p>';
+    'Penerimaan Non-PO tidak masuk total. Persen deviasi tertimbang volume.</p>';
   html=main+'<details class="fold" data-keep="rdFold" data-pr-open'+keepOpen('rdFold')+'><summary>Analisa lanjutan<small>perbandingan periode, vendor × shift, flowmeter harian, metrik deviasi, tandon, jalur, PO, kualitas, operasional, alert</small></summary>'+html+'</details>';
 
   var body=$('#rdBody'); if(!body) return;
@@ -4287,7 +4288,7 @@ function rdOpsHtml(D){
       '<div class="rd-mini">'+
         '<div><small>Diterima vs DO</small><b>'+n0(R.diterimaVsDo.diterima)+' L</b><span>DO '+n0(R.diterimaVsDo.do)+' L · selisih '+rdSigned(R.diterimaVsDo.selisih)+'</span></div>'+
         '<div><small>Diterima vs vol. tera</small><b>'+n0(R.diterimaVsTera.diterima)+' L</b><span>tera '+n0(R.diterimaVsTera.volTera)+' L · selisih '+rdSigned(R.diterimaVsTera.selisih)+'</span></div>'+
-        '<div><small>Pasok Non-PO (terpisah)</small><b>'+n0(R.nonPo.volume)+' L</b><span>'+R.nonPo.ritase+' ritase · tidak masuk total penerimaan</span></div>'+
+        '<div><small>Penerimaan Non-PO (terpisah)</small><b>'+n0(R.nonPo.volume)+' L</b><span>'+R.nonPo.ritase+' ritase · tidak masuk total penerimaan</span></div>'+
       '</div><p class="rd-note">'+esc(R.nonPo.catatan)+'</p>'+
       '<h4 class="rd-subh">Belum bisa dihitung</h4><ul class="rd-list">'+
       R.tidakLayak.map(function(x){return '<li><b>'+esc(x.metrik)+'</b> — '+esc(x.alasan)+'</li>';}).join('')+
@@ -4339,7 +4340,7 @@ function rdExport(){
     ['Persen ritase di atas toleransi',D.kualitas.merahActualPct],['Target persen ritase',20],
     ['Selisih vs DO (L)',Math.round(D.kualitas.devDo)],['Ritase selisih DO > 0,30%',D.kualitas.merahDo],
     ['Foto lengkap %',D.operasional.foto.lengkapPct],
-    ['Pasok Non-PO terpisah (L)',D.rekonsiliasi.nonPo.volume],
+    ['Penerimaan Non-PO terpisah (L)',D.rekonsiliasi.nonPo.volume],
     ['Periode pembanding',(D.analisis?D.analisis.perbandingan.dari:'')+' s/d '+(D.analisis?D.analisis.perbandingan.sampai:'')],
     ['Perubahan volume vs sebelumnya (L)',D.analisis?Math.round(D.analisis.perbandingan.volumeDelta):''],
     ['Perubahan volume vs sebelumnya %',D.analisis?D.analisis.perbandingan.volumeDeltaPct:''],

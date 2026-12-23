@@ -4745,7 +4745,7 @@ function dashSimulasi(){
   var el=$('#dsSim'); if(!el) return;
   runC('apiSimulasi',S.token).then(function(data){
     var m=fuMonth(), rows=simCompute(data,m), p=data.params||{};
-    var lastA=rows.filter(function(x){return x.d<=fuToday();}).pop()||rows[rows.length-1];
+    var lastA=rows.filter(function(x){return x.d<=fuPrevDay(fuToday());}).pop()||rows[0];
     if(!lastA){ el.innerHTML=''; return; }
     var first=rows[0], last=rows[rows.length-1];
     var kritis=rows.filter(function(x){return x.status==='KRITIS';}).length;

@@ -340,7 +340,9 @@ export function fuelRouter({ pool, auth, wrap }) {
     if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
     if (req.user.mode === "TRANSFER" || req.user.mode === "RECEIVING") return res.status(403).json({ error: "Ubah Dari massal hanya bisa lewat Mode General." });
     const dari = String((req.body || {}).dari || "").trim().toUpperCase();
-    const ids = [...new Set((Array.isArray((req.body || {}).ids) ? req.body.ids : []).map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))];
+    // transfers.id is a uuid (db/001_schema.sql); the page sends r.ID verbatim, so keep ids as uuid strings.
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const ids = [...new Set((Array.isArray((req.body || {}).ids) ? req.body.ids : []).map((x) => String(x).trim()).filter((x) => UUID_RE.test(x)))];
     if (!/^FS1[0-5]$/.test(dari)) return res.status(400).json({ error: "FS tujuan harus FS10-FS15." });
     if (!ids.length || ids.length > 500) return res.status(400).json({ error: "Pilih 1-500 baris transfer." });
     const client = await pool.connect();
@@ -349,11 +351,11 @@ export function fuelRouter({ pool, auth, wrap }) {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('transfers'))");
       const st = (await client.query("SELECT kode FROM storages WHERE upper(kode)=$1 AND aktif", [dari])).rows[0];
       if (!st) { await client.query("ROLLBACK"); return res.status(400).json({ error: `Storage ${dari} tidak terdaftar / tidak aktif.` }); }
-      const old = (await client.query("SELECT * FROM transfers WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL FOR UPDATE", [ids])).rows;
+      const old = (await client.query("SELECT * FROM transfers WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL FOR UPDATE", [ids])).rows;
       if (old.length !== ids.length) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Sebagian baris tidak ditemukan (mungkin sudah dihapus). Muat ulang data." }); }
       if (old.some((x) => String(x.ke).toUpperCase() === dari)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ada baris yang Ke-nya sama dengan FS tujuan." }); }
       const upd = (await client.query(
-        "UPDATE transfers SET dari=$1, updated_by=$2, updated_at=now() WHERE id = ANY($3::bigint[]) AND deleted_at IS NULL RETURNING *",
+        "UPDATE transfers SET dari=$1, updated_by=$2, updated_at=now() WHERE id = ANY($3::uuid[]) AND deleted_at IS NULL RETURNING *",
         [dari, req.user.id, ids])).rows;
       for (const row of upd) {
         const before = old.find((x) => String(x.id) === String(row.id));

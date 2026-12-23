@@ -47,7 +47,7 @@ function settingUserRows(list, meNrp) {
       ['GENERAL', 'TRANSFER', 'RECEIVING'].map(function (m) { return '<option' + (md === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>';
     return '<tr' + (u.aktif ? '' : ' class="off"') + '><td><b>' + esc(u.nrp) + '</b></td><td>' + esc(u.nama) + '</td><td>' + esc(u.jabatan || '') + '</td><td>' + esc(u.role) + ' ' + mdSel + '</td>' +
       '<td>' + badges + '</td><td class="c">' + terimaCell(u, i) + '</td><td class="c">' + esc(u.last_login || '-') + '</td><td class="c" style="white-space:nowrap">' +
-      '<button class="btn ghost sm" data-rs="' + i + '">Reset password</button> ' + (u.locked ? '<button class="btn ghost sm" data-ul="' + i + '">Buka kunci</button> ' : '') +
+      '<button class="btn ghost sm" data-ed="' + i + '">Edit</button> <button class="btn ghost sm" data-rs="' + i + '">Reset password</button> ' + (u.locked ? '<button class="btn ghost sm" data-ul="' + i + '">Buka kunci</button> ' : '') +
       (u.nrp === meNrp ? '' : '<button class="btn ghost sm" data-ac="' + i + '">' + (u.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>') + '</td></tr>';
   }).join('');
 }
@@ -72,6 +72,7 @@ function pgUsers() {
     $('#usTbl').innerHTML = '<table class="dense"><thead><tr><th>NRP</th><th>Nama</th><th>Jabatan</th><th>Role</th><th>Status</th><th class="c">Penerimaan</th><th class="c">Login terakhir</th><th></th></tr></thead><tbody>' +
       (settingUserRows(view, S.user.nrp) || '<tr><td colspan="8" class="empty">Tidak ada akun</td></tr>') + '</tbody></table><p class="mu" style="margin:8px 4px">' + view.length + ' dari ' + all.length + ' akun</p>';
     var one = function (attr, fn) { $('#usTbl').querySelectorAll('[' + attr + ']').forEach(function (b) { b.onclick = function () { fn(view[+b.getAttribute(attr)]); }; }); };
+    one('data-ed', function (u) { userForm(u); });
     one('data-rs', function (u) {
       confirmBox('Reset password ' + u.nama + '?', 'Dibuat password awal acak untuk NRP ' + u.nrp + '. Password lama langsung tidak berlaku.', function () {
         loading(true, 'Mereset…');
@@ -107,17 +108,20 @@ function pgUsers() {
       if (u.aktif) confirmBox('Nonaktifkan ' + u.nama + '?', 'Akun tidak bisa login sampai diaktifkan lagi. Data tetap ada.', go); else go();
     });
   };
-  var userForm = function () {
-    modal('TAMBAH PENGGUNA',
+  var userForm = function (u) {
+    var ed = !!u; u = u || {};
+    modal(ed ? 'EDIT PENGGUNA' : 'TAMBAH PENGGUNA',
       '<div class="tf"><div class="tf-sec"><div class="tf-g2">' +
-        fldH('uNrp', 'NRP', '', { ph: 'contoh 00000000' }) + fldH('uNama', 'Nama', '', { ph: 'nama lengkap' }) + '</div>' +
-      '<div class="tf-g2 mt">' + fldH('uJab', 'Jabatan', '', { ph: 'kosong bila tidak ada' }) +
-        '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], 'FUELMAN') + '</select></div></div>' +
-      '<div class="tf-g2 mt"><div class="field"><label for="uMode">Mode</label><select id="uMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], 'GENERAL') + '</select></div>' +
+        fldH('uNrp', 'NRP', u.nrp || '', { ph: 'contoh 00000000' }) + fldH('uNama', 'Nama', u.nama || '', { ph: 'nama lengkap' }) + '</div>' +
+      '<div class="tf-g2 mt">' + fldH('uJab', 'Jabatan', u.jabatan || '', { ph: 'kosong bila tidak ada' }) +
+        '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], u.role || 'FUELMAN') + '</select></div></div>' +
+      '<div class="tf-g2 mt"><div class="field"><label for="uMode">Mode</label><select id="uMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], u.mode || 'GENERAL') + '</select></div>' +
         '<div class="field"><label>Penerimaan</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uTerima"> Boleh input penerimaan</label><p class="mu" id="uTerimaNote">Hanya untuk akun FUELMAN.</p></div></div>' +
-      '<p class="mu mt">Akun baru langsung aktif. Password awal tampil sekali, wajib diganti saat login pertama.</p></div></div>',
+      (ed ? '<div class="field mt"><label>Status</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uAktif"' + (u.aktif ? ' checked' : '') + '> Aktif</label></div><p class="mu mt">NRP tidak bisa diubah. Ganti role/mode atau nonaktifkan = semua sesi akun ini logout.</p>'
+          : '<p class="mu mt">Akun baru langsung aktif. Password awal tampil sekali, wajib diganti saat login pertama.</p>') + '</div></div>',
       '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="uSave">Simpan</button>');
     $('#modalRoot .modal').classList.add('m-sm');
+    if (ed) { $('#uNrp').disabled = true; }
     var syncTerima = function () {
       var fm = $('#uRole').value === 'FUELMAN';
       $('#uTerima').disabled = !fm;
@@ -128,9 +132,12 @@ function pgUsers() {
     $('#uSave').onclick = function () {
       var b = this; b.disabled = true;
       loading(true, 'Menyimpan…');
-      run('apiUserCreate', S.token, { nrp: $('#uNrp').value, nama: $('#uNama').value, jabatan: $('#uJab').value, role: $('#uRole').value, mode: $('#uMode').value, boleh_terima: $('#uTerima').checked ? 1 : 0 })
+      var rec = { nrp: $('#uNrp').value, nama: $('#uNama').value, jabatan: $('#uJab').value, role: $('#uRole').value, mode: $('#uMode').value, boleh_terima: $('#uTerima').checked ? 1 : 0 };
+      if (ed) rec.aktif = $('#uAktif').checked ? 1 : 0;
+      run(ed ? 'apiUserUpdate' : 'apiUserCreate', S.token, rec)
         .then(function (r) {
           loading(false);
+          if (ed) { closeModal(); toast('Pengguna ' + r.nama + ' disimpan'); load(); return; }
           modal('PASSWORD AWAL', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
             '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
             (r.aktif === false ? '<p style="color:#b91c1c"><b>Akun ini nonaktif.</b> Aktifkan dulu di daftar pengguna, kalau tidak password ini tetap tidak bisa dipakai login.</p>' : '') +

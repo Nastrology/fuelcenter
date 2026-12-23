@@ -233,7 +233,7 @@ function ensureGrSap(pool) {
   if (!grReady) grReady = pool.query(`CREATE TABLE IF NOT EXISTS gr_sap (
     md text NOT NULL, item text NOT NULL DEFAULT '1', tanggal date, no_po text, storage text,
     qty numeric, amount numeric, movement text, material text, teks text,
-    PRIMARY KEY (md, item))`).catch((e) => { grReady = null; throw e; });
+    PRIMARY KEY (md, item))`).catch((e) => { grReady = null; console.error("ensureGrSap", e.message); });
   return grReady;
 }
 let trfReady = null;
@@ -241,17 +241,22 @@ function ensureTrfSap(pool) {
   if (!trfReady) trfReady = pool.query(`CREATE TABLE IF NOT EXISTS trf_sap (
     md text NOT NULL, item text NOT NULL DEFAULT '1', tanggal date, storage text,
     qty numeric, movement text, material text, fm text, shift text, teks text,
-    PRIMARY KEY (md, item))`).catch((e) => { trfReady = null; throw e; });
+    PRIMARY KEY (md, item))`).catch((e) => { trfReady = null; console.error("ensureTrfSap", e.message); });
   return trfReady;
 }
 let poColsReady = null;
 function ensurePoCols(pool) {
-  if (!poColsReady) poColsReady = pool.query(`ALTER TABLE purchase_orders
-    ADD COLUMN IF NOT EXISTS tanggal_po date, ADD COLUMN IF NOT EXISTS material text,
-    ADD COLUMN IF NOT EXISTS qty_po numeric, ADD COLUMN IF NOT EXISTS sisa_po numeric,
-    ADD COLUMN IF NOT EXISTS deletion text`).catch((e) => { poColsReady = null; throw e; });
+  // Kolom monitoring dibuat otomatis satu-satu; gagal DDL tidak boleh membuat
+  // halaman Monitoring PO error 500 (query di bawah degrade ke rows kosong).
+  if (!poColsReady) poColsReady = (async () => {
+    for (const c of ["tanggal_po date", "material text", "qty_po numeric", "sisa_po numeric", "deletion text"]) {
+      try { await pool.query(`ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS ${c}`); }
+      catch (e) { console.error("ensurePoCols", c, e.message); }
+    }
+  })();
   return poColsReady;
 }
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
 
 export function fuelRouter({ pool, auth, wrap }) {
   const r = Router();
@@ -311,10 +316,12 @@ export function fuelRouter({ pool, auth, wrap }) {
     const { from, to } = req.query, w = [], p = [];
     if (from && isDate(from)) { p.push(from); w.push(`tanggal >= $${p.length}`); }
     if (to && isDate(to)) { p.push(to); w.push(`tanggal <= $${p.length}`); }
-    const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,no_po,storage,
-      qty::float AS qty,amount::float AS amount,movement,material,teks FROM gr_sap
-      ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md`, p);
-    res.json({ rows });
+    try {
+      const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,no_po,storage,
+        qty::float AS qty,amount::float AS amount,movement,material,teks FROM gr_sap
+        ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md`, p);
+      res.json({ rows });
+    } catch (e) { if (missingRel(e)) return res.json({ rows: [] }); throw e; }
   }));
   r.post("/trf-sap", auth(), wrap(async (req, res) => {
     if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
@@ -341,19 +348,23 @@ export function fuelRouter({ pool, auth, wrap }) {
     const { from, to } = req.query, w = [], p = [];
     if (from && isDate(from)) { p.push(from); w.push(`tanggal >= $${p.length}`); }
     if (to && isDate(to)) { p.push(to); w.push(`tanggal <= $${p.length}`); }
-    const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,storage,
-      qty::float AS qty,movement,material,fm,shift,teks FROM trf_sap
-      ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md, item::int NULLS LAST, item`, p);
-    res.json({ rows });
+    try {
+      const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,storage,
+        qty::float AS qty,movement,material,fm,shift,teks FROM trf_sap
+        ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md, item::int NULLS LAST, item`, p);
+      res.json({ rows });
+    } catch (e) { if (missingRel(e)) return res.json({ rows: [] }); throw e; }
   }));
   r.get("/monitoring-po", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     await ensurePoCols(pool);
-    const { rows } = await pool.query(`SELECT no_po, to_char(tanggal_po,'YYYY-MM-DD') AS tanggal, supplier,
-      coalesce(material, keterangan) AS material, qty_po::float AS qty_po, sisa_po::float AS sisa
-      FROM purchase_orders WHERE qty_po IS NOT NULL AND coalesce(upper(deletion),'') <> 'L'
-      ORDER BY tanggal_po DESC NULLS LAST, no_po DESC`);
-    res.json({ rows });
+    try {
+      const { rows } = await pool.query(`SELECT no_po, to_char(tanggal_po,'YYYY-MM-DD') AS tanggal, supplier,
+        coalesce(material, keterangan) AS material, qty_po::float AS qty_po, sisa_po::float AS sisa
+        FROM purchase_orders WHERE qty_po IS NOT NULL AND coalesce(upper(deletion),'') <> 'L'
+        ORDER BY tanggal_po DESC NULLS LAST, no_po DESC`);
+      res.json({ rows });
+    } catch (e) { if (missingRel(e)) return res.json({ rows: [] }); throw e; }
   }));
   r.get("/monitoring-po/:noPo", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;

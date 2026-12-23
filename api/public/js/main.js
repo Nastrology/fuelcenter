@@ -5471,7 +5471,7 @@ function fuImportForm(keys,after){
 
 function pgMonitoringPo(){
   $('#page').innerHTML=pageH('Monitoring PO','','')+'<div class="card"><div class="tbl-wrap" id="mpoTbl"><div class="empty">Memuat…</div></div></div>';
-  runC('apiMonitoringPo',S.token).then(function(res){ if(S.page!=='fu-monpo') return; var rows=(res&&res.rows)||[];
+  run('apiMonitoringPo',S.token).then(function(res){ if(S.page!=='fu-monpo') return; var rows=(res&&res.rows)||[];
     $('#mpoTbl').innerHTML='<table class="dense"><thead><tr><th>No PO</th><th>Tanggal</th><th>Vendor</th><th>Material</th><th class="r">Qty PO</th><th class="r">Terpakai</th><th class="r">Sisa</th><th class="r">%</th></tr></thead><tbody>'+
     (rows.map(function(r,i){ var q=fn(r.qty_po), sisa=fn(r.sisa), pakai=q-sisa;
       return '<tr class="click" data-po="'+i+'"><td class="mono"><b>'+esc(r.no_po)+'</b></td><td>'+fdate(r.tanggal)+'</td><td>'+esc(r.supplier||'-')+'</td><td>'+esc(r.material||'-')+'</td><td class="r num">'+n0(q)+'</td><td class="r num">'+n0(pakai)+'</td><td class="r num"><b>'+n0(sisa)+'</b></td><td class="r num">'+(q?Math.round(pakai/q*100):0)+'%</td></tr>'; }).join('')
@@ -5486,7 +5486,7 @@ function pgMonitoringPo(){
         '</tbody><tfoot><tr><td colspan="4"><b>Total penerimaan</b></td><td class="r num"><b>'+n0(tot)+'</b></td></tr>'+
         '<tr><td colspan="4">Qty PO '+n0(q)+' · Terpakai '+n0(q-sisa)+' · Sisa '+n0(sisa)+'</td><td></td></tr></tfoot></table>';
       }).catch(fail); }; });
-  }).catch(fail);
+  }).catch(function(e){ if(S.page!=='fu-monpo') return; var el=$('#mpoTbl'); if(el){ el.innerHTML='<div class="empty">Gagal memuat Monitoring PO. '+(e&&e.message?esc(e.message):'')+' <button class="btn" id="mpoRetry">Coba lagi</button></div>'; var b=$('#mpoRetry'); if(b) b.onclick=pgMonitoringPo; } });
 }
 function pgPresisiRecv(){
   var r0=F.prRng||[fuMonth()+'-01',fuToday()];

@@ -376,11 +376,17 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/rekapan-forms", auth(), wrap(async (req, res) => {
-    await rekEnsure();
-    const rows = (await pool.query(`SELECT f.*, EXISTS (SELECT 1 FROM ft_reports r WHERE r.deleted_at IS NULL
-        AND upper(r.ft)=upper(f.ft) AND r.tanggal=f.tanggal AND r.shift=f.shift
-        AND r.flow_akhir IS NOT NULL AND r.flow_akhir <> 0) lengkap
-      FROM rekapan_forms f ORDER BY f.tanggal DESC, f.shift, f.ft`)).rows;
+    let rows;
+    try {
+      await rekEnsure();
+      rows = (await pool.query(`SELECT f.*, EXISTS (SELECT 1 FROM ft_reports r WHERE r.deleted_at IS NULL
+          AND upper(r.ft)=upper(f.ft) AND r.tanggal=f.tanggal AND r.shift=f.shift
+          AND r.flow_akhir IS NOT NULL AND r.flow_akhir <> 0) lengkap
+        FROM rekapan_forms f ORDER BY f.tanggal DESC, f.shift, f.ft`)).rows;
+    } catch (e) {
+      if (e && (e.code === "42P01" || e.code === "42703")) return res.json([]);
+      throw e;
+    }
     const me = String(req.user.nama || "").trim().toUpperCase();
     const vis = ["ADMIN", "SCM"].includes(req.user.role) ? rows
       : req.user.role === "GL" ? rows.filter((f) => String(f.gl).trim().toUpperCase() === me)

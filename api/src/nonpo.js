@@ -73,7 +73,7 @@ export async function saveNonPo(client, rec, user) {
   // jenis menentukan kolom yang berlaku: PASOK tidak punya storage asal, TRANSFER tidak punya sumber/unit
   if (full.jenis === "PASOK") { full.dari = null; }
   else { full.sumber = null; full.unit_sumber = null; }
-  if (full.jenis === "LIMBAH") { full.ke = null; full.jalur = null; full.flow_awal = null; full.flow_akhir = null; full.flow_prev = null; full.rev_alasan = null; full.rev_gl = null; }
+  if (full.jenis === "LIMBAH") { full.ke = null; full.jalur = null; full.flow_awal = null; full.flow_akhir = null; full.flow_prev = null; full.rev_alasan = null; if (!full.rev_gl) throw new Bad("Pilih GL Fuel untuk PEMBUANGAN LIMBAH BIOSOLAR."); } // rev_gl = GL Fuel terpilih (tanda tangan BA limbah)
   // storage asal/tujuan harus ada; yang nonaktif ditolak kecuali nilainya tidak berubah dari baris lama
   const checkStorage = async (kode, label, oldKode) => {
     const s = (await client.query("SELECT kode, aktif FROM storages WHERE kode=$1", [kode])).rows[0];
@@ -110,6 +110,14 @@ export async function saveNonPo(client, rec, user) {
     if (full.qty === null || full.qty === undefined) throw new Bad("Kolom QTY wajib diisi (tanpa jalur, qty diisi langsung).");
   }
   if (!(Number(full.qty) > 0)) throw new Bad("Qty harus lebih dari 0.");
+  // Nomor BA limbah otomatis bila kosong: NN/BA/PPA-FA-LOG/<bulan romawi>/<tahun>,
+  // urut per tahun tanggal BA (advisory lock pemanggil menjaga dari dobel bersamaan).
+  if (full.jenis === "LIMBAH" && !full.no_dokumen) {
+    const th = String(full.tanggal).slice(0, 4), bl = Number(String(full.tanggal).slice(5, 7));
+    const rom = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"][bl - 1];
+    const c = (await client.query("SELECT count(*)::int AS n FROM non_po_movements WHERE jenis='LIMBAH' AND deleted_at IS NULL AND extract(year FROM tanggal)=$1 AND ($2::uuid IS NULL OR id<>$2)", [Number(th), old ? old.id : null])).rows[0];
+    full.no_dokumen = String((c ? c.n : 0) + 1).padStart(2, "0") + "/BA/PPA-FA-LOG/" + rom + "/" + th;
+  }
   const vals = COLS.map((k) => (full[k] === undefined ? null : full[k]));
   let row;
   if (old) {

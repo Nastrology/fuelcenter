@@ -19,6 +19,7 @@ function fakeClient(canned = {}) {
     }
     if (/FROM jalur WHERE lower\(kode\)/.test(sql)) return { rows: canned.jalur ? [canned.jalur] : [] };
     if (/FROM units WHERE/.test(sql)) return { rows: canned.unit ? [canned.unit] : [] };
+    if (/count\(\*\)::int AS n FROM non_po_movements/.test(sql)) return { rows: [{ n: canned.limbahCount ?? 5 }] };
     if (/INSERT INTO non_po_movements/.test(sql)) return { rows: [{ id: NEW_ID }] };
     if (/FROM non_po_movements n/.test(sql)) {
       return { rows: [{ id: NEW_ID, tanggal: "2026-12-07", shift: 1, jenis: canned.jenis || "TRANSFER", dari: "FS11", ke: "2505", qty: canned.qty ?? 500, alasan: "uji", foto_ada: false }] };
@@ -168,10 +169,11 @@ test("closing: split supplier NON-PO; monthly: kolom NON-PO + total terima ikut"
 
 test("saveNonPo LIMBAH: dari FS/FT, ke null, qty manual, alasan default", async () => {
   const c = fakeClient({ storages, jenis: "LIMBAH" });
-  await saveNonPo(c, { tanggal: "2026-12-07", shift: 2, jenis: "LIMBAH", dari: "2505", ke: "FS11", jalur: "Jalur 1", qty: 1100 }, USER);
+  await saveNonPo(c, { tanggal: "2026-12-07", shift: 2, jenis: "LIMBAH", dari: "2505", ke: "FS11", jalur: "Jalur 1", qty: 1100, rev_gl: "Bagus Prayogo" }, USER);
   const p = insParams(c.seen);
   assert.equal(p[2], "LIMBAH"); assert.equal(p[3], "2505"); assert.equal(p[4], null);
-  assert.equal(p[5], null); assert.equal(p[8], 1100); assert.equal(p[12], "Pembuangan limbah biosolar");
+  assert.equal(p[5], null); assert.equal(p[8], 1100); assert.equal(p[12], "Pembuangan limbah biosolar"); assert.equal(p[16], "Bagus Prayogo"); // rev_gl = GL terpilih BA limbah
+  assert.equal(p[9], "06/BA/PPA-FA-LOG/XII/2026"); // nomor BA otomatis urut per tahun, bulan romawi
   await assert.rejects(() => saveNonPo(fakeClient({ storages }), { tanggal: "2026-12-07", shift: 1, jenis: "LIMBAH", qty: 10 }, USER), /DARI/);
 });
 

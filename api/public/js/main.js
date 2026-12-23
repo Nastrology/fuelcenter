@@ -2844,7 +2844,7 @@ function nonpoDetail(r){
     ['Sumber',esc(r.SUMBER||'-')+(r.UNIT_SUMBER?' · '+esc(r.UNIT_SUMBER):'')],
     ['Jalur',esc(r.JALUR||'-')],['Qty',n0(Number(r.QTY)||0)+' L'],['No. BA',esc(r.NO_DOKUMEN||'-')],
     ['Alasan',esc(r.ALASAN||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Foto',r.FOTO_ADA?'Ada':'-'],
-    ['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+    ['GL Fuel',esc(r.REV_GL||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
   modal('Detail Non-PO','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
     '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span>'+(r.JENIS==='LIMBAH'?'<button class="btn ghost" id="npdP">Print BA</button>':'')+'<button class="btn ghost" id="npdD">Hapus</button><button class="btn" id="npdE">Edit</button>');
   if($('#npdP')) $('#npdP').onclick=function(){ nonpoLimbahPrint(r); };
@@ -2855,7 +2855,7 @@ function nonpoLimbahPrint(r){
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
   w.document.write('<!doctype html><html><body style="font-family:Arial,sans-serif;padding:24px">Menyiapkan BA…</body></html>'); w.document.close();
   var tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
-  var no=r.NO_DOKUMEN||('LIMBAH/'+String(r.TANGGAL).replace(/-/g,'')+'/'+r.SHIFT+'/'+(r.DARI||''));
+  var no=r.NO_DOKUMEN||('01/BA/PPA-FA-LOG/'+['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][tg.getMonth()]+'/'+tg.getFullYear());
   var qty=n0(Number(r.QTY)||0);
   var sig=function(role,name,title){ return '<td><div>'+role+',</div><div class="sp"></div><div class="nm">'+(name?'('+esc(name)+' )':'......................')+'</div><div class="ttl">'+title+'</div></td>'; };
   var body='<table class="meta"><tr><td>Nomor</td><td>: '+esc(no)+'</td></tr><tr><td>Lampiran</td><td>: 1 lembar</td></tr></table>'+
@@ -2867,8 +2867,8 @@ function nonpoLimbahPrint(r){
     '<tr><td>2</td><td>Air</td><td>IBC</td><td>0</td><td>0</td></tr></table>'+
     '<p>Demikian Berita Acara ini dibuat dengan sebenar-benarnya.</p>'+
     '<table class="sg"><tr><td></td><td></td><td></td><td class="dt-r">Girimulya, '+baTgl(tg)+'</td></tr><tr>'+
-    sig('Diterima Oleh','','Petugas TPS B3')+sig('Diperiksa Oleh','','Security PPA')+sig('Diperiksa Oleh',r.GL||r.REV_GL||'','Group Leader Fuel')+sig('Dibuat Oleh',r.CREATED_BY||'','Admin Fuel')+
-    '</tr><tr><td colspan="4" class="know">Mengetahui,<div class="sp"></div><div class="nm">......................</div><div class="ttl">Act. Sec. Head SCM-Fuel</div></td></tr></table>';
+    sig('Diterima Oleh','','Petugas TPS B3')+sig('Diperiksa Oleh','','Security PPA')+sig('Diperiksa Oleh',r.REV_GL||'','Group Leader Fuel')+sig('Dibuat Oleh',r.CREATED_BY||(S.user&&S.user.name)||'','Admin Fuel')+
+    '</tr><tr><td colspan="4" class="know">Mengetahui,<div class="sp"></div><div class="nm">(Eko Arianto )</div><div class="ttl">Act. Sec. Head SCM-Fuel</div></td></tr></table>';
   var render=function(photos){
     var lamp=photos.length?'<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd"><h1>LAMPIRAN</h1>'+photos.map(function(src){return '<img class="lamp-img" src="'+src+'">';}).join('')+'</div><div class="ft"><img src="'+BA_LH.f+'"></div></div>':'';
     w.document.open();
@@ -2917,6 +2917,7 @@ function nonpoForm(r){
       '<div class="field"><label>Flow akhir</label><input id="nFE" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AKHIR))+'"></div>'+
       '<div class="tf-qty" id="nQbox"><small>Qty flow</small><b id="nQ">-</b><span>liter</span></div></div><div id="nFl"></div>'+
       '<div class="tf-g2 mt hidden" id="nQtyRow">'+fldH('nQty','Qty (liter)',r.QTY,{num:1,ph:'isi liter bila tanpa jalur'})+'</div></div>'+
+    '<div class="tf-sec hidden" id="nGlSec"><div class="tf-lb">Penandatangan</div><div class="tf-g2"><div class="field"><label>GL Fuel</label><select id="nGl"><option value="">— pilih GL —</option>'+(F.gl||[]).map(function(g){ var n=typeof g==='string'?g:(g.nama||g.name||''); return '<option value="'+esc(n)+'"'+(n===(r.REV_GL||'')?' selected':'')+'>'+esc(n)+'</option>'; }).join('')+'</select></div></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Dokumen &amp; alasan</div><div class="tf-g3">'+
       fldH('nBA','No. BA (Berita Acara)',r.NO_DOKUMEN,{ph:'wajib untuk PASOK'})+fldH('nAlasan','Alasan',r.ALASAN,{ph:'wajib, contoh: pasok darurat tanpa PO'})+
       fldH('nKet','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div></div>'+
@@ -2935,6 +2936,8 @@ function nonpoForm(r){
     $('#nArrow').classList.toggle('hidden',limbah);
     $('#nRoute').classList.toggle('np-pasok',pasok||limbah);
     $('#nJalurLb').classList.toggle('hidden',limbah); $('#nJalurW').classList.toggle('hidden',limbah); $('#nFlowRow').classList.toggle('hidden',limbah); $('#nFl').classList.toggle('hidden',limbah);
+    $('#nGlSec').classList.toggle('hidden',!limbah);
+    $('#nBA').placeholder=limbah?'kosong = nomor otomatis berurutan':'wajib untuk PASOK';
     $('#nSumberW').classList.toggle('hidden',!pasok);
     $('#nUnitW').classList.toggle('hidden',!(pasok&&sumber()==='UNIT'));
     if(limbah){ $('#nQtyRow').classList.remove('hidden'); return; }
@@ -2976,7 +2979,8 @@ function nonpoForm(r){
     // tanpa jalur -> qty manual wajib > 0 (boleh, tidak wajib jalur)
     if(rec.JENIS!=='PASOK'&&!rec.DARI){toast('Pilih Dari (FS / FT)');$('#nDari').focus();return;}
     if(rec.JENIS!=='LIMBAH'&&!rec.KE){toast('Pilih storage tujuan (Ke)');$('#nKe').focus();return;}
-    if(rec.JENIS==='LIMBAH'){ rec.KE=''; rec.JALUR=''; rec.FLOW_AWAL=''; rec.FLOW_AKHIR=''; rec.SUMBER=''; rec.UNIT_SUMBER='';
+    if(rec.JENIS==='LIMBAH'){ rec.KE=''; rec.JALUR=''; rec.FLOW_AWAL=''; rec.FLOW_AKHIR=''; rec.SUMBER=''; rec.UNIT_SUMBER=''; rec.REV_GL=$('#nGl').value;
+      if(!rec.REV_GL){toast('Pilih GL Fuel dulu');$('#nGl').focus();return;}
       if(num(rec.QTY)===''||num(rec.QTY)<=0){toast('Isi liter limbah (lebih dari 0)');$('#nQty').focus();return;} }
     if(rec.JENIS==='TRANSFER'&&rec.DARI===rec.KE){toast('Dari dan Ke tidak boleh sama');return;}
     if(rec.JENIS==='PASOK'){ rec.DARI='';

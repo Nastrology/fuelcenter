@@ -91,7 +91,7 @@ const pageRole = (role) => (["ADMIN", "SCM", "GL"].includes(role) ? "ADMIN" : ro
 const userOut = (u, token, extra = {}) => ({ token, name: u.nama, jabatan: u.jabatan || "", role: pageRole(u.role), roleAsli: u.role, mode: u.mode, nrp: u.nrp, ft: u.ft || "", boleh_terima: u.boleh_terima === true, ...extra });
 
 // the REST layer answers in English for generic cases; the page is Indonesian
-const ID_MSG = { "too many failed attempts": "Terlalu banyak percobaan login yang gagal dari alamat ini. Coba lagi dalam beberapa menit.", "invalid credentials": "NRP atau password salah. Akun baru memakai password awal dari admin (bukan NRP).", "account temporarily locked": "Akun terkunci sementara karena terlalu banyak percobaan. Coba lagi 15 menit lagi.",
+const ID_MSG = { "too many failed attempts": "Terlalu banyak percobaan login yang gagal dari alamat ini. Coba lagi dalam beberapa menit.", "invalid credentials": "NRP atau password salah. Akun baru memakai password awal dari admin (bukan NRP).", "account temporarily locked": "Password benar, tapi akun terkunci sementara karena terlalu banyak percobaan. Minta admin membuka kunci di menu PENGGUNA, atau coba lagi 15 menit lagi.", "account inactive": "Password benar, tapi akun nonaktif. Minta admin mengaktifkan akun di menu PENGGUNA.",
   forbidden: "Anda tidak punya izin untuk aksi ini.", "password change required": "Ganti password awal terlebih dahulu.", "internal error": "Terjadi kesalahan di server.",
   "new password must be at least 8 characters": "Password baru minimal 8 karakter.", "choose a different password": "Pilih password yang berbeda dari NRP dan password lama." };
 

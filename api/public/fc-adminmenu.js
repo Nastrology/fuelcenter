@@ -79,6 +79,7 @@ function pgUsers() {
           loading(false);
           modal('PASSWORD AWAL BARU', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
             '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
+            (r.aktif === false ? '<p style="color:#b91c1c"><b>Akun ini nonaktif.</b> Aktifkan dulu di daftar pengguna, kalau tidak password ini tetap tidak bisa dipakai login.</p>' : '') +
             '<p class="mu">Ketuk/blok angka di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
           $('#modalRoot .modal').classList.add('m-sm'); load();
         }).catch(fail);
@@ -100,7 +101,7 @@ function pgUsers() {
         });
       };
     });
-    one('data-ul', function (u) { run('apiUserUnlock', S.token, u.nrp).then(function () { toast('Akun ' + u.nrp + ' dibuka'); load(); }).catch(fail); });
+    one('data-ul', function (u) { run('apiUserUnlock', S.token, u.nrp).then(function (r) { toast(r && r.aktif === false ? 'Kunci dibuka, tapi akun ' + u.nrp + ' masih nonaktif' : 'Akun ' + u.nrp + ' dibuka'); load(); }).catch(fail); });
     one('data-ac', function (u) {
       var go = function () { run('apiUserActive', S.token, u.nrp, u.aktif ? 0 : 1).then(function () { toast('Akun ' + u.nrp + (u.aktif ? ' dinonaktifkan' : ' diaktifkan')); load(); }).catch(fail); };
       if (u.aktif) confirmBox('Nonaktifkan ' + u.nama + '?', 'Akun tidak bisa login sampai diaktifkan lagi. Data tetap ada.', go); else go();
@@ -132,6 +133,7 @@ function pgUsers() {
           loading(false);
           modal('PASSWORD AWAL', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
             '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +
+            (r.aktif === false ? '<p style="color:#b91c1c"><b>Akun ini nonaktif.</b> Aktifkan dulu di daftar pengguna, kalau tidak password ini tetap tidak bisa dipakai login.</p>' : '') +
             '<p class="mu">Ketuk/blok angka di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
           $('#modalRoot .modal').classList.add('m-sm'); load();
         }).catch(function (e) { b.disabled = false; fail(e); });

@@ -141,7 +141,7 @@ export function settingRouter({ pool, auth, wrap }) {
       FROM users u WHERE u.nrp <> 'APK-SYNC' ORDER BY u.aktif DESC, u.role, u.nama LIMIT 500`)).rows });
   }));
   const userOf = async (client, nrp) => {
-    const u = (await client.query("SELECT id, nrp, nama, role, aktif, boleh_terima FROM users WHERE nrp = $1 AND nrp <> 'APK-SYNC'", [String(nrp || "").trim()])).rows[0];
+    const u = (await client.query("SELECT id, nrp, nama, role, aktif, boleh_terima FROM users WHERE lower(nrp) = lower($1) AND nrp <> 'APK-SYNC' ORDER BY (nrp = $1) DESC LIMIT 1", [String(nrp || "").trim()])).rows[0];
     if (!u) throw new Bad("NRP tidak ditemukan.");
     return u;
   };
@@ -155,7 +155,7 @@ export function settingRouter({ pool, auth, wrap }) {
       // old sessions end (token_version), and the SS6 password fallback stays off until the user has set a local password
       await pool.query("UPDATE users SET password_hash=$2, wajib_ganti_password=true, failed_logins=0, locked_until=NULL, token_version=token_version+1, ss6_blocked=true WHERE id=$1", [u.id, await bcrypt.hash(pw, 10)]);
       await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'reset_password','users',$2,$3)", [req.user.id, u.nrp, { by: req.user.nrp }]);
-      res.json({ nrp: u.nrp, nama: u.nama, password: pw });          // shown once; the user must change it at the next login
+      res.json({ nrp: u.nrp, nama: u.nama, password: pw, aktif: u.aktif });          // shown once; the user must change it at the next login
     } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }
   }));
   r.post("/users/unlock", ...admin, wrap(async (req, res) => {
@@ -163,7 +163,7 @@ export function settingRouter({ pool, auth, wrap }) {
       const u = await userOf(pool, (req.body || {}).nrp);
       await pool.query("UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=$1", [u.id]);
       await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'unlock','users',$2,$3)", [req.user.id, u.nrp, { by: req.user.nrp }]);
-      res.json({ ok: true });
+      res.json({ ok: true, aktif: u.aktif });
     } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }
   }));
   r.post("/users/active", ...admin, wrap(async (req, res) => {
@@ -250,7 +250,7 @@ export function settingRouter({ pool, auth, wrap }) {
         throw new Bad("Akun VIEWER hanya bisa melihat data; izin penerimaan hanya untuk akun FUELMAN.");
       }
       if (!mayManage(req.user, { role })) { await client.query("ROLLBACK"); return bad(res, MANAGE_DENIED, 403); }
-      if ((await client.query("SELECT id FROM users WHERE nrp = $1", [nrp])).rows[0]) throw new Bad("NRP sudah dipakai.");
+      if ((await client.query("SELECT id FROM users WHERE lower(nrp) = lower($1)", [nrp])).rows[0]) throw new Bad("NRP sudah dipakai.");
       const pw = crypto.randomBytes(6).toString("base64url");
       const jabatan = String(b.jabatan || "").trim() || null;
       const row = (await client.query(

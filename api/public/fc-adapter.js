@@ -61,12 +61,15 @@
       var f = ov.querySelector('form'), err = ov.querySelector('#cpErr');
       f.onsubmit = function (e) {
         e.preventDefault(); err.textContent = '';
-        var o = ov.querySelector('#cpOld').value, n = ov.querySelector('#cpNew').value, n2 = ov.querySelector('#cpNew2').value;
+        var o = ov.querySelector('#cpOld').value.trim(), n = ov.querySelector('#cpNew').value.trim(), n2 = ov.querySelector('#cpNew2').value.trim();
         if (n !== n2) { err.textContent = 'Password baru dan ulangannya tidak sama.'; return; }
         FC.call('apiChangePassword', window.S && S.token, o, n).then(function (r) {
           // the server revokes every older token of this account and hands back a new one for this session
-          if (r && r.token && window.S) { S.token = r.token; try { store('tok', r.token); } catch (x) {} }
-          ov.remove(); user.wajib_ganti_password = false; next();
+          if (r && r.token && window.S) { S.token = r.token; if (S.user) S.user.token = r.token; try { store('tok', r.token); } catch (x) {} }
+          // prove the new session really works before entering; a dead token here used to look like "password saved but cannot enter"
+          return FC.call('apiCheck', window.S && S.token).then(function () {
+            ov.remove(); user.wajib_ganti_password = false; next();
+          });
         })
           .catch(function (x) { err.textContent = x.message; });
       };

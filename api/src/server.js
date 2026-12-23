@@ -136,18 +136,27 @@ const RESERVE_LOGIN = `
   UPDATE users SET
     failed_logins = (CASE WHEN locked_until IS NULL THEN failed_logins ELSE 0 END) + 1,
     locked_until = CASE WHEN (CASE WHEN locked_until IS NULL THEN failed_logins ELSE 0 END) + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE NULL END
-  WHERE nrp = $1 AND aktif AND (locked_until IS NULL OR locked_until <= now())
+  WHERE id = (SELECT id FROM users WHERE lower(nrp) = lower($1) ORDER BY (nrp = $1) DESC LIMIT 1) AND aktif AND (locked_until IS NULL OR locked_until <= now())
   RETURNING id, nrp, nama, jabatan, role, mode, password_hash, wajib_ganti_password, ss6_blocked, boleh_terima, token_version`;
 
 app.post("/api/auth/login", wrap(async (req, res) => {
   const ip = clientIp(req);
   if (recentFails(ip).length >= FAIL_LIMIT) return bad(res, "too many failed attempts", 429);
-  const { nrp, password } = req.body || {};
-  if (typeof nrp !== "string" || typeof password !== "string") return bad(res, "nrp and password required");
+  const { nrp: nrpRaw, password: passwordRaw } = req.body || {};
+  if (typeof nrpRaw !== "string" || typeof passwordRaw !== "string") return bad(res, "nrp and password required");
+  const nrp = nrpRaw.trim(), password = passwordRaw.trim();   // copy-paste / keyboard autocomplete often adds a trailing space
   const hit = noteLoginAttempt(ip);                        // same tick as the check above: no await in between
   const fail = () => bad(res, "invalid credentials", 401);  // locked accounts get the same answer (no enumeration); the attempt stays counted
-  const u = (await pool.query(RESERVE_LOGIN, [nrp.trim(), MAX_FAILS, LOCK_MIN])).rows[0];
-  if (!u) { await bcrypt.compare(password, DUMMY_HASH); return fail(); }
+  const u = (await pool.query(RESERVE_LOGIN, [nrp, MAX_FAILS, LOCK_MIN])).rows[0];
+  if (!u) {
+    // Locked / inactive accounts reserve no attempt. Only someone who already knows the correct password
+    // learns which one it is; a wrong password keeps the generic answer (no enumeration).
+    const c = (await pool.query("SELECT password_hash, aktif, locked_until FROM users WHERE lower(nrp) = lower($1) ORDER BY (nrp = $1) DESC LIMIT 1", [nrp])).rows[0];
+    const known = await bcrypt.compare(password, c ? c.password_hash : DUMMY_HASH);
+    if (c && known && !c.aktif) return bad(res, "account inactive", 403);
+    if (c && known && c.locked_until && new Date(c.locked_until) > new Date()) return bad(res, "account temporarily locked", 423);
+    return fail();
+  }
   let via = "local", ok = await bcrypt.compare(password, u.password_hash);
   // same NRP + password as the field app: ask the SS6 server; on success keep a local copy (works when SS6 is down).
   // A refused (false) or unreachable (null) SS6 answer is still just this one counted attempt.
@@ -157,7 +166,7 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   }
   if (!ok) return fail();
   await pool.query("UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=$1", [u.id]);
-  forgetLoginAttempt(ip, hit);
+  failHits.delete(ip);   // shared office/NAT address: one good login clears the bucket for everyone behind it
   await pool.query("INSERT INTO audit_log (user_id, aksi, data) VALUES ($1,'login',$2)", [u.id, via === "SS6" ? { via: "SS6" } : null]);
   const mode = effectiveMode(u, String(req.body.mode || "GENERAL").toUpperCase());
   // terima = this session may enter receivings (the /terima page uses it to explain a refusal)
@@ -194,15 +203,17 @@ app.post("/api/auth/exchange", wrap(async (req, res) => {
 }));
 
 app.post("/api/auth/change-password", auth(), wrap(async (req, res) => {
-  const { password_lama, password_baru } = req.body || {};
-  if (typeof password_lama !== "string" || typeof password_baru !== "string") return bad(res, "password_lama and password_baru required");
+  const { password_lama: lamaRaw, password_baru: baruRaw } = req.body || {};
+  if (typeof lamaRaw !== "string" || typeof baruRaw !== "string") return bad(res, "password_lama and password_baru required");
+  const password_lama = lamaRaw.trim(), password_baru = baruRaw.trim();
   if (password_baru.length < 8) return bad(res, "new password must be at least 8 characters");
   const { rows } = await pool.query("SELECT password_hash, nrp FROM users WHERE id=$1", [req.user.id]);
   if (!(await bcrypt.compare(password_lama, rows[0].password_hash))) return bad(res, "invalid credentials", 401);
   if (password_baru === rows[0].nrp || password_baru === password_lama) return bad(res, "choose a different password");
   // every other session of this account ends; this one continues with the new token (the page must store it)
-  const tv = (await pool.query("UPDATE users SET password_hash=$2, wajib_ganti_password=false, ss6_blocked=false, token_version=token_version+1 WHERE id=$1 RETURNING token_version",
+  const tv = (await pool.query("UPDATE users SET password_hash=$2, wajib_ganti_password=false, ss6_blocked=false, failed_logins=0, locked_until=NULL, token_version=token_version+1 WHERE id=$1 RETURNING token_version",
     [req.user.id, await bcrypt.hash(password_baru, 10)])).rows[0].token_version;
+  failHits.delete(clientIp(req));   // identity proven with the old password: the shared-address bucket starts fresh too
   await pool.query("INSERT INTO audit_log (user_id, aksi) VALUES ($1,'change_password')", [req.user.id]);
   res.json({ ok: true, token: sign(req.user, req.user.mode, req.user.ft, tv) });
 }));

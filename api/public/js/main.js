@@ -73,7 +73,7 @@ $('#loginForm').addEventListener('submit',function(ev){
   ev.preventDefault(); $('#lerr').textContent=''; $('#lerr').style.color=''; $('#lbtn').disabled=true;
   try{ if($('#lRem').checked) localStorage.setItem('fc_user',$('#lu').value.trim()); else localStorage.removeItem('fc_user'); }catch(e){}
   var mode='AUTO';
-  run('apiLogin',$('#lu').value,$('#lp').value,mode).then(function(r){
+  run('apiLogin',$('#lu').value.trim(),$('#lp').value.trim(),mode).then(function(r){
     S.token=r.token; S.user=r; store('tok',r.token); $('#lp').value=''; FCterimaDeny(r)||FCRPC.gate(r,enterApp);
   }).catch(function(e){$('#lerr').textContent=e.message;}).finally(function(){$('#lbtn').disabled=false;});
 });

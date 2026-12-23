@@ -2641,7 +2641,7 @@ function rekapanDetail(f){
   if(!f) return;
   var belum=f.status==='MENUNGGU CHECK'&&f.lengkap===false;
   var canCheck=['ADMIN','SCM'].indexOf(roleAsli())>=0&&f.status==='MENUNGGU CHECK'&&!belum;
-  var canApprove=roleAsli()==='GL'&&f.status==='DONE CHECK'&&String(f.gl).trim().toUpperCase()===String(S.user.name).trim().toUpperCase();
+  var canApprove=isGlUser()&&f.status==='DONE CHECK'&&rkbMine(f);   // sama Approval RKB: GL role ADMIN jabatan GL FUEL tetap bisa, nama dinormalisasi
   modal('Form Rekapan · '+f.nomor,
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span><b>'+esc(f.ft)+'</b></span><span>'+fdate(f.tanggal)+' · Shift '+f.shift+'</span><span>GL '+esc(f.gl)+'</span>'+rekChip(f.status_tampil||f.status)+'</div><div id="rkTot" style="margin-bottom:6px"></div>'+
     '<div style="color:var(--muted)">Dibuat '+esc(f.created_by||'-')+(f.checked_by?' · Dicek '+esc(f.checked_by):'')+(f.approved_by?' · Di-approve '+esc(f.approved_by):'')+' · Print '+f.print_count+'×</div><div id="rkQr"></div>'+rekHistHtml(f),

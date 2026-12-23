@@ -423,6 +423,9 @@ export function presisiRouter({ pool, auth, wrap }) {
     print_count: (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length });
   const rekHist = (f, aksi, oleh) => [...(f.hist || []), { t: new Date().toISOString(), aksi, oleh }];
   const rekGet = async (id) => (await pool.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
+  // GL sama seperti Approval RKB: role GL atau jabatan GL/Group Leader (GL bisa role ADMIN, akun Toha).
+  const namaNorm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  const isGlUser = (u) => !!u && (u.role === "GL" || /(^|[^A-Z])GL([^A-Z]|$)|GROUP\s*LEADER/i.test(String(u.jabatan || "")));
 
   r.post("/rekapan-form", auth(), rekWrap(async (req, res) => {
     const ft = String(req.body.ft || "").trim().toUpperCase(), tanggal = String(req.body.tanggal || "");
@@ -492,10 +495,10 @@ export function presisiRouter({ pool, auth, wrap }) {
       if (tableNotReady(e)) return res.json([]);
       throw e;
     }
-    const me = String(req.user.nama || "").trim().toUpperCase();
+    const me = namaNorm(req.user.nama);
     const vis = ["ADMIN", "SCM"].includes(req.user.role) ? rows
-      : req.user.role === "GL" ? rows.filter((f) => String(f.gl).trim().toUpperCase() === me)
-      : rows.filter((f) => String(f.created_by || "").trim().toUpperCase() === me);
+      : isGlUser(req.user) ? rows.filter((f) => namaNorm(f.gl) === me)
+      : rows.filter((f) => namaNorm(f.created_by) === me);
     res.json(vis.map((f) => rekOut(f)));
   }));
 
@@ -511,11 +514,12 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json(rekOut(out, true));
   }));
 
-  r.post("/rekapan-form/:id/approve", auth("GL"), rekWrap(async (req, res) => {
+  r.post("/rekapan-form/:id/approve", auth(), rekWrap(async (req, res) => {
+    if (!isGlUser(req.user)) return bad(res, "Hanya GL Fuel yang bisa approve form ini.", 403);
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
-    if (String(f.gl).trim().toUpperCase() !== String(req.user.nama).trim().toUpperCase())
+    if (namaNorm(f.gl) !== namaNorm(req.user.nama))
       return bad(res, "Form ini ditujukan ke GL " + f.gl + ".", 403);
     if (f.status === "MENUNGGU CHECK") return bad(res, "Menunggu DONE CHECK Admin Fuel dulu.");
     if (f.status !== "DONE CHECK") return bad(res, "Form sudah " + f.status + ".");

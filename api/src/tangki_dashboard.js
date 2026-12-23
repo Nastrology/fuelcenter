@@ -293,26 +293,34 @@ export function computeTangkiFromData(data, query, opts = {}) {
   };
 }
 
-/** Jalur DB: maintank aktif lokal + baris periode + ledger + kapasitas resmi. */
+/** Jalur DB: maintank aktif lokal + baris periode + ledger + kapasitas resmi.
+ * Tabel/kolom yang belum ada di server (42P01/42703, mis. transfers.qty baru
+ * yang ALTER-nya ditolak) degradasi kosong/default, bukan 500 — pola sama
+ * Monitoring PO dan dashboard umum. Error lain tetap dilempar. */
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+const safe = async (fn, fallback) => {
+  try { return await fn(); }
+  catch (e) { if (missingRel(e)) { console.error("tangkiDashboard degradasi", e.message); return fallback; } throw e; }
+};
 export async function computeTangkiDashboard(pool, query, opts = {}) {
   const err = validateRecvDashQuery(query);
   if (err) throw new Bad(err);
-  const codes = (await pool.query(
-    "SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif ORDER BY urut NULLS LAST, kode")).rows.map((r) => r.kode);
+  const codes = await safe(async () => (await pool.query(
+    "SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif ORDER BY urut NULLS LAST, kode")).rows.map((r) => r.kode), []);
   const [recv, nonPo, D, cfg, app] = await Promise.all([
-    pool.query(
+    safe(() => pool.query(
       `SELECT storage, to_char(tanggal,'YYYY-MM-DD') AS tanggal, shift, qty_flow::float AS qty_flow, transportir, jalur
        FROM receivings
        WHERE deleted_at IS NULL AND tanggal BETWEEN $1 AND $2`,
-      [query.from, query.to]),
-    pool.query(
+      [query.from, query.to]), { rows: [] }),
+    safe(() => pool.query(
       `SELECT ke, to_char(tanggal,'YYYY-MM-DD') AS tanggal, shift, qty::float AS qty
        FROM non_po_movements
        WHERE deleted_at IS NULL AND jenis='PASOK' AND tanggal BETWEEN $1 AND $2 AND ke = ANY($3::text[])`,
-      [query.from, query.to, codes]),
-    toLedgerInput(pool),
-    dashCfg(pool),
-    appCfg(pool),
+      [query.from, query.to, codes]), { rows: [] }),
+    safe(() => toLedgerInput(pool), { sto: [], trf: [], pen: [], ft: [], snd: [], lok: [], awal: [] }),
+    safe(() => dashCfg(pool), { cap: {}, validity: { capResmi: {} } }),
+    safe(() => appCfg(pool), APP_DEFAULT),
   ]);
   return computeTangkiFromData({
     maintank: codes,

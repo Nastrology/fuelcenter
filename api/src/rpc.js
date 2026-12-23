@@ -127,6 +127,7 @@ const H = {
     // Upload callers need insert/replace counts; every other caller keeps the old array shape.
     return upload ? { rows, summary: r.summary } : rows;
   },
+  async apiTrfUbahDari([t, ids, dari]) { return api("POST", "/api/fuel/transfer-ubah-dari", t, { ids, dari }); },
   async apiFuelDelete([t, table, id]) { await api("DELETE", `/api/fuel/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, t); return true; },
   async apiFuelTera([t, code]) { return api("GET", `/api/fuel/tera/${encodeURIComponent(code)}`, t); },
   async apiFuelRefresh() { return true; },

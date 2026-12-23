@@ -303,6 +303,40 @@ export function fuelRouter({ pool, auth, wrap }) {
     res.json({ storages: sto, maintank: mt.map((x) => x.kode), jalur: jl, po, lokasi: lok.map((x) => x.lokasi) });
   }));
 
+  // Ubah Dari massal: pindah tandon asal banyak transfer sekali jalan (mis. 36 baris FS11 -> FS13).
+  r.post("/transfer-ubah-dari", auth(), wrap(async (req, res) => {
+    if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
+    if (req.user.mode === "TRANSFER" || req.user.mode === "RECEIVING") return res.status(403).json({ error: "Ubah Dari massal hanya bisa lewat Mode General." });
+    const dari = String((req.body || {}).dari || "").trim().toUpperCase();
+    const ids = [...new Set((Array.isArray((req.body || {}).ids) ? req.body.ids : []).map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))];
+    if (!/^FS1[0-5]$/.test(dari)) return res.status(400).json({ error: "FS tujuan harus FS10-FS15." });
+    if (!ids.length || ids.length > 500) return res.status(400).json({ error: "Pilih 1-500 baris transfer." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('transfers'))");
+      const st = (await client.query("SELECT kode FROM storages WHERE upper(kode)=$1 AND aktif", [dari])).rows[0];
+      if (!st) { await client.query("ROLLBACK"); return res.status(400).json({ error: `Storage ${dari} tidak terdaftar / tidak aktif.` }); }
+      const old = (await client.query("SELECT * FROM transfers WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL FOR UPDATE", [ids])).rows;
+      if (old.length !== ids.length) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Sebagian baris tidak ditemukan (mungkin sudah dihapus). Muat ulang data." }); }
+      if (old.some((x) => String(x.ke).toUpperCase() === dari)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Ada baris yang Ke-nya sama dengan FS tujuan." }); }
+      const upd = (await client.query(
+        "UPDATE transfers SET dari=$1, updated_by=$2, updated_at=now() WHERE id = ANY($3::bigint[]) AND deleted_at IS NULL RETURNING *",
+        [dari, req.user.id, ids])).rows;
+      for (const row of upd) {
+        const before = old.find((x) => String(x.id) === String(row.id));
+        await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'UBAH',$2,$3,$4)",
+          [req.user.id, "transfers", row.id, { sebelum: before, sesudah: row, ubah_dari_massal: dari }]);
+      }
+      await client.query("COMMIT");
+      const qty = upd.reduce((a, x) => a + (x.flow_awal != null && x.flow_akhir != null ? Number(x.flow_akhir) - Number(x.flow_awal) : Number(x.qty) || 0), 0);
+      res.json({ updated: upd.length, dari, qty });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      if (e.code === "23505") return res.status(409).json({ error: "Bentrok dengan transfer yang sudah ada (tanggal + Dari + jalur + flow awal sama). Tidak ada yang diubah." });
+      throw e;
+    } finally { client.release(); }
+  }));
   r.post("/gr-sap", auth(), wrap(async (req, res) => {
     if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
     await ensureGrSap(pool);

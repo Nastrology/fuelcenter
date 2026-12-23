@@ -5711,7 +5711,7 @@ function pgPresisiTrf(){
           var c=cell[code+'|'+t+'|'+dir];
           if(!c||(!Math.round(c.web)&&!Math.round(c.sap))) return '<td class="r num"><span class="mu">-</span></td>';
           var ok=Math.round(c.web)===Math.round(c.sap);
-          return '<td class="r num" data-pt="'+esc(code+'|'+t+'|'+dir)+'" title="Klik detail" style="cursor:pointer;font-weight:700;color:'+(ok?'#15803d':'#9f1239')+';background:'+(ok?'rgba(21,128,61,.10)':'#ffe4e6')+'">'+n0(c.web)+' '+(ok?'✓':'✕')+'</td>';
+          return '<td class="r num" data-pt="'+esc(code+'|'+t+'|'+dir)+'" title="Klik detail" style="cursor:pointer;font-weight:700;color:'+(ok?'#15803d':'#9f1239')+';background:'+(ok?'rgba(21,128,61,.10)':'#ffe4e6')+'">'+n0(c.web)+(ok?' ✓':'')+'</td>';
         }).join(''); }).join('')+'</tr>';
     }).join('');
     $('#ptTbl').innerHTML='<table class="dense"><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';

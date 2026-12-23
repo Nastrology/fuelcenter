@@ -2853,32 +2853,50 @@ function nonpoDetail(r){
 }
 function nonpoLimbahPrint(r){
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+  w.document.write('<!doctype html><html><body style="font-family:Arial,sans-serif;padding:24px">Menyiapkan BA…</body></html>'); w.document.close();
   var tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
   var no=r.NO_DOKUMEN||('LIMBAH/'+String(r.TANGGAL).replace(/-/g,'')+'/'+r.SHIFT+'/'+(r.DARI||''));
-  var rows=[['Nomor',esc(no)],['Tanggal',baTgl(tg)],['Shift',esc(r.SHIFT)],['Dari',esc(r.DARI||'-')],['Qty limbah biosolar','<b>'+n0(Number(r.QTY)||0)+' L</b>'],['Alasan',esc(r.ALASAN||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.CREATED_BY||'-')]];
-  var body='<h1>BERITA ACARA PEMBUANGAN LIMBAH BIOSOLAR</h1><h2>NO: '+esc(no)+'</h2>'+
-    '<p class="in">Pada hari '+BA_HARI[tg.getDay()]+', tanggal '+baTgl(tg)+', shift '+esc(r.SHIFT)+', telah dilakukan pembuangan limbah biosolar dengan rincian sebagai berikut:</p>'+
-    '<table class="kv">'+rows.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>'+
-    '<p>Demikian berita acara ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>'+
-    '<div class="dt-r">Tanah Bumbu, '+baTgl(tg)+'</div>'+
-    '<table class="sg"><tr><td>Dibuat Oleh,</td><td>Diperiksa Oleh,</td><td>Diketahui Oleh,</td></tr><tr><td class="sp"></td><td class="sp"></td><td class="sp"></td></tr>'+
-    '<tr><td><div class="nm">'+esc(r.CREATED_BY||'')+'</div></td><td><div class="nm"></div></td><td><div class="nm"></div></td></tr>'+
-    '<tr><td>Admin Fuel</td><td>Group Leader Fuel</td><td>Dept. Head SCM-Fuel</td></tr></table>';
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>BA Pembuangan Limbah Biosolar</title><style>'+
-    '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
-    '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff}'+
-    '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
-    '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
-    '.bd{position:absolute;top:44mm;left:20mm;right:20mm;bottom:42mm}.nt{position:absolute;bottom:5mm;left:20mm;right:20mm;z-index:3;font-size:7pt;color:#777;display:flex;justify-content:space-between}'+
-    'h1{font-size:12pt;text-align:center;margin:0 auto;padding-bottom:3px;border-bottom:1.5px solid #111;display:table}h2{font-size:11pt;text-align:center;margin:6px 0 10px}'+
-    'p{line-height:1.4;text-align:justify;margin:6px 0}p.in{text-indent:10mm}'+
-    'table.kv{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 6px}table.kv td{border:1px solid #333;padding:1.1mm 2.5mm;vertical-align:middle;line-height:1.25}table.kv td:first-child{width:58mm;background:#E8ECF1;font-weight:bold;white-space:nowrap}'+
-    '.sg{width:100%;border-collapse:collapse}.sg td{text-align:center;width:33.33%;vertical-align:top;padding:1px 0}.sg .sp{height:17mm}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
-    '.dt-r{text-align:right;margin:8px 0 2px}@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
-    '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
-    '<div class="nt"><span>'+esc(no)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+
-    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>');
-  w.document.close(); setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
+  var qty=n0(Number(r.QTY)||0);
+  var sig=function(role,name,title){ return '<td><div>'+role+',</div><div class="sp"></div><div class="nm">'+(name?'('+esc(name)+' )':'......................')+'</div><div class="ttl">'+title+'</div></td>'; };
+  var body='<table class="meta"><tr><td>Nomor</td><td>: '+esc(no)+'</td></tr><tr><td>Lampiran</td><td>: 1 lembar</td></tr></table>'+
+    '<h1>BERITA ACARA PEMBUANGAN LIMBAH BIOSOLAR</h1>'+
+    '<p>Pada Hari '+BA_HARI[tg.getDay()]+', '+baTgl(tg)+' Shift '+p2(Number(r.SHIFT)||0)+' telah dilakukan pembuangan limbah solar sebanyak '+qty+' liter ke TPS Limbah B3. Limbah solar tersebut merupakan solar kotor tanpa tercampur air dan sludge yang dihasilkan dari kegiatan pembersihan tangki-tangki fuel truck.</p>'+
+    '<p>Adapun rincian kegiatan sebagai berikut:</p>'+
+    '<table class="dt"><tr><th>NO</th><th>DESKRIPSI</th><th>KEMASAN</th><th>JUMLAH</th><th>QTY (Ltr)</th></tr>'+
+    '<tr><td>1</td><td>Solar Kotor</td><td>IBC</td><td>1</td><td>'+qty+'</td></tr>'+
+    '<tr><td>2</td><td>Air</td><td>IBC</td><td>0</td><td>0</td></tr></table>'+
+    '<p>Demikian Berita Acara ini dibuat dengan sebenar-benarnya.</p>'+
+    '<table class="sg"><tr><td></td><td></td><td></td><td class="dt-r">Girimulya, '+baTgl(tg)+'</td></tr><tr>'+
+    sig('Diterima Oleh','','Petugas TPS B3')+sig('Diperiksa Oleh','','Security PPA')+sig('Diperiksa Oleh',r.GL||r.REV_GL||'','Group Leader Fuel')+sig('Dibuat Oleh',r.CREATED_BY||'','Admin Fuel')+
+    '</tr><tr><td colspan="4" class="know">Mengetahui,<div class="sp"></div><div class="nm">......................</div><div class="ttl">Act. Sec. Head SCM-Fuel</div></td></tr></table>';
+  var render=function(photos){
+    var lamp=photos.length?'<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd"><h1>LAMPIRAN</h1>'+photos.map(function(src){return '<img class="lamp-img" src="'+src+'">';}).join('')+'</div><div class="ft"><img src="'+BA_LH.f+'"></div></div>':'';
+    w.document.open();
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>BA Pembuangan Limbah Biosolar</title><style>'+
+      '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+      '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff;page-break-after:always}.pg:last-child{page-break-after:auto}'+
+      '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
+      '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
+      '.bd{position:absolute;top:44mm;left:20mm;right:20mm;bottom:42mm}.nt{position:absolute;bottom:5mm;left:20mm;right:20mm;z-index:3;font-size:7pt;color:#777;display:flex;justify-content:space-between}'+
+      'h1{font-size:12pt;text-align:center;margin:14px auto;padding-bottom:3px;border-bottom:1.5px solid #111;display:table}'+
+      'p{line-height:1.45;text-align:justify;margin:8px 0}'+
+      'table.meta{border-collapse:collapse;font-size:11pt}table.meta td{padding:1px 0;vertical-align:top}table.meta td:first-child{width:24mm;font-weight:bold}'+
+      'table.dt{border-collapse:collapse;margin:8px 0;font-size:10.5pt}table.dt th,table.dt td{border:1px solid #111;padding:1.2mm 3mm;text-align:center}table.dt td:nth-child(2){min-width:42mm}'+
+      '.sg{width:100%;border-collapse:collapse;margin-top:6mm}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}.sg .sp{height:16mm}.sg .nm{font-weight:bold;min-height:5mm}.sg .ttl{font-style:italic}.sg .dt-r{text-align:center}.sg .know{padding-top:8mm}'+
+      '.lamp-img{display:block;max-width:100%;max-height:82mm;margin:8mm auto;object-fit:contain}'+
+      '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+      '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+      '<div class="nt"><span>'+esc(no)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+
+      '<div class="ft"><img src="'+BA_LH.f+'"></div></div>'+lamp+'</body></html>');
+    w.document.close(); setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
+  };
+  if(!r.FOTO_ADA||!r.ID){ render([]); return; }
+  Promise.all([1,2].map(function(sl){
+    return fetch('/api/fuel/NONPO/'+r.ID+'/foto/'+sl,{headers:{authorization:'Bearer '+S.token}})
+      .then(function(rr){ if(!rr.ok) return null; return rr.blob(); })
+      .then(function(b){ if(!b) return null; return new Promise(function(res){ var fr=new FileReader(); fr.onload=function(){res(fr.result);}; fr.onerror=function(){res(null);}; fr.readAsDataURL(b); }); })
+      .catch(function(){ return null; });
+  })).then(function(ph){ render(ph.filter(Boolean)); });
 }
 function nonpoForm(r){
   if(!F.gl){ loading(true,'Memuat…'); runC('apiGlList',S.token).then(function(g){F.gl=g;}).catch(function(){F.gl=[];}).then(function(){ loading(false); nonpoForm(r); }); return; }

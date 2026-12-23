@@ -2038,7 +2038,7 @@ function pgRecv(){
     (F.recvRows||rows).forEach(function(r){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty;
       var gk=grKey(r.TANGGAL,r.NO_PO,qf), gi=(F.grIdx||{})[gk], gn=grSeen[gk]=(grSeen[gk]||0)+1;
       r._gr=gi&&gi.aktif[gn-1]?{aktif:[gi.aktif[gn-1]],hist:gi.hist}:(gi?{aktif:[],hist:gi.hist}:null); });   // alokasi GR dari seluruh rentang, filter tidak menggeser ✓/✕
-    var h=rows.map(function(r,i){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?r.DEV_DO:c.devDo,
+    var totL=0; var h=rows.map(function(r,i){ var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?r.DEV_DO:c.devDo,
         lp=r.LOST_PCT!==''&&r.LOST_PCT!=null?r.LOST_PCT:c.lost, dp=r.DEV_DO_PCT!==''&&r.DEV_DO_PCT!=null?r.DEV_DO_PCT:c.devDoP, vt=r.VOL_TERA!==''&&r.VOL_TERA!=null?r.VOL_TERA:c.vol, B=bTxt(c);
       T.k+=Number(r.KAPASITAS)||0; T.f+=Number(qf)||0; T.a+=Number(da)||0; T.d+=Number(dd)||0;
       var qn=Number(qf)||0;   // same rule as Dashboard Penerimaan "Ritase > 0,30%" (merahActual): |dev. actual / qty flow| over 0,30%
@@ -2799,9 +2799,9 @@ function trfDetail(r){
 function pgNonPo(){
   if(!modeOk('fu-nonpo')){ $('#page').innerHTML='<div class="empty">Menu ini hanya untuk Mode General.</div>'; return; }
   var r0=F.npRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=pageH('Non-PO','Transfer / pasok tanpa PO ke maintank atau FT','<button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
-    uiFilter({aria:'Filter Non-PO',cls:'rp-fb',presets:'<div class="seg rd-presets" id="npSeg" role="group" aria-label="Jenis">'+[['','Semua'],['TRANSFER','Transfer'],['PASOK','Pasok']].map(function(x){ return '<button type="button" data-npj="'+x[0]+'"'+((F.npJ||'')===x[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+x[1]+'</button>'; }).join('')+'</div>'+
-        '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PASOK</option></select>',
+  $('#page').innerHTML=pageH('Non-PO','Transfer / pasok / pembuangan limbah biosolar tanpa PO','<button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
+    uiFilter({aria:'Filter Non-PO',cls:'rp-fb',presets:'<div class="seg rd-presets" id="npSeg" role="group" aria-label="Jenis">'+[['','Semua'],['TRANSFER','Transfer'],['PASOK','Pasok'],['LIMBAH','Limbah']].map(function(x){ return '<button type="button" data-npj="'+x[0]+'"'+((F.npJ||'')===x[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+x[1]+'</button>'; }).join('')+'</div>'+
+        '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PASOK</option><option value="LIMBAH">LIMBAH</option></select>',
       fields:[uiFld('Dari','<input type="date" id="npA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="npB" value="'+r0[1]+'">'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="npQ" class="q" placeholder="Storage / No. BA / alasan / unit…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     '<div class="kpis k3" id="npKpi"></div>'+
@@ -2815,17 +2815,17 @@ function pgNonPo(){
     var rows=(F.npRows||[]).filter(function(r){ if(j&&r.JENIS!==j) return false;
       return !q||[r.DARI,r.KE,r.NO_DOKUMEN,r.ALASAN,r.UNIT_SUMBER,r.SUMBER,r.JALUR,r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0; });
     F.npView=rows; var totT=0,totP=0, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|'); dup[k]=(dup[k]||0)+1;});
-    var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else totP+=qq;
+    var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else if(r.JENIS==='LIMBAH') totL+=qq; else totP+=qq;
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
-      return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':'info')+'">'+esc(r.JENIS)+'</span></td>'+
-        '<td class="c"><b>'+esc(r.DARI||r.UNIT_SUMBER||'(luar)')+'</b> → <b>'+esc(r.KE)+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
+      return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':r.JENIS==='LIMBAH'?'warn':'info')+'">'+esc(r.JENIS==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':r.JENIS)+'</span></td>'+
+        '<td class="c"><b>'+esc(r.DARI||r.UNIT_SUMBER||'(luar)')+'</b> → <b>'+esc(r.KE||'LIMBAH')+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
         '<td class="c">'+esc(r.JALUR?String(r.JALUR).replace('Jalur ',''):'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
         '</tr>';}).join('');
     $('#npTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Dari → Ke</th><th>Sumber</th><th>Jalur</th><th>Qty (L)</th><th>No. BA</th><th>Alasan</th><th>Input oleh</th><th>Foto</th></tr></thead><tbody>'+(h||'<tr><td colspan="11" class="empty">Belum ada data Non-PO</td></tr>')+
-      '</tbody><tfoot><tr><td colspan="6">TOTAL ('+rows.length+')</td><td class="r num">'+n0(totT+totP)+'</td><td colspan="5"><span class="pill">TRANSFER '+n0(totT)+'</span> <span class="pill">PASOK '+n0(totP)+'</span></td></tr></tfoot></table>';
+      '</tbody><tfoot><tr><td colspan="6">TOTAL ('+rows.length+')</td><td class="r num">'+n0(totT+totP+totL)+'</td><td colspan="5"><span class="pill">TRANSFER '+n0(totT)+'</span> <span class="pill">PASOK '+n0(totP)+'</span> <span class="pill">LIMBAH '+n0(totL)+'</span></td></tr></tfoot></table>';
     tcOpt($('#npTbl table'),[9,10]);
-    var nT=rows.filter(function(r){return r.JENIS==='TRANSFER';}).length;
-    $('#npKpi').innerHTML=kpiU('Total Non-PO',n0(totT+totP),'L',rows.length+' transaksi')+kpiU('Transfer',n0(totT),'L',nT+' transaksi')+kpiU('Pasok',n0(totP),'L',(rows.length-nT)+' transaksi');
+    var nT=rows.filter(function(r){return r.JENIS==='TRANSFER';}).length, nL=rows.filter(function(r){return r.JENIS==='LIMBAH';}).length;
+    $('#npKpi').innerHTML=kpiU('Total Non-PO',n0(totT+totP+totL),'L',rows.length+' transaksi')+kpiU('Transfer / Pasok',n0(totT+totP),'L',(rows.length-nL)+' transaksi')+kpiU('Pembuangan Limbah',n0(totL),'L',nL+' transaksi');
     $('#npN').textContent=rows.length+' baris'+(ndup?' · '+ndup+' dobel':'');
     $('#npTbl').querySelectorAll('tr[data-np]').forEach(function(tr){tr.onclick=function(){nonpoDetail(F.npView[+tr.dataset.np]);};});
   };
@@ -2839,16 +2839,46 @@ function pgNonPo(){
 }
 function nonpoDetail(r){
   if(!r) return;
-  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Jenis',esc(r.JENIS||'-')],
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Jenis',esc(r.JENIS==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':(r.JENIS||'-'))],
     ['Dari → Ke',esc(r.DARI||r.UNIT_SUMBER||'(luar)')+' → '+esc(r.KE||'-')],
     ['Sumber',esc(r.SUMBER||'-')+(r.UNIT_SUMBER?' · '+esc(r.UNIT_SUMBER):'')],
     ['Jalur',esc(r.JALUR||'-')],['Qty',n0(Number(r.QTY)||0)+' L'],['No. BA',esc(r.NO_DOKUMEN||'-')],
     ['Alasan',esc(r.ALASAN||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Foto',r.FOTO_ADA?'Ada':'-'],
     ['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
   modal('Detail Non-PO','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
-    '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span><button class="btn ghost" id="npdD">Hapus</button><button class="btn" id="npdE">Edit</button>');
+    '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span>'+(r.JENIS==='LIMBAH'?'<button class="btn ghost" id="npdP">Print BA</button>':'')+'<button class="btn ghost" id="npdD">Hapus</button><button class="btn" id="npdE">Edit</button>');
+  if($('#npdP')) $('#npdP').onclick=function(){ nonpoLimbahPrint(r); };
   $('#npdE').onclick=function(){ closeModal(); nonpoForm(r); };
   $('#npdD').onclick=function(){ closeModal(); delBtn('NONPO',r.ID,pgNonPo)(); };
+}
+function nonpoLimbahPrint(r){
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+  var tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
+  var no=r.NO_DOKUMEN||('LIMBAH/'+String(r.TANGGAL).replace(/-/g,'')+'/'+r.SHIFT+'/'+(r.DARI||''));
+  var rows=[['Nomor',esc(no)],['Tanggal',baTgl(tg)],['Shift',esc(r.SHIFT)],['Dari',esc(r.DARI||'-')],['Qty limbah biosolar','<b>'+n0(Number(r.QTY)||0)+' L</b>'],['Alasan',esc(r.ALASAN||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.CREATED_BY||'-')]];
+  var body='<h1>BERITA ACARA PEMBUANGAN LIMBAH BIOSOLAR</h1><h2>NO: '+esc(no)+'</h2>'+
+    '<p class="in">Pada hari '+BA_HARI[tg.getDay()]+', tanggal '+baTgl(tg)+', shift '+esc(r.SHIFT)+', telah dilakukan pembuangan limbah biosolar dengan rincian sebagai berikut:</p>'+
+    '<table class="kv">'+rows.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>'+
+    '<p>Demikian berita acara ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>'+
+    '<div class="dt-r">Tanah Bumbu, '+baTgl(tg)+'</div>'+
+    '<table class="sg"><tr><td>Dibuat Oleh,</td><td>Diperiksa Oleh,</td><td>Diketahui Oleh,</td></tr><tr><td class="sp"></td><td class="sp"></td><td class="sp"></td></tr>'+
+    '<tr><td><div class="nm">'+esc(r.CREATED_BY||'')+'</div></td><td><div class="nm"></div></td><td><div class="nm"></div></td></tr>'+
+    '<tr><td>Admin Fuel</td><td>Group Leader Fuel</td><td>Dept. Head SCM-Fuel</td></tr></table>';
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>BA Pembuangan Limbah Biosolar</title><style>'+
+    '@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff}'+
+    '.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:auto;display:block}'+
+    '.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:auto;display:block}'+
+    '.bd{position:absolute;top:44mm;left:20mm;right:20mm;bottom:42mm}.nt{position:absolute;bottom:5mm;left:20mm;right:20mm;z-index:3;font-size:7pt;color:#777;display:flex;justify-content:space-between}'+
+    'h1{font-size:12pt;text-align:center;margin:0 auto;padding-bottom:3px;border-bottom:1.5px solid #111;display:table}h2{font-size:11pt;text-align:center;margin:6px 0 10px}'+
+    'p{line-height:1.4;text-align:justify;margin:6px 0}p.in{text-indent:10mm}'+
+    'table.kv{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 6px}table.kv td{border:1px solid #333;padding:1.1mm 2.5mm;vertical-align:middle;line-height:1.25}table.kv td:first-child{width:58mm;background:#E8ECF1;font-weight:bold;white-space:nowrap}'+
+    '.sg{width:100%;border-collapse:collapse}.sg td{text-align:center;width:33.33%;vertical-align:top;padding:1px 0}.sg .sp{height:17mm}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    '.dt-r{text-align:right;margin:8px 0 2px}@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+    '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
+    '<div class="nt"><span>'+esc(no)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+
+    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>');
+  w.document.close(); setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
 }
 function nonpoForm(r){
   if(!F.gl){ loading(true,'Memuat…'); runC('apiGlList',S.token).then(function(g){F.gl=g;}).catch(function(){F.gl=[];}).then(function(){ loading(false); nonpoForm(r); }); return; }
@@ -2857,14 +2887,14 @@ function nonpoForm(r){
   modal(r.ID?'EDIT NON-PO':'FORM NON-PO',
     '<div class="tf">'+
     '<div class="tf-sec"><div class="tf-lb">Waktu &amp; jenis</div><div class="tf-g3">'+
-      '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+segH('nJenis','Jenis transaksi',[['TRANSFER','TRANSFER'],['PASOK','PASOK']],r.JENIS||'TRANSFER')+'</div></div>'+
+      '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+segH('nJenis','Jenis transaksi',[['TRANSFER','TRANSFER'],['PASOK','PASOK'],['LIMBAH','PEMBUANGAN LIMBAH BIOSOLAR']],r.JENIS||'TRANSFER')+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route" id="nRoute">'+
       '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow" id="nArrow">→</div>'+
-      '<div class="field"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
+      '<div class="field" id="nKeW"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
       '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber PASOK',[['BIB','BIB (luar)'],['UNIT','Penyedotan (ember/tank/unit)']],r.SUMBER||'BIB')+'</div>'+
       '<div class="mt hidden" id="nUnitW"><div class="field"><label>Dari / sumber</label><input id="nUnit" placeholder="ember / tank / IBC / unit apa saja…" value="'+esc(fv(r.UNIT_SUMBER))+'"></div></div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Jalur &amp; flowmeter (opsional)</div>'+
-      '<div class="tf-g2"><div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div></div>'+
+    '<div class="tf-sec" id="nJalurSec"><div class="tf-lb" id="nJalurLb">Jalur &amp; flowmeter (opsional)</div>'+
+      '<div class="tf-g2" id="nJalurW"><div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div></div>'+
       '<div class="tf-g3 mt" id="nFlowRow"><div class="field"><label>Flow awal</label><input id="nFA" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AWAL))+'"></div>'+
       '<div class="field"><label>Flow akhir</label><input id="nFE" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AKHIR))+'"></div>'+
       '<div class="tf-qty" id="nQbox"><small>Qty flow</small><b id="nQ">-</b><span>liter</span></div></div><div id="nFl"></div>'+
@@ -2881,11 +2911,15 @@ function nonpoForm(r){
   var jenis=function(){ return $('#nJenis').value; };
   var sumber=function(){ return $('#nSumber').value; };
   var toggle=function(){
-    var pasok=jenis()==='PASOK';
+    var pasok=jenis()==='PASOK', limbah=jenis()==='LIMBAH';
     $('#nDariW').classList.toggle('hidden',pasok);
-    $('#nRoute').classList.toggle('np-pasok',pasok);
+    $('#nKeW').classList.toggle('hidden',limbah);
+    $('#nArrow').classList.toggle('hidden',limbah);
+    $('#nRoute').classList.toggle('np-pasok',pasok||limbah);
+    $('#nJalurLb').classList.toggle('hidden',limbah); $('#nJalurW').classList.toggle('hidden',limbah); $('#nFlowRow').classList.toggle('hidden',limbah); $('#nFl').classList.toggle('hidden',limbah);
     $('#nSumberW').classList.toggle('hidden',!pasok);
     $('#nUnitW').classList.toggle('hidden',!(pasok&&sumber()==='UNIT'));
+    if(limbah){ $('#nQtyRow').classList.remove('hidden'); return; }
     var jl=$('#nJalur').value;
     $('#nFlowRow').classList.toggle('hidden',!jl);
     $('#nQtyRow').classList.toggle('hidden',!!jl);
@@ -2922,16 +2956,19 @@ function nonpoForm(r){
     if(!rec.TANGGAL){toast('Tanggal wajib diisi');$('#nD').focus();return;}
     // aturan sama backend nonpo: jalur diisi -> flow awal+akhir wajib, qty dihitung server;
     // tanpa jalur -> qty manual wajib > 0 (boleh, tidak wajib jalur)
-    if(rec.JENIS==='TRANSFER'&&!rec.DARI){toast('Pilih storage asal (Dari)');$('#nDari').focus();return;}
-    if(!rec.KE){toast('Pilih storage tujuan (Ke)');$('#nKe').focus();return;}
+    if(rec.JENIS!=='PASOK'&&!rec.DARI){toast('Pilih Dari (FS / FT)');$('#nDari').focus();return;}
+    if(rec.JENIS!=='LIMBAH'&&!rec.KE){toast('Pilih storage tujuan (Ke)');$('#nKe').focus();return;}
+    if(rec.JENIS==='LIMBAH'){ rec.KE=''; rec.JALUR=''; rec.FLOW_AWAL=''; rec.FLOW_AKHIR=''; rec.SUMBER=''; rec.UNIT_SUMBER='';
+      if(num(rec.QTY)===''||num(rec.QTY)<=0){toast('Isi liter limbah (lebih dari 0)');$('#nQty').focus();return;} }
     if(rec.JENIS==='TRANSFER'&&rec.DARI===rec.KE){toast('Dari dan Ke tidak boleh sama');return;}
     if(rec.JENIS==='PASOK'){ rec.DARI='';
       if(!rec.NO_DOKUMEN){toast('No. BA wajib diisi untuk PASOK');$('#nBA').focus();return;}
       if(rec.SUMBER==='UNIT'&&!rec.UNIT_SUMBER){toast('Isi dari/sumbernya (ember, tank, IBC, atau unit apa saja)');$('#nUnit').focus();return;}
       if(rec.SUMBER!=='UNIT') rec.UNIT_SUMBER='';
     } else { rec.SUMBER=''; rec.UNIT_SUMBER=''; }
-    if(!rec.ALASAN){toast('Alasan wajib diisi');$('#nAlasan').focus();return;}
-    if(rec.JALUR){ rec.QTY='';
+    if(rec.JENIS!=='LIMBAH'&&!rec.ALASAN){toast('Alasan wajib diisi');$('#nAlasan').focus();return;}
+    if(rec.JENIS==='LIMBAH'){}
+    else if(rec.JALUR){ rec.QTY='';
       if(num(rec.FLOW_AWAL)===''){toast('Flow awal wajib bila jalur diisi');$('#nFA').focus();return;}
       if(num(rec.FLOW_AKHIR)===''){toast('Flow akhir wajib bila jalur diisi');$('#nFE').focus();return;}
       if(num(rec.FLOW_AKHIR)<num(rec.FLOW_AWAL)){toast('Flow akhir lebih kecil dari awal');$('#nFE').focus();return;}

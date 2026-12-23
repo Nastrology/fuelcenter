@@ -539,13 +539,14 @@ export async function toLedgerInput(pool) {
     // Non-PO: TRANSFER seperti transfer biasa; PASOK seperti penerimaan non-PO (supplier/transportir NON-PO).
     // PASOK ke FT/FS10 masuk pen untuk split laporan DAN sebagai transfer dari 'NONPO' supaya stok FT ikut
     // (penIn hanya dibaca ledger untuk maintank); PASOK ke maintank cukup lewat pen.
-    q("SELECT n.tanggal,n.shift,n.jenis,n.dari,n.ke,n.flow_awal,n.flow_akhir,n.qty,s.jenis AS ke_jenis FROM non_po_movements n JOIN storages s ON s.kode=n.ke WHERE n.deleted_at IS NULL"),
+    q("SELECT n.tanggal,n.shift,n.jenis,n.dari,n.ke,n.flow_awal,n.flow_akhir,n.qty,s.jenis AS ke_jenis FROM non_po_movements n LEFT JOIN storages s ON s.kode=n.ke WHERE n.deleted_at IS NULL"),
   ]);
   const nz = (v) => (v === null || v === undefined ? "" : v);
   const up = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toUpperCase(), nz(v)]));
   const trfNpo = [], penNpo = [];
   for (const x of npo) {
     if (x.jenis === "TRANSFER") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.ke, start_flow: x.flow_awal ?? 0, end_flow: x.flow_akhir ?? x.qty }));
+    else if (x.jenis === "LIMBAH") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: "LIMBAH", start_flow: 0, end_flow: x.qty }));
     else {
       penNpo.push(up({ tanggal: x.tanggal, shift: x.shift, storage: x.ke, start_flow: 0, end_flow: x.qty, supplier: "NON-PO", transportir: "NON-PO" }));
       if (x.ke_jenis !== "MAINTANK") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: "NONPO", ke: x.ke, start_flow: 0, end_flow: x.qty }));

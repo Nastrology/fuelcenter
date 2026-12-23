@@ -165,3 +165,23 @@ test("closing: split supplier NON-PO; monthly: kolom NON-PO + total terima ikut"
   assert.equal(row.sup["NON-PO"], 1200); assert.equal(row.terima, 1200);
   assert.equal(R.daily(D, L, d).groups.MAINTANK.find((x) => x.kode === "FS11").terima, 1000);
 });
+
+test("saveNonPo LIMBAH: dari FS/FT, ke null, qty manual, alasan default", async () => {
+  const c = fakeClient({ storages, jenis: "LIMBAH" });
+  await saveNonPo(c, { tanggal: "2026-12-07", shift: 2, jenis: "LIMBAH", dari: "2505", ke: "FS11", jalur: "Jalur 1", qty: 1100 }, USER);
+  const p = insParams(c.seen);
+  assert.equal(p[2], "LIMBAH"); assert.equal(p[3], "2505"); assert.equal(p[4], null);
+  assert.equal(p[5], null); assert.equal(p[8], 1100); assert.equal(p[12], "Pembuangan limbah biosolar");
+  await assert.rejects(() => saveNonPo(fakeClient({ storages }), { tanggal: "2026-12-07", shift: 1, jenis: "LIMBAH", qty: 10 }, USER), /DARI/);
+});
+
+test("ledger LIMBAH: stok Dari berkurang, tujuan tidak bertambah", () => {
+  const D2 = { ...D, pen: [], trf: [
+    { TANGGAL: d, SHIFT: 1, PENGISIAN: 1, DARI: "FS11", KE: "LIMBAH", START_FLOW: 0, END_FLOW: 400 },
+    { TANGGAL: d, SHIFT: 1, PENGISIAN: 1, DARI: "2505", KE: "LIMBAH", START_FLOW: 0, END_FLOW: 100 },
+  ] };
+  const L2 = ledger(D2, d, d);
+  assert.equal(L2.FS11.slots.find((s) => s.s === 1).akhir, 9600);
+  assert.equal(L2["2505"].slots.find((s) => s.s === 1 && s.p === 1).akhir, -100);
+  assert.equal(L2.FS12.slots.find((s) => s.s === 1).akhir, 0);
+});

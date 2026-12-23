@@ -1,4 +1,5 @@
-// Non-PO movements (menu NON-PO): transfer antar storage + pasok tanpa PO.
+// Non-PO movements (menu NON-PO): transfer antar storage + pasok tanpa PO + pembuangan limbah biosolar.
+// Jenis LIMBAH: dari FS/FT, ke NULL, qty manual mengurangi stok Dari saja (tidak masuk SS6/penerimaan).
 // Jenis TRANSFER: dari/ke storage (semua jenis aktif). Jenis PASOK: ke maintank/FT,
 // sumber BIB (dari luar, tanpa PO) atau UNIT (penyedotan/pengurasan, unit_sumber = teks bebas: ember, tank, IBC, unit apa pun, tidak perlu terdaftar).
 // - TIDAK kena hold sama sekali (tahanPenerimaan maupun tahanBBM tidak berlaku di sini).
@@ -66,11 +67,13 @@ export async function saveNonPo(client, rec, user) {
   const full = { ...(old || {}), ...o };
   for (const k of ["tanggal", "jenis"]) if (full[k] === null || full[k] === undefined) throw new Bad(`Kolom ${k.toUpperCase()} wajib diisi.`);
   if (full.shift !== 1 && full.shift !== 2) throw new Bad("Shift harus 1 atau 2.");
-  if (!["TRANSFER", "PASOK"].includes(full.jenis)) throw new Bad("Jenis harus TRANSFER atau PASOK.");
+  if (!["TRANSFER", "PASOK", "LIMBAH"].includes(full.jenis)) throw new Bad("Jenis harus TRANSFER, PASOK, atau LIMBAH.");
+  if (full.jenis === "LIMBAH" && !full.alasan) full.alasan = "Pembuangan limbah biosolar";
   if (!full.alasan) throw new Bad("Kolom ALASAN wajib diisi.");
   // jenis menentukan kolom yang berlaku: PASOK tidak punya storage asal, TRANSFER tidak punya sumber/unit
   if (full.jenis === "PASOK") { full.dari = null; }
   else { full.sumber = null; full.unit_sumber = null; }
+  if (full.jenis === "LIMBAH") { full.ke = null; full.jalur = null; full.flow_awal = null; full.flow_akhir = null; full.flow_prev = null; full.rev_alasan = null; full.rev_gl = null; }
   // storage asal/tujuan harus ada; yang nonaktif ditolak kecuali nilainya tidak berubah dari baris lama
   const checkStorage = async (kode, label, oldKode) => {
     const s = (await client.query("SELECT kode, aktif FROM storages WHERE kode=$1", [kode])).rows[0];
@@ -81,10 +84,13 @@ export async function saveNonPo(client, rec, user) {
     if (!full.dari || !full.ke) throw new Bad("Kolom DARI dan KE wajib diisi untuk TRANSFER.");
     if (full.dari === full.ke) throw new Bad("Dari dan Ke tidak boleh sama.");
     await checkStorage(full.dari, "DARI", old ? old.dari : null);
+  } else if (full.jenis === "LIMBAH") {
+    if (!full.dari) throw new Bad("Kolom DARI (FS/FT) wajib diisi untuk PEMBUANGAN LIMBAH BIOSOLAR.");
+    await checkStorage(full.dari, "DARI", old ? old.dari : null);
   } else {
     if (!full.ke) throw new Bad("Kolom KE wajib diisi untuk PASOK.");
   }
-  await checkStorage(full.ke, "KE", old ? old.ke : null);
+  if (full.jenis !== "LIMBAH") await checkStorage(full.ke, "KE", old ? old.ke : null);
   if (full.jenis === "PASOK") {
     if (!full.sumber || !["BIB", "UNIT"].includes(full.sumber)) throw new Bad("Sumber PASOK harus BIB (luar) atau UNIT (pengurasan).");
     if (!full.no_dokumen) throw new Bad("No. BA (Berita Acara) wajib diisi untuk PASOK.");
@@ -130,7 +136,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
     const w = ["n.deleted_at IS NULL"], p = [];
     if (from) { p.push(from); w.push(`n.tanggal >= $${p.length}`); }
     if (to) { p.push(to); w.push(`n.tanggal <= $${p.length}`); }
-    if (jenis === "TRANSFER" || jenis === "PASOK") { p.push(jenis); w.push(`n.jenis = $${p.length}`); }
+    if (jenis === "TRANSFER" || jenis === "PASOK" || jenis === "LIMBAH") { p.push(jenis); w.push(`n.jenis = $${p.length}`); }
     if (q) { p.push(`%${String(q).trim()}%`); w.push(`(n.no_dokumen ILIKE $${p.length} OR n.alasan ILIKE $${p.length} OR n.unit_sumber ILIKE $${p.length} OR n.dari ILIKE $${p.length} OR n.ke ILIKE $${p.length})`); }
     try {
       const { rows } = await pool.query(`${SELECT} WHERE ${w.join(" AND ")} ORDER BY n.tanggal DESC, n.shift DESC, n.created_at DESC LIMIT 5000`, p);
@@ -155,7 +161,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
       if (e instanceof Bad) return res.status(400).json({ error: e.message });
       if (tableNotReady(e)) return nonpoNotReady(res);
       if (e.code === "23503") return res.status(400).json({ error: "Referensi tidak ditemukan (storage/jalur/unit belum terdaftar)." });
-      if (e.code === "23514") return res.status(400).json({ error: e.message });
+      if (e.code === "23514" || e.code === "23502") return res.status(503).json({ error: "Skema Non-PO belum mendukung PEMBUANGAN LIMBAH BIOSOLAR. Minta Nanas jalankan migrasi db/029_nonpo_limbah.sql lalu coba lagi." });
       throw e;
     } finally { client.release(); }
   }));

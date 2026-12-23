@@ -1729,6 +1729,40 @@ function dashFtChart(){
     box.innerHTML='<div class="ftch-scroll"><svg viewBox="0 0 '+W+' '+(top+H+30)+'" class="ftch" style="min-width:'+W+'px" preserveAspectRatio="xMinYMin meet">'+o+'</svg></div>';
   }).catch(function(e){ var b=$('#dsFtChart'); if(b) b.innerHTML=uiEmpty('Chart belum bisa dimuat',esc(e&&e.message||e)); });
 }
+/* Grafik stok tangki FT: Closing (ADM akhir) vs Actual (sounding) per shift, bar berdampingan */
+function dashFtStockChart(){
+  var box=$('#dsStChart'); if(!box) return;
+  var d=F.dsStD||fuToday(), sh=Number(F.dsStS||1);
+  var tt=$('#dsStTitle'); if(tt) tt.textContent='STOK TANGKI FT SHIFT '+sh;
+  box.innerHTML='<div class="empty">Memuat…</div>';
+  runC('apiFuelClosing',S.token,d).then(function(R){
+    if(S.page!=='dash'||!$('#dsStChart')) return;
+    var shR=(R.shifts||[]).filter(function(x){return Number(x.shift)===sh;})[0]||{rows:[]};
+    var rows=(shR.rows||[]).filter(function(x){return x.jenis==='FT';});
+    rows.sort(function(a,b){return String(a.kode).localeCompare(String(b.kode),undefined,{numeric:true});});
+    var mx=1, totC=0, totA=0, nA=0;
+    rows.forEach(function(x){ mx=Math.max(mx,Number(x.akhir)||0,x.qty===''||x.qty==null?0:Number(x.qty)); totC+=Number(x.akhir)||0; if(x.qty!==''&&x.qty!=null){ totA+=Number(x.qty); nA++; } });
+    var nice=Math.pow(10,Math.floor(Math.log10(mx))); mx=Math.ceil(mx/nice)*nice;
+    var H=240, top=26, gw=76, bw=20, W=58+Math.max(rows.length,1)*gw, o='';
+    var y=function(v){ return top+H-(v/mx)*H; };
+    for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv);
+      o+='<line class="ch-grid" x1="52" x2="'+(W-8)+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="46" y="'+(gy+3)+'" text-anchor="end" font-size="10">'+n0(gv)+'</text>'; }
+    rows.forEach(function(x,i){
+      var x0=58+i*gw+16, lab=/^FT/i.test(x.kode)?x.kode:'FT '+x.kode;
+      [[Number(x.akhir)||0,'ftch-a','Closing stock'],[x.qty===''||x.qty==null?null:Number(x.qty),'ftch-t','Actual sounding']].forEach(function(b,bi){
+        var xx=x0+bi*(bw+3);
+        if(b[0]==null){ o+='<text class="ftch-v" x="'+(xx+bw/2)+'" y="'+(top+H-4)+'" text-anchor="middle">-</text>'; return; }
+        var h=Math.max(0,(b[0]/mx)*H);
+        o+='<rect class="'+b[1]+'" x="'+xx+'" y="'+(top+H-h)+'" width="'+bw+'" height="'+h+'" rx="4"><title>'+esc(lab)+' · '+b[2]+': '+n0(b[0])+' L</title></rect>';
+        o+='<text class="ftch-v" x="'+(xx+bw/2)+'" y="'+(top+H-h-5)+'" text-anchor="middle">'+n0(b[0])+'</text>';
+      });
+      o+='<text class="ftch-c" x="'+(x0+bw+1)+'" y="'+(top+H+16)+'" text-anchor="middle">'+esc(lab)+'</text>';
+    });
+    var sub=$('#dsStSub'); if(sub) sub.textContent=fdate(d)+' · Total Closing '+n0(totC)+' L · Total Actual '+n0(totA)+' L ('+nA+'/'+rows.length+' FT sounding)';
+    box.innerHTML=rows.length?'<div class="ftch-scroll"><svg viewBox="0 0 '+W+' '+(top+H+30)+'" class="ftch" style="min-width:'+W+'px" preserveAspectRatio="xMinYMin meet">'+o+'</svg></div>':uiEmpty('Belum ada data FT','');
+  }).catch(function(e){ var b=$('#dsStChart'); if(b) b.innerHTML=uiEmpty('Grafik belum bisa dimuat',esc(e&&e.message||e)); });
+}
+
 function dashBody(R){
   var lim=DEV_LIM, pen=R.pen, trf=R.trf;
   var P={q:0,n:pen.length,da:0,qa:0,dd:0,red:0,apr:0,b60:0,sup:{},supDev:{},tdn:{}};
@@ -1841,8 +1875,14 @@ function dashBody(R){
     '<input type="date" id="dsFtD" value="'+(F.dsFtD||fuToday())+'" aria-label="Tanggal report pengeluaran FT">'+
     '<select id="dsFtS" aria-label="Shift report pengeluaran FT"><option value="1"'+(Number(F.dsFtS||1)===1?' selected':'')+'>Shift 1</option><option value="2"'+(Number(F.dsFtS||1)===2?' selected':'')+'>Shift 2</option></select>'+
     '<span class="chip ok">NORMAL</span></div></div><div class="cc-b" id="dsFtChart"></div></div>';
-  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+ftChart+top+attH+fold;
+  var stChart='<div class="card cc ftch-card"><div class="cc-h"><div><h3 id="dsStTitle">STOK TANGKI FT SHIFT '+(F.dsStS||1)+'</h3><p class="sub" id="dsStSub"></p></div>'+
+    '<div class="ftch-tools"><span class="lg"><span><i class="ftch-a"></i>Closing Stock</span><span><i class="ftch-t"></i>Actual</span></span>'+
+    '<input type="date" id="dsStD" value="'+(F.dsStD||fuToday())+'" aria-label="Tanggal stok tangki FT">'+
+    '<select id="dsStS" aria-label="Shift stok tangki FT"><option value="1"'+(Number(F.dsStS||1)===1?' selected':'')+'>Shift 1</option><option value="2"'+(Number(F.dsStS||1)===2?' selected':'')+'>Shift 2</option></select>'+
+    '</div></div><div class="cc-b" id="dsStChart"></div></div>';
+  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+ftChart+stChart+top+attH+fold;
   var fd=$('#dsFtD'), fs=$('#dsFtS'); if(fd) fd.onchange=function(){ F.dsFtD=this.value; dashFtChart(); }; if(fs) fs.onchange=function(){ F.dsFtS=Number(this.value); dashFtChart(); }; dashFtChart();
+  var sd=$('#dsStD'), ss=$('#dsStS'); if(sd) sd.onchange=function(){ F.dsStD=this.value; dashFtStockChart(); }; if(ss) ss.onchange=function(){ F.dsStS=Number(this.value); dashFtStockChart(); }; dashFtStockChart();
   $('#dsBody').querySelectorAll('[data-go]').forEach(function(b){ b.onclick=function(){ goPage(b.dataset.go); }; });
   var du=$('#dsDevUnit'); if(du) du.onchange=function(){ F.dsDevUnit=this.value; dashBody(R); };
   $('#dsBody').querySelectorAll('tr[data-u]').forEach(function(tr){ if(!modeOk('tp-1')) return; tr.onclick=function(){ goPage('tp-1'); }; });

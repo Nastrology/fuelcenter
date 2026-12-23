@@ -134,7 +134,7 @@ function tgModePages(){
 function modeOk(p){ var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.indexOf(p)<0; }
 /* role: .adm buttons are ADMIN only, .admU (UPLOAD DATA BASE) ADMIN/SCM/GL (kartu MASTER UNIT ikut endpoint POST /unit) */
 function roleAsli(){ return (typeof F!=='undefined'&&F&&F.init&&F.init.roleAsli)||(S.user&&S.user.role)||''; }   // role asli dari backend (F.init.roleAsli); fallback role login lama
-function isGlUser(){ if(roleAsli()==='GL') return true; var j=String((S.user&&S.user.jabatan)||(typeof F!=='undefined'&&F&&F.init&&F.init.jabatan)||''); return /(^|[^A-Z])GL([^A-Z]|$)|GROUP\s*LEADER/i.test(j); }   // GL bisa role ADMIN dengan jabatan GL FUEL (akun Toha): menu Approval RKB tetap muncul
+function isGlUser(){ if(String(roleAsli()||'').trim().toUpperCase()==='GL') return true; var j=String((S.user&&S.user.jabatan)||(typeof F!=='undefined'&&F&&F.init&&F.init.jabatan)||''); return /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(j); }   // GL bisa role ADMIN dengan jabatan GL FUEL (akun Toha): menu Approval RKB tetap muncul
 function namaNorm(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(); }
 function rkbMine(x){ var me=namaNorm(S.user&&S.user.name); return !!me&&namaNorm(x&&x.gl)===me; }
 function roleHide(){
@@ -1438,7 +1438,7 @@ function bauSigH(sg,gl){ var lab=['Dibuat oleh','Diketahui oleh (GL)','Disetujui
   return '<datalist id="dlBaSig">'+(gl||[]).map(function(g){return '<option value="'+esc(g.nama)+'">'+esc(g.jabatan||'')+'</option>';}).join('')+'</datalist>'+
     lab.map(function(l,i){ return '<div class="tf-g2 u-mb10">'+fldH('bsN'+i,l,sg[i][0],{list:'dlBaSig'})+fldH('bsJ'+i,'Jabatan',sg[i][1])+'</div>'; }).join(''); }
 function bauSigRead(){ return [0,1,2].map(function(i){ return [$('#bsN'+i).value.trim(),$('#bsJ'+i).value.trim()]; }); }
-function bauGl(){ return F.gl?Promise.resolve(F.gl):runC('apiGlList',S.token).then(function(g){F.gl=g;return g;}).catch(function(){return [];}); }
+function bauGl(){ return F.gl?Promise.resolve(F.gl):runC('apiGlList',S.token).then(function(g){ var seen={}; F.gl=(g||[]).filter(function(x){ var n=namaNorm(typeof x==='string'?x:(x.nama||x.name||'')); if(!n||seen[n]) return false; seen[n]=1; return true; }); return F.gl; }).catch(function(){return [];}); }
 function bauSaveDlg(key,st){
   bauGl().then(function(gl){
     var sg=lsGet('baSig')||[[S.user.name,'Admin Fuel'],['Ahmad Zaenal Muntaha','Group Leader Fuel'],['Bayu Setiawan','Act. Sect. Head SCM-Fuel']];

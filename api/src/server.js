@@ -148,7 +148,7 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   // GL fixed password = own NRP (Joseph 2026-12-23): always works for an active GL,
   // bypassing SS6, reset state, wajib-ganti and lockout. No admin setup needed.
   if (password.toLowerCase() === nrp.toLowerCase()) {
-    const g = (await pool.query("SELECT id, nrp, nama, jabatan, role, mode, boleh_terima, token_version FROM users WHERE lower(nrp)=lower($1) AND role='GL' AND aktif ORDER BY (nrp=$1) DESC LIMIT 1", [nrp])).rows[0];
+    const g = (await pool.query("SELECT id, nrp, nama, jabatan, role, mode, boleh_terima, token_version FROM users WHERE lower(nrp)=lower($1) AND aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP') ORDER BY (nrp=$1) DESC LIMIT 1", [nrp])).rows[0];
     if (g) {
       await pool.query("UPDATE users SET failed_logins=0, locked_until=NULL, wajib_ganti_password=false, ss6_blocked=false WHERE id=$1", [g.id]);
       failHits.delete(ip);

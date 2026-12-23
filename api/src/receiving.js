@@ -120,8 +120,8 @@ class Forbidden extends Bad {}
  * In a dry run (cek) the missing approvals are reported, not refused, so the form can ask for them.
  */
 async function fieldChecks(client, full, c, cek) {
-  const gls = (await client.query("SELECT nama FROM users WHERE aktif AND (role='GL' OR jabatan ~* '(^|[^A-Z])GL([^A-Z]|$)|GROUP\\s*LEADER')")).rows.map((x) => x.nama);
-  const isGl = (v) => !!v && gls.includes(v);
+  const gls = (await client.query("SELECT nama FROM users WHERE aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP')")).rows.map((x) => String(x.nama||"").trim().toUpperCase().replace(/[^A-Z0-9]+/g," ").trim());
+  const isGl = (v) => !!v && gls.includes(String(v).trim().toUpperCase().replace(/[^A-Z0-9]+/g," ").trim());
   const perlu = [];
   if (!(await client.query("SELECT 1 FROM storages WHERE kode=$1 AND jenis='MAINTANK' AND aktif", [full.storage])).rowCount) throw new Bad(`Tandon ${full.storage} bukan tandon (maintank) yang aktif.`);
   if (!full.jalur) throw new Bad("Kolom JALUR bongkar wajib diisi.");
@@ -333,10 +333,10 @@ export function unitsRouter({ pool, auth, wrap }) {
   return r;
 }
 
-/** GL list for receiving approval: active users whose position is GL / Group Leader. */
+/** GL list (RKB/Form Refueling/receiving): SEMUA pengguna aktif role GL atau jabatan GL/Group Leader, bukan nama hardcode. */
 export function glRoute({ pool, auth, wrap }) {
   return [auth(), wrap(async (_req, res) => {
-    const { rows } = await pool.query("SELECT nama, jabatan FROM users WHERE aktif AND (role='GL' OR jabatan ~* '(^|[^A-Z])GL([^A-Z]|$)|GROUP\\s*LEADER') ORDER BY nama");
+    const { rows } = await pool.query("SELECT DISTINCT ON (upper(trim(nama))) trim(nama) AS nama, jabatan FROM users WHERE aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP') ORDER BY upper(trim(nama)), nama");
     res.json({ rows });
   })];
 }

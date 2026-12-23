@@ -425,7 +425,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   const rekGet = async (id) => (await pool.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
   // GL sama seperti Approval RKB: role GL atau jabatan GL/Group Leader (GL bisa role ADMIN, akun Toha).
   const namaNorm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
-  const isGlUser = (u) => !!u && (u.role === "GL" || /(^|[^A-Z])GL([^A-Z]|$)|GROUP\s*LEADER/i.test(String(u.jabatan || "")));
+  const isGlUser = (u) => !!u && (String(u.role || "").trim().toUpperCase() === "GL" || /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(String(u.jabatan || "")));
 
   r.post("/rekapan-form", auth(), rekWrap(async (req, res) => {
     const ft = String(req.body.ft || "").trim().toUpperCase(), tanggal = String(req.body.tanggal || "");
@@ -455,10 +455,10 @@ export function presisiRouter({ pool, auth, wrap }) {
     // Master GL tak terbaca/kosong: validasi dilewati.
     let glList = [];
     try {
-      glList = (await pool.query("SELECT nama FROM users WHERE aktif AND (role='GL' OR jabatan ~* '(^|[^A-Z])GL([^A-Z]|$)|GROUP\\s*LEADER') ORDER BY nama")).rows
-        .map((r) => String(r.nama).trim().toUpperCase());
+      glList = (await pool.query("SELECT nama FROM users WHERE aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP') ORDER BY nama")).rows
+        .map((r) => namaNorm(r.nama));
     } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade master GL", e.message); }
-    const glOk = !glList.length || glList.includes(gl.trim().toUpperCase());
+    const glOk = !glList.length || glList.includes(namaNorm(gl));
     if (!f) {
       if (masterFt.length && !masterFt.some((x) => x.kode === ft && x.aktif))
         return bad(res, `FT ${ft} tidak terdaftar / tidak aktif.`);

@@ -2631,17 +2631,24 @@ function pgTrf(){
   var r0=F.trfRng||[fuToday(),fuToday()];
   $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
     uiFilter({aria:'Filter transfer',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="tfA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="tfB" value="'+r0[1]+'">'),
+      uiFld('Shift','<select id="tfShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
+      uiFld('FS','<select id="tfFs"><option value="">Semua FS</option></select>'),
+      uiFld('FT','<select id="tfFt"><option value="">Semua FT</option></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="tfQ" class="q" placeholder="FS / FT / keterangan / input oleh…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     '<div class="kpis k3" id="tfKpi"></div>'+
     '<div class="card tc'+tcCls('tf')+'">'+tcHead('Daftar transfer','',tcBtn('tf'),'tfN')+'<div class="tbl-wrap" id="tfTbl"><div class="empty">Memuat…</div></div></div>';
-  $('#tfQ').value=F.trfQ||'';
+  $('#tfQ').value=F.trfQ||''; $('#tfShift').value=F.trfFShift||'';
   var ch=function(){var a=$('#tfA').value,b=$('#tfB').value||a; if(!a) return; if(b<a) b=a; F.trfRng=[a,b]; pgTrf();};
   $('#tfA').onchange=ch; $('#tfB').onchange=ch;
   $('#tfRekap').onclick=rekapanDialog;
   $('#tfNew').onclick=function(){ trfForm({TANGGAL:F.trfLastDay||fuToday(),SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1,DARI:F.trfFrom||''}); };
   var draw=function(){
     var q=(F.trfQ||'').trim().toUpperCase();
-    var rows=(F.trfRows||[]).filter(function(r){return !q||[r.DARI,r.KE,r.KETERANGAN,r.UPDATED_BY||r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0;});
+    var rows=(F.trfRows||[]).filter(function(r){
+      if(F.trfFShift&&String(r.SHIFT)!==String(F.trfFShift)) return false;
+      if(F.trfFFs&&String(r.DARI||'').toUpperCase()!==F.trfFFs) return false;
+      if(F.trfFFt&&String(r.KE||'').toUpperCase()!==F.trfFFt) return false;
+      return !q||[r.DARI,r.KE,r.KETERANGAN,r.UPDATED_BY||r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0;});
     F.trfView=rows; var tot=0, by={}, K={calc:0,d:0,red:0,apr:0}, dup={}, ndup=0, tvSeen={}; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|'); dup[k]=(dup[k]||0)+1;});
     var h=rows.map(function(r,i){var qq=trfQty(r); tot+=qq; by[r.DARI]=(by[r.DARI]||0)+qq;
       var dx=trfDev(r); if(r.APPROVAL_GL) K.apr++; if(dx!==''){ K.calc++; K.d+=dx; if(qq&&Math.abs(dx/qq)>DEV_LIM) K.red++; }   // same rule as the dashboard
@@ -2663,11 +2670,22 @@ function pgTrf(){
     $('#tfTbl').querySelectorAll('td[data-tv]').forEach(function(td){td.onclick=function(ev){ev.stopPropagation(); var r=F.trfView[+td.dataset.tv]; trfSapModal(r&&r._tv);};});
   };
   $('#tfQ').oninput=function(){F.trfQ=this.value; draw();};
+  $('#tfShift').onchange=function(){F.trfFShift=this.value; draw();};
+  $('#tfFs').onchange=function(){F.trfFFs=this.value; draw();};
+  $('#tfFt').onchange=function(){F.trfFFt=this.value; draw();};
   Promise.all([runC('apiFuelList',S.token,'TRANSFER',r0[0],r0[1]),
     runC('apiTrfSapList',S.token,r0[0],r0[1]).catch(function(){return {rows:[]};})]).then(function(x){ var rows=x[0];
     F.trfSap=trfSapIndex((x[1]&&x[1].rows)||[]);
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||a.SHIFT-b.SHIFT||a.PENGISIAN-b.PENGISIAN||String(a.KE).localeCompare(String(b.KE),'id',{numeric:true});});
-    F.trfRows=rows; draw(); }).catch(fail);
+    F.trfRows=rows;
+    var opts=function(id,vals,all,sel){ var seen={}; vals.forEach(function(v){v=String(v||'').trim().toUpperCase(); if(v) seen[v]=1;});
+      if(sel) seen[sel]=1;
+      $(id).innerHTML='<option value="">'+all+'</option>'+Object.keys(seen).sort(function(a,b){return a.localeCompare(b,'id',{numeric:true});})
+        .map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');
+      $(id).value=sel||''; };
+    opts('#tfFs',rows.filter(function(r){return /^FS/i.test(r.DARI||'');}).map(function(r){return r.DARI;}),'Semua FS',F.trfFFs);
+    opts('#tfFt',rows.filter(function(r){return r.KE&&!/^FS/i.test(r.KE);}).map(function(r){return r.KE;}),'Semua FT',F.trfFFt);
+    draw(); }).catch(fail);
 }
 function trfDetail(r){
   if(!r) return;

@@ -385,7 +385,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const vis = ["ADMIN", "SCM"].includes(req.user.role) ? rows
       : req.user.role === "GL" ? rows.filter((f) => String(f.gl).trim().toUpperCase() === me)
       : rows.filter((f) => String(f.created_by || "").trim().toUpperCase() === me);
-    res.json(vis.map(rekOut));
+    res.json(vis.map((f) => rekOut(f)));
   }));
 
   r.post("/rekapan-form/:id/check", auth("ADMIN", "SCM"), wrap(async (req, res) => {

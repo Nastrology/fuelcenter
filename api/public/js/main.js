@@ -2510,14 +2510,27 @@ function rekapanDetail(f){
 }
 function pgRekapan(){
   var el=$('#page'); if(!el) return;
-  el.innerHTML=pageH('Form Refueling','',baSelHtml())+'<div id="rekBody"><div class="empty">Memuat…</div></div>'; baSelBind();
-  runC('apiRekapanForms',S.token).then(function(rows){
-    F.rekForms=rows||[]; var body=$('#rekBody'); if(!body) return;
+  el.innerHTML=pageH('Form Refueling','',baSelHtml()+'<button class="btn" id="rekNew">Buat Form</button>')+
+    '<div id="rekBody"><div class="card"><div class="empty">Memuat form refueling…</div></div></div>';
+  baSelBind(); $('#rekNew').onclick=rekapanDialog;
+  run('apiRekapanForms',S.token).then(function(rows){
+    rows=Array.isArray(rows)?rows:[]; F.rekForms=rows; var body=$('#rekBody'); if(!body) return;
+    if(!rows.length){
+      body.innerHTML='<div class="card"><div class="empty"><b>Belum ada form refueling</b>'+
+        '<span>Form dibuat per Fuel Truck per shift, lalu dicek Admin Fuel dan di-approve GL.</span>'+
+        '<button class="btn" id="rekNew2">Buat Form</button></div></div>';
+      $('#rekNew2').onclick=rekapanDialog; return;
+    }
     body.innerHTML='<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Nomor</th><th>Tanggal</th><th>FT</th><th>Shift</th><th>Fuelman</th><th>GL</th><th>Status</th><th class="r">Print</th></tr></thead><tbody>'+
-      (rows.length?rows.map(function(f,i){ return '<tr data-rek="'+i+'" style="cursor:pointer"><td class="nowrap"><b>'+esc(f.nomor)+'</b></td><td class="nowrap">'+fdate(f.tanggal)+'</td><td><b>'+esc(f.ft)+'</b></td><td class="c">'+f.shift+'</td><td>'+esc(f.created_by||'-')+'</td><td>'+esc(f.gl)+'</td><td>'+rekChip(f.status_tampil||f.status)+'</td><td class="r num">'+f.print_count+'×</td></tr>'; }).join('')
-      :'<tr><td class="empty" colspan="8">Belum ada form rekapan</td></tr>')+'</tbody></table></div></div>';
+      rows.map(function(f,i){ return '<tr data-rek="'+i+'" style="cursor:pointer"><td class="nowrap"><b>'+esc(f.nomor)+'</b></td><td class="nowrap">'+fdate(f.tanggal)+'</td><td><b>'+esc(f.ft)+'</b></td><td class="c">'+f.shift+'</td><td>'+esc(f.created_by||'-')+'</td><td>'+esc(f.gl)+'</td><td>'+rekChip(f.status_tampil||f.status)+'</td><td class="r num">'+f.print_count+'×</td></tr>'; }).join('')+
+      '</tbody></table></div></div>';
     body.querySelectorAll('[data-rek]').forEach(function(r){ r.onclick=function(){ rekapanDetail(F.rekForms[+r.dataset.rek]); }; });
-  }).catch(fail);
+  }).catch(function(e){
+    var body=$('#rekBody');
+    if(body){ body.innerHTML='<div class="card"><div class="empty"><b>Form refueling gagal dimuat</b><span>'+esc(e.message||e)+'</span>'+
+      '<button class="btn" id="rekRetry">Coba lagi</button></div></div>'; $('#rekRetry').onclick=pgRekapan; }
+    fail(e);
+  });
 }
 function rekapanDialog(){
   if(!F.gl){ loading(true,'Memuat…'); runC('apiGlList',S.token).then(function(g){F.gl=g;}).catch(function(){F.gl=[];}).then(function(){ loading(false); rekapanDialog(); }); return; }
@@ -2536,7 +2549,7 @@ function rekapanDialog(){
     if(!ft||!d){ toast('Pilih Fuel Truck dan tanggal'); return; }
     if(!gl){ toast('Pilih GL dulu'); return; }
     run('apiRekapanFormCreate',S.token,{ft:ft,tanggal:d,shift:+sh,gl:gl}).then(function(f){
-      toast('Form '+f.nomor+' · '+(f.status_tampil||f.status)); rekapanDetail(f);
+      toast('Form '+f.nomor+' · '+(f.status_tampil||f.status)); if(S.page==='tp-rekapan') pgRekapan(); rekapanDetail(f);
     }).catch(fail);
   };
 }

@@ -2079,14 +2079,15 @@ function recvBuktiHtml(r,n){
   var c=recvCalc(r), B=bTxt(c), tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
   var pick=function(a,b){ return a!==''&&a!=null?a:b; };
   var qf=pick(r.QTY_FLOW,c.qty), vt=pick(r.VOL_TERA,c.vol), da=pick(r.DEV_ACT,c.devAct), dd=pick(r.DEV_DO,c.devDo), lp=pick(r.LOST_PCT,c.lost), dp=pick(r.DEV_DO_PCT,c.devDoP);
-  var L=function(v){ var m=String(v==null?'':v).match(/[0-9][0-9.,]*/); var n=m?simNum(m[0]):0; return n?n0(n*1000)+' L':'- L'; };
+  var D=function(x,d){ return x===''||x==null?'-':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
+  var L=function(v){ if(v===''||v==null) return '- L'; var n=Number(v); return isNaN(n)?'- L':n0(n)+' L'; };
   var P=function(v){ return v===''||v==null?'':' ('+fpct(v)+')'; };
   var rows=[['Transportir',esc(r.TRANSPORTIR||'-')],['Driver',esc(r.DRIVER||'-')],['No polisi / lambung',esc(r.NOPOL||'-')+' / '+esc(r.NO_LAMBUNG||'-')],
     ['No dokumen (DO)',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Qty DO',L(r.KAPASITAS)],
     ['Tera T2 depan / belakang',D(r.T2_DEPAN,1)+' / '+D(r.T2_BELAKANG,1)+' cm'],['Tera site depan / belakang',D(r.TERA_DEPAN,1)+' / '+D(r.TERA_BELAKANG,1)+' cm'],
     ['Visual',esc(r.VISUAL||'-')],['Density / temp',D(r.DENSITY,4)+' / '+D(r.TEMP,1)+' °C'+(B.t!=='-'?' · '+esc(B.t):'')],
     ['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Jam bongkar',esc(r.JAM_START||'-')+' – '+esc(r.JAM_STOP||'-')],
-    ['Flowmeter awal / akhir',D(r.START_FLOW,2)+' / '+D(r.END_FLOW,2)],['<b>Qty diterima (flowmeter)</b>','<b>'+L(qf)+'</b>'],
+    ['Flowmeter awal / akhir',fn0(r.START_FLOW)+' / '+fn0(r.END_FLOW)],['<b>Qty diterima (flowmeter)</b>','<b>'+L(qf)+'</b>'],
     ['Volume tera',L(vt==null||vt===''?'':Math.round(vt))],['Deviasi actual',L(da==null||da===''?'':Math.round(da))+P(lp)],['Deviasi DO',L(dd)+P(dp)],
     ['Approval GL',esc(r.APPROVAL_GL||'-')+(r.CATATAN_APPROVAL?' · '+esc(r.CATATAN_APPROVAL):'')],['Keterangan',esc(r.KETERANGAN||'-')]];
   var tbl='<table class="kv">'+rows.map(function(x){ return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</table>';
@@ -4899,7 +4900,8 @@ function lapText(R,man,pen){
   var sup=function(v){ var p=pen[v]||{1:0,2:0}; return p; };
   var sub=function(sh){ return ['SADP','PPN','PPI'].reduce(function(a,v){ return a+(sup(v)[sh]||0); },0); };
   var kl=function(v){ return v?n0(simNum(v)*1000)+' L':'- L'; };
-  var L=function(v){ var m=String(v==null?'':v).match(/[0-9][0-9.,]*/); var n=m?simNum(m[0]):0; return n?n0(n*1000)+' L':'- L'; };
+  var D=function(x,d){ return x===''||x==null?'-':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
+  var L=function(v){ if(v===''||v==null) return '- L'; var n=Number(v); return isNaN(n)?'- L':n0(n)+' L'; };
   var poTot=['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){ return a+(simNum((man.planOrder||{})[v])||0); },0);
   var portSup=function(v){ var ks=man.kapal.filter(function(k){return k.supplier===v;});
     var st=ks.reduce(function(a,k){return a+(simNum(k.port)||0);},0);

@@ -294,10 +294,10 @@ export function computeTangkiFromData(data, query, opts = {}) {
 }
 
 /** Jalur DB: maintank aktif lokal + baris periode + ledger + kapasitas resmi.
- * Tabel/kolom yang belum ada di server (42P01/42703, mis. transfers.qty baru
+ * Tabel/kolom yang belum ada di server (42P01/42703/42501, mis. transfers.qty baru
  * yang ALTER-nya ditolak) degradasi kosong/default, bukan 500 — pola sama
  * Monitoring PO dan dashboard umum. Error lain tetap dilempar. */
-const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703" || e.code === "42501");
 const safe = async (fn, fallback) => {
   try { return await fn(); }
   catch (e) { if (missingRel(e)) { console.error("tangkiDashboard degradasi", e.message); return fallback; } throw e; }

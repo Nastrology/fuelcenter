@@ -16,7 +16,7 @@ const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slic
 const makassarStamp = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`; };
 const N = (v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0);
 const flowQty = (a, b) => (a === "" || b === "" || a === null || b === null || a === undefined || b === undefined ? 0 : b - a);
-const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703" || e.code === "42501");
 // DDL tabel baru bisa ditolak izin (42501) seperti gr_sap: itu bukan 500 generik,
 // endpoint degrade / balas 503 dengan migrasi yang harus dijalankan Nanas.
 const tableNotReady = (e) => missingRel(e) || (e && e.code === "42501");
@@ -48,15 +48,28 @@ export async function loadMaster(q) {
   return P.buildMaster(units, aliases);
 }
 
-/** (Re)compute unit_id of every SS6/SAP row from the current master (distinct raw codes only). */
+/** (Re)compute unit_id of every SS6/SAP row from the current master (distinct raw codes only).
+ *  Degrade per tabel: tabel/kolom belum ada atau izin ditolak (42P01/42703/42501)
+ *  hanya melewati tabel itu — pemanggil (upload yang sudah commit) tidak ikut gagal. */
 export async function resolveUnitIds(pool) {
-  const M = await loadMaster(pool);
+  let M;
+  try { M = await loadMaster(pool); }
+  catch (e) {
+    if (!tableNotReady(e)) throw e;
+    console.error("resolveUnitIds degrade master", e.message);
+    return { M: P.buildMaster([], []), changed: 0 };
+  }
   let changed = 0;
   for (const tbl of ["ss6_transactions", "sap_movements", "hm_readings"]) {
-    const raws = (await pool.query(`SELECT DISTINCT unit_raw FROM ${tbl} WHERE unit_raw IS NOT NULL`)).rows.map((r) => r.unit_raw);
-    const ids = raws.map((r) => P.resolveUnit(r, M));
-    const res = await pool.query(`UPDATE ${tbl} t SET unit_id = m.id FROM unnest($1::text[], $2::uuid[]) AS m(raw, id) WHERE t.unit_raw = m.raw AND t.unit_id IS DISTINCT FROM m.id`, [raws, ids]);
-    changed += res.rowCount;
+    try {
+      const raws = (await pool.query(`SELECT DISTINCT unit_raw FROM ${tbl} WHERE unit_raw IS NOT NULL`)).rows.map((r) => r.unit_raw);
+      const ids = raws.map((r) => P.resolveUnit(r, M));
+      const res = await pool.query(`UPDATE ${tbl} t SET unit_id = m.id FROM unnest($1::text[], $2::uuid[]) AS m(raw, id) WHERE t.unit_raw = m.raw AND t.unit_id IS DISTINCT FROM m.id`, [raws, ids]);
+      changed += res.rowCount;
+    } catch (e) {
+      if (!tableNotReady(e)) throw e;
+      console.error("resolveUnitIds degrade", tbl, e.message);
+    }
   }
   return { M, changed };
 }
@@ -283,6 +296,8 @@ export function presisiRouter({ pool, auth, wrap }) {
   // admin actions: ADMIN/SCM/GL accounts, and only in General mode (as session_(token, true) did)
   const admin = [auth("ADMIN", "SCM", "GL"), (req, res, next) => (req.user.mode !== "GENERAL" ? res.status(403).json({ error: "Login dengan Mode General untuk melakukan ini." }) : next())];
   const bad = (res, m, c = 400) => res.status(c).json({ error: m });
+  // Upload SS6/SAP/HM saat tabelnya belum siap: 503 + migrasi, bukan 500 generik.
+  const uploadNotReady = (res, apa, mig) => res.status(503).json({ error: `Tabel ${apa} belum ada dan server tidak bisa mengaksesnya. Minta Nanas jalankan migrasi ${mig} lalu coba lagi.` });
 
   r.get("/month", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await monthData(pool, req.query.month)); }));
 
@@ -294,11 +309,33 @@ export function presisiRouter({ pool, auth, wrap }) {
     const tanggal = String(req.query.tanggal || "");
     const shift = Number(req.query.shift) === 2 ? 2 : 1;
     if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
-    const trf = (await pool.query(
-      `SELECT dari, pengisian, flow_awal::float fa, flow_akhir::float fb, snd_awal::float sa, qty_awal::float qa,
-              snd_akhir::float sb, qty_akhir::float qb
-         FROM transfers WHERE deleted_at IS NULL AND upper(ke)=$1 AND tanggal=$2 AND shift=$3
-        ORDER BY pengisian, created_at`, [ft, tanggal, shift])).rows;
+    // transfers.qty (manual, flow kosong) bisa belum ada di server: fallback aman
+    // tanpa kolom itu, jangan 500. Penerimaan per baris: flow ada ? selisih flow : qty.
+    let trf;
+    try {
+      trf = (await pool.query(
+        `SELECT dari, pengisian, flow_awal::float fa, flow_akhir::float fb, qty::float q, snd_awal::float sa, qty_awal::float qa,
+                snd_akhir::float sb, qty_akhir::float qb
+           FROM transfers WHERE deleted_at IS NULL AND upper(ke)=$1 AND tanggal=$2 AND shift=$3
+          ORDER BY pengisian, created_at`, [ft, tanggal, shift])).rows;
+    } catch (e) {
+      if (!tableNotReady(e)) throw e;
+      try {
+        trf = (await pool.query(
+          `SELECT dari, pengisian, flow_awal::float fa, flow_akhir::float fb, NULL::float q, snd_awal::float sa, qty_awal::float qa,
+                  snd_akhir::float sb, qty_akhir::float qb
+             FROM transfers WHERE deleted_at IS NULL AND upper(ke)=$1 AND tanggal=$2 AND shift=$3
+            ORDER BY pengisian, created_at`, [ft, tanggal, shift])).rows;
+      } catch (e2) { if (!tableNotReady(e2)) throw e2; console.error("rekapan-ft degrade transfers", e2.message); trf = []; }
+    }
+    // Non-PO PASOK langsung ke FT ikut penerimaan form (tabel belum ada: degrade 0).
+    let pasokNonPo = 0;
+    try {
+      pasokNonPo = Number((await pool.query(
+        `SELECT coalesce(sum(qty),0)::float q FROM non_po_movements
+          WHERE deleted_at IS NULL AND jenis='PASOK' AND upper(ke)=$1 AND tanggal=$2 AND shift=$3`,
+        [ft, tanggal, shift])).rows[0].q) || 0;
+    } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-ft degrade nonpo", e.message); }
     const rep = (await pool.query(
       `SELECT pengisian, transfer_in::float ti, flow_awal::float fa, flow_akhir::float fb,
               sounding::float snd, sounding_qty::float sq
@@ -316,7 +353,8 @@ export function presisiRouter({ pool, auth, wrap }) {
       [tanggal, shift, ft.replace(/[^A-Z0-9]/g, "")])).rows;
     const first = (rows, k) => { const r = rows.find((x) => x[k] !== null && x[k] !== undefined); return r ? r[k] : null; };
     const last = (rows, k) => { const r = [...rows].reverse().find((x) => x[k] !== null && x[k] !== undefined); return r ? r[k] : null; };
-    const penerimaan = trf.reduce((a, r) => a + flowQty(r.fa, r.fb), 0);
+    const penerimaan = trf.reduce((a, r) => a +
+      (r.fa !== null && r.fa !== undefined && r.fb !== null && r.fb !== undefined ? r.fb - r.fa : Number(r.q) || 0), 0) + pasokNonPo;
     const pengeluaran = ss6.reduce((a, r) => a + (r.v || 0), 0);
     const lengkap = rep.some((r) => r.fb !== null && r.fb !== undefined && Number(r.fb) !== 0);
     const stockAwal = first(trf, "qa");
@@ -394,11 +432,39 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!(await rekEnsure())) return rekNotReady(res);
     const id = `${ft}|${tanggal}|${shift}`;
     let f = await rekGet(id);
+    // Master FT semua (termasuk nonaktif) + FT dari form tersimpan: urutan nomor
+    // dibekukan dari daftar ini, jadi FT yang dinonaktifkan/diaktifkan tidak
+    // menggeser nomor form berikutnya. Master tak terbaca/kosong: validasi
+    // dilewati (degrade), nomor dari form tersimpan saja.
+    let masterFt = [];
+    try {
+      masterFt = (await pool.query("SELECT kode, aktif FROM storages WHERE jenis='FT' ORDER BY urut NULLS LAST, kode")).rows
+        .map((r) => ({ kode: String(r.kode).toUpperCase(), aktif: !!r.aktif }));
+    } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade master FT", e.message); }
+    let storedFt = [];
+    try {
+      storedFt = (await pool.query("SELECT ft, min(no) mn FROM rekapan_forms GROUP BY ft ORDER BY mn, ft")).rows
+        .map((r) => String(r.ft).toUpperCase());
+    } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade form tersimpan", e.message); }
+    const urutanFt = masterFt.map((x) => x.kode);
+    for (const k of storedFt) if (!urutanFt.includes(k)) urutanFt.push(k);
+    // GL terdaftar (pola /api/gl): aktif + role GL / jabatan GL-Group Leader.
+    // Master GL tak terbaca/kosong: validasi dilewati.
+    let glList = [];
+    try {
+      glList = (await pool.query("SELECT nama FROM users WHERE aktif AND (role='GL' OR jabatan ~* '(^|[^A-Z])GL([^A-Z]|$)|GROUP\\s*LEADER') ORDER BY nama")).rows
+        .map((r) => String(r.nama).trim().toUpperCase());
+    } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade master GL", e.message); }
+    const glOk = !glList.length || glList.includes(gl.trim().toUpperCase());
     if (!f) {
+      if (masterFt.length && !masterFt.some((x) => x.kode === ft && x.aktif))
+        return bad(res, `FT ${ft} tidak terdaftar / tidak aktif.`);
+      if (!glOk) return bad(res, `GL ${gl} tidak terdaftar.`);
       // Nomor jalan terus, urutan tetap tanggal+shift+FT mulai 1 Des 2026 shift 1:
       // tiap FT/shift nomor sendiri, form lama yang dibuat belakangan tetap nomor urutannya.
-      const fts = (await pool.query("SELECT kode FROM storages WHERE jenis='FT' AND aktif ORDER BY urut NULLS LAST, kode")).rows.map((r) => String(r.kode).toUpperCase());
-      const idx = Math.max(0, fts.indexOf(ft)), total = Math.max(fts.length, idx + 1);
+      const idx0 = urutanFt.indexOf(ft);
+      const idx = idx0 >= 0 ? idx0 : urutanFt.length;
+      const total = Math.max(urutanFt.length, idx + 1);
       const days = Math.round((Date.parse(tanggal) - Date.parse("2026-12-01")) / 864e5);
       const no = Math.max(1, ((days * 2) + (shift - 1)) * total + idx + 1);
       f = (await pool.query(
@@ -407,6 +473,7 @@ export function presisiRouter({ pool, auth, wrap }) {
         [id, no, ft, tanggal, shift, gl, req.user.nama,
          JSON.stringify([{ t: new Date().toISOString(), aksi: "Form dibuat & dikirim ke GL " + gl, oleh: req.user.nama }])])).rows[0] || await rekGet(id);
     } else if (f.status === "MENUNGGU CHECK" && f.gl !== gl) {
+      if (!glOk) return bad(res, `GL ${gl} tidak terdaftar.`);
       f = (await pool.query("UPDATE rekapan_forms SET gl=$2, hist=$3::jsonb WHERE id=$1 RETURNING *",
         [id, gl, JSON.stringify(rekHist(f, "GL diganti ke " + gl, req.user.nama))])).rows[0];
     }
@@ -491,19 +558,83 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (isNaN(d)) return makassarStamp();
     const m = new Date(d.getTime() + 8 * 3600e3).toISOString();
     return `${m.slice(8, 10)}/${m.slice(5, 7)}/${m.slice(0, 4)} ${m.slice(11, 16)}`; };
+  // QR tidak percaya body bebas: hanya `kunci` yang dibaca. Nama/jabatan/no/
+  // perihal/waktu diturunkan dari record RKB / Form Refueling + status
+  // approval-nya. Kunci tak dikenal, record tidak ditemukan, atau belum
+  // approve -> ditolak. Data turunan berubah -> baris lama di-update
+  // (token tetap), bukan dibiarkan basi oleh DO NOTHING.
+  const ttdDitolak = (status, error) => ({ status, error });
+  const deriveTtd = async (kunci) => {
+    let m;
+    if ((m = kunci.match(/^RKB\|(.+)\|(dibuat|gl)$/))) {
+      const v = await getSetting(pool, "RKB_FUEL");
+      const list = Array.isArray(v) ? v : RKB_SEED;
+      const x = list.find((r) => String(r.id) === m[1]);
+      if (!x) return ttdDitolak(404, "RKB tidak ditemukan.");
+      if (x.approval !== "APPROVED") return ttdDitolak(403, "RKB belum di-approve GL.");
+      const bln = Math.min(12, Math.max(1, Number(String(x.tgl || "").slice(5, 7)) || 1));
+      const no = `${String(x.no).padStart(5, "0")}/SCM-FUEL/${REK_ROM[bln - 1]}/RKB/${String(x.tgl || "").slice(0, 4)}`;
+      const perihal = "Rencana Kebutuhan Barang (RKB) SCM-FUEL";
+      if (m[2] === "dibuat") {
+        if (!String(x.pengaju || "").trim()) return ttdDitolak(404, "Penanda tangan RKB tidak ditemukan.");
+        return { no, perihal, nama: String(x.pengaju).trim(), jabatan: String(x.jabatan || "Admin Fuel"),
+          waktu: (x.hist && x.hist[0] && x.hist[0].t) || x.tgl };
+      }
+      const nama = String(x.approvedBy || x.gl || "").trim();
+      if (!nama) return ttdDitolak(404, "GL penanda tangan RKB tidak ditemukan.");
+      const histApprove = [...(x.hist || [])].reverse().find((h) => /APPROVE/i.test(String(h.aksi || "")));
+      return { no, perihal, nama, jabatan: "GL Fuel", waktu: x.approvedAt || (histApprove && histApprove.t) || x.tgl };
+    }
+    if ((m = kunci.match(/^REK\|([^|]+)\|(\d{4}-\d{2}-\d{2})\|([12])\|(admin|gl)$/)) ||
+        (m = kunci.match(/^REK\|([^|]+)\|(\d{4}-\d{2}-\d{2})\|([12])\|(fuelman)\|(.+)$/))) {
+      const [, ft, tanggal, shift, peran, namaKunci] = m;
+      let f = null;
+      try { f = await rekGet(`${ft}|${tanggal}|${shift}`); }
+      catch (e) { if (!tableNotReady(e)) throw e; }
+      if (!f) return ttdDitolak(404, "Form Refueling tidak ditemukan.");
+      if (f.status !== "APPROVE") return ttdDitolak(403, "Form Refueling belum di-approve GL.");
+      const no = rekNo(f);
+      const perihal = `Form Refueling · Rekapitulasi Pengeluaran Solar ${f.ft} Shift ${f.shift}`;
+      if (peran === "admin") {
+        if (!String(f.checked_by || "").trim()) return ttdDitolak(404, "Admin penanda tangan tidak ditemukan.");
+        return { no, perihal, nama: String(f.checked_by).trim(), jabatan: "Admin Fuel", waktu: f.checked_at || f.created_at };
+      }
+      if (peran === "gl") {
+        const nama = String(f.approved_by || f.gl || "").trim();
+        if (!nama) return ttdDitolak(404, "GL penanda tangan tidak ditemukan.");
+        return { no, perihal, nama, jabatan: "GL Fuel", waktu: f.approved_at || f.created_at };
+      }
+      // fuelman: nama di kunci harus fuelman shift itu (SS6) / pembuat form
+      let kandidat = [f.created_by];
+      try {
+        const rows = (await pool.query(
+          `SELECT DISTINCT fuelman FROM ss6_transactions
+            WHERE coalesce(volume,0) <> 0 AND tanggal=$1 AND shift=$2
+              AND regexp_replace(upper(gas_station),'[^A-Z0-9]','','g') IN ($3, 'FT' || $3)`,
+          [tanggal, Number(shift), String(ft).replace(/[^A-Z0-9]/gi, "").toUpperCase()])).rows;
+        kandidat = [...rows.map((r) => r.fuelman), f.created_by];
+      } catch (e) { if (!tableNotReady(e)) throw e; console.error("ttd-qr degrade fuelman SS6", e.message); }
+      const nama = kandidat.map((n) => String(n || "").trim())
+        .find((n) => n && n.toUpperCase() === String(namaKunci).trim().toUpperCase());
+      if (!nama) return ttdDitolak(404, "Fuelman penanda tangan tidak ditemukan.");
+      return { no, perihal, nama, jabatan: "Fuelman", waktu: f.created_at };
+    }
+    return ttdDitolak(400, "Kunci tanda tangan tidak dikenali.");
+  };
   r.post("/ttd-qr", auth(), wrap(async (req, res) => {
-    const b = req.body || {};
-    const kunci = String(b.kunci || "").slice(0, 300), no = String(b.no || "").slice(0, 120),
-      perihal = String(b.perihal || "").slice(0, 200), nama = String(b.nama || "").trim().slice(0, 120),
-      jabatan = String(b.jabatan || "").slice(0, 120);
-    if (!kunci || !no || !perihal || !nama) return bad(res, "Data tanda tangan tidak lengkap.");
+    const kunci = String((req.body || {}).kunci || "").slice(0, 300);
+    if (!kunci) return bad(res, "Data tanda tangan tidak lengkap.");
+    const d = await deriveTtd(kunci);
+    if (d.error) return bad(res, d.error, d.status);
     if (!(await ttdEnsure())) return ttdNotReady(res);
     try {
-      await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu)
-        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (kunci) DO NOTHING`,
+      const row = (await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)
+        ON CONFLICT (kunci) DO UPDATE SET no=EXCLUDED.no, perihal=EXCLUDED.perihal,
+          nama=EXCLUDED.nama, jabatan=EXCLUDED.jabatan, waktu=EXCLUDED.waktu
+        RETURNING token`,
         [crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
-         kunci, no, perihal, nama, jabatan, ttdWaktu(b.waktu)]);
-      const row = (await pool.query("SELECT token FROM ttd_qr WHERE kunci=$1", [kunci])).rows[0];
+         kunci, d.no, d.perihal, d.nama, d.jabatan, ttdWaktu(d.waktu)])).rows[0];
       res.json({ token: row.token });
     } catch (e) { if (tableNotReady(e)) return ttdNotReady(res); throw e; }
   }));
@@ -624,27 +755,34 @@ export function presisiRouter({ pool, auth, wrap }) {
   r.post("/upload/start", ...admin, wrap(async (req, res) => {
     const type = okType((req.body || {}).type), n = Number((req.body || {}).nRows) || 0;
     if (!type) return bad(res, "type harus SS6 atau SAP");
-    await pool.query("DELETE FROM upload_batches WHERE status='OPEN' AND user_id=$1 AND jenis=$2", [req.user.id, type]);
-    await pool.query("INSERT INTO upload_batches (jenis, nama_file, jumlah_baris, user_id, status) VALUES ($1,'(web)',$2,$3,'OPEN')", [type, n, req.user.id]);
+    try {
+      await pool.query("DELETE FROM upload_batches WHERE status='OPEN' AND user_id=$1 AND jenis=$2", [req.user.id, type]);
+      await pool.query("INSERT INTO upload_batches (jenis, nama_file, jumlah_baris, user_id, status) VALUES ($1,'(web)',$2,$3,'OPEN')", [type, n, req.user.id]);
+    } catch (e) { if (tableNotReady(e)) return uploadNotReady(res, "upload SS6/SAP", "db/003_presisi.sql"); throw e; }
     res.json(true);
   }));
   r.post("/upload/chunk", ...admin, wrap(async (req, res) => {
     const { type: t, startIndex, rows } = req.body || {}, type = okType(t);
     if (!type || !Array.isArray(rows)) return bad(res, "type dan rows wajib");
-    const b = await openBatch(req.user.id, type); if (!b) return bad(res, "Upload belum dimulai.");
-    const base = Number(startIndex) || 0;
-    for (let i = 0; i < rows.length; i += 500) {
-      const part = rows.slice(i, i + 500), params = [];
-      const tup = part.map((row, k) => { params.push(b.id, base + i + k, JSON.stringify(row)); return `($${k * 3 + 1}::uuid,$${k * 3 + 2}::int,$${k * 3 + 3}::jsonb)`; });
-      await pool.query(`INSERT INTO upload_staging (batch_id, seq, data) VALUES ${tup.join(",")} ON CONFLICT (batch_id, seq) DO UPDATE SET data=EXCLUDED.data`, params);
-    }
+    try {
+      const b = await openBatch(req.user.id, type); if (!b) return bad(res, "Upload belum dimulai.");
+      const base = Number(startIndex) || 0;
+      for (let i = 0; i < rows.length; i += 500) {
+        const part = rows.slice(i, i + 500), params = [];
+        const tup = part.map((row, k) => { params.push(b.id, base + i + k, JSON.stringify(row)); return `($${k * 3 + 1}::uuid,$${k * 3 + 2}::int,$${k * 3 + 3}::jsonb)`; });
+        await pool.query(`INSERT INTO upload_staging (batch_id, seq, data) VALUES ${tup.join(",")} ON CONFLICT (batch_id, seq) DO UPDATE SET data=EXCLUDED.data`, params);
+      }
+    } catch (e) { if (tableNotReady(e)) return uploadNotReady(res, "upload SS6/SAP", "db/003_presisi.sql"); throw e; }
     res.json(rows.length);
   }));
   r.post("/upload/finish", ...admin, wrap(async (req, res) => {
     const type = okType((req.body || {}).type);
     if (!type) return bad(res, "type harus SS6 atau SAP");
-    const b = await openBatch(req.user.id, type); if (!b) return bad(res, "Upload belum dimulai.");
-    const raw = (await pool.query("SELECT data FROM upload_staging WHERE batch_id=$1 ORDER BY seq", [b.id])).rows.map((x) => x.data);
+    let b, raw;
+    try {
+      b = await openBatch(req.user.id, type); if (!b) return bad(res, "Upload belum dimulai.");
+      raw = (await pool.query("SELECT data FROM upload_staging WHERE batch_id=$1 ORDER BY seq", [b.id])).rows.map((x) => x.data);
+    } catch (e) { if (tableNotReady(e)) return uploadNotReady(res, "upload SS6/SAP", "db/003_presisi.sql"); throw e; }
     const parsed = new Map(); let skipped = 0;
     for (const row of raw) {
       const o = type === "SS6" ? P.parseSs6Row(row) : P.parseSapRow(row);
@@ -660,9 +798,18 @@ export function presisiRouter({ pool, auth, wrap }) {
       await client.query("DELETE FROM upload_staging WHERE batch_id=$1", [b.id]);
       await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'upload',$2,$3,$4)", [req.user.id, type === "SS6" ? "ss6_transactions" : "sap_movements", b.id, { rows: raw.length, ...counts, dilewati: skipped }]);
       await client.query("COMMIT");
-    } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
-    const { M } = await resolveUnitIds(pool); await setUpdated(pool);
-    res.json({ ...(await rebuildSummary(pool, M)), baru: counts.inserted, diperbarui: counts.updated, dilewati: skipped + (raw.length - skipped - parsed.size) });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      if (tableNotReady(e)) return uploadNotReady(res, "upload SS6/SAP", "db/003_presisi.sql");
+      throw e;
+    } finally { client.release(); }
+    // Sudah commit: resolveUnitIds degrade per tabel, ringkasan/stamp yang gagal
+    // karena tabel belum siap tidak boleh menggagalkan upload yang sudah masuk.
+    const { M } = await resolveUnitIds(pool);
+    let summary = {};
+    try { await setUpdated(pool); summary = await rebuildSummary(pool, M); }
+    catch (e) { if (!tableNotReady(e)) throw e; console.error("upload finish degrade ringkasan", e.message); }
+    res.json({ ...summary, baru: counts.inserted, diperbarui: counts.updated, dilewati: skipped + (raw.length - skipped - parsed.size) });
   }));
 
   /* ---------- HM (Hour Meter) awal+akhir: one row per work segment (unit + date + shift + NRP + HM Start) ---------- */
@@ -672,6 +819,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   // HM awal below the previous day's last HM akhir is accepted with a warning, not blocked.
   const HM_COLS = ["unit_raw", "unit_id", "tanggal", "shift", "nrp", "nama", "dept", "activity", "hm_awal", "hm_akhir", "sumber", "fuel_truck", "lokasi", "uploaded_by"];
   r.post("/hm/upload", ...admin, wrap(async (req, res) => {
+   try {
     const rows = (req.body || {}).rows;
     if (!Array.isArray(rows) || !rows.length) return bad(res, "rows wajib diisi");
     const today = makassarToday(), M = await loadMaster(pool);
@@ -710,6 +858,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       await client.query("COMMIT");
     } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
     res.json({ baru: counts.inserted, diperbarui: counts.updated, dilewati: errors.length, errors, peringatan });
+   } catch (e) { if (tableNotReady(e)) return uploadNotReady(res, "HM (hm_readings)", "db/016_hm_readings.sql dan db/017_hm_readings_awal_akhir.sql"); throw e; }
   }));
 
   /* ---------- Master unit mass upload (POST /api/presisi/master/upload) ---------- */
@@ -1014,10 +1163,7 @@ export function presisiRouter({ pool, auth, wrap }) {
 export async function ttdVerifikasi(pool, token) {
   let row = null;
   try {
-    await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
-      token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
-      nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
-      created_at timestamptz DEFAULT now())`);
+    // Tanpa DDL di jalur publik: tabel belum ada -> degrade "tidak ditemukan".
     row = (await pool.query("SELECT no,perihal,nama,jabatan,waktu FROM ttd_qr WHERE token=$1", [String(token || "")])).rows[0];
   } catch (e) { if (!tableNotReady(e)) throw e; console.error("ttdVerifikasi degrade", e.message); }
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

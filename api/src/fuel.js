@@ -167,6 +167,8 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       // find existing: by id/pk, else upload-transfer replace key, else natural key (empty optional part = new row).
       // A NEW Transfer-mode transfer is always inserted: it may never overwrite an existing row through the natural key.
       let old = null, uploadMatches = [];
+      if (!t.pk && rec.id !== undefined && rec.id !== null && String(rec.id).trim() !== "" && !uuidRe.test(String(rec.id).trim()))
+        throw new Bad("ID data tidak valid.");
       const idv = t.pk ? o[t.pk] : rec.id;
       if (t.pk) old = (await client.query(`SELECT * FROM ${t.table} WHERE ${t.pk}=$1`, [idv])).rows[0];
       else if (rec.id && uuidRe.test(String(rec.id))) old = (await client.query(`SELECT * FROM ${t.table} WHERE id=$1 ${t.soft ? "AND deleted_at IS NULL" : ""}`, [rec.id])).rows[0];
@@ -188,6 +190,11 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       if (tftTable && old && (old.ft !== user.ft || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${user.ft} hari ini atau kemarin.`);
       // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
       if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
+      // Flow lengkap (termasuk hasil merge baris lama) menentukan qty: qty kiriman/
+      // qty lama yang stale tidak boleh menang atas selisih flow.
+      if (name === "TRANSFER" && o.flow_awal !== null && o.flow_awal !== undefined &&
+          o.flow_akhir !== null && o.flow_akhir !== undefined)
+        o.qty = Number(o.flow_akhir) - Number(o.flow_awal);
       await teraFill(client, name, rec, o);                       // liters from sounding when not sent
       if (name === "TRANSFER" && !upload && !o.jalur && !(old && old.jalur) && !isFtToFs(o.dari, o.ke)) throw new Bad("Jalur wajib diisi.");
       if (name === "TRANSFER") o.jalur = await resolveJalur(client, o.jalur, "transfer", old ? old.jalur : null);   // only the admin's registered, active jalur
@@ -262,6 +269,9 @@ async function sapSave(pool, res, table, cols, rows) {
     return res.status(503).json({ error: `Tabel ${table} belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/${table === "gr_sap" ? "024_gr_sap" : "025_trf_sap"}.sql lalu coba lagi.` });
   }
   if (!rows.length) return res.json({ saved: 0 });
+  const dedup = new Map();
+  for (const r of rows) { const k = `${r[0]}|${r[1]}`; dedup.delete(k); dedup.set(k, r); }   // md|item sama: terakhir menang
+  rows = [...dedup.values()];
   const vals = [], ph = rows.map((r, i) => `(${cols.map((_, j) => `$${i * cols.length + j + 1}`).join(",")})`);
   rows.forEach((r) => vals.push(...r));
   const upd = cols.filter((c) => c !== "md" && c !== "item").map((c) => `${c}=EXCLUDED.${c}`).join(",");
@@ -300,7 +310,8 @@ function ensureTrfQty(pool) {
     .catch((e) => { trfQtyReady = null; console.error("ensureTrfQty", e.message); return false; });
   return trfQtyReady;
 }
-const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+// 42501 = izin ditolak (DDL/akses tabel baru): degradasi sama seperti tabel/kolom belum ada.
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703" || e.code === "42501");
 
 export function fuelRouter({ pool, auth, wrap }) {
   const r = Router();
@@ -341,8 +352,10 @@ export function fuelRouter({ pool, auth, wrap }) {
     if (req.user.mode === "TRANSFER" || req.user.mode === "RECEIVING") return res.status(403).json({ error: "Ubah Dari massal hanya bisa lewat Mode General." });
     const dari = String((req.body || {}).dari || "").trim().toUpperCase();
     // transfers.id is a uuid (db/001_schema.sql); the page sends r.ID verbatim, so keep ids as uuid strings.
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const ids = [...new Set((Array.isArray((req.body || {}).ids) ? req.body.ids : []).map((x) => String(x).trim()).filter((x) => UUID_RE.test(x)))];
+    const rawIds = (req.body || {}).ids;
+    if (!Array.isArray(rawIds) || rawIds.some((x) => !uuidRe.test(String(x).trim())))
+      return res.status(400).json({ error: "Ada ID transfer yang tidak valid. Tidak ada yang diubah." });
+    const ids = [...new Set(rawIds.map((x) => String(x).trim()))];
     if (!/^FS1[0-5]$/.test(dari)) return res.status(400).json({ error: "FS tujuan harus FS10-FS15." });
     if (!ids.length || ids.length > 500) return res.status(400).json({ error: "Pilih 1-500 baris transfer." });
     const client = await pool.connect();
@@ -491,6 +504,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     const name = String(req.params.table).toUpperCase(), t = tableOr404(req, res); if (!t) return;
     if (!roleAllows(req.user.role, name, true)) return res.status(403).json({ error: req.user.role === "FUELMAN" ? "Hapus data hanya bisa lewat Mode General." : roleDenied(req.user.role) });
     if (!modeAllows(req.user.mode, name, true)) return res.status(403).json({ error: "Hapus data hanya bisa lewat Mode General." });
+    if (!t.pk && !uuidRe.test(String(req.params.id))) return res.status(400).json({ error: "ID data tidak valid." });
     const idc = t.pk || "id";
     const q = t.soft ? `UPDATE ${t.table} SET deleted_at=now() WHERE ${idc}=$1 AND deleted_at IS NULL RETURNING *`
       : name === "STORAGE" ? `UPDATE storages SET aktif=false WHERE kode=$1 RETURNING *`   // never hard-delete a storage that rows reference

@@ -88,7 +88,7 @@ const unitIn = (r) => ({ id: r._row, nopol: r.NOPOL, no_lambung: r.NO_LAMBUNG, u
 
 // The old page shows admin tools only for role ADMIN. Accounts that may upload/administer map to it.
 const pageRole = (role) => (["ADMIN", "SCM", "GL"].includes(role) ? "ADMIN" : role);
-const userOut = (u, token, extra = {}) => ({ token, name: u.nama, jabatan: u.jabatan || "", role: pageRole(u.role), mode: u.mode, nrp: u.nrp, ft: u.ft || "", boleh_terima: u.boleh_terima === true, ...extra });
+const userOut = (u, token, extra = {}) => ({ token, name: u.nama, jabatan: u.jabatan || "", role: pageRole(u.role), roleAsli: u.role, mode: u.mode, nrp: u.nrp, ft: u.ft || "", boleh_terima: u.boleh_terima === true, ...extra });
 
 // the REST layer answers in English for generic cases; the page is Indonesian
 const ID_MSG = { "too many failed attempts": "Terlalu banyak percobaan login yang gagal dari alamat ini. Coba lagi dalam beberapa menit.", "invalid credentials": "NRP atau password salah. Akun baru memakai password awal dari admin (bukan NRP).", "account temporarily locked": "Akun terkunci sementara karena terlalu banyak percobaan. Coba lagi 15 menit lagi.",
@@ -111,7 +111,7 @@ const H = {
 
   async apiFuelInit([t]) {
     const [me, i] = await Promise.all([api("GET", "/api/me", t), api("GET", "/api/fuel/init", t)]);
-    return { user: { name: me.nama, role: pageRole(me.role) },
+    return { user: { name: me.nama, role: pageRole(me.role), roleAsli: me.role },
       storages: i.storages.map((s) => ({ kode: s.kode, jenis: s.jenis, ket: s.ket || "", aktif: s.aktif, id: s.kode, urut: s.urut })),
       maintank: i.maintank, jalur: i.jalur, suppliers: SUPPLIERS, po: i.po.map((p) => [p.no_po, p.supplier || "", p.keterangan || ""]), lokasi: i.lokasi, today: makassarToday() };
   },
@@ -171,7 +171,7 @@ const H = {
   // presisi + dashboard
   async apiMonthData([t, month]) {
     const [me, d] = await Promise.all([api("GET", "/api/me", t), api("GET", `/api/presisi/month${qs({ month })}`, t)]);
-    return { ...d, user: { name: me.nama, role: pageRole(me.role), jabatan: me.jabatan || "" } };
+    return { ...d, user: { name: me.nama, role: pageRole(me.role), roleAsli: me.role, jabatan: me.jabatan || "" } };
   },
   async apiTtdQr([t, d]) { return api("POST", "/api/presisi/ttd-qr", t, d || {}); },
   async apiRekapanFt([t, ft, tanggal, shift]) { return api("GET", `/api/presisi/rekapan-ft${qs({ ft, tanggal, shift })}`, t); },

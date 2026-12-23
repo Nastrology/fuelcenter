@@ -14,7 +14,7 @@ import { fieldReceiver } from "./receiving.js";
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
 // Tabel/kolom baru belum ada di server (mis. transfers.qty): degrade kosong, jangan 500.
 // Input Fuel Truck (/ft) dan laporan lain membaca ledger yang sama.
-const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703" || e.code === "42501");
 const safeRows = async (pool, sql, params = []) => {
   try { return (await pool.query(sql, params)).rows; }
   catch (e) { if (missingRel(e)) { console.error("report degrade", e.message); return []; } throw e; }

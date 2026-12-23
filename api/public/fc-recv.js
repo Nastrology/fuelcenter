@@ -308,12 +308,20 @@ function FCsndDraw(I, si) {
   if (!mt.length) { box.innerHTML = '<div class="card"><div class="empty">Belum ada maintank aktif.</div></div>'; return; }
   var hit = function (m) { return (I.rows || []).filter(function (r) { return r.storage === m && r.tanggal === s.tanggal && Number(r.shift) === Number(s.shift); })[0]; };
   var dv = function (v) { return v == null || v === '' ? '' : String(v); };
-  var rows = mt.map(function (m, i) {
+  /* nilai awal tiap baris seperti yang tampil: pembanding "tidak diubah" saat Simpan semua.
+   * Qty lama ikut ditampilkan di kolom manual (backend tidak mengirim qty_sumber, jadi qty tera pun tampil di sini);
+   * baris yang tidak diubah tidak dikirim ulang, supaya qty manual lama tidak tertimpa hitungan tera. */
+  var awal = mt.map(function (m) {
     var h = hit(m);
+    return { h: h || null, sounding: dv(h && h.sounding), temp: dv(h && h.temp != null ? h.temp : (F.lastTemp || '')),
+      qty: dv(h && h.qty), keterangan: (h && h.keterangan) || '' };
+  });
+  var rows = mt.map(function (m, i) {
+    var h = awal[i].h;
     return '<div class="mt-card" data-mt="' + esc(m) + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>' + esc(m) + '</b>' +
       (h ? '<span class="bq ok" title="' + esc(h.updated_by_name || h.created_by_name || '') + '">Sudah diisi · ' + tgLit(h.qty) + '</span>' : '<span class="bq">Belum diisi</span>') + '</div>' +
-      '<div class="tf-g3 mt">' + fldH('snS' + i, 'Sounding (cm)', dv(h && h.sounding), { num: 1, ph: '0' }) + fldH('snT' + i, 'Temp (°C)', dv(h && h.temp != null ? h.temp : (F.lastTemp || '')), { num: 1, ph: '31' }) +
-      fldH('snQ' + i, 'Qty (L) manual', '', { num: 1, ph: 'otomatis dari tera' }) + '</div>' + fldH('snK' + i, 'Keterangan', h && h.keterangan || '', { ph: 'opsional' }) + '</div>';
+      '<div class="tf-g3 mt">' + fldH('snS' + i, 'Sounding (cm)', awal[i].sounding, { num: 1, ph: '0' }) + fldH('snT' + i, 'Temp (°C)', awal[i].temp, { num: 1, ph: '31' }) +
+      fldH('snQ' + i, 'Qty (L) manual', awal[i].qty, { num: 1, ph: 'otomatis dari tera' }) + '</div>' + fldH('snK' + i, 'Keterangan', awal[i].keterangan, { ph: 'opsional' }) + '</div>';
   }).join('');
   box.innerHTML = '<div class="card"><div class="field"><label for="snSl">Shift</label><select id="snSl">' + sl.map(function (x, i) {
       return '<option value="' + i + '"' + (i === si ? ' selected' : '') + '>' + esc(tgShortDate(x.tanggal) + ' · shift ' + x.shift + (i === 0 ? ' (sekarang)' : ' (sebelumnya)')) + '</option>'; }).join('') + '</select></div>' +
@@ -321,25 +329,44 @@ function FCsndDraw(I, si) {
     '<div class="snd-g">' + rows + '</div><div class="card" style="display:flex;justify-content:flex-end"><button type="button" class="btn" id="snSave">Simpan semua</button></div>';
   $('#snSl').onchange = function () { F.sndSlot = +this.value; FCsndDraw(I, F.sndSlot); };
   $('#snSave').onclick = function () {
-    var b = this, list = [];
+    var b = this, list = [], sama = function (a, v) { return num(a) === num(v); };
     mt.forEach(function (m, i) {
-      var sv = num($('#snS' + i).value);
-      if (sv === '') return;
-      list.push({ storage: m, tanggal: s.tanggal, shift: s.shift, sounding: sv, temp: num($('#snT' + i).value), qty: num($('#snQ' + i).value), keterangan: $('#snK' + i).value });
+      var elS = $('#snS' + i), elT = $('#snT' + i), elQ = $('#snQ' + i), elK = $('#snK' + i);
+      if (!elS || !elT || !elQ || !elK) return;
+      var a = awal[i], sv = num(elS.value);
+      if (sv === '') {
+        /* sounding baris lama dikosongkan = hapus. Backend: apiFuelDelete SOUNDING hanya untuk ADMIN/SCM/GL
+         * Mode General; penerima lapangan ditolak server dan kegagalannya tampil, data lama tetap ada. */
+        if (a.h && a.h.id) list.push({ storage: m, hapusId: a.h.id });
+        return;
+      }
+      var tv = num(elT.value), qv = num(elQ.value), kv = elK.value;
+      /* tidak diubah sama sekali: jangan kirim ulang (qty manual lama tidak tertimpa tera, updated_by tidak berubah) */
+      if (a.h && sama(a.sounding, sv) && sama(a.temp, tv) && sama(a.qty, qv) && String(a.keterangan).trim() === String(kv).trim()) return;
+      /* sounding/temp diubah tapi qty masih qty lama: kosongkan qty agar tera menghitung ulang (atau server minta
+       * qty manual bila tera tidak ada), bukan menyimpan qty basi sebagai manual */
+      if (a.h && qv !== '' && sama(a.qty, qv) && (!sama(a.sounding, sv) || !sama(a.temp, tv))) qv = '';
+      list.push({ storage: m, tanggal: s.tanggal, shift: s.shift, sounding: sv, temp: tv, qty: qv, keterangan: kv });
     });
-    if (!list.length) { toast('Isi sounding minimal satu maintank.', 3500); return; }
-    var t0 = list.filter(function (x) { return x.temp !== ''; })[0]; if (t0) F.lastTemp = t0.temp;
+    if (!list.length) {
+      toast(awal.some(function (a) { return a.h; }) ? 'Tidak ada perubahan, data lama tetap.' : 'Isi sounding minimal satu maintank.', 3500);
+      return;
+    }
+    var t0 = list.filter(function (x) { return x.temp !== '' && x.temp != null; })[0]; if (t0) F.lastTemp = t0.temp;
     b.disabled = true;
     var ok = [], bad = [];
     list.reduce(function (p, rec) {
       return p.then(function () {
+        if (rec.hapusId) return run('apiFuelDelete', S.token, 'SOUNDING', rec.hapusId)
+          .then(function () { ok.push(rec.storage + ' dihapus'); })
+          .catch(function (e) { bad.push(rec.storage + ' tidak terhapus: ' + e.message); });
         return run('apiClosingSave', S.token, rec).then(function (x) { ok.push(rec.storage + ' ' + n0(x.saved.qty) + ' L' + (x.qty_sumber === 'manual' ? ' (manual)' : '')); })
           .catch(function (e) { bad.push(rec.storage + ': ' + e.message); });
       });
     }, Promise.resolve()).then(function () {
       if (bad.length) toast((ok.length ? 'Tersimpan: ' + ok.join(', ') + '. ' : '') + 'Gagal: ' + bad.join(' · '), 9000);
       else toast('Tersimpan: ' + ok.join(', '), 6000);
-      if (S.page === 'fu-rcv-snd') FCpgRcvSnd();
+      if (S.page === 'fu-rcv-snd') FCpgRcvSnd(); else b.disabled = false;
     });
   };
 }
@@ -398,34 +425,54 @@ function FCrcvLaporan() {
     '</div></div>' +
     '<div id="lpPrev" style="margin-top:12px;text-align:center"></div>',
     '<button type="button" class="btn ghost" id="lpShare">Bagikan</button> <button type="button" class="btn acc" id="lpDl">Download PNG</button>');
-  runC('apiGlList', S.token).then(function (gl) {
-    var sel = $('#lpGL'); if (!sel) return;
-    sel.innerHTML = '<option value="">— pilih GL —</option>' + (gl || []).map(function (g) { return '<option value="' + esc(g.nama) + '">' + esc(g.nama) + (g.jabatan ? ' · ' + esc(g.jabatan) : '') + '</option>'; }).join('');
-    buat();
-  }).catch(function () { buat(); });
-  var blob = null, nama = '';
+  /* elemen modal ini ditangkap sekali: callback async memeriksa elemen yang sama masih terpasang,
+   * jadi modal yang sudah ditutup/diganti tidak disentuh dan hasil lama tidak menimpa pilihan baru */
+  var elTgl = $('#lpTgl'), elShift = $('#lpShift'), elGL = $('#lpGL'), elPrev = $('#lpPrev'), elDl = $('#lpDl'), elShare = $('#lpShare');
+  var blob = null, nama = '', seq = 0, prevUrl = '';
+  var hidup = function () { return !!(elPrev && document.contains(elPrev)); };
+  var sibuk = function (on) { if (elDl) elDl.disabled = on; if (elShare) elShare.disabled = on; };
+  sibuk(true);
   var buat = function () {
-    var tgl = $('#lpTgl').value, sh = $('#lpShift').value, gl = $('#lpGL') ? $('#lpGL').value : '';
-    $('#lpPrev').innerHTML = '<div class="empty">Membuat laporan…</div>';
+    if (!hidup() || !elTgl || !elShift) return;
+    var my = ++seq, tgl = elTgl.value, sh = elShift.value, gl = elGL ? elGL.value : '';
+    blob = null; nama = ''; sibuk(true);   // PNG pilihan sebelumnya tidak boleh terunduh selagi yang baru dibuat
+    elPrev.innerHTML = '<div class="empty">Membuat laporan…</div>';
     var kosong = function () { return []; };
     Promise.all([run('apiRecvRingkas', S.token, { from: tgl, to: tgl, shift: sh === 'all' ? '' : sh }),
       run('apiFuelList', S.token, 'PENERIMAAN', tgl, tgl).catch(kosong),
       run('apiFuelList', S.token, 'TRANSFER', tgl, tgl).catch(kosong),
       run('apiFuelList', S.token, 'NONPO', tgl, tgl).catch(kosong)]).then(function (x) {
+      if (my !== seq || !hidup()) return;
       var d = x[0], flowRows = [];
       (x[1] || []).concat(x[2] || [], x[3] || []).forEach(function (r) { if (sh === 'all' || Number(r.SHIFT) === Number(sh)) flowRows.push(r); });
       d._flow = flowRows; d._gl = gl; d._maker = (S.user && S.user.name) || '';
       var cv = FCrcvLaporanCanvas(d, tgl, sh);
-      nama = 'Laporan-Penerimaan-' + tgl + '-' + (sh === 'all' ? 'All-Shift' : 'Shift' + sh) + '.png';
+      var nm = 'Laporan-Penerimaan-' + tgl + '-' + (sh === 'all' ? 'All-Shift' : 'Shift' + sh) + '.png';
       cv.toBlob(function (b) {
-        blob = b;
-        $('#lpPrev').innerHTML = '<img alt="Laporan penerimaan" style="max-width:100%;border:1px solid #ddd;border-radius:10px" src="' + URL.createObjectURL(b) + '">';
+        if (my !== seq || !hidup()) return;
+        if (!b) { elPrev.innerHTML = '<div class="empty">Gambar laporan gagal dibuat.</div>'; return; }
+        blob = b; nama = nm;
+        if (prevUrl) URL.revokeObjectURL(prevUrl);
+        prevUrl = URL.createObjectURL(b);
+        elPrev.innerHTML = '<img alt="Laporan penerimaan" style="max-width:100%;border:1px solid #ddd;border-radius:10px" src="' + prevUrl + '">';
+        sibuk(false);
       }, 'image/png');
-    }).catch(fail);
+    }).catch(function (e) {
+      if (my !== seq || !hidup()) return;
+      elPrev.innerHTML = '<div class="empty">Laporan tidak bisa dibuat: ' + esc(e.message || e) + '</div>';
+      fail(e);
+    });
   };
-  $('#lpTgl').onchange = buat; $('#lpShift').onchange = buat; $('#lpGL').onchange = buat;
-  $('#lpDl').onclick = function () { if (!blob) return; var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; a.click(); };
-  $('#lpShare').onclick = function () {
+  runC('apiGlList', S.token).then(function (gl) {
+    if (!hidup() || !elGL) return;
+    var cur = elGL.value;
+    elGL.innerHTML = '<option value="">— pilih GL —</option>' + (gl || []).map(function (g) { return '<option value="' + esc(g.nama) + '">' + esc(g.nama) + (g.jabatan ? ' · ' + esc(g.jabatan) : '') + '</option>'; }).join('');
+    if (cur) elGL.value = cur;
+    buat();
+  }).catch(function () { buat(); });
+  if (elTgl) elTgl.onchange = buat; if (elShift) elShift.onchange = buat; if (elGL) elGL.onchange = buat;
+  if (elDl) elDl.onclick = function () { if (!blob) return; var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; a.click(); };
+  if (elShare) elShare.onclick = function () {
     if (!blob) return;
     var f = new File([blob], nama, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: nama }).catch(function () {});
@@ -537,24 +584,46 @@ function FCpgFlow() {
   };
   $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
 }
-/* upload foto flow (slot 1) + sample solar (slot 2) setelah penerimaan tersimpan */
-function FCrecvFotoUpload(rec) {
+/* upload foto flow (slot 1) + sample solar (slot 2) setelah penerimaan tersimpan.
+ * ID langsung dipakai bila pemanggil memberinya (argumen kedua: id / baris tersimpan / hasil apiFuelSave,
+ * atau rec.ID saat edit) supaya foto tidak salah tempel ke penerimaan lain yang NO_DOKUMEN-nya sama.
+ * Tanpa ID: fallback lama cari NO_DOKUMEN di tanggal itu, dipersempit NOPOL/shift/jalur/storage bila dobel. */
+function FCrecvFotoUpload(rec, saved) {
   var f1 = $('#pFotoFlow'), f2 = $('#pFotoSample');
   var files = [[1, f1 && f1.files[0]], [2, f2 && f2.files[0]]].filter(function (x) { return x[1]; });
   if (!files.length) return Promise.resolve();
-  return run('apiFuelList', S.token, 'PENERIMAAN', rec.TANGGAL, rec.TANGGAL).then(function (rows) {
-    var row = (rows || []).filter(function (r) { return String(r.NO_DOKUMEN || '') === String(rec.NO_DOKUMEN || ''); })[0];
-    if (!row) throw new Error('Penerimaan tidak ditemukan untuk upload foto');
+  rec = rec || {};
+  var idDari = function (v) {
+    if (v == null || v === '') return '';
+    if (Array.isArray(v)) return v.length ? idDari(v[0]) : '';
+    if (typeof v === 'object') return idDari(v.ID != null ? v.ID : (v.id != null ? v.id : v.rows));
+    var s = String(v);
+    return s.indexOf('ROW-') === 0 ? '' : s;
+  };
+  var unggah = function (id) {
     return Promise.all(files.map(function (x) {
       return new Promise(function (res, rej) {
         var rd = new FileReader();
         rd.onload = function () {
-          fetch('/api/fuel/PENERIMAAN/' + row.ID + '/foto/' + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
+          fetch('/api/fuel/PENERIMAAN/' + encodeURIComponent(id) + '/foto/' + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
             .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal diunggah'); res(); }).catch(rej);
         };
         rd.onerror = rej; rd.readAsDataURL(x[1]);
       });
     }));
+  };
+  var id = idDari(saved) || idDari(rec.ID) || idDari(rec.id);
+  if (id) return unggah(id);
+  return run('apiFuelList', S.token, 'PENERIMAAN', rec.TANGGAL, rec.TANGGAL).then(function (rows) {
+    var cocok = (rows || []).filter(function (r) { return String(r.NO_DOKUMEN || '') === String(rec.NO_DOKUMEN || ''); });
+    ['NOPOL', 'SHIFT', 'JALUR', 'STORAGE'].forEach(function (k) {
+      if (cocok.length > 1 && rec[k] != null && rec[k] !== '') {
+        var sempit = cocok.filter(function (r) { return String(r[k] == null ? '' : r[k]) === String(rec[k]); });
+        if (sempit.length) cocok = sempit;
+      }
+    });
+    if (!cocok.length || !cocok[0].ID) throw new Error('Penerimaan tidak ditemukan untuk upload foto');
+    return unggah(cocok[0].ID);
   });
 }
 

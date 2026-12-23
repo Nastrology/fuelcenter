@@ -21,6 +21,11 @@ export const refuseNonPo = (u) => (u.role === "FUELMAN" ? "Menu Non-PO hanya unt
   : !NONPO_STAFF.includes(u.role) ? "Akun ini hanya bisa melihat data (tidak bisa input/ubah/hapus)."
   : `Menu Non-PO hanya untuk Mode General (mode ${u.mode} tidak bisa).`);
 
+// Tabel/kolom Non-PO belum ada / izin ditolak (migrasi belum jalan): baca degrade
+// kosong, tulis balas 503 dengan migrasi yang harus dijalankan, bukan 500 generik.
+const tableNotReady = (e) => e && (e.code === "42P01" || e.code === "42703" || e.code === "42501");
+const nonpoNotReady = (res) => res.status(503).json({ error: "Tabel Non-PO belum ada dan server tidak bisa mengaksesnya. Minta Nanas jalankan migrasi db/018_non_po.sql lalu coba lagi." });
+
 const SENT = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "flow_akhir", "qty",
   "no_dokumen", "sumber", "unit_sumber", "alasan", "keterangan", "flow_prev", "rev_alasan", "rev_gl"];
 const NUMS = ["flow_awal", "flow_akhir", "qty", "flow_prev"];
@@ -55,6 +60,8 @@ const SELECT = `SELECT n.*, cu.nama AS created_by_name, uu.nama AS updated_by_na
 export async function saveNonPo(client, rec, user) {
   const o = cleanNonPo(rec || {});
   let old = null;
+  if (rec && rec.id !== undefined && rec.id !== null && String(rec.id).trim() !== "" && !uuidRe.test(String(rec.id).trim()))
+    throw new Bad("ID Non-PO tidak valid.");
   if (rec && rec.id && uuidRe.test(String(rec.id))) old = (await client.query("SELECT * FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [rec.id])).rows[0] || null;
   const full = { ...(old || {}), ...o };
   for (const k of ["tanggal", "jenis"]) if (full[k] === null || full[k] === undefined) throw new Bad(`Kolom ${k.toUpperCase()} wajib diisi.`);
@@ -125,8 +132,10 @@ export function nonpoRouter({ pool, auth, wrap }) {
     if (to) { p.push(to); w.push(`n.tanggal <= $${p.length}`); }
     if (jenis === "TRANSFER" || jenis === "PASOK") { p.push(jenis); w.push(`n.jenis = $${p.length}`); }
     if (q) { p.push(`%${String(q).trim()}%`); w.push(`(n.no_dokumen ILIKE $${p.length} OR n.alasan ILIKE $${p.length} OR n.unit_sumber ILIKE $${p.length} OR n.dari ILIKE $${p.length} OR n.ke ILIKE $${p.length})`); }
-    const { rows } = await pool.query(`${SELECT} WHERE ${w.join(" AND ")} ORDER BY n.tanggal DESC, n.shift DESC, n.created_at DESC LIMIT 5000`, p);
-    res.json({ table: "NONPO", rows });
+    try {
+      const { rows } = await pool.query(`${SELECT} WHERE ${w.join(" AND ")} ORDER BY n.tanggal DESC, n.shift DESC, n.created_at DESC LIMIT 5000`, p);
+      res.json({ table: "NONPO", rows });
+    } catch (e) { if (tableNotReady(e)) return res.json({ table: "NONPO", rows: [] }); throw e; }
   }));
 
   r.post("/NONPO", wrap(async (req, res) => {
@@ -144,6 +153,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
     } catch (e) {
       await client.query("ROLLBACK");
       if (e instanceof Bad) return res.status(400).json({ error: e.message });
+      if (tableNotReady(e)) return nonpoNotReady(res);
       if (e.code === "23503") return res.status(400).json({ error: "Referensi tidak ditemukan (storage/jalur/unit belum terdaftar)." });
       if (e.code === "23514") return res.status(400).json({ error: e.message });
       throw e;
@@ -152,11 +162,13 @@ export function nonpoRouter({ pool, auth, wrap }) {
 
   r.delete("/NONPO/:id", wrap(async (req, res) => {
     if (!canWriteNonPo(req.user)) return res.status(403).json({ error: refuseNonPo(req.user) });
-    if (!uuidRe.test(req.params.id)) return res.status(404).json({ error: "Data tidak ditemukan" });
-    const hit = (await pool.query("UPDATE non_po_movements SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING id, tanggal, jenis, dari, ke, qty", [req.params.id])).rows[0];
-    if (!hit) return res.status(404).json({ error: "Data tidak ditemukan (mungkin sudah dihapus)." });
-    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'HAPUS','non_po_movements',$2,$3)", [req.user.id, hit.id, hit]);
-    res.json({ ok: true });
+    if (!uuidRe.test(req.params.id)) return res.status(400).json({ error: "ID Non-PO tidak valid." });
+    try {
+      const hit = (await pool.query("UPDATE non_po_movements SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING id, tanggal, jenis, dari, ke, qty", [req.params.id])).rows[0];
+      if (!hit) return res.status(404).json({ error: "Data tidak ditemukan (mungkin sudah dihapus)." });
+      await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'HAPUS','non_po_movements',$2,$3)", [req.user.id, hit.id, hit]);
+      res.json({ ok: true });
+    } catch (e) { if (tableNotReady(e)) return nonpoNotReady(res); throw e; }
   }));
 
   // ---- foto opsional (slot 1-2, JPEG, pola ftphoto.js) ----
@@ -169,22 +181,26 @@ export function nonpoRouter({ pool, auth, wrap }) {
     if (buf.length < 100) return res.status(400).json({ error: "Foto rusak (terlalu kecil)." });
     if (buf.length > 6 * 1024 * 1024) return res.status(413).json({ error: "Foto terlalu besar (maks 6 MB)." });
     if (!(buf[0] === 0xff && buf[1] === 0xd8)) return res.status(400).json({ error: "Foto harus JPEG." });
-    const row = (await pool.query("SELECT tanggal::text AS t FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
-    if (!row) return res.status(404).json({ error: "Data Non-PO tidak ditemukan." });
-    const rel = path.join("nonpo", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-${slot}.jpg`);
-    await store.put(rel, buf, { contentType: "image/jpeg" });
-    await pool.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path",
-      [req.params.id, slot, rel]);
-    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'foto','non_po_movements',$2,$3)",
-      [req.user.id, req.params.id, { slot, path: rel, bytes: buf.length }]);
-    res.json({ ok: true, slot });
+    try {
+      const row = (await pool.query("SELECT tanggal::text AS t FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+      if (!row) return res.status(404).json({ error: "Data Non-PO tidak ditemukan." });
+      const rel = path.join("nonpo", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-${slot}.jpg`);
+      await store.put(rel, buf, { contentType: "image/jpeg" });
+      await pool.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path",
+        [req.params.id, slot, rel]);
+      await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'foto','non_po_movements',$2,$3)",
+        [req.user.id, req.params.id, { slot, path: rel, bytes: buf.length }]);
+      res.json({ ok: true, slot });
+    } catch (e) { if (tableNotReady(e)) return nonpoNotReady(res); throw e; }
   }));
 
   r.get("/NONPO/:id/foto/:slot", wrap(async (req, res, next) => {
     if (blockReceivingMode(req, res)) return;
     const slot = slotOf(req.params.slot);
     if (!slot || !uuidRe.test(req.params.id)) return res.status(400).json({ error: "Slot atau ID tidak valid." });
-    const row = (await pool.query("SELECT foto_path AS f FROM non_po_photos WHERE non_po_id=$1 AND slot=$2", [req.params.id, slot])).rows[0];
+    let row;
+    try { row = (await pool.query("SELECT foto_path AS f FROM non_po_photos WHERE non_po_id=$1 AND slot=$2", [req.params.id, slot])).rows[0]; }
+    catch (e) { if (tableNotReady(e)) return nonpoNotReady(res); throw e; }
     if (!row || !row.f) return res.status(404).json({ error: "Belum ada foto." });
     res.set("Cache-Control", "private, max-age=300").type("image/jpeg");
     store.send(res, row.f, () => res.status(404).json({ error: "File foto tidak ada." }), next);

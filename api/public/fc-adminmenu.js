@@ -159,34 +159,42 @@ function dbRowsHtml(r) {
   }).join('') : '<tr><td colspan="' + r.columns.length + '" class="empty">Tidak ada data</td></tr>') + '</tbody></table>';
 }
 function pgDb() {
-  if (!S.user || ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) < 0 || S.mode !== 'GENERAL') { $('#page').innerHTML = pageH('Database', '', '') + '<div class="empty">Hanya admin (Mode General).</div>'; return; }
+  var page = $('#page'); if (!page) return;
+  if (!S.user || ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) < 0 || S.mode !== 'GENERAL') { page.innerHTML = pageH('Database', '', '') + '<div class="empty">Hanya admin (Mode General).</div>'; return; }
   var st = F.db || (F.db = { t: '', q: '', sort: '', dir: 'desc', off: 0 }), H = { authorization: 'Bearer ' + S.token };
   var get = function (u) { return fetch(u, { headers: H }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); }); };
-  $('#page').innerHTML = pageH('Database', 'Semua tabel, hanya baca. Klik judul kolom untuk urutkan. Kolom password tidak ditampilkan.', '') +
+  page.innerHTML = pageH('Database', 'Semua tabel, hanya baca. Klik judul kolom untuk urutkan. Kolom password tidak ditampilkan.', '') +
     '<div class="card"><div class="tb-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="dbT" class="ft-sel"></select>' +
     '<input id="dbQ" class="q" placeholder="Cari di tabel ini…" value="' + esc(st.q) + '"><span class="sp"></span>' +
     '<button class="btn ghost sm" id="dbPrev">‹ Sebelumnya</button><span id="dbInfo" class="mu"></span><button class="btn ghost sm" id="dbNext">Berikutnya ›</button>' +
     '<button class="btn sm" id="dbCsv">Unduh CSV</button></div><div class="tbl-wrap" id="dbTbl" style="max-height:70vh"><div class="empty">Memuat…</div></div></div>';
-  var last = null, load = function () {
-    if (!st.t) return;
-    $('#dbTbl').innerHTML = '<div class="empty">Memuat…</div>';
+  /* elemen render ini ditangkap sekali: callback async hanya menyentuh DOM bila elemen yang sama masih
+   * terpasang (pengguna belum pindah halaman / halaman belum digambar ulang) */
+  var elT = $('#dbT'), elQ = $('#dbQ'), elTbl = $('#dbTbl'), elInfo = $('#dbInfo'), elPrev = $('#dbPrev'), elNext = $('#dbNext'), elCsv = $('#dbCsv');
+  var hidup = function () { return !!(elTbl && document.contains(elTbl)); };
+  var seq = 0, last = null, load = function () {
+    if (!st.t || !hidup()) return;
+    var my = ++seq;
+    elTbl.innerHTML = '<div class="empty">Memuat…</div>';
     get('/api/dbview/table/' + encodeURIComponent(st.t) + '?limit=100&offset=' + st.off + '&q=' + encodeURIComponent(st.q) + '&sort=' + encodeURIComponent(st.sort) + '&dir=' + st.dir).then(function (r) {
-      last = r; $('#dbTbl').innerHTML = dbRowsHtml(r);
-      $('#dbInfo').textContent = (r.total ? (r.offset + 1) + '–' + (r.offset + r.rows.length) : 0) + ' dari ' + r.total.toLocaleString('id-ID');
-      $('#dbPrev').disabled = r.offset <= 0; $('#dbNext').disabled = r.offset + r.rows.length >= r.total;
-      $('#dbTbl').querySelectorAll('th[data-s]').forEach(function (th) { th.onclick = function () { var c = th.dataset.s; st.dir = st.sort === c && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = c; st.off = 0; load(); }; });
-    }).catch(function (e) { $('#dbTbl').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      if (my !== seq || !hidup()) return;
+      last = r; elTbl.innerHTML = dbRowsHtml(r);
+      if (elInfo) elInfo.textContent = (r.total ? (r.offset + 1) + '–' + (r.offset + r.rows.length) : 0) + ' dari ' + r.total.toLocaleString('id-ID');
+      if (elPrev) elPrev.disabled = r.offset <= 0; if (elNext) elNext.disabled = r.offset + r.rows.length >= r.total;
+      elTbl.querySelectorAll('th[data-s]').forEach(function (th) { th.onclick = function () { var c = th.dataset.s; st.dir = st.sort === c && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = c; st.off = 0; load(); }; });
+    }).catch(function (e) { if (my === seq && hidup()) elTbl.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   };
   get('/api/dbview/tables').then(function (T) {
+    if (!hidup() || !elT) return;
     if (!st.t || !T.some(function (x) { return x.name === st.t; })) st.t = T[0] ? T[0].name : '';
-    $('#dbT').innerHTML = T.map(function (x) { return '<option value="' + esc(x.name) + '"' + (x.name === st.t ? ' selected' : '') + '>' + esc(x.name) + (x.rows !== null ? ' (' + x.rows.toLocaleString('id-ID') + ')' : '') + '</option>'; }).join('');
+    elT.innerHTML = T.map(function (x) { return '<option value="' + esc(x.name) + '"' + (x.name === st.t ? ' selected' : '') + '>' + esc(x.name) + (x.rows !== null ? ' (' + x.rows.toLocaleString('id-ID') + ')' : '') + '</option>'; }).join('');
     load();
-  }).catch(fail);
-  $('#dbT').onchange = function () { st.t = this.value; st.sort = ''; st.off = 0; st.q = ''; $('#dbQ').value = ''; load(); };
-  var tm = null; $('#dbQ').oninput = function () { clearTimeout(tm); var v = this.value; tm = setTimeout(function () { st.q = v; st.off = 0; load(); }, 350); };
-  $('#dbPrev').onclick = function () { st.off = Math.max(0, st.off - 100); load(); };
-  $('#dbNext').onclick = function () { st.off += 100; load(); };
-  $('#dbCsv').onclick = function () {
+  }).catch(function (e) { if (hidup()) fail(e); });
+  if (elT) elT.onchange = function () { st.t = this.value; st.sort = ''; st.off = 0; st.q = ''; if (elQ) elQ.value = ''; load(); };
+  var tm = null; if (elQ) elQ.oninput = function () { clearTimeout(tm); var v = this.value; tm = setTimeout(function () { if (!hidup()) return; st.q = v; st.off = 0; load(); }, 350); };
+  if (elPrev) elPrev.onclick = function () { st.off = Math.max(0, st.off - 100); load(); };
+  if (elNext) elNext.onclick = function () { st.off += 100; load(); };
+  if (elCsv) elCsv.onclick = function () {
     if (!st.t) return; loading(true, 'Menyiapkan CSV…');
     fetch('/api/dbview/table/' + encodeURIComponent(st.t) + '?format=csv&q=' + encodeURIComponent(st.q) + '&sort=' + encodeURIComponent(st.sort) + '&dir=' + st.dir, { headers: H })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })

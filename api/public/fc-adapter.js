@@ -7,6 +7,18 @@
       .catch(function () { return { ok: false, error: 'Tidak dapat terhubung ke server.' }; });
   }
   function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  /* RPC baca murni (GET di api/src/rpc.js + POST hitung-saja apiBaData/apiBaUnitsCheck/apiTransactionsExportUnits).
+   * Selain daftar ini dianggap tulis: cache baca 120 detik (runC di main.js) dibersihkan sesudahnya, jadi RPC tulis
+   * baru (apiGrSapSave, apiRekapan*, apiRkbSave, apiUserCreate, ...) tidak pernah meninggalkan data basi.
+   * RPC baca baru yang lupa didaftarkan di sini hanya kehilangan cache, tidak salah data. */
+  var FC_READ = {};
+  ('apiCheck apiTransferPrep apiFuelInit apiFuelList apiFuelTera apiGrSapList apiTrfSapList apiMonitoringPo apiMonitoringPoDetail ' +
+   'apiJalurLast apiGlList apiUnitList apiFuelDaily apiFuelClosing apiFuelStock apiFuelMonthly apiFuelFtRange apiFuelFlowRange ' +
+   'apiBelumTerdaftar apiSlaMeta apiSlaRange apiSlaUnit apiSlaUnitTx apiDailyMirror apiRecvDash apiTangkiDash apiRecvRingkas ' +
+   'apiRecvDraftList apiRecvSap apiClosingInfo apiMonthData apiRekapanFt apiRekapanForms apiTransactions apiTransactionsExport ' +
+   'apiTransactionsExportUnits apiMaster apiRecommend apiUploadConfig apiDashboard apiLaporanFuel apiSimulasi apiRkb apiRkbEmail ' +
+   'apiBast apiBastFeedback apiSettingGet apiSettingOverview apiUsersList apiSettingSyncGet apiBaUnits apiBaUnitsCheck apiBaData apiBaDocs')
+    .split(' ').forEach(function (f) { FC_READ[f] = 1; });
   var BOX = 'background:#fff;color:#0f172a;border-radius:14px;padding:22px;max-width:360px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3)';
   var OUT_BTN = '<button type="button" data-fc-out style="flex:1;padding:11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;cursor:pointer">Keluar</button>';
   function overlay() {
@@ -28,7 +40,7 @@
           if (m.indexOf('SESSION_EXPIRED') >= 0) { try { logout(true); } catch (e) {} throw new Error('Sesi habis, silakan login lagi.'); }
           throw new Error(m);
         }
-        try { if (typeof RC_WRITE !== 'undefined' && RC_WRITE.test(fn)) rcClear(); } catch (e) {}
+        try { if (!FC_READ[fn] && typeof rcClear === 'function') rcClear(); } catch (e) {}
         return j.result;
       });
     },

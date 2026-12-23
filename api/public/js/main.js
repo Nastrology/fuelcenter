@@ -2819,7 +2819,7 @@ function pgNonPo(){
     var q=(F.npQ||'').trim().toUpperCase(), j=F.npJ||'';
     var rows=(F.npRows||[]).filter(function(r){ if(j&&r.JENIS!==j) return false;
       return !q||[r.DARI,r.KE,r.NO_DOKUMEN,r.ALASAN,r.UNIT_SUMBER,r.SUMBER,r.JALUR,r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0; });
-    F.npView=rows; var totT=0,totP=0, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|'); dup[k]=(dup[k]||0)+1;});
+    F.npView=rows; var totT=0,totP=0,totL=0, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|'); dup[k]=(dup[k]||0)+1;});
     var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else if(r.JENIS==='LIMBAH') totL+=qq; else totP+=qq;
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
       return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':r.JENIS==='LIMBAH'?'warn':'info')+'">'+esc(r.JENIS==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':r.JENIS)+'</span></td>'+

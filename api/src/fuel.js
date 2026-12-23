@@ -234,21 +234,47 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
   return { saved, summary };
 }
 
-let grReady = null;
-function ensureGrSap(pool) {
-  if (!grReady) grReady = pool.query(`CREATE TABLE IF NOT EXISTS gr_sap (
-    md text NOT NULL, item text NOT NULL DEFAULT '1', tanggal date, no_po text, storage text,
-    qty numeric, amount numeric, movement text, material text, teks text,
-    PRIMARY KEY (md, item))`).catch((e) => { grReady = null; console.error("ensureGrSap", e.message); });
-  return grReady;
+// Tabel SAP dibuat idempoten penuh: CREATE + kolom satu-satu + kunci unik untuk
+// ON CONFLICT. Tabel lama yang skemanya kurang tidak lagi membuat insert 500;
+// DDL yang ditolak server dilaporkan sekali dengan pesan jelas, bukan per baris.
+const SAP_TABLES = {
+  gr_sap: ["md text", "item text", "tanggal date", "no_po text", "storage text", "qty numeric",
+    "amount numeric", "movement text", "material text", "teks text"],
+  trf_sap: ["md text", "item text", "tanggal date", "storage text", "qty numeric",
+    "movement text", "material text", "fm text", "shift text", "teks text"],
+};
+const sapReady = {};
+function ensureSapTable(pool, table) {
+  if (!sapReady[table]) sapReady[table] = (async () => {
+    const cols = SAP_TABLES[table];
+    await pool.query(`CREATE TABLE IF NOT EXISTS ${table} (${cols.join(", ")}, PRIMARY KEY (md, item))`);
+    for (const c of cols) await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${c}`);
+    await pool.query(`DELETE FROM ${table} a USING ${table} b WHERE a.md = b.md AND a.item = b.item AND a.ctid < b.ctid`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${table}_md_item_key ON ${table} (md, item)`);
+    return true;
+  })().catch((e) => { sapReady[table] = null; console.error("ensureSapTable", table, e.message); return false; });
+  return sapReady[table];
 }
-let trfReady = null;
-function ensureTrfSap(pool) {
-  if (!trfReady) trfReady = pool.query(`CREATE TABLE IF NOT EXISTS trf_sap (
-    md text NOT NULL, item text NOT NULL DEFAULT '1', tanggal date, storage text,
-    qty numeric, movement text, material text, fm text, shift text, teks text,
-    PRIMARY KEY (md, item))`).catch((e) => { trfReady = null; console.error("ensureTrfSap", e.message); });
-  return trfReady;
+const ensureGrSap = (pool) => ensureSapTable(pool, "gr_sap");
+const ensureTrfSap = (pool) => ensureSapTable(pool, "trf_sap");
+async function sapSave(pool, res, table, cols, rows) {
+  if (!(await ensureSapTable(pool, table))) {
+    return res.status(503).json({ error: `Tabel ${table} belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/${table === "gr_sap" ? "024_gr_sap" : "025_trf_sap"}.sql lalu coba lagi.` });
+  }
+  if (!rows.length) return res.json({ saved: 0 });
+  const vals = [], ph = rows.map((r, i) => `(${cols.map((_, j) => `$${i * cols.length + j + 1}`).join(",")})`);
+  rows.forEach((r) => vals.push(...r));
+  const upd = cols.filter((c) => c !== "md" && c !== "item").map((c) => `${c}=EXCLUDED.${c}`).join(",");
+  try {
+    await pool.query(`INSERT INTO ${table} (${cols.join(",")}) VALUES ${ph.join(",")}
+      ON CONFLICT (md,item) DO UPDATE SET ${upd}`, vals);
+  } catch (e) {
+    if (e.code === "42P01" || e.code === "42703" || e.code === "42501") {
+      return res.status(503).json({ error: `Tabel ${table} belum siap di server (${e.code}). Minta Nanas jalankan migrasi db/${table === "gr_sap" ? "024_gr_sap" : "025_trf_sap"}.sql lalu coba lagi.` });
+    }
+    throw e;
+  }
+  res.json({ saved: rows.length });
 }
 let poColsReady = null;
 function ensurePoCols(pool) {
@@ -342,23 +368,14 @@ export function fuelRouter({ pool, auth, wrap }) {
   }));
   r.post("/gr-sap", auth(), wrap(async (req, res) => {
     if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
-    await ensureGrSap(pool);
     const recs = Array.isArray(req.body) ? req.body : [req.body];
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
-    let saved = 0;
-    for (const x of recs) {
-      const md = String(x.md || "").trim(), item = String(x.item || "1").trim() || "1";
-      if (!md) continue;
-      await pool.query(`INSERT INTO gr_sap (md,item,tanggal,no_po,storage,qty,amount,movement,material,teks)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-        ON CONFLICT (md,item) DO UPDATE SET tanggal=EXCLUDED.tanggal,no_po=EXCLUDED.no_po,storage=EXCLUDED.storage,
-        qty=EXCLUDED.qty,amount=EXCLUDED.amount,movement=EXCLUDED.movement,material=EXCLUDED.material,teks=EXCLUDED.teks`,
-        [md, item, isDate(x.tanggal) ? x.tanggal : null, String(x.no_po || "").trim() || null,
-         String(x.storage || "").trim() || null, toNum(x.qty), toNum(x.amount),
-         String(x.movement || "").trim() || null, String(x.material || "").trim() || null, String(x.teks || "").trim() || null]);
-      saved++;
-    }
-    res.json({ saved });
+    const rows = recs.filter((x) => String(x.md || "").trim()).map((x) => [
+      String(x.md).trim(), String(x.item || "1").trim() || "1", isDate(x.tanggal) ? x.tanggal : null,
+      String(x.no_po || "").trim() || null, String(x.storage || "").trim() || null,
+      toNum(x.qty), toNum(x.amount), String(x.movement || "").trim() || null,
+      String(x.material || "").trim() || null, String(x.teks || "").trim() || null]);
+    await sapSave(pool, res, "gr_sap", ["md", "item", "tanggal", "no_po", "storage", "qty", "amount", "movement", "material", "teks"], rows);
   }));
   r.get("/gr-sap", auth(), wrap(async (req, res) => {
     await ensureGrSap(pool);
@@ -374,23 +391,14 @@ export function fuelRouter({ pool, auth, wrap }) {
   }));
   r.post("/trf-sap", auth(), wrap(async (req, res) => {
     if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
-    await ensureTrfSap(pool);
     const recs = Array.isArray(req.body) ? req.body : [req.body];
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
-    let saved = 0;
-    for (const x of recs) {
-      const md = String(x.md || "").trim(), item = String(x.item || "1").trim() || "1";
-      if (!md) continue;
-      await pool.query(`INSERT INTO trf_sap (md,item,tanggal,storage,qty,movement,material,fm,shift,teks)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-        ON CONFLICT (md,item) DO UPDATE SET tanggal=EXCLUDED.tanggal,storage=EXCLUDED.storage,
-        qty=EXCLUDED.qty,movement=EXCLUDED.movement,material=EXCLUDED.material,fm=EXCLUDED.fm,shift=EXCLUDED.shift,teks=EXCLUDED.teks`,
-        [md, item, isDate(x.tanggal) ? x.tanggal : null, String(x.storage || "").trim() || null,
-         toNum(x.qty), String(x.movement || "").trim() || null, String(x.material || "").trim() || null,
-         String(x.fm || "").trim() || null, String(x.shift || "").trim() || null, String(x.teks || "").trim() || null]);
-      saved++;
-    }
-    res.json({ saved });
+    const rows = recs.filter((x) => String(x.md || "").trim()).map((x) => [
+      String(x.md).trim(), String(x.item || "1").trim() || "1", isDate(x.tanggal) ? x.tanggal : null,
+      String(x.storage || "").trim() || null, toNum(x.qty), String(x.movement || "").trim() || null,
+      String(x.material || "").trim() || null, String(x.fm || "").trim() || null,
+      String(x.shift || "").trim() || null, String(x.teks || "").trim() || null]);
+    await sapSave(pool, res, "trf_sap", ["md", "item", "tanggal", "storage", "qty", "movement", "material", "fm", "shift", "teks"], rows);
   }));
   r.get("/trf-sap", auth(), wrap(async (req, res) => {
     await ensureTrfSap(pool);

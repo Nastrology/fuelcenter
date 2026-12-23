@@ -678,7 +678,7 @@ function bindFuelUpload(){
             .map(function(a){ return {md:String(a[6]).trim().replace(/\.0$/,''),item:String(a[7]==null?'1':a[7]).trim()||'1',
               TANGGAL:fuDateKey(a[8]),storage:String(a[3]==null?'':a[3]).trim(),qty:a[9],
               movement:String(a[4]==null?'':a[4]).trim(),material:String(a[1]==null?'':a[1]).trim(),
-              fm:String(a[22]==null?'':a[22]).trim(),shift:String(a[23]==null?'':a[23]).trim(),
+              fm:/^FM-/i.test(String(a[22]==null?'':a[22]).trim())?String(a[22]).trim():'',shift:/^SHIFT-/i.test(String(a[22]==null?'':a[22]).trim())?String(a[22]).trim():'',
               teks:String(a[12]==null?'':a[12]).trim()}; })
             .map(function(r){ r.tanggal=r.TANGGAL; return r; }); }
         if(d.id==='MPO'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});

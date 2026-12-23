@@ -316,8 +316,99 @@ export function presisiRouter({ pool, auth, wrap }) {
         ? Math.round(stockAwal + penerimaan - pengeluaran - stockAkhir) : null,
       lokasi: (lok && lok.lokasi) || (ss6.find((r) => r.lokasi) || {}).lokasi || "",
       fuelman: (ss6.find((r) => r.fuelman) || {}).fuelman || "",
+      fuelmen: [...new Set(ss6.map((r) => String(r.fuelman || "").trim()).filter(Boolean))],
       rows: ss6.map((r) => ({ unit: r.unit, hm: r.hm, liter: r.v, jam: r.jam || "" })),
     });
+  }));
+
+
+  /* ---------- Form Rekapan: nomor + alur approve ----------
+     Fuelman buat & pilih GL -> MENUNGGU CHECK -> Admin Fuel DONE CHECK -> GL APPROVE -> print.
+     Nomor 0001/FORM/FUEL/PPA/<romawi>/<tahun> jalan terus urutan tanggal+shift+FT sejak 1 Des 2026 shift 1, satu FT+tanggal+shift satu form. */
+  const REK_ROM = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
+  const rekNo = (f) => `${String(f.no).padStart(4, "0")}/FORM/FUEL/PPA/${REK_ROM[+String(f.tanggal).slice(5, 7) - 1]}/${String(f.tanggal).slice(0, 4)}`;
+  const rekEnsure = () => pool.query(`CREATE TABLE IF NOT EXISTS rekapan_forms (
+    id text PRIMARY KEY, no int NOT NULL, ft text NOT NULL, tanggal date NOT NULL, shift int NOT NULL,
+    gl text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'MENUNGGU CHECK',
+    created_by text, created_at timestamptz DEFAULT now(),
+    checked_by text, checked_at timestamptz, approved_by text, approved_at timestamptz,
+    hist jsonb NOT NULL DEFAULT '[]'::jsonb, UNIQUE (ft, tanggal, shift))`);
+  const rekOut = (f) => f && ({ ...f, tanggal: String(f.tanggal).slice(0, 10), nomor: rekNo(f),
+    print_count: (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length });
+  const rekHist = (f, aksi, oleh) => [...(f.hist || []), { t: new Date().toISOString(), aksi, oleh }];
+  const rekGet = async (id) => (await pool.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
+
+  r.post("/rekapan-form", auth(), wrap(async (req, res) => {
+    const ft = String(req.body.ft || "").trim().toUpperCase(), tanggal = String(req.body.tanggal || "");
+    const shift = Number(req.body.shift) === 2 ? 2 : 1, gl = String(req.body.gl || "").trim();
+    if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
+    if (!gl) return bad(res, "Pilih GL dulu.");
+    await rekEnsure();
+    const id = `${ft}|${tanggal}|${shift}`;
+    let f = await rekGet(id);
+    if (!f) {
+      // Nomor jalan terus, urutan tetap tanggal+shift+FT mulai 1 Des 2026 shift 1:
+      // tiap FT/shift nomor sendiri, form lama yang dibuat belakangan tetap nomor urutannya.
+      const fts = (await pool.query("SELECT kode FROM storages WHERE jenis='FT' AND aktif ORDER BY urut NULLS LAST, kode")).rows.map((r) => String(r.kode).toUpperCase());
+      const idx = Math.max(0, fts.indexOf(ft)), total = Math.max(fts.length, idx + 1);
+      const days = Math.round((Date.parse(tanggal) - Date.parse("2026-12-01")) / 864e5);
+      const no = Math.max(1, ((days * 2) + (shift - 1)) * total + idx + 1);
+      f = (await pool.query(
+        `INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,hist) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)
+         ON CONFLICT (id) DO NOTHING RETURNING *`,
+        [id, no, ft, tanggal, shift, gl, req.user.nama,
+         JSON.stringify([{ t: new Date().toISOString(), aksi: "Form dibuat & dikirim ke GL " + gl, oleh: req.user.nama }])])).rows[0] || await rekGet(id);
+    } else if (f.status === "MENUNGGU CHECK" && f.gl !== gl) {
+      f = (await pool.query("UPDATE rekapan_forms SET gl=$2, hist=$3::jsonb WHERE id=$1 RETURNING *",
+        [id, gl, JSON.stringify(rekHist(f, "GL diganti ke " + gl, req.user.nama))])).rows[0];
+    }
+    res.json(rekOut(f));
+  }));
+
+  r.get("/rekapan-forms", auth(), wrap(async (req, res) => {
+    await rekEnsure();
+    const rows = (await pool.query("SELECT * FROM rekapan_forms ORDER BY tanggal DESC, shift, ft")).rows;
+    const me = String(req.user.nama || "").trim().toUpperCase();
+    const vis = ["ADMIN", "SCM"].includes(req.user.role) ? rows
+      : req.user.role === "GL" ? rows.filter((f) => String(f.gl).trim().toUpperCase() === me)
+      : rows.filter((f) => String(f.created_by || "").trim().toUpperCase() === me);
+    res.json(vis.map(rekOut));
+  }));
+
+  r.post("/rekapan-form/:id/check", auth("ADMIN", "SCM"), wrap(async (req, res) => {
+    await rekEnsure();
+    const f = await rekGet(req.params.id);
+    if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (f.status !== "MENUNGGU CHECK") return bad(res, "Form sudah " + f.status + ".");
+    const out = (await pool.query(
+      "UPDATE rekapan_forms SET status='DONE CHECK', checked_by=$2, checked_at=now(), hist=$3::jsonb WHERE id=$1 RETURNING *",
+      [f.id, req.user.nama, JSON.stringify(rekHist(f, "DONE CHECK Admin Fuel", req.user.nama))])).rows[0];
+    res.json(rekOut(out));
+  }));
+
+  r.post("/rekapan-form/:id/approve", auth("GL"), wrap(async (req, res) => {
+    await rekEnsure();
+    const f = await rekGet(req.params.id);
+    if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (String(f.gl).trim().toUpperCase() !== String(req.user.nama).trim().toUpperCase())
+      return bad(res, "Form ini ditujukan ke GL " + f.gl + ".", 403);
+    if (f.status === "MENUNGGU CHECK") return bad(res, "Menunggu DONE CHECK Admin Fuel dulu.");
+    if (f.status !== "DONE CHECK") return bad(res, "Form sudah " + f.status + ".");
+    const out = (await pool.query(
+      "UPDATE rekapan_forms SET status='APPROVE', approved_by=$2, approved_at=now(), hist=$3::jsonb WHERE id=$1 RETURNING *",
+      [f.id, req.user.nama, JSON.stringify(rekHist(f, "APPROVE GL", req.user.nama))])).rows[0];
+    res.json(rekOut(out));
+  }));
+
+  r.post("/rekapan-form/:id/print", auth(), wrap(async (req, res) => {
+    await rekEnsure();
+    const f = await rekGet(req.params.id);
+    if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (f.status !== "APPROVE") return bad(res, "Print terkunci sampai GL approve.", 403);
+    const n = (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length + 1;
+    const out = (await pool.query("UPDATE rekapan_forms SET hist=$2::jsonb WHERE id=$1 RETURNING *",
+      [f.id, JSON.stringify(rekHist(f, "Print ke-" + n, req.user.nama))])).rows[0];
+    res.json({ ...rekOut(out), print_no: n });
   }));
 
   r.get("/transactions", auth(), wrap(async (req, res) => {

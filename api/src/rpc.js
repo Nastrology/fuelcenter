@@ -173,6 +173,11 @@ const H = {
     return { ...d, user: { name: me.nama, role: pageRole(me.role), jabatan: me.jabatan || "" } };
   },
   async apiRekapanFt([t, ft, tanggal, shift]) { return api("GET", `/api/presisi/rekapan-ft${qs({ ft, tanggal, shift })}`, t); },
+  async apiRekapanFormCreate([t, d]) { return api("POST", "/api/presisi/rekapan-form", t, d || {}); },
+  async apiRekapanForms([t]) { return api("GET", "/api/presisi/rekapan-forms", t); },
+  async apiRekapanCheck([t, id]) { return api("POST", `/api/presisi/rekapan-form/${encodeURIComponent(id)}/check`, t, {}); },
+  async apiRekapanApprove([t, id]) { return api("POST", `/api/presisi/rekapan-form/${encodeURIComponent(id)}/approve`, t, {}); },
+  async apiRekapanPrint([t, id]) { return api("POST", `/api/presisi/rekapan-form/${encodeURIComponent(id)}/print`, t, {}); },
   async apiTransactions([t, std, day]) { return api("GET", `/api/presisi/transactions${qs({ std, day })}`, t); },
   async apiTransactionsExport([t, std, from, to]) { return api("GET", `/api/presisi/transactions/export${qs({ std, from, to })}`, t); },
   async apiTransactionsExportUnits([t, from, to, units]) { return api("POST", "/api/presisi/transactions/export-units", t, { from, to, units }); },

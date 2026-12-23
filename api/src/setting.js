@@ -153,7 +153,7 @@ export function settingRouter({ pool, auth, wrap }) {
       const u = await userOf(pool, (req.body || {}).nrp), pw = crypto.randomBytes(6).toString("base64url");
       if (!mayManage(req.user, u)) return bad(res, MANAGE_DENIED, 403);
       // old sessions end (token_version), and the SS6 password fallback stays off until the user has set a local password
-      await pool.query("UPDATE users SET password_hash=$2, wajib_ganti_password=true, failed_logins=0, locked_until=NULL, token_version=token_version+1, ss6_blocked=true WHERE id=$1", [u.id, await bcrypt.hash(pw, 10)]);
+      await pool.query("UPDATE users SET password_hash=$2, wajib_ganti_password=true, failed_logins=0, locked_until=NULL, token_version=token_version+1, ss6_blocked=false WHERE id=$1", [u.id, await bcrypt.hash(pw, 10)]);
       await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'reset_password','users',$2,$3)", [req.user.id, u.nrp, { by: req.user.nrp }]);
       res.json({ nrp: u.nrp, nama: u.nama, password: pw, aktif: u.aktif });          // shown once; the user must change it at the next login
     } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }

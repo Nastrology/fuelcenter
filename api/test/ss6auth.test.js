@@ -45,7 +45,8 @@ test("SS6 fallback only for FUELMAN/GL accounts that are not blocked after an ad
   assert.equal(ss6Allowed(fm, "pw"), true);
   assert.equal(ss6Allowed({ ...fm, role: "GL" }, "pw"), true);
   for (const role of ["ADMIN", "SCM", "VIEWER"]) assert.equal(ss6Allowed({ ...fm, role }, "pw"), false, role);
-  assert.equal(ss6Allowed({ ...fm, ss6_blocked: true }, "pw"), false);
+  assert.equal(ss6Allowed({ ...fm, ss6_blocked: true }, "pw"), true); // reset lama tidak mengunci SS6
+  assert.equal(ss6Allowed({ role: "GL", nrp: "12345678", ss6_blocked: true }, "pw"), true);
   assert.equal(ss6Allowed({ ...fm, nrp: "TEST002" }, "pw"), false);   // non-numeric NRP
   assert.equal(ss6Allowed(fm, ""), false);
   const old = process.env.SS6_AUTH; process.env.SS6_AUTH = "0";

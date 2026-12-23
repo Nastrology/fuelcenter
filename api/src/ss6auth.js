@@ -20,9 +20,11 @@ export async function ss6Login(nrp, password, { url = SS6_URL(), ft = process.en
   return null;   // 404/5xx/odd: treat as unavailable
 }
 
-/** May this account fall back to SS6? Owner decision: FUELMAN accounts only (ADMIN/SCM/GL/VIEWER never), and not while
- *  ss6_blocked is set (after an admin password reset, until the user has set a local password). */
-export const ss6Allowed = (u, password) => !!u && u.role === "FUELMAN" && !u.ss6_blocked && ss6Enabled() && /^\d{5,12}$/.test(String(u.nrp)) && typeof password === "string" && password.length > 0;
+/** May this account fall back to SS6? FUELMAN and GL accounts (both log in to the SS6 field app;
+ *  ADMIN/SCM/VIEWER never), and not while ss6_blocked is set (after an admin password reset,
+ *  until the user has set a local password). GL was excluded before 2026-12-23, which made every
+ *  GL login with the SS6 password fail as "NRP atau password salah" while FUELMAN logins worked. */
+export const ss6Allowed = (u, password) => !!u && (u.role === "FUELMAN" || u.role === "GL") && !u.ss6_blocked && ss6Enabled() && /^\d{5,12}$/.test(String(u.nrp)) && typeof password === "string" && password.length > 0;
 
 /** Site -> SS6 API base URL, taken from the field-app bundle (app.js, list `fe`; verified fase 0).
  *  Only BIB is https; the other 11 use plain http. Fase 1 supports BIB only (Q7 decision) — other

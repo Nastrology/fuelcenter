@@ -40,10 +40,11 @@ test("server error -> null (unavailable, not a refusal)", async () => { assert.e
 test("timeout -> null", async () => { assert.equal(await ss6Login("33333333", "x", { url, timeoutMs: 100 }), null); });
 test("unreachable -> null", async () => { assert.equal(await ss6Login("1", "x", { url: "http://127.0.0.1:1", timeoutMs: 500 }), null); });
 
-test("SS6 fallback only for FUELMAN accounts that are not blocked after an admin reset", () => {
+test("SS6 fallback only for FUELMAN/GL accounts that are not blocked after an admin reset", () => {
   const fm = { role: "FUELMAN", nrp: "12345678", ss6_blocked: false };
   assert.equal(ss6Allowed(fm, "pw"), true);
-  for (const role of ["ADMIN", "SCM", "GL", "VIEWER"]) assert.equal(ss6Allowed({ ...fm, role }, "pw"), false, role);
+  assert.equal(ss6Allowed({ ...fm, role: "GL" }, "pw"), true);
+  for (const role of ["ADMIN", "SCM", "VIEWER"]) assert.equal(ss6Allowed({ ...fm, role }, "pw"), false, role);
   assert.equal(ss6Allowed({ ...fm, ss6_blocked: true }, "pw"), false);
   assert.equal(ss6Allowed({ ...fm, nrp: "TEST002" }, "pw"), false);   // non-numeric NRP
   assert.equal(ss6Allowed(fm, ""), false);

@@ -2,7 +2,12 @@
 /* ================== STATE & HELPERS ================== */
 var S = { token:null, user:null, data:null, page:'dash', master:null, dirty:0, saved:{} };
 var nf = new Intl.NumberFormat('id-ID');
-var $ = function(s,el){return (el||document).querySelector(s);};
+/* Elemen bisa sudah hilang saat draw async selesai (pindah halaman/modal ditutup):
+   kembalikan elemen lepas kosong agar .innerHTML/.value/.classList tidak crash. */
+var $ = function(s,el){ var e=(el||document).querySelector(s); if(e) return e;
+  e=document.createElement('div'); e.value=''; e.checked=false; e.src=''; e.files=[];
+  try{ Object.defineProperty(e,'outerHTML',{get:function(){return '';}}); }catch(x){}
+  return e; };
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function n0(v){return nf.format(Math.round(v||0));}
 function dev(v){ v=Math.round(v||0); return v===0?'<span class="num">-</span>':'<span class="num '+(v<0?'neg':'pos')+'">'+nf.format(v)+'</span>'; }
@@ -93,7 +98,7 @@ function enterApp(){
   $('#userInfo').innerHTML='<b>'+esc(S.user.name)+'</b><small>'+esc(S.user.jabatan||'')+(S.user.jabatan?' · ':'')+esc(S.user.role)+' · '+esc(S.user.mode||'GENERAL')+'</small>';
   $('#userInfo').style.cursor='pointer'; $('#userInfo').title='Klik untuk mode gelap/terang'; $('#userInfo').onclick=function(){ if(window.FCtheme) FCtheme.set(FCtheme.get()==='dark'?'light':'dark'); };
   $('#userAv').textContent=String(S.user.name||'?').trim().split(/\s+/).map(function(w){return w[0];}).slice(0,2).join('').toUpperCase();
-  var lg=$('#lgLogo'); if(lg) $('#sbLogo').src=lg.src;
+  var lg=$('#lgLogo'); if(lg&&lg.src) $('#sbLogo').src=lg.src;
   roleHide();
   document.body.classList.toggle('ro-nodel',S.user.role!=='ADMIN'); document.body.classList.toggle('ro-viewer',S.user.role==='VIEWER');
   applyMode(); FCftHeader();

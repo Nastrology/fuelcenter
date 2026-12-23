@@ -52,7 +52,7 @@ export function clean(name, rec) {
     else if (ty === "bool") o[c] = v === undefined || v === null || v === "" ? true : !["TIDAK", "FALSE", "0", "NO"].includes(String(v).toUpperCase());
     else { let s = v === null || v === undefined ? "" : String(v).replace(/\s+/g, " ").trim(); if (ty === "code") s = s.toUpperCase(); o[c] = s || null; }
   }
-  for (const k of t.req) if (o[k] === null || o[k] === undefined) throw new Bad(`Kolom ${k.replace(/_/g, " ").toUpperCase()} wajib diisi.`);
+  for (const k of t.req) if (o[k] === null || o[k] === undefined) { if (name === "PO" && k === "supplier" && String(o.deletion || "").toUpperCase() === "L") continue; throw new Bad(`Kolom ${k.replace(/_/g, " ").toUpperCase()} wajib diisi.`); }
   if (name === "STORAGE" && !STORAGE_CODE_RE.test(o.kode)) throw new Bad(`Kode storage "${o.kode}" tidak valid: 2–12 karakter (huruf besar, angka, minus), contoh: FS16 atau 2505.`);
   if ("shift" in o && o.shift !== null && o.shift !== 1 && o.shift !== 2) throw new Bad("Shift harus 1 atau 2.");
   if ("pengisian" in o && o.pengisian !== null && o.pengisian !== 1 && o.pengisian !== 2) throw new Bad("Pengisian harus 1 atau 2.");
@@ -190,6 +190,7 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       if (tftTable && old && (old.ft !== user.ft || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${user.ft} hari ini atau kemarin.`);
       // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
       if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
+      if (name === "PO" && old && !o.supplier) o.supplier = old.supplier;
       // Flow lengkap (termasuk hasil merge baris lama) menentukan qty: qty kiriman/
       // qty lama yang stale tidak boleh menang atas selisih flow.
       if (name === "TRANSFER" && o.flow_awal !== null && o.flow_awal !== undefined &&

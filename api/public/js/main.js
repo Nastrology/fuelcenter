@@ -638,7 +638,7 @@ var UPF=[
     return {saved:(res.baru||0)+(res.diperbarui||0), errors:errors, warnings:warnings}; }); }},
  {id:'MPO',ic:'PO',t:'MASTER PO',d:'PO \u2192 supplier + Text Solar (B50/B0)',table:'PO',cols:['No. PO','Supplier','Text Solar'],
   note:['Wajib: No. PO, Supplier','Supplier boleh nama lengkap dari SAP, contoh: 1000000104 PERTAMINA PATRA NIAGA','Supplier dibaca jadi kode: PERTAMINA PATRA NIAGA = PPN, SINARALAM DUTAPERDANA II = SADP, PETRO PERKASA INDONESIA = PPI','Text Solar contoh: SOLAR B50 (PPN) atau SOLAR B0 (PPN)','No. PO yang sudah ada di-update, bukan dobel','Text Solar kosong = Text Solar lama dipertahankan'],
-  build:function(R){ return [{t:'PO',rows:R.map(function(r){   // baris DELETION 'L' ikut dikirim supaya server menandai PO terhapus var o={NO_PO:String(r.NO_PO==null?'':r.NO_PO).trim().replace(/\.0$/,''),SUPPLIER:poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)};
+  build:function(R){ return [{t:'PO',rows:R.map(function(r){ var o={NO_PO:String(r.NO_PO==null?'':r.NO_PO).trim().replace(/\.0$/,''),SUPPLIER:poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)};
       var ts=String(r.TEXT_SOLAR==null?'':r.TEXT_SOLAR).trim(); if(ts) o.KETERANGAN=ts;
       if(r.TANGGAL_PO) o.TANGGAL_PO=r.TANGGAL_PO; if(r.MATERIAL) o.MATERIAL=r.MATERIAL;
       if(r.QTY_PO!==''&&r.QTY_PO!=null) o.QTY_PO=r.QTY_PO; if(r.SISA_PO!==''&&r.SISA_PO!=null) o.SISA_PO=r.SISA_PO;
@@ -729,10 +729,15 @@ function bindFuelUpload(){
             .map(function(r){ r.tanggal=r.TANGGAL; return r; });
           if(!R.length) R=sapTplRows(A,'TRS'); }   // file template sendiri (berheader) tetap terbaca
         if(d.id==='MPO'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
-          var sap=A.filter(function(a){ return /^\d{6,}$/.test(String(a[2]==null?'':a[2]).trim().replace(/\.0$/,''))&&upIsNum(a[10]); });
-          if(sap.length) R=sap.map(function(a){ return {NO_PO:String(a[2]).trim().replace(/\.0$/,''),DELETION:String(a[4]==null?'':a[4]).trim(),
-            TANGGAL_PO:fuDateKey(a[6]),SUPPLIER:String(a[7]==null?'':a[7]).trim(),MATERIAL:String(a[9]==null?'':a[9]).trim(),
-            TEXT_SOLAR:String(a[9]==null?'':a[9]).trim(),QTY_PO:a[10],SISA_PO:a[14]}; }); }
+          var ix={po:2,del:4,tgl:6,vendor:7,mat:8,short:9,qty:10,sisa:14};
+          for(var hi=0;hi<Math.min(A.length,20);hi++){ var hm={}; (A[hi]||[]).forEach(function(c,j){ var k=fuNormKey(c==null?'':c); if(k&&hm[k]==null) hm[k]=j; });
+            if(hm.PURCHASING_DOCUMENT!=null&&hm.ORDER_QUANTITY!=null){ ix={po:hm.PURCHASING_DOCUMENT,del:hm.DELETION_INDICATOR,tgl:hm.DOCUMENT_DATE,
+              vendor:hm.VENDOR_SUPPLYING_PLANT,mat:hm.MATERIAL,short:hm.SHORT_TEXT,qty:hm.ORDER_QUANTITY,sisa:hm.STILL_TO_BE_DELIVERED_QTY}; break; } }
+          var sap=A.filter(function(a){ return /^\d{6,}$/.test(String(a[ix.po]==null?'':a[ix.po]).trim().replace(/\.0$/,''))&&upIsNum(a[ix.qty]); });
+          if(sap.length) R=sap.map(function(a){ var short=String(a[ix.short]==null?'':a[ix.short]).trim();
+            return {NO_PO:String(a[ix.po]).trim().replace(/\.0$/,''),DELETION:String(ix.del==null||a[ix.del]==null?'':a[ix.del]).trim(),
+            TANGGAL_PO:fuDateKey(a[ix.tgl]),SUPPLIER:String(a[ix.vendor]==null?'':a[ix.vendor]).trim(),
+            MATERIAL:short||String(a[ix.mat]==null?'':a[ix.mat]).trim(),TEXT_SOLAR:short,QTY_PO:a[ix.qty],SISA_PO:a[ix.sisa]}; }); }
         if(!R) R=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:'',raw:true}).map(function(r){ var o={}; Object.keys(r).forEach(function(k){ var nk=fuNormKey(k); if(nk&&!/^__EMPTY/.test(nk)) o[nk]=typeof r[k]==='string'?r[k].trim():r[k]; });
             if('TANGGAL' in o) o.TANGGAL=fuDateKey(o.TANGGAL); ['JAM_START','JAM_STOP'].forEach(function(k){ if(k in o) o[k]=fuJam(o[k]); }); return o; })
           .filter(function(r){ return Object.keys(r).some(function(k){return r[k]!=='';}); });

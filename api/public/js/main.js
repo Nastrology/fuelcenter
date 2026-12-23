@@ -947,6 +947,7 @@ function pgTrack(){
   if(S.page==='tp-1') return pgPP();
   if(S.page==='tp-4') return pgPFM();
   if(S.page==='tp-bast') return pgBast();
+  if(S.page==='tp-rekapan') return pgRekapan();
   if(BAU_PAGES.indexOf(bauKey())>=0) return pgBaUnit();
   var b=document.querySelector('#tabs button[data-p="'+S.page+'"]'), el=$('#page'); el.onclick=null;
   var t=b?b.textContent.trim():'', sec=b?b.dataset.s:'';
@@ -1887,7 +1888,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rekapan':pgRekapan,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -2469,13 +2470,13 @@ function rekapanDetail(f){
     (canCheck?'<button class="btn ghost" id="rkCheck">DONE CHECK</button>':'')+
     (canApprove?'<button class="btn ghost" id="rkApprove">APPROVE</button>':'')+
     (f.status==='APPROVE'?'<button class="btn" id="rkPrint">Print</button>':rkbLockBtn('Print')));
-  if($('#rkCheck')) $('#rkCheck').onclick=function(){ run('apiRekapanCheck',S.token,f.id).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='fu-rekapan') pgRekapan(); }).catch(fail); };
-  if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='fu-rekapan') pgRekapan(); }).catch(fail); };
+  if($('#rkCheck')) $('#rkCheck').onclick=function(){ run('apiRekapanCheck',S.token,f.id).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); }).catch(fail); };
+  if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); }).catch(fail); };
   if($('#rkPrint')) $('#rkPrint').onclick=function(){ rekapanPrint(f); };
 }
 function pgRekapan(){
   var el=$('#page'); if(!el) return;
-  el.innerHTML='<div class="page-h"><h2>Approval Rekapan</h2></div><div id="rekBody"><div class="empty">Memuat…</div></div>';
+  el.innerHTML=pageH('Form Refueling','',baSelHtml())+'<div id="rekBody"><div class="empty">Memuat…</div></div>'; baSelBind();
   runC('apiRekapanForms',S.token).then(function(rows){
     F.rekForms=rows||[]; var body=$('#rekBody'); if(!body) return;
     body.innerHTML='<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Nomor</th><th>Tanggal</th><th>FT</th><th>Shift</th><th>Fuelman</th><th>GL</th><th>Status</th><th class="r">Print</th></tr></thead><tbody>'+

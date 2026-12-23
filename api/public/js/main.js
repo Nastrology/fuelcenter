@@ -5543,8 +5543,7 @@ function rkbPrintHtml(x,printNo,qr){ qr=qr||{};
       '<tr><td class="sp">'+capC+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
       '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
       '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
-      '<tr><td>'+esc(x.jabatan||'Admin')+'</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>'+
-      '<div class="note"><b>Catatan : Form dibuat 2 rangkap</b>* Untuk Dept. SCM<br>** Untuk Purchasing</div>':'');
+      '<tr><td>'+esc(x.jabatan||'Admin')+'</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>':'');
     return '<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
       (printNo?'<div style="position:absolute;bottom:5mm;left:14mm;right:14mm;z-index:3;font-size:7.5pt;color:#777;display:flex;justify-content:space-between"><span>PRINT-'+String(printNo).padStart(3,'0')+'</span><span>dicetak '+baTgl(new Date())+' '+p2(new Date().getHours())+':'+p2(new Date().getMinutes())+' · '+esc((S.user&&S.user.name)||'')+'</span></div>':'')+
       '<div class="ft"><img src="'+BA_LH.f+'"></div></div>';
@@ -5566,7 +5565,6 @@ function rkbPrintHtml(x,printNo,qr){ qr=qr||{};
     '.sg .sp{height:18mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
     '.capwrap{text-align:center}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
     'padding:5px 14px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
-    '.note{margin-top:12px;font-size:9.5pt}.note b{display:block}'+
     '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
     '</style></head><body>'+html+'</body></html>';
 }

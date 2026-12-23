@@ -37,7 +37,7 @@ export function pageSource() {
     if (main.split(old).length - 1 !== 1) throw new Error(`page_source: ${f} in js/main.js`);
     main = main.replace(old, () => `${key}:"${dataUri(f, "image/jpeg")}"`);
   }
-  once('<script src="/js/qrcode.js?v=20261223k"></script>', `<script>${read("js/qrcode.js")}</script>`, "js/qrcode.js");
-  once('<script src="/js/main.js?v=20261223k"></script>', `<script>${main}</script>`, "js/main.js");
+  once('<script src="/js/qrcode.js?v=20261223l"></script>', `<script>${read("js/qrcode.js")}</script>`, "js/qrcode.js");
+  once('<script src="/js/main.js?v=20261223l"></script>', `<script>${main}</script>`, "js/main.js");
   return s;
 }

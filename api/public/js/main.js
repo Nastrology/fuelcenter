@@ -2668,9 +2668,9 @@ function pgNonPo(){
     var q=(F.npQ||'').trim().toUpperCase(), j=F.npJ||'';
     var rows=(F.npRows||[]).filter(function(r){ if(j&&r.JENIS!==j) return false;
       return !q||[r.DARI,r.KE,r.NO_DOKUMEN,r.ALASAN,r.UNIT_SUMBER,r.SUMBER,r.JALUR,r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0; });
-    F.npView=rows; var totT=0,totP=0;
+    F.npView=rows; var totT=0,totP=0, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|'); dup[k]=(dup[k]||0)+1;});
     var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else totP+=qq;
-      var isDup=dup[[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|')]>1; if(isDup) ndup++;
+      var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
       return '<tr'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':'info')+'">'+esc(r.JENIS)+'</span></td>'+
         '<td class="c"><b>'+esc(r.DARI||'(luar)')+'</b> → <b>'+esc(r.KE)+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
         '<td class="c">'+esc(r.JALUR?String(r.JALUR).replace('Jalur ',''):'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
@@ -2680,7 +2680,7 @@ function pgNonPo(){
     tcOpt($('#npTbl table'),[9,10]);
     var nT=rows.filter(function(r){return r.JENIS==='TRANSFER';}).length;
     $('#npKpi').innerHTML=kpiU('Total Non-PO',n0(totT+totP),'L',rows.length+' transaksi')+kpiU('Transfer',n0(totT),'L',nT+' transaksi')+kpiU('Pasok',n0(totP),'L',(rows.length-nT)+' transaksi');
-    $('#npN').textContent=rows.length+' baris';
+    $('#npN').textContent=rows.length+' baris'+(ndup?' · '+ndup+' dobel':'');
     $('#npTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){nonpoForm(F.npView[+b.dataset.e]);};});
     $('#npTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('NONPO',F.npView[+b.dataset.d].ID,pgNonPo);});
   };

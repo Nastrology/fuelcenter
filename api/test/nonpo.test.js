@@ -36,7 +36,7 @@ test("cleanNonPo: normalisasi + validasi tanggal/angka", () => {
   const o = cleanNonPo({ TANGGAL: "2026-12-07T00:00:00", SHIFT: "2", JENIS: "pasok", DARI: "fs11", KE: "2505", QTY: "1.000,5", SUMBER: "unit", UNIT_SUMBER: " bs-1256 ", ALASAN: "  drain  unit " });
   assert.equal(o.tanggal, "2026-12-07"); assert.equal(o.shift, 2); assert.equal(o.jenis, "PASOK");
   assert.equal(o.dari, "FS11"); assert.equal(o.ke, "2505"); assert.equal(o.qty, 1000.5);
-  assert.equal(o.sumber, "UNIT"); assert.equal(o.unit_sumber, "BS-1256"); assert.equal(o.alasan, "drain unit");
+  assert.equal(o.sumber, "UNIT"); assert.equal(o.unit_sumber, "bs-1256")   // teks bebas apa adanya; assert.equal(o.alasan, "drain unit");
   assert.ok(!("keterangan" in o));   // tidak dikirim = tidak ada = dipertahankan dari baris lama
   assert.throws(() => cleanNonPo({ tanggal: "2026-13-40" }), /Tanggal tidak valid/);
 });
@@ -76,13 +76,14 @@ test("saveNonPo PASOK BIB: No. BA wajib, tanpa storage asal", async () => {
   assert.equal(p[9], "BA-1"); assert.equal(p[10], "BIB"); assert.equal(p[11], null);
 });
 
-test("saveNonPo PASOK UNIT: unit sumber wajib dan harus terdaftar di master", async () => {
+test("saveNonPo PASOK UNIT: dari/sumber teks bebas wajib isi, tidak perlu terdaftar", async () => {
   const c = fakeClient({ storages });
-  await assert.rejects(() => saveNonPo(c, { tanggal: "2026-12-07", shift: 1, jenis: "PASOK", ke: "FS11", qty: 100, sumber: "UNIT", no_dokumen: "BA-2", alasan: "x" }, USER), /unit sumber/);
-  await assert.rejects(() => saveNonPo(c, { tanggal: "2026-12-07", shift: 1, jenis: "PASOK", ke: "FS11", qty: 100, sumber: "UNIT", unit_sumber: "XX-9999", no_dokumen: "BA-2", alasan: "x" }, USER), /belum terdaftar di master unit/);
-  const ok = fakeClient({ storages, unit: { "1": 1 } });
-  await saveNonPo(ok, { tanggal: "2026-12-07", shift: 1, jenis: "PASOK", ke: "FS11", qty: 100, sumber: "UNIT", unit_sumber: "BS-1256", no_dokumen: "BA-2", alasan: "drain" }, USER);
-  assert.equal(insParams(ok.seen)[11], "BS-1256");
+  await assert.rejects(() => saveNonPo(c, { tanggal: "2026-12-07", shift: 1, jenis: "PASOK", ke: "FS11", qty: 100, sumber: "UNIT", no_dokumen: "BA-2", alasan: "x" }, USER), /dari\/sumber/);
+  for (const dari of ["ember", "tank", "IBC", "XX-9999"]) {
+    const ok = fakeClient({ storages });
+    await saveNonPo(ok, { tanggal: "2026-12-07", shift: 1, jenis: "PASOK", ke: "FS11", qty: 100, sumber: "UNIT", unit_sumber: dari, no_dokumen: "BA-2", alasan: "sedot" }, USER);
+    assert.equal(insParams(ok.seen)[11], dari);
+  }
 });
 
 test("saveNonPo ber-jalur: qty dihitung server dari flow; tanpa flow ditolak", async () => {

@@ -2685,7 +2685,7 @@ function pgNonPo(){
     var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else totP+=qq;
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
       return '<tr'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':'info')+'">'+esc(r.JENIS)+'</span></td>'+
-        '<td class="c"><b>'+esc(r.DARI||'(luar)')+'</b> → <b>'+esc(r.KE)+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
+        '<td class="c"><b>'+esc(r.DARI||r.UNIT_SUMBER||'(luar)')+'</b> → <b>'+esc(r.KE)+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
         '<td class="c">'+esc(r.JALUR?String(r.JALUR).replace('Jalur ',''):'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
         '<td class="c"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td></tr>';}).join('');
     $('#npTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Dari → Ke</th><th>Sumber</th><th>Jalur</th><th>Qty (L)</th><th>No. BA</th><th>Alasan</th><th>Input oleh</th><th>Foto</th><th></th></tr></thead><tbody>'+(h||'<tr><td colspan="12" class="empty">Belum ada data Non-PO</td></tr>')+
@@ -2716,8 +2716,8 @@ function nonpoForm(r){
     '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route" id="nRoute">'+
       '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow" id="nArrow">→</div>'+
       '<div class="field"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
-      '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber PASOK',[['BIB','BIB (luar)'],['UNIT','Unit (pengurasan)']],r.SUMBER||'BIB')+'</div>'+
-      '<div class="mt hidden" id="nUnitW"><div class="field"><label>Unit sumber (pengurasan)</label><input id="nUnit" list="npUnits" placeholder="ketik kode unit…" value="'+esc(fv(r.UNIT_SUMBER))+'"><datalist id="npUnits"></datalist></div></div></div>'+
+      '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber PASOK',[['BIB','BIB (luar)'],['UNIT','Penyedotan (ember/tank/unit)']],r.SUMBER||'BIB')+'</div>'+
+      '<div class="mt hidden" id="nUnitW"><div class="field"><label>Dari / sumber</label><input id="nUnit" placeholder="ember / tank / IBC / unit apa saja…" value="'+esc(fv(r.UNIT_SUMBER))+'"></div></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Jalur &amp; flowmeter (opsional)</div>'+
       '<div class="tf-g2"><div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div></div>'+
       '<div class="tf-g3 mt" id="nFlowRow"><div class="field"><label>Flow awal</label><input id="nFA" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AWAL))+'"></div>'+
@@ -2735,17 +2735,12 @@ function nonpoForm(r){
   $('#modalRoot .modal').classList.add('m-lg');   // same width as the other input forms (Transfer, Penerimaan, Fuel Truck); grids fold on small screens
   var jenis=function(){ return $('#nJenis').value; };
   var sumber=function(){ return $('#nSumber').value; };
-  var unitsLoaded=false;
-  var loadUnits=function(){ if(unitsLoaded) return; unitsLoaded=true;
-    runC('apiMaster',S.token).then(function(rows){ var dl=$('#npUnits'); if(!dl) return;
-      dl.innerHTML=(rows||[]).filter(function(x){return x[9]!==false;}).map(function(x){return '<option value="'+esc(x[5])+'">';}).join(''); }).catch(function(){}); };
   var toggle=function(){
     var pasok=jenis()==='PASOK';
     $('#nDariW').classList.toggle('hidden',pasok);
     $('#nRoute').classList.toggle('np-pasok',pasok);
     $('#nSumberW').classList.toggle('hidden',!pasok);
     $('#nUnitW').classList.toggle('hidden',!(pasok&&sumber()==='UNIT'));
-    if(pasok&&sumber()==='UNIT') loadUnits();
     var jl=$('#nJalur').value;
     $('#nFlowRow').classList.toggle('hidden',!jl);
     $('#nQtyRow').classList.toggle('hidden',!!jl);
@@ -2785,7 +2780,7 @@ function nonpoForm(r){
     if(rec.JENIS==='TRANSFER'&&rec.DARI===rec.KE){toast('Dari dan Ke tidak boleh sama');return;}
     if(rec.JENIS==='PASOK'){ rec.DARI='';
       if(!rec.NO_DOKUMEN){toast('No. BA wajib diisi untuk PASOK');$('#nBA').focus();return;}
-      if(rec.SUMBER==='UNIT'&&!rec.UNIT_SUMBER){toast('Pilih unit sumber untuk pengurasan');$('#nUnit').focus();return;}
+      if(rec.SUMBER==='UNIT'&&!rec.UNIT_SUMBER){toast('Isi dari/sumbernya (ember, tank, IBC, atau unit apa saja)');$('#nUnit').focus();return;}
       if(rec.SUMBER!=='UNIT') rec.UNIT_SUMBER='';
     } else { rec.SUMBER=''; rec.UNIT_SUMBER=''; }
     if(!rec.ALASAN){toast('Alasan wajib diisi');$('#nAlasan').focus();return;}

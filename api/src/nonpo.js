@@ -1,6 +1,6 @@
 // Non-PO movements (menu NON-PO): transfer antar storage + pasok tanpa PO.
 // Jenis TRANSFER: dari/ke storage (semua jenis aktif). Jenis PASOK: ke maintank/FT,
-// sumber BIB (dari luar, tanpa PO) atau UNIT (pengurasan dari unit tertentu, unit_sumber = kode master unit).
+// sumber BIB (dari luar, tanpa PO) atau UNIT (penyedotan/pengurasan, unit_sumber = teks bebas: ember, tank, IBC, unit apa pun, tidak perlu terdaftar).
 // - TIDAK kena hold sama sekali (tahanPenerimaan maupun tahanBBM tidak berlaku di sini).
 // - Akses: ADMIN/SCM/GL mode GENERAL via aplikasi utama saja (FUELMAN/VIEWER/mode lain ditolak).
 // - Foto opsional, slot 1-2, pola receiving_photos (tabel non_po_photos, file di PHOTO_DIR/nonpo/).
@@ -38,7 +38,7 @@ export function cleanNonPo(rec0) {
     else if (NUMS.includes(k)) o[k] = toNum(v);
     else if (k === "dari" || k === "ke") o[k] = code(v) || null;
     else if (k === "jenis" || k === "sumber") o[k] = code(v) || null;
-    else if (k === "unit_sumber") o[k] = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim().toUpperCase() || null;
+    else if (k === "unit_sumber") o[k] = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim() || null;   // teks bebas apa adanya
     else o[k] = text(v);
   }
   return o;
@@ -82,11 +82,8 @@ export async function saveNonPo(client, rec, user) {
     if (!full.sumber || !["BIB", "UNIT"].includes(full.sumber)) throw new Bad("Sumber PASOK harus BIB (luar) atau UNIT (pengurasan).");
     if (!full.no_dokumen) throw new Bad("No. BA (Berita Acara) wajib diisi untuk PASOK.");
     if (full.sumber === "UNIT") {
-      if (!full.unit_sumber) throw new Bad("Pilih unit sumber untuk pengurasan.");
-      const u = (await client.query(
-        `SELECT 1 FROM units WHERE upper(regexp_replace(trim(kode_standar),'\\s+',' ','g')) = $1
-         UNION ALL SELECT 1 FROM unit_aliases WHERE upper(regexp_replace(trim(alias),'\\s+',' ','g')) = $1 LIMIT 1`, [full.unit_sumber])).rows[0];
-      if (!u) throw new Bad(`Unit ${full.unit_sumber} belum terdaftar di master unit.`);
+      // dari/sumber teks bebas (ember, tank, IBC, unit apa pun): yang penting ada, tidak perlu terdaftar
+      if (!full.unit_sumber) throw new Bad("Isi dari/sumbernya (ember, tank, IBC, atau unit apa saja).");
     } else full.unit_sumber = null;
   }
   full.jalur = await resolveJalur(client, full.jalur, "nonpo", old ? old.jalur : null);   // jalur 1-7 boleh, tanpa jalur juga boleh

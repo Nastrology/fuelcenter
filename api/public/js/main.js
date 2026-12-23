@@ -2684,18 +2684,17 @@ function pgNonPo(){
     F.npView=rows; var totT=0,totP=0, dup={}, ndup=0; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|'); dup[k]=(dup[k]||0)+1;});
     var h=rows.map(function(r,i){ var qq=Number(r.QTY)||0; if(r.JENIS==='TRANSFER') totT+=qq; else totP+=qq;
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
-      return '<tr'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':'info')+'">'+esc(r.JENIS)+'</span></td>'+
+      return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':'info')+'">'+esc(r.JENIS)+'</span></td>'+
         '<td class="c"><b>'+esc(r.DARI||r.UNIT_SUMBER||'(luar)')+'</b> → <b>'+esc(r.KE)+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
         '<td class="c">'+esc(r.JALUR?String(r.JALUR).replace('Jalur ',''):'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
-        '<td class="c"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td></tr>';}).join('');
-    $('#npTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Dari → Ke</th><th>Sumber</th><th>Jalur</th><th>Qty (L)</th><th>No. BA</th><th>Alasan</th><th>Input oleh</th><th>Foto</th><th></th></tr></thead><tbody>'+(h||'<tr><td colspan="12" class="empty">Belum ada data Non-PO</td></tr>')+
+        '</tr>';}).join('');
+    $('#npTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Dari → Ke</th><th>Sumber</th><th>Jalur</th><th>Qty (L)</th><th>No. BA</th><th>Alasan</th><th>Input oleh</th><th>Foto</th></tr></thead><tbody>'+(h||'<tr><td colspan="11" class="empty">Belum ada data Non-PO</td></tr>')+
       '</tbody><tfoot><tr><td colspan="6">TOTAL ('+rows.length+')</td><td class="r num">'+n0(totT+totP)+'</td><td colspan="5"><span class="pill">TRANSFER '+n0(totT)+'</span> <span class="pill">PASOK '+n0(totP)+'</span></td></tr></tfoot></table>';
     tcOpt($('#npTbl table'),[9,10]);
     var nT=rows.filter(function(r){return r.JENIS==='TRANSFER';}).length;
     $('#npKpi').innerHTML=kpiU('Total Non-PO',n0(totT+totP),'L',rows.length+' transaksi')+kpiU('Transfer',n0(totT),'L',nT+' transaksi')+kpiU('Pasok',n0(totP),'L',(rows.length-nT)+' transaksi');
     $('#npN').textContent=rows.length+' baris'+(ndup?' · '+ndup+' dobel':'');
-    $('#npTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){nonpoForm(F.npView[+b.dataset.e]);};});
-    $('#npTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('NONPO',F.npView[+b.dataset.d].ID,pgNonPo);});
+    $('#npTbl').querySelectorAll('tr[data-np]').forEach(function(tr){tr.onclick=function(){nonpoDetail(F.npView[+tr.dataset.np]);};});
   };
   $('#npQ').oninput=function(){F.npQ=this.value; draw();};
   $('#npJ').onchange=function(){F.npJ=this.value; draw();};
@@ -2704,6 +2703,19 @@ function pgNonPo(){
   runC('apiFuelList',S.token,'NONPO',r0[0],r0[1]).then(function(rows){
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.CREATED_AT||'').localeCompare(String(a.CREATED_AT||''));});
     F.npRows=rows; draw(); }).catch(fail);
+}
+function nonpoDetail(r){
+  if(!r) return;
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Jenis',esc(r.JENIS||'-')],
+    ['Dari → Ke',esc(r.DARI||r.UNIT_SUMBER||'(luar)')+' → '+esc(r.KE||'-')],
+    ['Sumber',esc(r.SUMBER||'-')+(r.UNIT_SUMBER?' · '+esc(r.UNIT_SUMBER):'')],
+    ['Jalur',esc(r.JALUR||'-')],['Qty',n0(Number(r.QTY)||0)+' L'],['No. BA',esc(r.NO_DOKUMEN||'-')],
+    ['Alasan',esc(r.ALASAN||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Foto',r.FOTO_ADA?'Ada':'-'],
+    ['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  modal('Detail Non-PO','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
+    '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span><button class="btn ghost" id="npdD">Hapus</button><button class="btn" id="npdE">Edit</button>');
+  $('#npdE').onclick=function(){ closeModal(); nonpoForm(r); };
+  $('#npdD').onclick=function(){ closeModal(); delBtn('NONPO',r.ID,pgNonPo)(); };
 }
 function nonpoForm(r){
   if(!F.gl){ loading(true,'Memuat…'); runC('apiGlList',S.token).then(function(g){F.gl=g;}).catch(function(){F.gl=[];}).then(function(){ loading(false); nonpoForm(r); }); return; }

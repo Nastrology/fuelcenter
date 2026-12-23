@@ -1690,6 +1690,45 @@ function svgComboOutDev(days,u){
     o+='<circle class="ch-dot ch-l3" cx="'+x(i).toFixed(1)+'" cy="'+yD(v).toFixed(1)+'" r="3" stroke-width="2"><title>'+esc(u.kode)+' '+fdate(days[i])+' deviasi: '+dev(Math.round(v))+' L</title></circle>'; });
   return '<div class="lg"><span><i class="ch-sout"></i>Total pengeluaran</span><span><i class="ch-s3"></i>Deviasi '+esc(u.kode)+'</span></div>'+
     '<svg viewBox="0 0 '+W+' '+(H+top+22)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>'; }
+
+/* Report Pengeluaran FT: per FT dua bar berdampingan, Pengisian Awal Shift dan Tengah Hari */
+function dashFtChart(){
+  var box=$('#dsFtChart'); if(!box) return;
+  var d=F.dsFtD||fuToday(), sh=Number(F.dsFtS||1);
+  var tt=$('#dsFtTitle'); if(tt) tt.textContent='REPORT PENGELUARAN FT SHIFT '+sh;
+  box.innerHTML='<div class="empty">Memuat…</div>';
+  runC('apiFuelList',S.token,'TRANSFER',d,d).then(function(rows){
+    if(S.page!=='dash'||!$('#dsFtChart')) return;
+    var codes=(F.dsFt||[]).map(function(o){return o.kode;}), by={};
+    codes.forEach(function(c){ by[c]={a:0,t:0}; });
+    (rows||[]).forEach(function(r){
+      if(Number(r.SHIFT)!==sh) return;
+      var ke=String(r.KE||'').trim(); if(!ke||/^FS1[1-5]$/.test(ke)) return;
+      if(!by[ke]){ by[ke]={a:0,t:0}; codes.push(ke); }
+      var q=Math.max(0,trfQty(r)||0);
+      if(Number(r.PENGISIAN)===2) by[ke].t+=q; else by[ke].a+=q;
+    });
+    codes.sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true});});
+    var mx=1, totA=0, totT=0;
+    codes.forEach(function(c){ mx=Math.max(mx,by[c].a,by[c].t); totA+=by[c].a; totT+=by[c].t; });
+    var nice=Math.pow(10,Math.floor(Math.log10(mx))); mx=Math.ceil(mx/nice)*nice;
+    var H=240, top=26, gw=64, bw=20, W=58+codes.length*gw, o='';
+    var y=function(v){ return top+H-(v/mx)*H; };
+    for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv);
+      o+='<line class="ch-grid" x1="52" x2="'+(W-8)+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="46" y="'+(gy+3)+'" text-anchor="end" font-size="10">'+n0(gv)+'</text>'; }
+    codes.forEach(function(c,i){
+      var x0=58+i*gw+10, v=by[c];
+      [[v.a,'ftch-a','Pengisian Awal Shift'],[v.t,'ftch-t','Pengisian Tengah Hari']].forEach(function(b,bi){
+        var h=(b[0]/mx)*H, x=x0+bi*(bw+3);
+        o+='<rect class="'+b[1]+'" x="'+x+'" y="'+(top+H-h)+'" width="'+bw+'" height="'+h+'" rx="4"><title>'+esc(c)+' · '+b[2]+': '+n0(b[0])+' L</title></rect>';
+        if(b[0]>0) o+='<text class="ftch-v" x="'+(x+bw/2)+'" y="'+(top+H-h-5)+'" text-anchor="middle">'+n0(b[0])+'</text>';
+      });
+      o+='<text class="ftch-c" x="'+(x0+bw+1)+'" y="'+(top+H+16)+'" text-anchor="middle">'+esc(c)+'</text>';
+    });
+    var sub=$('#dsFtSub'); if(sub) sub.textContent=fdate(d)+' · Awal Shift '+n0(totA)+' L · Tengah Hari '+n0(totT)+' L';
+    box.innerHTML='<div class="ftch-scroll"><svg viewBox="0 0 '+W+' '+(top+H+30)+'" class="ftch" style="min-width:'+W+'px" preserveAspectRatio="xMinYMin meet">'+o+'</svg></div>';
+  }).catch(function(e){ var b=$('#dsFtChart'); if(b) b.innerHTML=uiEmpty('Chart belum bisa dimuat',esc(e&&e.message||e)); });
+}
 function dashBody(R){
   var lim=DEV_LIM, pen=R.pen, trf=R.trf;
   var P={q:0,n:pen.length,da:0,qa:0,dd:0,red:0,apr:0,b60:0,sup:{},supDev:{},tdn:{}};
@@ -1797,7 +1836,13 @@ function dashBody(R){
   var fold='<details class="fold" data-keep="dsFold" data-pr-open'+keepOpen('dsFold')+'><summary>Detail periode<small>alert, stock FT, jalur, flowmeter, mutasi stock, presisi</small></summary>'+
     alSum+ftH+'<div class="grid2">'+jt+ft+'</div>'+mv+(PR.kp||'')+(PR.barsC||'')+PR.bottom+
     (al.length?'<details class="mini" data-keep="dsAlAll" data-pr-open'+keepOpen('dsAlAll')+'><summary>Semua '+al.length+' catatan alert</summary><div class="ds-al">'+al.map(function(a){ var go=a.go&&modeOk(a.go); return '<div class="al '+a.t+(go?' clk':'')+'"'+(go?' data-att-go="'+a.go+'" role="button" tabindex="0"':'')+'><i></i><span>'+a.h+'</span></div>'; }).join('')+'</div></details>':'')+'</details>';
-  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+top+attH+fold;
+  var ftChart='<div class="card cc ftch-card"><div class="cc-h"><div><h3 id="dsFtTitle">REPORT PENGELUARAN FT SHIFT '+(F.dsFtS||1)+'</h3><p class="sub" id="dsFtSub"></p></div>'+
+    '<div class="ftch-tools"><span class="lg"><span><i class="ftch-a"></i>Pengisian Awal Shift</span><span><i class="ftch-t"></i>Pengisian Tengah Hari</span></span>'+
+    '<input type="date" id="dsFtD" value="'+(F.dsFtD||fuToday())+'" aria-label="Tanggal report pengeluaran FT">'+
+    '<select id="dsFtS" aria-label="Shift report pengeluaran FT"><option value="1"'+(Number(F.dsFtS||1)===1?' selected':'')+'>Shift 1</option><option value="2"'+(Number(F.dsFtS||1)===2?' selected':'')+'>Shift 2</option></select>'+
+    '<span class="chip ok">NORMAL</span></div></div><div class="cc-b" id="dsFtChart"></div></div>';
+  $('#dsBody').innerHTML='<div class="grid2">'+c1+c2+'</div>'+ftChart+top+attH+fold;
+  var fd=$('#dsFtD'), fs=$('#dsFtS'); if(fd) fd.onchange=function(){ F.dsFtD=this.value; dashFtChart(); }; if(fs) fs.onchange=function(){ F.dsFtS=Number(this.value); dashFtChart(); }; dashFtChart();
   $('#dsBody').querySelectorAll('[data-go]').forEach(function(b){ b.onclick=function(){ goPage(b.dataset.go); }; });
   var du=$('#dsDevUnit'); if(du) du.onchange=function(){ F.dsDevUnit=this.value; dashBody(R); };
   $('#dsBody').querySelectorAll('tr[data-u]').forEach(function(tr){ if(!modeOk('tp-1')) return; tr.onclick=function(){ goPage('tp-1'); }; });

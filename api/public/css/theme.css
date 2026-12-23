@@ -1518,3 +1518,13 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 
 .rv-row{cursor:pointer}.rv-row:hover td{background:rgba(37,99,235,.06)}
 .kv-t{width:100%;border-collapse:collapse}.kv-t td{padding:7px 10px;border-bottom:1px solid var(--line,#e5e7eb);vertical-align:top}.kv-t td:first-child{width:150px;color:var(--mut,#64748b);font-weight:600}
+
+/* Report Pengeluaran FT: grouped bars modern, lebar seragam */
+.ftch-card{margin-bottom:16px}
+.ftch-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ftch-tools input[type=date],.ftch-tools select{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-size:13px}
+.ftch-a{fill:#2f7fd0;background:#2f7fd0}.ftch-t{fill:#ef7d31;background:#ef7d31}
+.ftch-scroll{overflow-x:auto;padding-bottom:4px}
+svg.ftch{width:100%;height:auto;display:block}
+.ftch-v{font-size:10px;font-weight:600;fill:var(--ink)}
+.ftch-c{font-size:11px;font-weight:600;fill:var(--muted)}

@@ -1211,6 +1211,8 @@ function pgPP(){
 
 /* ---------- QR tanda tangan RKB FUEL + Form Refueling saja ----------
    Tiap penanda tangan QR sendiri, logo di tengah, klik/scan -> /verifikasi/<token> (Dokumen SAH). */
+function sigNameStyle(name,base,fit){ var n=String(name||'').trim().length, f=n>fit?Math.max(6.5,base*fit/n):base;
+  return 'white-space:nowrap;font-size:'+f.toFixed(1)+'px'; }   // nama tanda tangan satu baris: panjang -> font mengecil, tidak turun baris
 function ttdQrHtml(url,px){
   try{ var q=qrcode(0,'H'); q.addData(url); q.make();
     var svg=q.createSvgTag({cellSize:4,margin:8,scalable:true});
@@ -2708,7 +2710,7 @@ function rekapanHtml(r,qr){ qr=qr||{};
   var kv=function(lab,val){ return '<div style="display:grid;grid-template-columns:150px 10px 1fr"><span>'+lab+'</span><span>:</span><b>'+val+'</b></div>'; };
   var stamp=function(t){ return '<span style="display:inline-block;border:2px solid #15803d;color:#15803d;font-weight:800;padding:1px 8px;transform:rotate(-4deg);letter-spacing:1px">'+t+'</span>'; };
   var fuelmen=(r.fuelmen&&r.fuelmen.length?r.fuelmen:(r.fuelman?[r.fuelman]:(f.created_by?[f.created_by]:[])));
-  var sigFuel=fuelmen.length?fuelmen.map(function(n){ return '<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|fuelman|'+n]||stamp('CREATED'))+'<br>('+esc(n)+')</div>'; }).join(''):'<br><br>(............................)';
+  var sigFuel=fuelmen.length?fuelmen.map(function(n){ return '<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|fuelman|'+n]||stamp('CREATED'))+'<div style="'+sigNameStyle('('+n+')',12.5,28)+'">('+esc(n)+')</div></div>'; }).join(''):'<br><br>(............................)';
   var rows=r.rows||[], pairs=Math.max(40,Math.ceil(rows.length/2)), tr='';
   var cell=function(i){ var x=rows[i];
     return '<td style="border:1px solid #999;padding:1px 4px;text-align:center;width:34px">'+(i+1)+'</td>'+
@@ -2733,8 +2735,8 @@ function rekapanHtml(r,qr){ qr=qr||{};
   '</div><table><thead><tr><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th></tr></thead><tbody>'+tr+'</tbody></table>'+
   '<div style="display:flex;justify-content:space-between;gap:24px;font-size:12.5px;margin-top:22px">'+
   '<div style="flex:1">Diserahkan Oleh,'+sigFuel+'<br>Fuelman</div>'+
-  '<div style="flex:1">Dicek Oleh,'+(f.checked_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|admin']||stamp('DONE CHECK'))+'<br>('+esc(f.checked_by)+')</div>':'<br><br>(............................)')+'<br>Admin Fuel</div>'+
-  '<div style="flex:1">Diketahui,'+(f.approved_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|gl']||stamp('APPROVE'))+'<br>('+esc(f.approved_by)+')</div>':'<br><br>(............................)')+'<br>Group Leader Fuel</div></div>'+
+  '<div style="flex:1">Dicek Oleh,'+(f.checked_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|admin']||stamp('DONE CHECK'))+'<div style="'+sigNameStyle('('+f.checked_by+')',12.5,28)+'">('+esc(f.checked_by)+')</div></div>':'<br><br>(............................)')+'<br>Admin Fuel</div>'+
+  '<div style="flex:1">Diketahui,'+(f.approved_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|gl']||stamp('APPROVE'))+'<div style="'+sigNameStyle('('+f.approved_by+')',12.5,28)+'">('+esc(f.approved_by)+')</div></div>':'<br><br>(............................)')+'<br>Group Leader Fuel</div></div>'+
   (f.print_no?'<div style="display:flex;justify-content:space-between;font-size:10px;color:#777;margin-top:14px"><span>PRINT-'+String(f.print_no).padStart(3,'0')+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc((S.user&&S.user.name)||'')+'</span></div>':'')+
   '<img src="/img/ba-footer.jpg" style="width:100%;display:block;margin-top:16px"/></body></html>';
 }
@@ -5541,8 +5543,8 @@ function rkbPrintHtml(x,printNo,qr){ qr=qr||{};
       '<tbody>'+rows+'<tr class="bar"><td colspan="7"></td></tr></tbody></table>'+
       (last?'<table class="sg"><tr><td>Dibuat oleh,</td><td>Diperiksa oleh,</td><td>Diketahui,</td><td>Di Proses,</td></tr>'+
       '<tr><td class="sp">'+capC+'</td><td class="sp">'+cap+'</td><td class="sp"></td><td class="sp"></td></tr>'+
-      '<tr><td><div class="nm">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
-      '<td><div class="nm">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
+      '<tr><td><div class="nm" style="'+sigNameStyle(x.pengaju||'-',13.3,18)+'">'+esc(x.pengaju||'-')+'</div></td><td><div class="nm" style="'+sigNameStyle(x.gl||'Bagus Prayogo',13.3,18)+'">'+esc(x.gl||'Bagus Prayogo')+'</div></td>'+
+      '<td><div class="nm" style="'+sigNameStyle('Eko Arianto',13.3,18)+'">Eko Arianto</div></td><td><div class="nm">&nbsp;</div></td></tr>'+
       '<tr><td>'+esc(x.jabatan||'Admin')+'</td><td>Fuel Group Leader</td><td>SCM-Fuel Dept Head</td><td>Purchasing</td></tr></table>':'');
     return '<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
       (printNo?'<div style="position:absolute;bottom:5mm;left:14mm;right:14mm;z-index:3;font-size:7.5pt;color:#777;display:flex;justify-content:space-between"><span>PRINT-'+String(printNo).padStart(3,'0')+'</span><span>dicetak '+baTgl(new Date())+' '+p2(new Date().getHours())+':'+p2(new Date().getMinutes())+' · '+esc((S.user&&S.user.name)||'')+'</span></div>':'')+
@@ -5562,7 +5564,7 @@ function rkbPrintHtml(x,printNo,qr){ qr=qr||{};
     'table.it td{border:1px solid #999;padding:4px 6px}.c{text-align:center}'+
     'table.it tr.bar td{background:#123a5f;height:6mm;padding:0}'+
     '.sg{width:100%;border-collapse:collapse;margin-top:14px;font-size:10pt}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}'+
-    '.sg .sp{height:18mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
+    '.sg .sp{height:18mm;vertical-align:middle}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm;white-space:nowrap}'+
     '.capwrap{text-align:center}.cap{display:inline-block;border:3px solid #15803d;color:#15803d;font-weight:800;'+
     'padding:5px 14px;border-radius:6px;transform:rotate(-6deg);letter-spacing:2px}'+
     '@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+

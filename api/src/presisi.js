@@ -17,6 +17,9 @@ const makassarStamp = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOS
 const N = (v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0);
 const flowQty = (a, b) => (a === "" || b === "" || a === null || b === null || a === undefined || b === undefined ? 0 : b - a);
 const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+// DDL tabel baru bisa ditolak izin (42501) seperti gr_sap: itu bukan 500 generik,
+// endpoint degrade / balas 503 dengan migrasi yang harus dijalankan Nanas.
+const tableNotReady = (e) => missingRel(e) || (e && e.code === "42501");
 // Bagian opsional dashboard: tabel/kolom belum ada (DDL gagal) degrade kosong, bukan 500.
 const safeRows = async (pool, sql, params = []) => {
   try { return (await pool.query(sql, params)).rows; }
@@ -341,18 +344,40 @@ export function presisiRouter({ pool, auth, wrap }) {
      Nomor 0001/FORM/FUEL/PPA/<romawi>/<tahun> jalan terus urutan tanggal+shift+FT sejak 1 Des 2026 shift 1, satu FT+tanggal+shift satu form. */
   const REK_ROM = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
   const rekNo = (f) => `${String(f.no).padStart(4, "0")}/FORM/FUEL/PPA/${REK_ROM[+String(f.tanggal).slice(5, 7) - 1]}/${String(f.tanggal).slice(0, 4)}`;
-  const rekEnsure = () => pool.query(`CREATE TABLE IF NOT EXISTS rekapan_forms (
-    id text PRIMARY KEY, no int NOT NULL, ft text NOT NULL, tanggal date NOT NULL, shift int NOT NULL,
-    gl text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'MENUNGGU CHECK',
-    created_by text, created_at timestamptz DEFAULT now(),
-    checked_by text, checked_at timestamptz, approved_by text, approved_at timestamptz,
-    hist jsonb NOT NULL DEFAULT '[]'::jsonb, UNIQUE (ft, tanggal, shift))`);
+  let rekReady = null;
+  const rekEnsure = () => {
+    if (!rekReady) rekReady = (async () => {
+      await pool.query(`CREATE TABLE IF NOT EXISTS rekapan_forms (
+        id text PRIMARY KEY, no int NOT NULL, ft text NOT NULL, tanggal date NOT NULL, shift int NOT NULL,
+        gl text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'MENUNGGU CHECK',
+        created_by text, created_at timestamptz DEFAULT now(),
+        checked_by text, checked_at timestamptz, approved_by text, approved_at timestamptz,
+        hist jsonb NOT NULL DEFAULT '[]'::jsonb, UNIQUE (ft, tanggal, shift))`);
+      // Tabel lama yang skemanya kurang dilengkapi satu-satu.
+      for (const c of ["no int", "ft text", "tanggal date", "shift int", "gl text DEFAULT ''",
+        "status text DEFAULT 'MENUNGGU CHECK'", "created_by text", "created_at timestamptz DEFAULT now()",
+        "checked_by text", "checked_at timestamptz", "approved_by text", "approved_at timestamptz",
+        "hist jsonb DEFAULT '[]'::jsonb"])
+        await pool.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS ${c}`);
+      return true;
+    })().catch((e) => { rekReady = null; console.error("rekEnsure", e.message); return false; });
+    return rekReady;
+  };
+  const rekNotReady = (res) => res.status(503).json({ error: "Tabel rekapan_forms belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/026_rekapan_forms.sql lalu coba lagi." });
+  const rekWrap = (fn) => wrap(async (req, res) => {
+    try { await fn(req, res); }
+    catch (e) { if (tableNotReady(e) && !res.headersSent) return rekNotReady(res); throw e; }
+  });
   // Lengkap = flow akhir FT shift itu sudah masuk di ft_reports (upload sore). Belum lengkap:
   // status tampil "Belum lengkap", DONE CHECK terkunci; begitu masuk otomatis MENUNGGU CHECK.
-  const rekLengkap = async (f) => (await pool.query(
-    `SELECT EXISTS (SELECT 1 FROM ft_reports WHERE deleted_at IS NULL AND upper(ft)=upper($1)
-       AND tanggal=$2 AND shift=$3 AND flow_akhir IS NOT NULL AND flow_akhir <> 0) ok`,
-    [f.ft, String(f.tanggal).slice(0, 10), f.shift])).rows[0].ok;
+  const rekLengkap = async (f) => {
+    try {
+      return (await pool.query(
+        `SELECT EXISTS (SELECT 1 FROM ft_reports WHERE deleted_at IS NULL AND upper(ft)=upper($1)
+           AND tanggal=$2 AND shift=$3 AND flow_akhir IS NOT NULL AND flow_akhir <> 0) ok`,
+        [f.ft, String(f.tanggal).slice(0, 10), f.shift])).rows[0].ok;
+    } catch (e) { if (tableNotReady(e)) return false; throw e; }
+  };
   const rekOut = (f, lengkap) => f && ({ ...f, tanggal: String(f.tanggal).slice(0, 10), nomor: rekNo(f),
     lengkap: lengkap !== undefined ? !!lengkap : f.lengkap !== undefined ? !!f.lengkap : true,
     status_tampil: f.status === "MENUNGGU CHECK" && !(lengkap !== undefined ? lengkap : f.lengkap !== undefined ? f.lengkap : true)
@@ -361,12 +386,12 @@ export function presisiRouter({ pool, auth, wrap }) {
   const rekHist = (f, aksi, oleh) => [...(f.hist || []), { t: new Date().toISOString(), aksi, oleh }];
   const rekGet = async (id) => (await pool.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
 
-  r.post("/rekapan-form", auth(), wrap(async (req, res) => {
+  r.post("/rekapan-form", auth(), rekWrap(async (req, res) => {
     const ft = String(req.body.ft || "").trim().toUpperCase(), tanggal = String(req.body.tanggal || "");
     const shift = Number(req.body.shift) === 2 ? 2 : 1, gl = String(req.body.gl || "").trim();
     if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
     if (!gl) return bad(res, "Pilih GL dulu.");
-    await rekEnsure();
+    if (!(await rekEnsure())) return rekNotReady(res);
     const id = `${ft}|${tanggal}|${shift}`;
     let f = await rekGet(id);
     if (!f) {
@@ -391,13 +416,13 @@ export function presisiRouter({ pool, auth, wrap }) {
   r.get("/rekapan-forms", auth(), wrap(async (req, res) => {
     let rows;
     try {
-      await rekEnsure();
+      if (!(await rekEnsure())) return res.json([]);
       rows = (await pool.query(`SELECT f.*, EXISTS (SELECT 1 FROM ft_reports r WHERE r.deleted_at IS NULL
           AND upper(r.ft)=upper(f.ft) AND r.tanggal=f.tanggal AND r.shift=f.shift
           AND r.flow_akhir IS NOT NULL AND r.flow_akhir <> 0) lengkap
         FROM rekapan_forms f ORDER BY f.tanggal DESC, f.shift, f.ft`)).rows;
     } catch (e) {
-      if (e && (e.code === "42P01" || e.code === "42703")) return res.json([]);
+      if (tableNotReady(e)) return res.json([]);
       throw e;
     }
     const me = String(req.user.nama || "").trim().toUpperCase();
@@ -407,8 +432,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json(vis.map((f) => rekOut(f)));
   }));
 
-  r.post("/rekapan-form/:id/check", auth("ADMIN", "SCM"), wrap(async (req, res) => {
-    await rekEnsure();
+  r.post("/rekapan-form/:id/check", auth("ADMIN", "SCM"), rekWrap(async (req, res) => {
+    if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (f.status !== "MENUNGGU CHECK") return bad(res, "Form sudah " + f.status + ".");
@@ -419,8 +444,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json(rekOut(out, true));
   }));
 
-  r.post("/rekapan-form/:id/approve", auth("GL"), wrap(async (req, res) => {
-    await rekEnsure();
+  r.post("/rekapan-form/:id/approve", auth("GL"), rekWrap(async (req, res) => {
+    if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (String(f.gl).trim().toUpperCase() !== String(req.user.nama).trim().toUpperCase())
@@ -433,8 +458,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json(rekOut(out, await rekLengkap(out)));
   }));
 
-  r.post("/rekapan-form/:id/print", auth(), wrap(async (req, res) => {
-    await rekEnsure();
+  r.post("/rekapan-form/:id/print", auth(), rekWrap(async (req, res) => {
+    if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (f.status !== "APPROVE") return bad(res, "Print terkunci sampai GL approve.", 403);
@@ -446,10 +471,22 @@ export function presisiRouter({ pool, auth, wrap }) {
 
   /* ---------- QR tanda tangan semua approval ----------
      Token acak per tanda tangan disimpan; halaman verifikasi publik hanya 5 baris. */
-  const ttdEnsure = () => pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
-    token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
-    nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
-    created_at timestamptz DEFAULT now())`);
+  let ttdReady = null;
+  const ttdEnsure = () => {
+    if (!ttdReady) ttdReady = (async () => {
+      await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
+        token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
+        nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
+        created_at timestamptz DEFAULT now())`);
+      for (const c of ["kunci text", "no text", "perihal text", "nama text", "jabatan text DEFAULT ''",
+        "waktu text", "created_at timestamptz DEFAULT now()"])
+        await pool.query(`ALTER TABLE ttd_qr ADD COLUMN IF NOT EXISTS ${c}`);
+      await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ttd_qr_kunci_key ON ttd_qr (kunci)");
+      return true;
+    })().catch((e) => { ttdReady = null; console.error("ttdEnsure", e.message); return false; });
+    return ttdReady;
+  };
+  const ttdNotReady = (res) => res.status(503).json({ error: "Tabel ttd_qr belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/027_ttd_qr.sql lalu coba lagi." });
   const ttdWaktu = (v) => { const d = v ? new Date(v) : new Date();
     if (isNaN(d)) return makassarStamp();
     const m = new Date(d.getTime() + 8 * 3600e3).toISOString();
@@ -460,13 +497,15 @@ export function presisiRouter({ pool, auth, wrap }) {
       perihal = String(b.perihal || "").slice(0, 200), nama = String(b.nama || "").trim().slice(0, 120),
       jabatan = String(b.jabatan || "").slice(0, 120);
     if (!kunci || !no || !perihal || !nama) return bad(res, "Data tanda tangan tidak lengkap.");
-    await ttdEnsure();
-    await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (kunci) DO NOTHING`,
-      [crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
-       kunci, no, perihal, nama, jabatan, ttdWaktu(b.waktu)]);
-    const row = (await pool.query("SELECT token FROM ttd_qr WHERE kunci=$1", [kunci])).rows[0];
-    res.json({ token: row.token });
+    if (!(await ttdEnsure())) return ttdNotReady(res);
+    try {
+      await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu)
+        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (kunci) DO NOTHING`,
+        [crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
+         kunci, no, perihal, nama, jabatan, ttdWaktu(b.waktu)]);
+      const row = (await pool.query("SELECT token FROM ttd_qr WHERE kunci=$1", [kunci])).rows[0];
+      res.json({ token: row.token });
+    } catch (e) { if (tableNotReady(e)) return ttdNotReady(res); throw e; }
   }));
 
   r.get("/transactions", auth(), wrap(async (req, res) => {
@@ -973,11 +1012,14 @@ export function presisiRouter({ pool, auth, wrap }) {
 
 /* Halaman verifikasi publik QR tanda tangan: hanya 5 baris, tanpa login, tanpa data lain. */
 export async function ttdVerifikasi(pool, token) {
-  await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
-    token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
-    nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
-    created_at timestamptz DEFAULT now())`);
-  const row = (await pool.query("SELECT no,perihal,nama,jabatan,waktu FROM ttd_qr WHERE token=$1", [String(token || "")])).rows[0];
+  let row = null;
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
+      token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
+      nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
+      created_at timestamptz DEFAULT now())`);
+    row = (await pool.query("SELECT no,perihal,nama,jabatan,waktu FROM ttd_qr WHERE token=$1", [String(token || "")])).rows[0];
+  } catch (e) { if (!tableNotReady(e)) throw e; console.error("ttdVerifikasi degrade", e.message); }
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const body = row
     ? `<div style="font-weight:800;color:#15803d;font-size:20px;margin-bottom:14px">Dokumen SAH</div>

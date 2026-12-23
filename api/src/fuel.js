@@ -281,10 +281,13 @@ function ensurePoCols(pool) {
   // Kolom monitoring dibuat otomatis satu-satu; gagal DDL tidak boleh membuat
   // halaman Monitoring PO error 500 (query di bawah degrade ke rows kosong).
   if (!poColsReady) poColsReady = (async () => {
+    let ok = true;
     for (const c of ["tanggal_po date", "material text", "qty_po numeric", "sisa_po numeric", "deletion text"]) {
       try { await pool.query(`ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS ${c}`); }
-      catch (e) { console.error("ensurePoCols", c, e.message); }
+      catch (e) { ok = false; console.error("ensurePoCols", c, e.message); }
     }
+    if (!ok) poColsReady = null;   // coba lagi di request berikutnya (mis. setelah migrasi Nanas)
+    return ok;
   })();
   return poColsReady;
 }
@@ -426,11 +429,13 @@ export function fuelRouter({ pool, auth, wrap }) {
   r.get("/monitoring-po/:noPo", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     await ensurePoCols(pool);
-    const { rows } = await pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir,
-      coalesce(t.no_lambung,'') AS no_lambung, r.qty_flow::float AS qty_flow
-      FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id
-      WHERE r.deleted_at IS NULL AND r.no_po = $1 ORDER BY r.tanggal DESC, r.shift DESC`, [req.params.noPo]);
-    res.json({ rows });
+    try {
+      const { rows } = await pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir,
+        coalesce(t.no_lambung,'') AS no_lambung, r.qty_flow::float AS qty_flow
+        FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id
+        WHERE r.deleted_at IS NULL AND r.no_po = $1 ORDER BY r.tanggal DESC, r.shift DESC`, [req.params.noPo]);
+      res.json({ rows });
+    } catch (e) { if (missingRel(e) || e.code === "42501") return res.json({ rows: [] }); throw e; }
   }));
   r.get("/:table", auth(), wrap(async (req, res) => {
     // PENERIMAAN/NONPO ditangani router khusus sebelum rute generik ini; tabel lain menu tersembunyi untuk RECEIVING.
@@ -471,6 +476,11 @@ export function fuelRouter({ pool, auth, wrap }) {
       if (e.code === "23505" && cur && cur.name === "TRANSFER") { const x = cur.o; return res.status(409).json({ error: `Transfer ${x.dari}${x.jalur ? " " + x.jalur : ""} tanggal ${x.tanggal} dengan flow awal ${x.flow_awal} sudah ada (mungkin sudah diinput). Muat ulang data lalu ubah transfer yang ada.` }); }
       if (e.code === "23505") return res.status(409).json({ error: "Data dengan kunci yang sama sudah ada." });
       if (e.code === "23503") return res.status(400).json({ error: "Referensi tidak ditemukan (storage/jalur/PO belum terdaftar)." });
+      if ((missingRel(e) || e.code === "42501") && (name === "PO" || name === "TRANSFER")) {
+        const mig = name === "PO" ? "db/023_monitoring_po.sql" : "db/028_transfer_qty.sql";
+        const what = name === "PO" ? "Kolom monitoring purchase_orders" : "Kolom transfers.qty";
+        return res.status(503).json({ error: `${what} belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi ${mig} lalu coba lagi.`, summary: e.summary });
+      }
       throw e;
     } finally { client.release(); }
   }));

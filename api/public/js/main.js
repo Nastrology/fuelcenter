@@ -2642,17 +2642,16 @@ function pgTrf(){
       var tvk=F.trfSap?F.trfSap.key(r.TANGGAL,r.DARI,r.KE,qq):'', tvi=F.trfSap?F.trfSap.idx[tvk]:null, tvn=tvSeen[tvk]=(tvSeen[tvk]||0)+1;
       var tvInfo=tvi&&tvi.aktif[tvn-1]?{aktif:[tvi.aktif[tvn-1]],hist:tvi.hist}:(tvi?{aktif:[],hist:tvi.hist}:null); r._tv=tvInfo;
       var tvCell='<td class="c" data-tv="'+i+'" title="Validasi SAP" style="cursor:pointer;font-weight:700;color:'+(tvInfo&&tvInfo.aktif.length?'#15803d':'#b91c1c')+'">'+(tvInfo&&tvInfo.aktif.length?'✓':'✕')+'</td>';
-      return '<tr'+(isDup?' style="background:#fef3c7"':'')+'><td class="c">'+sdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c">'+r.PENGISIAN+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(String(r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+n0(qq)+'</b></td>'+
+      return '<tr class="rv-row" data-tf="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td class="c">'+sdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c">'+r.PENGISIAN+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(String(r.JALUR||'-').replace('Jalur ',''))+'</td><td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+n0(qq)+'</b></td>'+
         '<td class="r num">'+(r.SND_AWAL===''||r.SND_AWAL==null?'<span class="mu">-</span>':String(r.SND_AWAL).replace('.',','))+'</td>'+sq('',r.QTY_AWAL)+'<td class="r num">'+(r.SND_AKHIR===''||r.SND_AKHIR==null?'<span class="mu">-</span>':String(r.SND_AKHIR).replace('.',','))+'</td>'+sq('',r.QTY_AKHIR)+'<td class="r">'+fdev(trfDev(r))+(r.APPROVAL_GL?' <span class="chip warn" title="'+esc(r.ALASAN_GL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY)+'</td><td class="c"><button class="btn ghost sm" data-e="'+i+'">Edit</button> <button class="btn ghost sm" data-d="'+i+'">Hapus</button></td>'+tvCell+'</tr>';}).join('');
-    $('#tfTbl').innerHTML='<table class="dense tf-t"><thead><tr><th>Tanggal</th><th>Shift</th><th>Pengisian</th><th>Dari</th><th>Ke</th><th>Jalur</th><th>Start flow</th><th>End flow</th><th>Qty</th><th>Sounding awal</th><th>Stock awal</th><th>Sounding akhir</th><th>Stock akhir</th><th>Deviasi</th><th>Keterangan</th><th>Input oleh</th><th></th><th>Validasi</th></tr></thead><tbody>'+(h||'<tr><td colspan="18" class="empty">Belum ada transfer</td></tr>')+
+    $('#tfTbl').innerHTML='<table class="dense tf-t"><thead><tr><th>Tanggal</th><th>Shift</th><th>Pengisian</th><th>Dari</th><th>Ke</th><th>Jalur</th><th>Start flow</th><th>End flow</th><th>Qty</th><th>Sounding awal</th><th>Stock awal</th><th>Sounding akhir</th><th>Stock akhir</th><th>Deviasi</th><th>Keterangan</th><th>Input oleh</th><th>Validasi</th></tr></thead><tbody>'+(h||'<tr><td colspan="17" class="empty">Belum ada transfer</td></tr>')+
       '</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' transfer)</td><td class="r num">'+n0(tot)+'</td><td colspan="8"></td></tr></tfoot></table>';
     tcOpt($('#tfTbl table'),[6,7,9,10,11,12,14,15]);
     $('#tfKpi').innerHTML=kpiU('Total transfer',n0(tot),'L',rows.length+' transfer · '+Object.keys(by).length+' FS')+
       kpiU('Deviasi transfer',K.calc?dev(Math.round(K.d)):'-',K.calc?'L':'',K.calc+' transfer dengan sounding awal &amp; akhir')+
       kpiU('Lewat 0,30%',n0(K.red),'transfer',K.apr?K.apr+' dengan approval GL':'tanpa approval GL',K.red?'bad':'ok');
     $('#tfN').textContent=rows.length+' baris'+(ndup?' · '+ndup+' dobel':'');
-    $('#tfTbl').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){trfForm(F.trfView[+b.dataset.e]);};});
-    $('#tfTbl').querySelectorAll('[data-d]').forEach(function(b){b.onclick=delBtn('TRANSFER',F.trfView[+b.dataset.d].ID,pgTrf);});
+    $('#tfTbl').querySelectorAll('tr[data-tf]').forEach(function(tr){tr.onclick=function(){trfDetail(F.trfView[+tr.dataset.tf]);};});
     $('#tfTbl').querySelectorAll('td[data-tv]').forEach(function(td){td.onclick=function(ev){ev.stopPropagation(); var r=F.trfView[+td.dataset.tv]; trfSapModal(r&&r._tv);};});
   };
   $('#tfQ').oninput=function(){F.trfQ=this.value; draw();};
@@ -2661,6 +2660,22 @@ function pgTrf(){
     F.trfSap=trfSapIndex((x[1]&&x[1].rows)||[]);
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||a.SHIFT-b.SHIFT||a.PENGISIAN-b.PENGISIAN||String(a.KE).localeCompare(String(b.KE),'id',{numeric:true});});
     F.trfRows=rows; draw(); }).catch(fail);
+}
+function trfDetail(r){
+  if(!r) return;
+  var qq=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW;
+  var kv=[['Tanggal',sdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)+' · Pengisian '+esc(r.PENGISIAN)],
+    ['Dari → Ke',esc(r.DARI||'-')+' → '+esc(r.KE||'-')],['Jalur',esc(r.JALUR||'-')],
+    ['Start flow',fn0(r.START_FLOW)],['End flow',fn0(r.END_FLOW)],['Qty',n0(qq)+' L'],
+    ['Sounding awal',r.SND_AWAL===''||r.SND_AWAL==null?'-':String(r.SND_AWAL).replace('.',',')+' cm'],
+    ['Stock awal',fn0(r.QTY_AWAL)],
+    ['Sounding akhir',r.SND_AKHIR===''||r.SND_AKHIR==null?'-':String(r.SND_AKHIR).replace('.',',')+' cm'],
+    ['Stock akhir',fn0(r.QTY_AKHIR)],['Deviasi',fdev(trfDev(r))],
+    ['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  modal('Detail transfer','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
+    '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span><button class="btn ghost" id="tfdD">Hapus</button><button class="btn" id="tfdE">Edit</button>');
+  $('#tfdE').onclick=function(){ closeModal(); trfForm(r); };
+  $('#tfdD').onclick=function(){ closeModal(); delBtn('TRANSFER',r.ID,pgTrf)(); };
 }
 /* ================== NON-PO: penerimaan / transfer tanpa PO ke maintank atau FT ================== */
 function pgNonPo(){

@@ -525,7 +525,7 @@ var UP={};
 function pgUpload(){
   var cloud='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><path d="M8 17l4-4 4 4"/><path d="M20 16.6A5 5 0 0 0 18 7h-1.3A8 8 0 1 0 4 15.3"/></svg>';
   var ics={SS6:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v17"/><path d="M2 22h13"/><path d="M14 10h2a2 2 0 0 1 2 2v4a2 2 0 0 0 4 0V8l-3-3"/><rect x="6" y="6" width="5" height="4"/></svg>',SAP:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
-  var card=function(t){return '<div class="up-card up2"><div class="up-h"><div class="up-ic">'+ics[t]+'</div><div><h3>UPLOAD '+t+'</h3></div><button class="btn ghost sm" id="tpl'+t+'">⬇ Template</button></div>'+
+  var card=function(t){return '<div class="up-card up2"><div class="up-h"><div class="up-ic">'+ics[t]+'</div><div><h3>'+(t==='SAP'?'PENGELUARAN SAP':'PENGELUARAN SS6')+'</h3></div><button class="btn ghost sm" id="tpl'+t+'">⬇ Template</button></div>'+
     '<label class="drop" id="drop'+t+'" for="file'+t+'">'+cloud+'<b>Klik atau tarik file ke sini</b><span>.xlsx · .xls · .csv</span></label><input type="file" id="file'+t+'" accept=".xlsx,.xls,.csv" class="hidden">'+
     '<div id="info'+t+'" class="hint"></div><div class="progress"><div id="prog'+t+'"></div></div>'+
     '<button class="btn u-w100" id="go'+t+'" disabled>Upload &amp; Ganti Data '+t+'</button></div>';};

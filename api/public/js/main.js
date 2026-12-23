@@ -556,10 +556,10 @@ var UPF=[
   note:['Wajib: TANGGAL, SHIFT, NO_POLISI, TANDON','NO_POLISI harus sudah ada di DATA UNIT','NO_DOKUMEN sama = di-update','Kolom rumus (T2, kepekaan, selisih, volume tera, deviasi) tidak perlu diisi','JAM_START / JAM_STOP format 07:30'],
   build:function(R){ var M={NAMA_DRIVER:'DRIVER',NO_POLISI:'NOPOL',TERA_SITE_DEPAN:'TERA_DEPAN',TERA_SITE_BELAKANG:'TERA_BELAKANG',TANDON:'STORAGE',FLOWMETER_AWAL:'START_FLOW',FLOWMETER_AKHIR:'END_FLOW',FLOMETER_AKHIR:'END_FLOW',QTY_DO:'KAPASITAS'};
     return [{t:'PENERIMAAN',rows:R.map(function(r){ var o={}; Object.keys(r).forEach(function(k){ if(r[k]!==''&&r[k]!=null) o[M[k]||k]=r[k]; }); if(o.STORAGE) o.STORAGE=upCode(o.STORAGE); if(!o.VISUAL) o.VISUAL='BERSIH'; if(o.JALUR) o.JALUR=jalurN(o.JALUR); return o; })}]; }},
- {id:'GRS',ic:'GR',t:'Upload SAP Penerimaan',d:'GR SAP',cols:['No Material Document','Tanggal','No PO','Qty','Amount in LC'],
+ {id:'GRS',ic:'GR',t:'PENERIMAAN SAP',d:'GR SAP',cols:['No Material Document','Tanggal','No PO','Qty','Amount in LC'],
   note:['File penerimaan SAP apa adanya, tanpa header','Baris cancel qty negatif ikut terbaca'],
   build:function(R){ return [{t:'GRSAP',rows:R}]; }},
- {id:'TRS',ic:'TS',t:'Upload SAP Transfer',d:'Transfer SAP',cols:['No Material Document','Tanggal','Dari','Ke','Qty'],
+ {id:'TRS',ic:'TS',t:'TRANSFER SAP',d:'Transfer SAP',cols:['No Material Document','Tanggal','Dari','Ke','Qty'],
   note:['File transfer stock SAP apa adanya, tanpa header','Baris cancel movement 312 ikut terbaca'],
   build:function(R){ return [{t:'TRFSAP',rows:R}]; }},
  {id:'TRF',ic:'TF',t:'TRANSFER STOCK',d:'FS → FT, FT → FT, FT → FS',table:'TRANSFER',cols:['TANGGAL','SHIFT','PENGISIAN','DARI','KE','START_FLOW','END_FLOW','JALUR','SND_AWAL','QTY_AWAL','SND_AKHIR','QTY_AKHIR','KETERANGAN'],

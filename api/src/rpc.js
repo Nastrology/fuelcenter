@@ -172,6 +172,7 @@ const H = {
     const [me, d] = await Promise.all([api("GET", "/api/me", t), api("GET", `/api/presisi/month${qs({ month })}`, t)]);
     return { ...d, user: { name: me.nama, role: pageRole(me.role), jabatan: me.jabatan || "" } };
   },
+  async apiTtdQr([t, d]) { return api("POST", "/api/presisi/ttd-qr", t, d || {}); },
   async apiRekapanFt([t, ft, tanggal, shift]) { return api("GET", `/api/presisi/rekapan-ft${qs({ ft, tanggal, shift })}`, t); },
   async apiRekapanFormCreate([t, d]) { return api("POST", "/api/presisi/rekapan-form", t, d || {}); },
   async apiRekapanForms([t]) { return api("GET", "/api/presisi/rekapan-forms", t); },

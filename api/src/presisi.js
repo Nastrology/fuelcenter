@@ -425,6 +425,31 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json({ ...rekOut(out, await rekLengkap(out)), print_no: n });
   }));
 
+  /* ---------- QR tanda tangan semua approval ----------
+     Token acak per tanda tangan disimpan; halaman verifikasi publik hanya 5 baris. */
+  const ttdEnsure = () => pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
+    token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
+    nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
+    created_at timestamptz DEFAULT now())`);
+  const ttdWaktu = (v) => { const d = v ? new Date(v) : new Date();
+    if (isNaN(d)) return makassarStamp();
+    const m = new Date(d.getTime() + 8 * 3600e3).toISOString();
+    return `${m.slice(8, 10)}/${m.slice(5, 7)}/${m.slice(0, 4)} ${m.slice(11, 16)}`; };
+  r.post("/ttd-qr", auth(), wrap(async (req, res) => {
+    const b = req.body || {};
+    const kunci = String(b.kunci || "").slice(0, 300), no = String(b.no || "").slice(0, 120),
+      perihal = String(b.perihal || "").slice(0, 200), nama = String(b.nama || "").trim().slice(0, 120),
+      jabatan = String(b.jabatan || "").slice(0, 120);
+    if (!kunci || !no || !perihal || !nama) return bad(res, "Data tanda tangan tidak lengkap.");
+    await ttdEnsure();
+    await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (kunci) DO NOTHING`,
+      [crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
+       kunci, no, perihal, nama, jabatan, ttdWaktu(b.waktu)]);
+    const row = (await pool.query("SELECT token FROM ttd_qr WHERE kunci=$1", [kunci])).rows[0];
+    res.json({ token: row.token });
+  }));
+
   r.get("/transactions", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     const { std, day } = req.query;
@@ -925,4 +950,24 @@ export function presisiRouter({ pool, auth, wrap }) {
     res.json(await dashCfg(pool));
   }));
   return r;
+}
+
+/* Halaman verifikasi publik QR tanda tangan: hanya 5 baris, tanpa login, tanpa data lain. */
+export async function ttdVerifikasi(pool, token) {
+  await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
+    token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
+    nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
+    created_at timestamptz DEFAULT now())`);
+  const row = (await pool.query("SELECT no,perihal,nama,jabatan,waktu FROM ttd_qr WHERE token=$1", [String(token || "")])).rows[0];
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const body = row
+    ? `<div style="font-weight:800;color:#15803d;font-size:20px;margin-bottom:14px">Dokumen SAH</div>
+       <div>No: ${esc(row.no)}</div><div>Perihal: ${esc(row.perihal)}</div>
+       <div>Ditandatangani: ${esc(row.nama)}${row.jabatan ? ` (${esc(row.jabatan)})` : ""}</div>
+       <div>Waktu: ${esc(row.waktu)}</div>`
+    : `<div style="font-weight:800;color:#b91c1c;font-size:20px">Dokumen tidak ditemukan</div>`;
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verifikasi Dokumen</title></head><body style="margin:0;font-family:Arial,sans-serif;background:#f3f4f6;color:#111">
+<div style="max-width:440px;margin:48px auto;background:#fff;border:1px solid #ddd;border-radius:12px;padding:24px;font-size:16px;line-height:1.7">
+<img src="/img/qr-logo.svg" alt="" style="width:64px;display:block;margin:0 auto 16px">${body}</div></body></html>`;
 }

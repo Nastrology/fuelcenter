@@ -9,7 +9,7 @@ import { reportRouter } from "./report_routes.js";
 import { closingRouter } from "./closing.js";
 import { recvDraftRouter } from "./recv_draft.js";
 import { rpcRouter } from "./rpc.js";
-import { presisiRouter } from "./presisi.js";
+import { presisiRouter, ttdVerifikasi } from "./presisi.js";
 import { baRouter } from "./ba.js";
 import { settingRouter } from "./setting.js";
 import { reviewRouter } from "./review.js";
@@ -361,6 +361,10 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pu
 // The page is one file with inline scripts/handlers, so it needs 'unsafe-inline'; everything else stays locked to this origin.
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const sendPage = (file) => (_req, res) => { res.set({ "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-cache" }); res.sendFile(path.join(PUBLIC, file), (e) => { if (e && !res.headersSent) res.status(404).end(); }); };
+app.get("/verifikasi/:token", wrap(async (req, res) => {
+  res.set({ "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; img-src 'self'", "Cache-Control": "no-store" })
+    .type("html").send(await ttdVerifikasi(pool, req.params.token));
+}));
 app.get(["/", "/index.html"], sendPage("index.html"));
 // split assets: one level, plain names only, same CSP/cache headers as the page (page_assets.js)
 const pageAsset = pageAssetHandler(PUBLIC, { "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-cache" });

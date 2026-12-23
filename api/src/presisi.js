@@ -16,15 +16,25 @@ const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slic
 const makassarStamp = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`; };
 const N = (v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0);
 const flowQty = (a, b) => (a === "" || b === "" || a === null || b === null || a === undefined || b === undefined ? 0 : b - a);
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+// Bagian opsional dashboard: tabel/kolom belum ada (DDL gagal) degrade kosong, bukan 500.
+const safeRows = async (pool, sql, params = []) => {
+  try { return (await pool.query(sql, params)).rows; }
+  catch (e) { if (missingRel(e)) { console.error("dashboard degrade", e.message); return []; } throw e; }
+};
 
 /* ---------- tandon (maintank storages) are managed by the admin ---------- */
 export async function maintankCodes(q) {
-  return (await q.query("SELECT kode FROM storages WHERE jenis='MAINTANK' ORDER BY urut NULLS LAST, kode")).rows.map((r) => r.kode);
+  try { return (await q.query("SELECT kode FROM storages WHERE jenis='MAINTANK' ORDER BY urut NULLS LAST, kode")).rows.map((r) => r.kode); }
+  catch (e) { if (missingRel(e)) { console.error("maintankCodes degrade", e.message); return []; } throw e; }
 }
 const up = (codes) => codes.map((c) => String(c).toUpperCase());
 
 /* ---------- settings ---------- */
-export async function getSetting(q, k) { const r = (await q.query("SELECT value FROM settings WHERE key=$1", [k])).rows[0]; return r ? r.value : null; }
+export async function getSetting(q, k) {
+  try { const r = (await q.query("SELECT value FROM settings WHERE key=$1", [k])).rows[0]; return r ? r.value : null; }
+  catch (e) { if (missingRel(e)) { console.error("getSetting degrade", e.message); return null; } throw e; }
+}
 export async function putSetting(q, k, v) { await q.query("INSERT INTO settings (key, value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [k, JSON.stringify(v)]); }
 const setUpdated = (q) => putSetting(q, "UPDATED", makassarStamp());
 
@@ -215,30 +225,33 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
     if (!MT[st.kode] && (flow || gt)) perFt.push({ kode: st.kode, flow, ground: gt });
   });
   const mineId = user && !STAFF.includes(user.role) && user.role !== "VIEWER" ? user.id : null;  // VIEWER seperti STAFF (V4)
-  const pen = (await listReceivings(pool, fromKey, toKey, mineId)).map((r) => {
+  let penRows = [];
+  try { penRows = await listReceivings(pool, fromKey, toKey, mineId); }
+  catch (e) { if (!missingRel(e)) throw e; console.error("dashboard degrade pen", e.message); }
+  const pen = penRows.map((r) => {
     // One definition everywhere: transportir on the receiving transaction
     // (same as Monthly / Dashboard Penerimaan), not the PO supplier master.
     const x = toSheet("PENERIMAAN", r); x.SUP = String(r.transportir || "").trim().toUpperCase() || "LAINNYA";
     const i = dayIdx[r.tanggal]; if (i !== undefined) inDay[i] += flowQty(r.flow_awal, r.flow_akhir);
     return x;
   });
-  const trf = (await pool.query("SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM transfers x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.deleted_at IS NULL AND x.tanggal BETWEEN $1 AND $2 ORDER BY x.tanggal, x.shift, x.pengisian", [fromKey, toKey]))
-    .rows.map((r) => toSheet("TRANSFER", r));
+  const trf = (await safeRows(pool, "SELECT x.*, cu.nama AS created_by_name, uu.nama AS updated_by_name FROM transfers x LEFT JOIN users cu ON cu.id=x.created_by LEFT JOIN users uu ON uu.id=x.updated_by WHERE x.deleted_at IS NULL AND x.tanggal BETWEEN $1 AND $2 ORDER BY x.tanggal, x.shift, x.pengisian", [fromKey, toKey]))
+    .map((r) => toSheet("TRANSFER", r));
   let flowm = null; try { flowm = await flowReport(pool, fromKey, toKey); } catch { flowm = null; }
   /* presisi SS6 vs SAP per day, per unit */
   const pre = { ss6: 0, sap: 0, days: 0, ok: 0 }, byDay = {}, bad = new Set();
-  (await pool.query(`SELECT to_char(d,'YYYY-MM-DD') d, unit_id, sum(s)::float s, sum(a)::float a FROM (
+  (await safeRows(pool, `SELECT to_char(d,'YYYY-MM-DD') d, unit_id, sum(s)::float s, sum(a)::float a FROM (
       SELECT tanggal d, unit_id, volume s, 0 a FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL
       UNION ALL SELECT doc_date, unit_id, 0, -qty FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL) x GROUP BY 1,2`, [fromKey, toKey]))
-    .rows.forEach((r) => {
+    .forEach((r) => {
       pre.ss6 += r.s; pre.sap += r.a;
       const b = byDay[r.d] || (byDay[r.d] = { s: 0, a: 0 }); b.s += r.s; b.a += r.a;
       if (Math.round(r.s) !== Math.round(r.a)) bad.add(r.unit_id);
     });
   Object.keys(byDay).forEach((k) => { pre.days++; if (Math.round(byDay[k].s - byDay[k].a) === 0) pre.ok++; });
   pre.nUnits = bad.size;
-  const expired = (await pool.query("SELECT nopol, no_lambung, masa_valid FROM transport_trucks WHERE masa_valid < $1::date ORDER BY masa_valid", [today]))
-    .rows.map((u) => ({ nopol: u.nopol, lambung: u.no_lambung, valid: u.masa_valid }));
+  const expired = (await safeRows(pool, "SELECT nopol, no_lambung, masa_valid FROM transport_trucks WHERE masa_valid < $1::date ORDER BY masa_valid", [today]))
+    .map((u) => ({ nopol: u.nopol, lambung: u.no_lambung, valid: u.masa_valid }));
   const nd1 = Object.keys(o1d).length, avg1 = nd1 ? Object.keys(o1d).reduce((a, k) => a + o1d[k], 0) / nd1 : 0;
   /* Headline validity: coverage / empty space / capacity % / plan order are
      only meaningful on a reconciled (non-negative) book stock with official

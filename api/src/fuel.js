@@ -264,8 +264,11 @@ function ensurePoCols(pool) {
 }
 let trfQtyReady = null;
 function ensureTrfQty(pool) {
+  // Dashboard membaca transfers.qty lewat toLedgerInput: DDL yang gagal
+  // (izin ALTER ditolak) tidak boleh jadi 500, pemanggil degrade tanpa qty.
   if (!trfQtyReady) trfQtyReady = pool.query("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS qty numeric")
-    .catch((e) => { trfQtyReady = null; console.error("ensureTrfQty", e.message); });
+    .then(() => true)
+    .catch((e) => { trfQtyReady = null; console.error("ensureTrfQty", e.message); return false; });
   return trfQtyReady;
 }
 const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
@@ -484,10 +487,15 @@ export function fuelRouter({ pool, auth, wrap }) {
 
 /** DB rows -> the sheet-style objects the ported ledger expects. */
 export async function toLedgerInput(pool) {
-  await ensureTrfQty(pool);
-  const q = (s) => pool.query(s).then((x) => x.rows);
+  const hasQty = await ensureTrfQty(pool);
+  const q = (s) => pool.query(s).then((x) => x.rows)
+    .catch((e) => { if (missingRel(e)) { console.error("toLedgerInput degrade", e.message); return []; } throw e; });
   const [trf, rec, ft, snd, lok, awal, sto, npo] = await Promise.all([
-    q("SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir,qty FROM transfers WHERE deleted_at IS NULL"),
+    pool.query(`SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir,${hasQty ? "qty" : "NULL AS qty"} FROM transfers WHERE deleted_at IS NULL`)
+      .then((x) => x.rows)
+      .catch((e) => missingRel(e)
+        ? pool.query("SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir,NULL AS qty FROM transfers WHERE deleted_at IS NULL").then((x) => x.rows).catch((e2) => { if (missingRel(e2)) return []; throw e2; })
+        : Promise.reject(e)),
     q("SELECT r.tanggal,r.shift,r.storage,r.transportir,r.flow_awal,r.flow_akhir,r.no_po,upper(po.supplier) AS supplier FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po WHERE r.deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,pengisian,ft,transfer_in,flow_awal,flow_akhir,groundtest,transfer_out,sounding,sounding_qty,keterangan FROM ft_reports WHERE deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,storage,sounding,qty,temp,terima_lain,keluar_lain,keterangan FROM fs_soundings WHERE deleted_at IS NULL"),

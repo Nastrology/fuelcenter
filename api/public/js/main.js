@@ -2708,7 +2708,7 @@ function rekapanHtml(r,qr){ qr=qr||{};
   var kv=function(lab,val){ return '<div style="display:grid;grid-template-columns:150px 10px 1fr"><span>'+lab+'</span><span>:</span><b>'+val+'</b></div>'; };
   var stamp=function(t){ return '<span style="display:inline-block;border:2px solid #15803d;color:#15803d;font-weight:800;padding:1px 8px;transform:rotate(-4deg);letter-spacing:1px">'+t+'</span>'; };
   var fuelmen=(r.fuelmen&&r.fuelmen.length?r.fuelmen:(r.fuelman?[r.fuelman]:(f.created_by?[f.created_by]:[])));
-  var sigFuel=fuelmen.length?fuelmen.map(function(n){ return '<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|fuelman|'+n]||'')+'<br>'+stamp('CREATED')+'<br>('+esc(n)+')</div>'; }).join(''):'<br><br>(............................)';
+  var sigFuel=fuelmen.length?fuelmen.map(function(n){ return '<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|fuelman|'+n]||stamp('CREATED'))+'<br>('+esc(n)+')</div>'; }).join(''):'<br><br>(............................)';
   var rows=r.rows||[], pairs=Math.max(40,Math.ceil(rows.length/2)), tr='';
   var cell=function(i){ var x=rows[i];
     return '<td style="border:1px solid #999;padding:1px 4px;text-align:center;width:34px">'+(i+1)+'</td>'+
@@ -2733,8 +2733,8 @@ function rekapanHtml(r,qr){ qr=qr||{};
   '</div><table><thead><tr><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th></tr></thead><tbody>'+tr+'</tbody></table>'+
   '<div style="display:flex;justify-content:space-between;gap:24px;font-size:12.5px;margin-top:22px">'+
   '<div style="flex:1">Diserahkan Oleh,'+sigFuel+'<br>Fuelman</div>'+
-  '<div style="flex:1">Dicek Oleh,'+(f.checked_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|admin']||'')+'<br>'+stamp('DONE CHECK')+'<br>('+esc(f.checked_by)+')</div>':'<br><br>(............................)')+'<br>Admin Fuel</div>'+
-  '<div style="flex:1">Diketahui,'+(f.approved_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|gl']||'')+'<br>'+stamp('APPROVE')+'<br>('+esc(f.approved_by)+')</div>':'<br><br>(............................)')+'<br>Group Leader Fuel</div></div>'+
+  '<div style="flex:1">Dicek Oleh,'+(f.checked_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|admin']||stamp('DONE CHECK'))+'<br>('+esc(f.checked_by)+')</div>':'<br><br>(............................)')+'<br>Admin Fuel</div>'+
+  '<div style="flex:1">Diketahui,'+(f.approved_by?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|gl']||stamp('APPROVE'))+'<br>('+esc(f.approved_by)+')</div>':'<br><br>(............................)')+'<br>Group Leader Fuel</div></div>'+
   (f.print_no?'<div style="display:flex;justify-content:space-between;font-size:10px;color:#777;margin-top:14px"><span>PRINT-'+String(f.print_no).padStart(3,'0')+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc((S.user&&S.user.name)||'')+'</span></div>':'')+
   '<img src="/img/ba-footer.jpg" style="width:100%;display:block;margin-top:16px"/></body></html>';
 }
@@ -5525,7 +5525,7 @@ function rkbQrs(x,px){
   return ttdQrs(list,px||72).then(function(qr){ return {list:list,qr:qr}; });
 }
 function rkbPrintHtml(x,printNo,qr){ qr=qr||{};
-  var cap='<div class="capwrap">'+(qr['RKB|'+x.id+'|gl']||'')+'<br><span class="cap">APPROVE</span></div>',capC='<div class="capwrap">'+(qr['RKB|'+x.id+'|dibuat']||'')+'<br><span class="cap">CREATED</span></div>';
+  var cap='<div class="capwrap">'+(qr['RKB|'+x.id+'|gl']||'<span class="cap">APPROVE</span>')+'</div>',capC='<div class="capwrap">'+(qr['RKB|'+x.id+'|dibuat']||'<span class="cap">CREATED</span>')+'</div>';   // QR tampil: stempel hijau hilang; tanpa QR stempel tetap
   var per=12, pages=[];
   for(var s0=0;s0<x.items.length;s0+=per) pages.push(x.items.slice(s0,s0+per));
   if(!pages.length) pages=[[]];

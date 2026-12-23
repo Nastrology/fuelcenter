@@ -2443,7 +2443,7 @@ function trfSapModal(info){
     h+='<h3 style="margin:14px 0 8px">History cancel</h3>'+tbl(hr); }
   modal('Validasi Transfer SAP','<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>'); }
 /* ===== FORM REKAPAN REFUELING UNIT (PPA-LAC-F-FALOG-01A) ===== */
-function rekChip(st){ return '<span class="bq '+(st==='APPROVE'?'ok':st==='DONE CHECK'?'warn':'bad')+'">'+esc(st)+'</span>'; }
+function rekChip(st){ return '<span class="bq '+(st==='APPROVE'?'ok':st==='DONE CHECK'||st==='Belum lengkap'?'warn':'bad')+'">'+esc(st)+'</span>'; }
 function rekHistHtml(f){
   if(!f.hist||!f.hist.length) return '';
   var rows=f.hist.slice().reverse().map(function(h){ var d=new Date(h.t);
@@ -2461,18 +2461,20 @@ function rekapanPrint(f){
 }
 function rekapanDetail(f){
   if(!f) return;
-  var canCheck=['ADMIN','SCM'].indexOf(S.user.role)>=0&&f.status==='MENUNGGU CHECK';
+  var belum=f.status==='MENUNGGU CHECK'&&f.lengkap===false;
+  var canCheck=['ADMIN','SCM'].indexOf(S.user.role)>=0&&f.status==='MENUNGGU CHECK'&&!belum;
   var canApprove=S.user.role==='GL'&&f.status==='DONE CHECK'&&String(f.gl).trim().toUpperCase()===String(S.user.name).trim().toUpperCase();
   modal('Form Rekapan · '+f.nomor,
-    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span><b>'+esc(f.ft)+'</b></span><span>'+fdate(f.tanggal)+' · Shift '+f.shift+'</span><span>GL '+esc(f.gl)+'</span>'+rekChip(f.status)+'</div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span><b>'+esc(f.ft)+'</b></span><span>'+fdate(f.tanggal)+' · Shift '+f.shift+'</span><span>GL '+esc(f.gl)+'</span>'+rekChip(f.status_tampil||f.status)+'</div><div id="rkTot" style="margin-bottom:6px"></div>'+
     '<div style="color:var(--muted)">Dibuat '+esc(f.created_by||'-')+(f.checked_by?' · Dicek '+esc(f.checked_by):'')+(f.approved_by?' · Di-approve '+esc(f.approved_by):'')+' · Print '+f.print_count+'×</div>'+rekHistHtml(f),
     '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span>'+
-    (canCheck?'<button class="btn ghost" id="rkCheck">DONE CHECK</button>':'')+
+    (canCheck?'<button class="btn ghost" id="rkCheck">DONE CHECK</button>':belum&&['ADMIN','SCM'].indexOf(S.user.role)>=0?rkbLockBtn('DONE CHECK'):'')+
     (canApprove?'<button class="btn ghost" id="rkApprove">APPROVE</button>':'')+
     (f.status==='APPROVE'?'<button class="btn" id="rkPrint">Print</button>':rkbLockBtn('Print')));
   if($('#rkCheck')) $('#rkCheck').onclick=function(){ run('apiRekapanCheck',S.token,f.id).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); }).catch(fail); };
   if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); }).catch(fail); };
   if($('#rkPrint')) $('#rkPrint').onclick=function(){ rekapanPrint(f); };
+  run('apiRekapanFt',S.token,f.ft,String(f.tanggal).slice(0,10),f.shift).then(function(r){ var t=$('#rkTot'); if(t) t.innerHTML='Total Pengeluaran <b>'+n0(r.pengeluaran)+' L</b>'+(r.pengeluaran_sementara?' (sementara)':'')+' · Deviasi <b>'+(r.deviasi==null?'—':n0(r.deviasi)+' L')+'</b>'; }).catch(function(){});
 }
 function pgRekapan(){
   var el=$('#page'); if(!el) return;
@@ -2480,7 +2482,7 @@ function pgRekapan(){
   runC('apiRekapanForms',S.token).then(function(rows){
     F.rekForms=rows||[]; var body=$('#rekBody'); if(!body) return;
     body.innerHTML='<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Nomor</th><th>Tanggal</th><th>FT</th><th>Shift</th><th>Fuelman</th><th>GL</th><th>Status</th><th class="r">Print</th></tr></thead><tbody>'+
-      (rows.length?rows.map(function(f,i){ return '<tr data-rek="'+i+'" style="cursor:pointer"><td class="nowrap"><b>'+esc(f.nomor)+'</b></td><td class="nowrap">'+fdate(f.tanggal)+'</td><td><b>'+esc(f.ft)+'</b></td><td class="c">'+f.shift+'</td><td>'+esc(f.created_by||'-')+'</td><td>'+esc(f.gl)+'</td><td>'+rekChip(f.status)+'</td><td class="r num">'+f.print_count+'×</td></tr>'; }).join('')
+      (rows.length?rows.map(function(f,i){ return '<tr data-rek="'+i+'" style="cursor:pointer"><td class="nowrap"><b>'+esc(f.nomor)+'</b></td><td class="nowrap">'+fdate(f.tanggal)+'</td><td><b>'+esc(f.ft)+'</b></td><td class="c">'+f.shift+'</td><td>'+esc(f.created_by||'-')+'</td><td>'+esc(f.gl)+'</td><td>'+rekChip(f.status_tampil||f.status)+'</td><td class="r num">'+f.print_count+'×</td></tr>'; }).join('')
       :'<tr><td class="empty" colspan="8">Belum ada form rekapan</td></tr>')+'</tbody></table></div></div>';
     body.querySelectorAll('[data-rek]').forEach(function(r){ r.onclick=function(){ rekapanDetail(F.rekForms[+r.dataset.rek]); }; });
   }).catch(fail);
@@ -2502,7 +2504,7 @@ function rekapanDialog(){
     if(!ft||!d){ toast('Pilih Fuel Truck dan tanggal'); return; }
     if(!gl){ toast('Pilih GL dulu'); return; }
     run('apiRekapanFormCreate',S.token,{ft:ft,tanggal:d,shift:+sh,gl:gl}).then(function(f){
-      toast('Form '+f.nomor+' · '+f.status); rekapanDetail(f);
+      toast('Form '+f.nomor+' · '+(f.status_tampil||f.status)); rekapanDetail(f);
     }).catch(fail);
   };
 }

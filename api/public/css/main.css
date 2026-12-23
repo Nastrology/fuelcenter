@@ -340,7 +340,12 @@ td.nowrap{white-space:nowrap}
 .seg{display:flex;background:var(--soft);border-radius:9px;padding:3px;height:40px}
 .seg button{flex:1;border:0;background:none;border-radius:7px;font-weight:600;color:var(--muted);cursor:pointer;font-size:13.5px}
 .seg button.on{background:var(--card);color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.tf-route{display:grid;grid-template-columns:1fr 34px 1fr;gap:10px;align-items:end}
+.tf-route{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);gap:10px;align-items:end}
+.tf-route .field{min-width:0}
+.tf-route .field label{white-space:nowrap}
+.tf-route .field select{width:100%;min-width:0}
+.tf-route.np-pasok{grid-template-columns:minmax(0,1fr)}
+.tf-route.np-pasok .tf-arrow{display:none}
 .tf-arrow{height:40px;display:grid;place-items:center;font-size:18px;color:var(--navy-2);font-weight:700}
 .tf-qty{height:40px;border-radius:9px;background:var(--soft);border:1px solid #D6E2F0;display:flex;align-items:center;gap:8px;padding:0 12px}
 .tf-qty small{white-space:nowrap;font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}

@@ -2713,8 +2713,8 @@ function nonpoForm(r){
     '<div class="tf">'+
     '<div class="tf-sec"><div class="tf-lb">Waktu &amp; jenis</div><div class="tf-g3">'+
       '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+segH('nJenis','Jenis transaksi',[['TRANSFER','TRANSFER'],['PASOK','PASOK']],r.JENIS||'TRANSFER')+'</div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route">'+
-      '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow">→</div>'+
+    '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route" id="nRoute">'+
+      '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow" id="nArrow">→</div>'+
       '<div class="field"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
       '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber PASOK',[['BIB','BIB (luar)'],['UNIT','Unit (pengurasan)']],r.SUMBER||'BIB')+'</div>'+
       '<div class="mt hidden" id="nUnitW"><div class="field"><label>Unit sumber (pengurasan)</label><input id="nUnit" list="npUnits" placeholder="ketik kode unit…" value="'+esc(fv(r.UNIT_SUMBER))+'"><datalist id="npUnits"></datalist></div></div></div>'+
@@ -2742,6 +2742,7 @@ function nonpoForm(r){
   var toggle=function(){
     var pasok=jenis()==='PASOK';
     $('#nDariW').classList.toggle('hidden',pasok);
+    $('#nRoute').classList.toggle('np-pasok',pasok);
     $('#nSumberW').classList.toggle('hidden',!pasok);
     $('#nUnitW').classList.toggle('hidden',!(pasok&&sumber()==='UNIT'));
     if(pasok&&sumber()==='UNIT') loadUnits();

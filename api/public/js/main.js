@@ -2134,7 +2134,7 @@ function recvBuktiHtml(r,n){
   var pick=function(a,b){ return a!==''&&a!=null?a:b; };
   var qf=pick(r.QTY_FLOW,c.qty), vt=pick(r.VOL_TERA,c.vol), da=pick(r.DEV_ACT,c.devAct), dd=pick(r.DEV_DO,c.devDo), lp=pick(r.LOST_PCT,c.lost), dp=pick(r.DEV_DO_PCT,c.devDoP);
   var D=function(x,d){ return x===''||x==null?'-':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
-  var L=function(v){ if(v===''||v==null) return '- L'; var n=Number(v); return isNaN(n)?'- L':n0(n)+' L'; };
+  var L=function(v){ return lapFmt(v); };
   var P=function(v){ return v===''||v==null?'':' ('+fpct(v)+')'; };
   var rows=[['Transportir',esc(r.TRANSPORTIR||'-')],['Driver',esc(r.DRIVER||'-')],['No polisi / lambung',esc(r.NOPOL||'-')+' / '+esc(r.NO_LAMBUNG||'-')],
     ['No dokumen (DO)',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Qty DO',L(r.KAPASITAS)],
@@ -5014,17 +5014,31 @@ function lapSeed(){ return {kapal:[
  {supplier:'PPN',nama:'Ocean Brave',warna:'🔴',kap:'3.500',normal:'2.100',start:'-',plan:'On Proses Sailing to IBT (22 Desember 2026)',cargo:'2.100',sisa:'-',port:'-'},
  {supplier:'PPI',nama:'OB.Coastway 20100',warna:'🔴',kap:'3.000',normal:'',start:'-',plan:'Waiting PO',cargo:'-',sisa:'-',port:'-'}],
  planOrder:{PPN:'600',SADP:'60',PPI:'',PWP:'',BIB:''}}; }
+/* Input manual kapal/plan order dalam KL, tampil liter penuh (x1000 sekali).
+   Data lama yang sudah tersimpan sebagai liter (>=10000) tidak dikali lagi. */
+function lapL(v){ if(v===''||v==null) return 0; var m=String(v).match(/[0-9][0-9.,]*/); if(!m) return 0;
+  var n=simNum(m[0]); return n>=10000?n:n*1000; }
+function lapFmt(v){ var n=lapL(v); return n?n0(n)+' L':'- L'; }
+function lapNorm(man){ if(!man||!man.kapal) return man; var seed=lapSeed().kapal;
+  man.kapal.forEach(function(k){ ['kap','normal','cargo','sisa','port'].forEach(function(f){
+      var m=String(k[f]==null?'':k[f]).match(/[0-9][0-9.,]*/); if(!m) return; var n=simNum(m[0]);
+      if(n>=10000) k[f]=String(n/1000)+(String(k[f]).indexOf('(B0)')>=0?' (B0)':''); });
+    var sd=seed.filter(function(x){return x.nama===k.nama;})[0];
+    if(sd){ if(simNum(k.kap)<=10) k.kap=sd.kap; if(k.normal&&simNum(k.normal)<=10) k.normal=sd.normal; } });
+  if(man.planOrder) Object.keys(man.planOrder).forEach(function(v){ var n=simNum(man.planOrder[v]);
+    if(n>=10000) man.planOrder[v]=String(n/1000); });
+  return man; }
 function lapFuel(){
   runC('apiLaporanFuel',S.token).then(function(R){
-    var man=R.manual||lapSeed();
+    var man=lapNorm(R.manual||lapSeed());
     var pen={}; R.pen.forEach(function(r){ var v=/PPN|PERTAMINA/.test(r.v||'')?'PPN':/SADP/.test(r.v||'')?'SADP':/PPI/.test(r.v||'')?'PPI':(r.v||'LAINNYA');
       pen[v]=pen[v]||{1:0,2:0}; pen[v][r.shift]=(pen[v][r.shift]||0)+r.q; });
     var fld=function(i,k,lab){ return '<div class="field"><label>'+lab+'</label><input data-lap="'+i+':'+k+'" value="'+esc(man.kapal[i][k]||'')+'"></div>'; };
     var cards=man.kapal.map(function(k,i){
       return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px"><b>'+esc(k.warna+' '+k.nama)+'</b>'+
       '<div class="tf-g3" style="margin-top:8px">'+fld(i,'supplier','Supplier')+fld(i,'nama','Nama kapal')+fld(i,'warna','Warna status')+
-      fld(i,'kap','Kapasitas')+fld(i,'normal','Normal')+fld(i,'port','Stock port (KL, tampil L)')+
-      fld(i,'start','Start penyaluran')+fld(i,'plan','Plan loading')+fld(i,'cargo','Stock cargo PPA')+fld(i,'sisa','Sisa stock')+'</div>'+
+      fld(i,'kap','Kapasitas (KL, tampil L)')+fld(i,'normal','Normal (KL, tampil L)')+fld(i,'port','Stock port (KL, tampil L)')+
+      fld(i,'start','Start penyaluran')+fld(i,'plan','Plan loading')+fld(i,'cargo','Stock cargo PPA (KL, tampil L)')+fld(i,'sisa','Sisa stock (KL, tampil L)')+'</div>'+
       '<button type="button" class="btn sm ghost" data-lap-del="'+i+'">Hapus kapal</button></div>'; }).join('');
     var po=['PPN','SADP','PPI','PWP','BIB'].map(function(v){
       return '<div class="field"><label>Plan order '+v+' (KL, tampil L)</label><input data-lap-po="'+v+'" value="'+esc((man.planOrder||{})[v]||'')+'"></div>'; }).join('');
@@ -5042,7 +5056,7 @@ function lapFuel(){
       document.querySelectorAll('[data-lap-po]').forEach(function(inp){ man.planOrder[inp.dataset.lapPo]=inp.value; });
       return man; };
     var draw=function(){ $('#lapTxt').value=lapText(R,read(),pen);
-      var ach=['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var ord=(simNum((man.planOrder||{})[v])||0)*1000;
+      var ach=['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var ord=lapL((man.planOrder||{})[v]);
         var act=pen[v]?(pen[v][1]||0)+(pen[v][2]||0):0;
         return '<tr><td><b>'+v+'</b></td><td class="r num">'+(ord?n0(ord):'-')+'</td><td class="r num">'+n0(act)+'</td><td class="r num">'+(ord?Math.round(act/ord*100)+'%':'-')+'</td></tr>'; }).join('');
       var anyOrd=['PPN','SADP','PPI','PWP','BIB'].some(function(v){return simNum((man.planOrder||{})[v]);});
@@ -5063,23 +5077,23 @@ function lapFuel(){
 }
 function lapCalc(R,man){
   var tot=R.stock.mt+R.stock.fs10+R.stock.ft;
-  var port=man.kapal.reduce(function(a,k){ return a+(simNum(k.port)||0); },0);
+  var port=man.kapal.reduce(function(a,k){ return a+lapL(k.port); },0);
   var cov=function(v){ return (v/(R.basis||680000)).toFixed(1).replace('.',','); };
-  return {tot:tot,port:port,gab:tot+port*1000,covP:cov(tot),covPort:cov(port*1000),covGab:cov(tot+port*1000)};
+  return {tot:tot,port:port,gab:tot+port,covP:cov(tot),covPort:cov(port),covGab:cov(tot+port)};
 }
 function lapText(R,man,pen){
   var c=lapCalc(R,man), HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
   var dstr=function(d){ return HARI[new Date(d+'T00:00:00Z').getUTCDay()]+', '+baTgl(new Date(d+'T00:00:00Z')); };
   var sup=function(v){ var p=pen[v]||{1:0,2:0}; return p; };
   var sub=function(sh){ return ['SADP','PPN','PPI'].reduce(function(a,v){ return a+(sup(v)[sh]||0); },0); };
-  var kl=function(v){ return v?n0(simNum(v)*1000)+' L':'- L'; };
+  var kl=function(v){ return lapFmt(v); };
   var D=function(x,d){ return x===''||x==null?'-':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
-  var L=function(v){ if(v===''||v==null) return '- L'; var n=Number(v); return isNaN(n)?'- L':n0(n)+' L'; };
-  var poTot=['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){ return a+(simNum((man.planOrder||{})[v])||0); },0);
+  var L=function(v){ return lapFmt(v); };
+  var poTot=['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){ return a+lapL((man.planOrder||{})[v]); },0);
   var portSup=function(v){ var ks=man.kapal.filter(function(k){return k.supplier===v;});
-    var st=ks.reduce(function(a,k){return a+(simNum(k.port)||0);},0);
+    var st=ks.reduce(function(a,k){return a+lapL(k.port);},0);
     return '⚓ '+v+'\n'+ks.map(function(k){ return '* '+k.nama+' : '+L(k.port); }).join('\n')+
-      '\n🧮 Subtotal '+v+' : '+L(st)+'\n'; };
+      '\n🧮 Subtotal '+v+' : '+(st?n0(st)+' L':'- L')+'\n'; };
   var planSup=function(v){ var ks=man.kapal.filter(function(k){return k.supplier===v;}); if(!ks.length) return '';
     return '⚓ #'+v+'#\n'+ks.map(function(k){
       return k.warna+' '+k.nama+' (Kap. '+L(k.kap)+(k.normal?' | Normal '+L(k.normal):'')+')\n'+
@@ -5088,7 +5102,7 @@ function lapText(R,man,pen){
   return 'OPENING STOCK FUEL PPA - BIB\n📅 '+dstr(R.today)+' | Shift 1\n━━━━━━━━━━━━━━━━━\n'+
   '📦 OPENING STOCK PPA SHIFT 1\n⛽ FS 10 = '+n0(R.stock.fs10)+' L\n🛢️ MAINTANK = '+n0(R.stock.mt)+' L\n🚛 FUEL TRUCK = '+n0(R.stock.ft)+' L\n'+
   '🛢️ Total Stock PPA : '+n0(c.tot)+' L\n⏱️ Cover Day PPA : ± '+c.covP+' Hari\n━━━━━━━━━━━━━━━━━━\n🏭 STOCK PORT\n\n'+
-  portSup('PPN')+'\n'+portSup('PPI')+'\n📍 Total Stock Port : '+n0(c.port*1000)+' L\n⏱️ Cover Day Port : ± '+c.covPort+' Hari\n━━━━━━━━━━━━━━━━━━\n'+
+  portSup('PPN')+'\n'+portSup('PPI')+'\n📍 Total Stock Port : '+n0(c.port)+' L\n⏱️ Cover Day Port : ± '+c.covPort+' Hari\n━━━━━━━━━━━━━━━━━━\n'+
   '🧮 TOTAL GABUNGAN (TOTAL PPA + PORT)\n🛢️ Total Stock : '+n0(c.gab)+' L\n⏱️ Cover Day : ± '+c.covGab+' Hari\n━━━━━━━━━━━━━━━━━\n'+
   '🚢 PLAN KAPAL\nℹ️ Alokasi cargo normal PPA = 60% kapasitas\n\n'+planSup('PPN')+'\n'+planSup('PPI')+
   '━━━━━━━━━━━━━━━━━━\n📊 PENERIMAAN KEMARIN\n📆 '+dstr(R.yest)+'\n\n☀️ Shift 1\n'+
@@ -5096,14 +5110,14 @@ function lapText(R,man,pen){
   ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[2]||0)+' L'; }).join('\n')+'\n🧮 Subtotal : '+n0(sub(2))+' L\n'+
   '✅ TOTAL PENERIMAAN : '+n0(sub(1)+sub(2))+' L\n━━━━━━━━━━━━━━━━\n📝 PLAN ORDER HARI INI\n📆 '+dstr(R.today)+'\n'+
   ['PPN','SADP','PPI','PWP','BIB'].map(function(v){ return '* '+v+' : '+kl((man.planOrder||{})[v]); }).join('\n')+
-  '\n📌 Total Plan Order : '+n0(poTot*1000)+' L\n━━━━━━━━━━━━━━━━\n\n🙏🏻 Terima kasih 🙏🏻\n🔥 Synergy To Be Number One 🔥';
+  '\n📌 Total Plan Order : '+n0(poTot)+' L\n━━━━━━━━━━━━━━━━\n\n🙏🏻 Terima kasih 🙏🏻\n🔥 Synergy To Be Number One 🔥';
 }
 function lapFoto(R,man,pen){
   var c=lapCalc(R,man);
   var row=function(a,b,bold){ return '<tr style="'+(bold?'background:#eef2f7;font-weight:800;':'border-bottom:1px solid #e5e7eb')+'"><td style="padding:6px">'+a+'</td><td style="padding:6px;text-align:right">'+b+'</td></tr>'; };
   var kapal=man.kapal.map(function(k){
-    return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+esc(k.warna+' '+k.nama)+' ('+esc(k.supplier)+')<br><span style="color:#555">Kap. '+(simNum(k.kap)?n0(simNum(k.kap)*1000)+' L':'-')+(k.normal?' · Normal '+n0(simNum(k.normal)*1000)+' L':'')+'</span></td>'+
-    '<td style="padding:6px">'+esc(k.start)+'</td><td style="padding:6px">'+esc(k.plan)+'</td><td style="padding:6px;text-align:right">'+(simNum(String(k.cargo).match(/[0-9][0-9.,]*/)?String(k.cargo).match(/[0-9][0-9.,]*/)[0]:0)?n0(simNum(String(k.cargo).match(/[0-9][0-9.,]*/)[0])*1000)+' L'+(String(k.cargo).indexOf('(B0)')>=0?' (B0)':''):'- L')+'</td><td style="padding:6px;text-align:right">'+(simNum(k.sisa)?n0(simNum(k.sisa)*1000)+' L':'- L')+'</td></tr>'; }).join('');
+    return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+esc(k.warna+' '+k.nama)+' ('+esc(k.supplier)+')<br><span style="color:#555">Kap. '+(lapL(k.kap)?n0(lapL(k.kap))+' L':'-')+(k.normal?' · Normal '+n0(lapL(k.normal))+' L':'')+'</span></td>'+
+    '<td style="padding:6px">'+esc(k.start)+'</td><td style="padding:6px">'+esc(k.plan)+'</td><td style="padding:6px;text-align:right">'+(lapL(k.cargo)?n0(lapL(k.cargo))+' L'+(String(k.cargo).indexOf('(B0)')>=0?' (B0)':''):'- L')+'</td><td style="padding:6px;text-align:right">'+(lapL(k.sisa)?n0(lapL(k.sisa))+' L':'- L')+'</td></tr>'; }).join('');
   var sup=function(v){ return pen[v]||{1:0,2:0}; };
   var html='<div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Calibri,Arial,sans-serif;background:#fff;color:#111;width:860px;font-size:15px">'+
   '<img src="/img/ba-header.jpg" style="width:860px;display:block"/><div style="padding:18px 26px">'+
@@ -5112,8 +5126,8 @@ function lapFoto(R,man,pen){
   row('FS 10',n0(R.stock.fs10)+' L')+row('Maintank',n0(R.stock.mt)+' L')+row('Fuel Truck',n0(R.stock.ft)+' L')+
   row('Total Stock PPA · Cover Day ±'+c.covP+' Hari',n0(c.tot)+' L',1)+'</table>'+
   '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">STOCK PORT</div><table style="width:100%;border-collapse:collapse">'+
-  man.kapal.map(function(k){ return row(esc(k.supplier)+' · '+esc(k.nama),simNum(k.port)?n0(simNum(k.port)*1000)+' L':'- L'); }).join('')+
-  row('Total Stock Port · Cover Day ±'+c.covPort+' Hari',n0(c.port*1000)+' L',1)+'</table>'+
+  man.kapal.map(function(k){ return row(esc(k.supplier)+' · '+esc(k.nama),lapL(k.port)?n0(lapL(k.port))+' L':'- L'); }).join('')+
+  row('Total Stock Port · Cover Day ±'+c.covPort+' Hari',n0(c.port)+' L',1)+'</table>'+
   '<div style="background:#123a5f;color:#fff;font-weight:800;padding:10px;margin-top:12px;display:flex;justify-content:space-between"><span>TOTAL GABUNGAN (PPA + PORT) · Cover ±'+c.covGab+' Hari</span><span>'+n0(c.gab)+' L</span></div>'+
   '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">PLAN KAPAL · Alokasi cargo normal PPA = 60% kapasitas</div>'+
   '<table style="width:100%;border-collapse:collapse"><tr style="background:#eef2f7;text-align:left"><th style="padding:6px">Kapal</th><th style="padding:6px">Start Penyaluran</th><th style="padding:6px">Plan Loading</th><th style="padding:6px;text-align:right">Stock Cargo</th><th style="padding:6px;text-align:right">Sisa</th></tr>'+kapal+'</table>'+
@@ -5121,7 +5135,7 @@ function lapFoto(R,man,pen){
   '<table style="width:100%;border-collapse:collapse"><tr style="background:#eef2f7"><th style="padding:6px;text-align:left">Supplier</th><th style="padding:6px;text-align:right">Shift 1</th><th style="padding:6px;text-align:right">Shift 2</th></tr>'+
   ['SADP','PPN','PPI'].map(function(v){ return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+v+'</td><td style="padding:6px;text-align:right">'+n0(sup(v)[1]||0)+' L</td><td style="padding:6px;text-align:right">'+n0(sup(v)[2]||0)+' L</td></tr>'; }).join('')+'<tr style="background:#eef2f7;font-weight:800"><td style="padding:6px">Total Penerimaan</td><td style="padding:6px;text-align:right" colspan="2">'+n0(['SADP','PPN','PPI'].reduce(function(a,v){return a+(sup(v)[1]||0)+(sup(v)[2]||0);},0))+' L</td></tr></table></div>'+
   '<div style="flex:1"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">PLAN ORDER HARI INI · '+esc(fdate(R.today))+'</div>'+
-  '<table style="width:100%;border-collapse:collapse">'+['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var x=(man.planOrder||{})[v]; return row(v,x?n0(simNum(x)*1000)+' L':'- L'); }).join('')+row('Total Plan Order',n0(['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){return a+(simNum((man.planOrder||{})[v])||0);},0)*1000)+' L',1)+'</table></div></div>'+
+  '<table style="width:100%;border-collapse:collapse">'+['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var x=(man.planOrder||{})[v]; return row(v,lapFmt(x)); }).join('')+row('Total Plan Order',n0(['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){return a+lapL((man.planOrder||{})[v]);},0))+' L',1)+'</table></div></div>'+
   '</div><img src="/img/ba-footer.jpg" style="width:860px;display:block"/></div>';
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser'); return; }
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Opening Stock '+R.today+'</title></head><body style="margin:0;background:#7d8590">'+html+

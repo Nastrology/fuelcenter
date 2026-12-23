@@ -12,12 +12,20 @@ import { sapGrSheet, materialMap } from "./recv_sap.js";
 import { fieldReceiver } from "./receiving.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
+// Tabel/kolom baru belum ada di server (mis. transfers.qty): degrade kosong, jangan 500.
+// Input Fuel Truck (/ft) dan laporan lain membaca ledger yang sama.
+const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
+const safeRows = async (pool, sql, params = []) => {
+  try { return (await pool.query(sql, params)).rows; }
+  catch (e) { if (missingRel(e)) { console.error("report degrade", e.message); return []; } throw e; }
+};
+const EMPTY_LEDGER = () => ({ trf: [], pen: [], ft: [], snd: [], lok: [], awal: [], sto: [] });
 const MAX_RANGE = 93;   // days per ft / flow request (the page asks month-to-date by default); every day is computed in memory
 
 /** Master unit (same query as presisi.js loadMaster, local copy to avoid a require cycle). */
 async function loadMasterSla(pool) {
-  const units = (await pool.query("SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif FROM units ORDER BY seq")).rows;
-  const aliases = (await pool.query("SELECT a.seq::int AS seq, a.alias, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq")).rows;
+  const units = await safeRows(pool, "SELECT id, kode_standar, jenis, owner, tipe, kategori1, kategori2, aktif FROM units ORDER BY seq");
+  const aliases = await safeRows(pool, "SELECT a.seq::int AS seq, a.alias, u.kode_standar, a.catatan FROM unit_aliases a JOIN units u ON u.id = a.unit_id ORDER BY a.seq");
   return buildMaster(units, aliases);
 }
 /** GENERAL mode only: ADMIN/SCM/GL/VIEWER pass, TRANSFER/RECEIVING get 403 (§8 v1, plan §7.2). */
@@ -31,8 +39,8 @@ const S1_SQL = `SELECT transaction_id, unit_raw, unit_id, to_char(tanggal,'YYYY-
 const S2_SQL = `SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, shift, nrp,
   hm_awal::float hm_awal, hm_akhir::float hm_akhir FROM hm_readings WHERE tanggal BETWEEN $1 AND $2`;
 async function slaMeta(pool) {
-  const m = (await pool.query("SELECT to_char(min(tanggal),'YYYY-MM-DD') mn, to_char(max(tanggal),'YYYY-MM-DD') mx, array_agg(DISTINCT to_char(tanggal,'YYYY-MM')) months FROM ss6_transactions WHERE coalesce(volume,0) <> 0")).rows[0];
-  const upd = (await pool.query("SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches")).rows[0];
+  const m = (await safeRows(pool, "SELECT to_char(min(tanggal),'YYYY-MM-DD') mn, to_char(max(tanggal),'YYYY-MM-DD') mx, array_agg(DISTINCT to_char(tanggal,'YYYY-MM')) months FROM ss6_transactions WHERE coalesce(volume,0) <> 0"))[0] || {};
+  const upd = (await safeRows(pool, "SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches"))[0] || {};
   return { months: (m.months || []).sort(), min: m.mn, max: m.mx, updated: upd.u || null };
 }
 const cleanRow = (r) => {
@@ -56,21 +64,21 @@ export function validateSlaRangeQuery(q) {
 /** SS6 / SAP per FT, as the old _REKAP_FT / _REKAP_FT_SHIFT sheets (validated against the workbook: 341 + 613 rows, 0 diff). */
 export async function loadRekap(pool, from, to) {
   const ss6 = {}, ss6s = {}, ss6Ft = {}, sapFt = {};
-  const a = await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, upper(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to]);
+  const a = { rows: await safeRows(pool, "SELECT to_char(tanggal,'YYYY-MM-DD') d, upper(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to]) };
   a.rows.forEach((r) => { ss6[r.d + "|" + r.g] = r.v; ss6Ft[r.g] = (ss6Ft[r.g] || 0) + r.v; });
-  const b = await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, shift, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND shift IS NOT NULL GROUP BY 1,2", [from, to]);
+  const b = { rows: await safeRows(pool, "SELECT to_char(tanggal,'YYYY-MM-DD') d, shift, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND shift IS NOT NULL GROUP BY 1,2", [from, to]) };
   b.rows.forEach((r) => { ss6s[r.d + "|" + r.shift] = r.v; });
-  const c = await pool.query("SELECT upper(sloc) s, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to]);
+  const c = { rows: await safeRows(pool, "SELECT upper(sloc) s, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to]) };
   c.rows.forEach((r) => { sapFt[r.s] = r.v; });
   return { ss6, ss6s, ss6Ft, sapFt };
 }
 
 /** flowmeter vs SS6/SAP per FT over a range (also used by the dashboard) */
 export async function flowReport(pool, from, to) {
-  const D = await toLedgerInput(pool);
+  const D = await toLedgerInput(pool).catch((e) => { if (missingRel(e)) return EMPTY_LEDGER(); throw e; });
   const recs = D.ft.filter((x) => x.TANGGAL >= from && x.TANGGAL <= to);
   const { ss6Ft, sapFt } = await loadRekap(pool, from, to);
-  const upd = (await pool.query("SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches")).rows[0];
+  const upd = (await safeRows(pool, "SELECT to_char(max(waktu) AT TIME ZONE 'Asia/Makassar','DD/MM/YYYY HH24:MI') u FROM upload_batches"))[0] || {};
   return { ...R.flowRange(D, recs, from, to, ss6Ft, sapFt), updated: upd.u };
 }
 
@@ -78,7 +86,7 @@ export function reportRouter({ pool, auth, wrap }) {
   const r = Router();
   const bad = (res, m) => res.status(400).json({ error: m });
   const withLedger = async (from, to, only) => {
-    const D = await toLedgerInput(pool);
+    const D = await toLedgerInput(pool).catch((e) => { if (missingRel(e)) { console.error("withLedger degrade", e.message); return EMPTY_LEDGER(); } throw e; });
     if (only) D.sto = D.sto.filter((s) => s.kode === only);
     return { D, L: ledger(D, from, to) };
   };
@@ -153,8 +161,8 @@ export function reportRouter({ pool, auth, wrap }) {
     const vErr = validateSlaRangeQuery(req.query);
     if (vErr) return bad(res, vErr);
     const [ss6, hm, master, meta] = await Promise.all([
-      pool.query(S1_SQL, [from, to]).then((x) => x.rows),
-      pool.query(S2_SQL, [from, to]).then((x) => x.rows),
+      safeRows(pool, S1_SQL, [from, to]),
+      safeRows(pool, S2_SQL, [from, to]),
       loadMasterSla(pool), slaMeta(pool),
     ]);
     const out = SLA.computeRange(ss6, hm, master, { from, to, gran, shift: String(shift || ""), ft: String(ft || "") });
@@ -183,7 +191,7 @@ export function reportRouter({ pool, auth, wrap }) {
     if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
     const page = Math.max(1, parseInt(req.query.page, 10) || 1), perPage = 100;
     const want = SLA.normUnit(decodeURIComponent(req.params.unit));
-    const [ss6, hm] = await Promise.all([pool.query(S1_SQL, [from, to]).then((x) => x.rows), pool.query(S2_SQL, [from, to]).then((x) => x.rows)]);
+    const [ss6, hm] = await Promise.all([safeRows(pool, S1_SQL, [from, to]), safeRows(pool, S2_SQL, [from, to])]);
     const hmIdx = SLA.buildHmIndex(hm);
     const mine = ss6.filter((r) => SLA.normUnit(r.unit_raw) === want);
     // mark abaikan / fromHm per (unit, month), like the reference api_getUnitTransactions
@@ -216,8 +224,8 @@ export function reportRouter({ pool, auth, wrap }) {
     if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
     const want = SLA.normUnit(decodeURIComponent(req.params.unit));
     const [ss6, hm, master] = await Promise.all([
-      pool.query(S1_SQL, [from, to]).then((x) => x.rows),
-      pool.query(S2_SQL, [from, to]).then((x) => x.rows),
+      safeRows(pool, S1_SQL, [from, to]),
+      safeRows(pool, S2_SQL, [from, to]),
       loadMasterSla(pool),
     ]);
     const mine = ss6.filter((r) => SLA.normUnit(r.unit_raw) === want);

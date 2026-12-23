@@ -835,9 +835,9 @@ export function presisiRouter({ pool, auth, wrap }) {
       else if (st.jenis === "FS10") stock.fs10 += akhir;
       else stock.ft += akhir;
     });
-    const pen = (await pool.query(`SELECT upper(coalesce(nullif(btrim(po.supplier),''), r.transportir)) v, r.shift,
+    const pen = await safeRows(pool, `SELECT upper(coalesce(nullif(btrim(po.supplier),''), r.transportir)) v, r.shift,
       sum(r.qty_flow)::float q FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po
-      WHERE r.deleted_at IS NULL AND r.tanggal=$1::date GROUP BY 1,2`, [yest])).rows;
+      WHERE r.deleted_at IS NULL AND r.tanggal=$1::date GROUP BY 1,2`, [yest]);
     const manual = await getSetting(pool, "LAPORAN_FUEL");
     res.json({ today, yest, basis: cfg.pakai || 680000, stock, pen,
       manual: manual && typeof manual === "object" ? manual : null });

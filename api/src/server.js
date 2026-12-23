@@ -353,7 +353,11 @@ app.get("/api/reports/ledger", auth(), wrap(async (req, res) => {
   if (!isDate(from) || !isDate(to)) return bad(res, "from and to (YYYY-MM-DD) required");
   if (rangeError(from, to)) return bad(res, rangeError(from, to));
   if (from > to || (new Date(to) - new Date(from)) / 86400000 > 62) return bad(res, "range must be 0-62 days");
-  res.json({ ledger: ledger(await toLedgerInput(pool), from, to) });
+  const D = await toLedgerInput(pool).catch((e) => {
+    if (e && (e.code === "42P01" || e.code === "42703")) return { trf: [], pen: [], ft: [], snd: [], lok: [], awal: [], sto: [] };
+    throw e;
+  });
+  res.json({ ledger: ledger(D, from, to) });
 }));
 
 // ---------- web front-end (shell index.html + css/ js/ img/ assets) ----------

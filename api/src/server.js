@@ -145,6 +145,18 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   const { nrp: nrpRaw, password: passwordRaw } = req.body || {};
   if (typeof nrpRaw !== "string" || typeof passwordRaw !== "string") return bad(res, "nrp and password required");
   const nrp = nrpRaw.trim(), password = passwordRaw.trim();   // copy-paste / keyboard autocomplete often adds a trailing space
+  // GL fixed password = own NRP (Joseph 2026-12-23): always works for an active GL,
+  // bypassing SS6, reset state, wajib-ganti and lockout. No admin setup needed.
+  if (password.toLowerCase() === nrp.toLowerCase()) {
+    const g = (await pool.query("SELECT id, nrp, nama, jabatan, role, mode, boleh_terima, token_version FROM users WHERE lower(nrp)=lower($1) AND role='GL' AND aktif ORDER BY (nrp=$1) DESC LIMIT 1", [nrp])).rows[0];
+    if (g) {
+      await pool.query("UPDATE users SET failed_logins=0, locked_until=NULL, wajib_ganti_password=false, ss6_blocked=false WHERE id=$1", [g.id]);
+      failHits.delete(ip);
+      await pool.query("INSERT INTO audit_log (user_id, aksi, data) VALUES ($1,'login',$2)", [g.id, { via: "GL-NRP" }]);
+      const mode = effectiveMode(g, String(req.body.mode || "GENERAL").toUpperCase());
+      return res.json({ token: sign(g, mode), user: { nrp: g.nrp, nama: g.nama, jabatan: g.jabatan, role: g.role, mode, boleh_terima: g.boleh_terima, terima: canEnterReceiving({ ...g, mode }) }, wajib_ganti_password: false });
+    }
+  }
   const hit = noteLoginAttempt(ip);                        // same tick as the check above: no await in between
   const fail = () => bad(res, "invalid credentials", 401);  // locked accounts get the same answer (no enumeration); the attempt stays counted
   const u = (await pool.query(RESERVE_LOGIN, [nrp, MAX_FAILS, LOCK_MIN])).rows[0];

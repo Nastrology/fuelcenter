@@ -134,10 +134,13 @@ function tgModePages(){
 function modeOk(p){ var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.indexOf(p)<0; }
 /* role: .adm buttons are ADMIN only, .admU (UPLOAD DATA BASE) ADMIN/SCM/GL (kartu MASTER UNIT ikut endpoint POST /unit) */
 function roleAsli(){ return (typeof F!=='undefined'&&F&&F.init&&F.init.roleAsli)||(S.user&&S.user.role)||''; }   // role asli dari backend (F.init.roleAsli); fallback role login lama
+function isGlUser(){ if(roleAsli()==='GL') return true; var j=String((S.user&&S.user.jabatan)||(typeof F!=='undefined'&&F&&F.init&&F.init.jabatan)||''); return /(^|[^A-Z])GL([^A-Z]|$)|GROUP\s*LEADER/i.test(j); }   // GL bisa role ADMIN dengan jabatan GL FUEL (akun Toha): menu Approval RKB tetap muncul
+function namaNorm(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(); }
+function rkbMine(x){ var me=namaNorm(S.user&&S.user.name); return !!me&&namaNorm(x&&x.gl)===me; }
 function roleHide(){
   document.querySelectorAll('.adm').forEach(function(b){b.classList.toggle('hidden',!S.user||S.user.role!=='ADMIN');});
   document.querySelectorAll('.admU').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
-  document.querySelectorAll('.glOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||roleAsli()!=='GL'||b.classList.contains('md-off'));});
+  document.querySelectorAll('.glOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||!isGlUser()||b.classList.contains('md-off'));});
   document.querySelectorAll('.rekApOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
 }
 function applyMode(){
@@ -5305,8 +5308,7 @@ function pgRkbApproval(){
   el.innerHTML='<div class="page-h"><h2>Approval RKB</h2></div><div id="rkbApBody"><div class="empty">Memuat…</div></div>';
   runC('apiRkb',S.token).then(function(list){
     F.rkb=list||[];
-    var me=String((S.user&&S.user.name)||'').trim().toUpperCase();
-    var rows=F.rkb.filter(function(x){ return rkbPending(x)&&String(x.gl||'').trim().toUpperCase()===me; })
+    var rows=F.rkb.filter(function(x){ return rkbPending(x)&&rkbMine(x); })
       .sort(function(a,b){ return a.tgl<b.tgl?-1:1; });
     var body=$('#rkbApBody'); if(!body) return;
     body.innerHTML='<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Pemohon</th><th>No. RKB</th><th class="r">Total Item</th><th>Status</th></tr></thead><tbody>'+
@@ -5393,12 +5395,13 @@ function rkbDetail(x,sel){
     '<div style="display:flex;margin-bottom:14px">'+info('Pemohon RKB',esc(x.pengaju||'-'))+info('Departemen','SCM-FUEL')+
     info('Status',rkbChip(rkbStatus(x)))+info('Tanggal Pengajuan',fdate(x.tgl))+info('Total Barang',x.items.length+' Jenis')+'</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start"><div>'+items+'</div>'+panel+'</div><div id="rkQrRkb"></div>'+rkbHistHtml(x),
-    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span>'+(rkbPending(x)||x.approval==='DITOLAK'?rkbLockBtn('Kirim Email')+rkbLockBtn('PRINT BA'):'<button class="btn ghost" id="rkEmail">Kirim Email</button><button class="btn" id="rkPrint">PRINT BA</button>'));
+    '<button class="btn ghost" id="rkEdit">Edit</button><span class="sp"></span>'+(rkbPending(x)&&rkbMine(x)?'<button class="btn" id="rkApprove">Approve</button>':'')+(rkbPending(x)||x.approval==='DITOLAK'?rkbLockBtn('Kirim Email')+rkbLockBtn('PRINT BA'):'<button class="btn ghost" id="rkEmail">Kirim Email</button><button class="btn" id="rkPrint">PRINT BA</button>'));
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
   rkbQrs(x,76).then(function(q){ var el=$('#rkQrRkb'); if(el) el.innerHTML=ttdRowHtml(q.list,q.qr); });
   if($('#rkPrint')) $('#rkPrint').onclick=function(){ rkbPrint(x); };
   if($('#rkEmail')) $('#rkEmail').onclick=function(){ rkbEmail(x); };
   $('#rkEdit').onclick=function(){ rkbForm(x); };
+  if($('#rkApprove')) $('#rkApprove').onclick=function(){ rkbApprovalDetail(x); };
   document.querySelectorAll('[data-rkb-sel]').forEach(function(c){ c.onclick=function(e){
     if(e.target.tagName==='A') return; rkbDetail(x,+c.dataset.rkbSel); }; });
   document.querySelectorAll('[data-rkb-terima]').forEach(function(b){ b.onclick=function(){ rkbTerima(x,+b.dataset.rkbTerima); }; });

@@ -1917,7 +1917,7 @@ function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Da
   loading(true,'Menghapus…'); run('apiFuelDelete',S.token,table,id).then(function(){loading(false);toast('Data dihapus');after();}).catch(fail); }); }; }
 
 /* ===== form helper (segmented + field) ===== */
-function segH(id,lab,opts,val){ val=(val===''||val==null)?opts[0]:val;
+function segH(id,lab,opts,val){ if(val==null) val=Array.isArray(opts[0])?opts[0][0]:opts[0];
   return '<div class="field"><label>'+lab+'</label><div class="seg" data-for="'+id+'">'+opts.map(function(x){var v=Array.isArray(x)?x[0]:x,l=Array.isArray(x)?x[1]:x;
     return '<button type="button" data-v="'+esc(v)+'"'+(String(v)===String(val)?' class="on"':'')+'>'+esc(l)+'</button>';}).join('')+'</div><input type="hidden" id="'+id+'" value="'+esc(val)+'"></div>'; }
 function fldH(id,lab,val,o){ o=o||{}; return '<div class="field'+(o.cls?' '+o.cls:'')+'"><label for="'+id+'">'+lab+'</label><input id="'+id+'"'+(o.type?' type="'+o.type+'"':'')+(o.num?' inputmode="decimal"':'')+(o.list?' list="'+o.list+'"':'')+' placeholder="'+esc(o.ph||'')+'" value="'+esc(fv(val))+'"></div>'; }
@@ -2366,6 +2366,12 @@ function recvForm(r){
     var rec={ID:r.ID||'',TANGGAL:d.TANGGAL,SHIFT:d.SHIFT,TRANSPORTIR:d.TRANSPORTIR,DRIVER:d.DRIVER,NO_LAMBUNG:u?u.NO_LAMBUNG:'',NOPOL:u?u.NOPOL:d.NOPOL,NO_DOKUMEN:d.NO_DOKUMEN,NO_PO:d.NO_PO,KAPASITAS:d.KAPASITAS,
       TERA_DEPAN:d.TERA_DEPAN,TERA_BELAKANG:d.TERA_BELAKANG,VISUAL:d.VISUAL,DENSITY:d.DENSITY,TEMP:d.TEMP,JALUR:d.JALUR,STORAGE:d.STORAGE,JAM_START:d.JAM_START,JAM_STOP:d.JAM_STOP,START_FLOW:d.START_FLOW,END_FLOW:d.END_FLOW,KETERANGAN:d.KETERANGAN};
     if(!rec.TANGGAL){toast('Tanggal wajib diisi');return;}
+    var ftfs=isMt(rec.KE)&&!isMt(rec.DARI), fa=num(rec.START_FLOW), fe=num(rec.END_FLOW);
+    if(!ftfs&&!rec.JALUR){toast('Jalur wajib diisi');return;}
+    if((fa==='')!==(fe==='')){toast('Flow awal dan akhir diisi dua-duanya, atau kosongkan dua-duanya dan isi Qty manual');return;}
+    if(fa!==''&&fe<fa){toast('End flow lebih kecil dari start flow');return;}
+    if(ftfs&&fa===''&&!(num(rec.QTY)>0)){toast('Qty manual wajib diisi (lebih dari 0) bila flow kosong');$('#tQty').focus();return;}
+    if(fa!=='') rec.QTY=fe-fa;
     if(!rec.NOPOL){toast('No polisi wajib diisi');return;}
     if(fl.editing()){ toast('Selesaikan revisi flow awal dulu'); return; }
     if(fl.blocked()){ toast('Flow awal beda dengan flow akhir sebelumnya. Klik Revisi flow awal',4000); return; }
@@ -2421,6 +2427,7 @@ function pgUnitDT(){
 }
 
 /* ================== TRANSFER FS -> FT ================== */
+function trfQty(r){ return (r.START_FLOW===''||r.END_FLOW===''||r.START_FLOW==null||r.END_FLOW==null)?(Number(r.QTY)||0):r.END_FLOW-r.START_FLOW; }
 function trfDev(r){ var f=r.START_FLOW===''||r.END_FLOW===''?'':r.END_FLOW-r.START_FLOW; return (r.QTY_AWAL===''||r.QTY_AKHIR===''||r.QTY_AWAL==null||r.QTY_AKHIR==null||f==='')?'':r.QTY_AKHIR-(r.QTY_AWAL+f); }
 
 /* ---- Transfer SAP: satu transfer = sepasang baris satu MD (asal -, tujuan +).
@@ -2635,7 +2642,7 @@ function pgTrf(){
     var q=(F.trfQ||'').trim().toUpperCase();
     var rows=(F.trfRows||[]).filter(function(r){return !q||[r.DARI,r.KE,r.KETERANGAN,r.UPDATED_BY||r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0;});
     F.trfView=rows; var tot=0, by={}, K={calc:0,d:0,red:0,apr:0}, dup={}, ndup=0, tvSeen={}; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|'); dup[k]=(dup[k]||0)+1;});
-    var h=rows.map(function(r,i){var qq=r.START_FLOW===''||r.END_FLOW===''?0:r.END_FLOW-r.START_FLOW; tot+=qq; by[r.DARI]=(by[r.DARI]||0)+qq;
+    var h=rows.map(function(r,i){var qq=trfQty(r); tot+=qq; by[r.DARI]=(by[r.DARI]||0)+qq;
       var dx=trfDev(r); if(r.APPROVAL_GL) K.apr++; if(dx!==''){ K.calc++; K.d+=dx; if(qq&&Math.abs(dx/qq)>DEV_LIM) K.red++; }   // same rule as the dashboard
       var sq=function(s,q){return '<td class="r num"'+(s===''||s==null?'':' title="Sounding '+String(s).replace('.',',')+' cm"')+'>'+fn0(q)+'</td>';};
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|')]>1; if(isDup) ndup++;
@@ -2802,6 +2809,12 @@ function nonpoForm(r){
       JALUR:$('#nJalur').value,FLOW_AWAL:$('#nFA').value,FLOW_AKHIR:$('#nFE').value,QTY:$('#nQty').value,
       NO_DOKUMEN:$('#nBA').value.trim(),SUMBER:sumber(),UNIT_SUMBER:$('#nUnit').value.trim(),ALASAN:$('#nAlasan').value.trim(),KETERANGAN:$('#nKet').value.trim()};
     if(!rec.TANGGAL){toast('Tanggal wajib diisi');return;}
+    var ftfs=isMt(rec.KE)&&!isMt(rec.DARI), fa=num(rec.START_FLOW), fe=num(rec.END_FLOW);
+    if(!ftfs&&!rec.JALUR){toast('Jalur wajib diisi');return;}
+    if((fa==='')!==(fe==='')){toast('Flow awal dan akhir diisi dua-duanya, atau kosongkan dua-duanya dan isi Qty manual');return;}
+    if(fa!==''&&fe<fa){toast('End flow lebih kecil dari start flow');return;}
+    if(ftfs&&fa===''&&!(num(rec.QTY)>0)){toast('Qty manual wajib diisi (lebih dari 0) bila flow kosong');$('#tQty').focus();return;}
+    if(fa!=='') rec.QTY=fe-fa;
     if(rec.JENIS==='TRANSFER'&&!rec.DARI){toast('Pilih storage asal (Dari)');return;}
     if(!rec.KE){toast('Pilih storage tujuan (Ke)');return;}
     if(rec.JENIS==='TRANSFER'&&rec.DARI===rec.KE){toast('Dari dan Ke tidak boleh sama');return;}
@@ -2968,11 +2981,11 @@ function trfForm(r){
     '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route">'+
       '<div class="field"><label>Dari</label><select id="tFrom">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow">→</div>'+
       '<div class="field"><label>Ke</label><select id="tTo">'+optGroups(r.KE||(ftCodes(false)[0]))+'</select></div></div>'+
-      '<div class="mt">'+segH('tJL','Jalur transfer',FCjalurOpts(JALUR_TRF,r.JALUR),FCjalurVal(JALUR_TRF,r.JALUR,F.trfJalur))+'</div></div>'+
+      "<div class=\"mt\">"+segH('tJL','Jalur transfer',[['','Tanpa']].concat(FCjalurOpts(JALUR_TRF,r.JALUR)),r.ID?(r.JALUR||''):FCjalurVal(JALUR_TRF,r.JALUR,F.trfJalur))+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Flowmeter</div><div class="tf-g3">'+
       '<div class="field"><label>Start flow</label><input id="tS" inputmode="decimal" placeholder="0" value="'+esc(fv(r.START_FLOW))+'"></div>'+
       '<div class="field"><label>End flow</label><input id="tE" inputmode="decimal" placeholder="0" value="'+esc(fv(r.END_FLOW))+'"></div>'+
-      '<div class="tf-qty" id="tQbox"><small>Qty flow</small><b id="tQ">-</b><span>liter</span></div></div><div id="tFl"></div>'+FCtrfPhotoHtml()+'</div>'+
+      "<div class=\"tf-qty\" id=\"tQbox\"><small>Qty flow</small><b id=\"tQ\">-</b><span>liter</span></div></div>"+'<div class="tf-g2 mt hidden" id="tQtyRow">'+fldH('tQty','Qty manual (liter)',r.QTY,{num:1,ph:'wajib bila flow kosong'})+'</div><div id="tFl"></div>'+FCtrfPhotoHtml()+'</div>'+
     '<div class="tf-sec" id="tSnd"><div class="tf-lb">Sounding FT <span id="tSndFt"></span></div>'+
       '<div class="tf-g4">'+fldH('tSA','Sounding awal (cm)',r.SND_AWAL,{num:1,ph:'sebelum isi'})+fldH('tQA','Stock awal (L)',r.QTY_AWAL,{num:1,ph:'0'})+
         fldH('tSB','Sounding akhir (cm)',r.SND_AKHIR,{num:1,ph:'sesudah isi'})+fldH('tQB','Stock akhir (L)',r.QTY_AKHIR,{num:1,ph:'0'})+'</div>'+
@@ -2987,6 +3000,9 @@ function trfForm(r){
   $('#modalRoot').querySelectorAll('.seg').forEach(function(sg){sg.onclick=function(e){var bt=e.target.closest('button'); if(!bt) return; sg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===bt);});};});
   var segV=function(id){var x=$('#'+id+' .on'); return x?x.dataset.v:'1';};
   var isFt=function(c){ return !!c && !/^FS/i.test(c); }, curT=null;
+  var isMt=function(c){ return /^FS1[1-5]$/i.test(c||''); };
+  var ftToFs=function(){ return isMt($('#tTo').value)&&!isMt($('#tFrom').value); };
+  var qtyToggle=function(){ var show=ftToFs()&&num($('#tS').value)===''&&num($('#tE').value)===''; $('#tQtyRow').classList.toggle('hidden',!show); $('#tFl').classList.toggle('hidden',ftToFs()); };
   var dv=function(){ var a=num($('#tS').value),b=num($('#tE').value), f=a===''||b===''?'':b-a, qa=num($('#tQA').value), qb=num($('#tQB').value);
     var ex=qa===''||f===''?'':qa+f, d=ex===''||qb===''?'':qb-ex;
     $('#tExp').textContent=ex===''?'-':n0(ex); $('#tAct').textContent=qb===''?'-':n0(qb);
@@ -2999,19 +3015,25 @@ function trfForm(r){
     if(!on) return; dv();
     teraGet(ke).then(function(T){ if($('#tTo')&&$('#tTo').value===ke&&T&&T.vals){ curT=T; ['tQA','tQB'].forEach(function(id){var x=$('#'+id); x.readOnly=true; x.classList.add('auto'); x.title='Otomatis dari tabel tera';}); fill(); } }).catch(function(){}); };
   var q=function(){var a=num($('#tS').value),b=num($('#tE').value), bad=a!==''&&b!==''&&b<a; $('#tQ').textContent=a===''||b===''?'-':n0(b-a); $('#tQbox').classList.toggle('bad',bad); dv();};
-  ['tS','tE'].forEach(function(id){$('#'+id).addEventListener('input',q);});
+  ['tS','tE'].forEach(function(id){$('#'+id).addEventListener('input',function(){q();qtyToggle();});});
   ['tSA','tSB'].forEach(function(id){$('#'+id).addEventListener('input',fill);}); ['tQA','tQB'].forEach(function(id){$('#'+id).addEventListener('input',dv);});
-  $('#tTo').addEventListener('change',snd); snd(); q();
-  var fl=flowLink({box:$('#tFl'),st:$('#tS'),jl:function(){return $('#tJL').value;},d:function(){return $('#tD').value;},sh:function(){return segV('tShift');},id:r.ID||'',isNew:!r.ID,rev:r});
-  $('#tJL').addEventListener('input',fl.load); FCjalurTandon($('#tJL'),$('#tFrom'),!r.ID,!!r.DARI); FCtrfSimple(r); $('#tD').addEventListener('change',fl.load); $('#tShift').addEventListener('click',function(){ setTimeout(fl.load,0); });
+  $('#tTo').addEventListener('change',function(){snd();qtyToggle();}); $('#tFrom').addEventListener('change',qtyToggle); snd(); q(); qtyToggle();
+  var fl=flowLink({box:$('#tFl'),st:$('#tS'),jl:function(){return ftToFs()?'':$('#tJL').value;},d:function(){return $('#tD').value;},sh:function(){return segV('tShift');},id:r.ID||'',isNew:!r.ID,rev:r});
+  $('#tJL').addEventListener('input',function(){fl.load();qtyToggle();}); FCjalurTandon($('#tJL'),$('#tFrom'),!r.ID,!!r.DARI); FCtrfSimple(r); $('#tD').addEventListener('change',fl.load); $('#tShift').addEventListener('click',function(){ setTimeout(fl.load,0); });
   var save=function(again){ var rec={ID:r.ID||'',TANGGAL:$('#tD').value,SHIFT:segV('tShift'),PENGISIAN:segV('tP'),DARI:$('#tFrom').value,KE:$('#tTo').value,START_FLOW:$('#tS').value,END_FLOW:$('#tE').value,KETERANGAN:$('#tK').value};
     var on=isFt(rec.KE); rec.SND_AWAL=on?$('#tSA').value:''; rec.QTY_AWAL=on?$('#tQA').value:''; rec.SND_AKHIR=on?$('#tSB').value:''; rec.QTY_AKHIR=on?$('#tQB').value:'';
-    rec.JALUR=$('#tJL').value; F.trfJalur=rec.JALUR;
+    rec.JALUR=$('#tJL').value; if(rec.JALUR) F.trfJalur=rec.JALUR; rec.QTY=$('#tQty').value;
     var red=!!$('#tApr').dataset.red; rec.APPROVAL_GL=red?$('#tGL').value:''; rec.ALASAN_GL=red?$('#tAL').value.trim():'';
     if(!rec.TANGGAL){toast('Tanggal wajib diisi');return;}
-    if(fl.editing()){ toast('Selesaikan revisi flow awal dulu'); return; }
-    if(fl.blocked()){ toast('Start flow beda dengan flow akhir sebelumnya. Klik Revisi flow awal',4000); return; }
-    Object.assign(rec,fl.get());
+    var ftfs=isMt(rec.KE)&&!isMt(rec.DARI), fa=num(rec.START_FLOW), fe=num(rec.END_FLOW);
+    if(!ftfs&&!rec.JALUR){toast('Jalur wajib diisi');return;}
+    if((fa==='')!==(fe==='')){toast('Flow awal dan akhir diisi dua-duanya, atau kosongkan dua-duanya dan isi Qty manual');return;}
+    if(fa!==''&&fe<fa){toast('End flow lebih kecil dari start flow');return;}
+    if(ftfs&&fa===''&&!(num(rec.QTY)>0)){toast('Qty manual wajib diisi (lebih dari 0) bila flow kosong');$('#tQty').focus();return;}
+    if(fa!=='') rec.QTY=fe-fa;
+    if(!ftfs&&fl.editing()){ toast('Selesaikan revisi flow awal dulu'); return; }
+    if(!ftfs&&fl.blocked()){ toast('Start flow beda dengan flow akhir sebelumnya. Klik Revisi flow awal',4000); return; }
+    if(ftfs){ rec.FLOW_PREV=''; rec.REV_ALASAN=''; rec.REV_GL=''; } else Object.assign(rec,fl.get());
     if(red&&!rec.APPROVAL_GL){toast('Deviasi di atas 0,30%: pilih GL yang approve',3500); $('#tGL').focus(); return;}
     if(red&&!rec.ALASAN_GL){toast('Isi alasan deviasi',3000); $('#tAL').focus(); return;}
     if(FCtrfPhotoBusy()){toast('Foto flowmeter akhir masih diproses, tunggu sebentar'); return;}

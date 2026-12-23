@@ -18,7 +18,7 @@ const T = {
   TRANSFER: { table: "transfers", audit: true, soft: true, key: ["tanggal", "dari", "jalur", "flow_awal"], keyOptional: true, keyNullable: ["jalur"],
     req: ["tanggal", "shift", "pengisian", "dari", "ke"], mode: "TRANSFER", cols: {
       tanggal: "date", shift: "int", pengisian: "int", dari: "code", ke: "code", jalur: "text", flow_awal: "num", flow_akhir: "num",
-      snd_awal: "num", qty_awal: "num", snd_akhir: "num", qty_akhir: "num", keterangan: "text", approval_gl: "text", alasan_gl: "text",
+      snd_awal: "num", qty_awal: "num", snd_akhir: "num", qty_akhir: "num", qty: "num", keterangan: "text", approval_gl: "text", alasan_gl: "text",
       flow_prev: "num", rev_alasan: "text", rev_gl: "text" } },
   FT: { table: "ft_reports", audit: true, soft: true, key: ["tanggal", "shift", "pengisian", "ft"],
     req: ["tanggal", "shift", "pengisian", "ft"], cols: {
@@ -38,6 +38,9 @@ const T = {
     qty_po: "num", sisa_po: "num", deletion: "text" } },
 };
 
+/** FT -> maintank (pengurasan/hydrotest): jalur opsional, flow opsional. FS10 perlakuannya seperti FT. */
+export const isFtToFs = (dari, ke) => /^FS1[1-5]$/.test(String(ke || "")) && !/^FS1[1-5]$/.test(String(dari || ""));
+
 /** Normalise + validate one record (same rules as fuClean_). Returns {col: value}. */
 export function clean(name, rec) {
   const t = T[name], o = {};
@@ -56,6 +59,9 @@ export function clean(name, rec) {
   if (name === "TRANSFER") {
     if (o.dari === o.ke) throw new Bad("Dari dan Ke tidak boleh sama.");
     if (o.flow_awal !== null && o.flow_akhir !== null && o.flow_akhir < o.flow_awal) throw new Bad("End flow lebih kecil dari start flow.");
+    if ((o.flow_awal === null) !== (o.flow_akhir === null)) throw new Bad("Flow awal dan akhir diisi dua-duanya, atau kosongkan dua-duanya dan isi Qty manual.");
+    if (o.flow_awal !== null) o.qty = o.flow_akhir - o.flow_awal;
+    else if (isFtToFs(o.dari, o.ke) && !(o.qty > 0)) throw new Bad("Qty manual wajib diisi (lebih dari 0) bila flow kosong.");
   }
   if (name === "FT" && o.flow_awal !== null && o.flow_akhir !== null && o.flow_akhir < o.flow_awal) throw new Bad(`Flowmeter akhir lebih kecil dari awal (${o.ft}).`);
   return o;
@@ -183,7 +189,7 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
       if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
       await teraFill(client, name, rec, o);                       // liters from sounding when not sent
-      if (name === "TRANSFER" && !upload && !o.jalur && !(old && old.jalur)) throw new Bad("Jalur wajib diisi.");
+      if (name === "TRANSFER" && !upload && !o.jalur && !(old && old.jalur) && !isFtToFs(o.dari, o.ke)) throw new Bad("Jalur wajib diisi.");
       if (name === "TRANSFER") o.jalur = await resolveJalur(client, o.jalur, "transfer", old ? old.jalur : null);   // only the admin's registered, active jalur
       // Non-upload paths keep the old duplicate key (tanggal+dari+jalur+flow_awal). Upload may create a
       // different-key row beside it; manual new entries and edits may not collide with another active row.
@@ -255,6 +261,12 @@ function ensurePoCols(pool) {
     }
   })();
   return poColsReady;
+}
+let trfQtyReady = null;
+function ensureTrfQty(pool) {
+  if (!trfQtyReady) trfQtyReady = pool.query("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS qty numeric")
+    .catch((e) => { trfQtyReady = null; console.error("ensureTrfQty", e.message); });
+  return trfQtyReady;
 }
 const missingRel = (e) => e && (e.code === "42P01" || e.code === "42703");
 
@@ -398,6 +410,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     const recs = Array.isArray(req.body) ? req.body : [req.body];
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
     if (name === "PO") await ensurePoCols(pool);
+    if (name === "TRANSFER") await ensureTrfQty(pool);
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -437,9 +450,10 @@ export function fuelRouter({ pool, auth, wrap }) {
 
 /** DB rows -> the sheet-style objects the ported ledger expects. */
 export async function toLedgerInput(pool) {
+  await ensureTrfQty(pool);
   const q = (s) => pool.query(s).then((x) => x.rows);
   const [trf, rec, ft, snd, lok, awal, sto, npo] = await Promise.all([
-    q("SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir FROM transfers WHERE deleted_at IS NULL"),
+    q("SELECT tanggal,shift,pengisian,dari,ke,flow_awal,flow_akhir,qty FROM transfers WHERE deleted_at IS NULL"),
     q("SELECT r.tanggal,r.shift,r.storage,r.transportir,r.flow_awal,r.flow_akhir,r.no_po,upper(po.supplier) AS supplier FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po WHERE r.deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,pengisian,ft,transfer_in,flow_awal,flow_akhir,groundtest,transfer_out,sounding,sounding_qty,keterangan FROM ft_reports WHERE deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,storage,sounding,qty,temp,terima_lain,keluar_lain,keterangan FROM fs_soundings WHERE deleted_at IS NULL"),

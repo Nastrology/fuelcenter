@@ -38,6 +38,6 @@ export function pageSource() {
     main = main.replace(old, () => `${key}:"${dataUri(f, "image/jpeg")}"`);
   }
   once('<script src="/js/qrcode.js?v=20261223l"></script>', `<script>${read("js/qrcode.js")}</script>`, "js/qrcode.js");
-  once('<script src="/js/main.js?v=20261223t"></script>', `<script>${main}</script>`, "js/main.js");
+  once('<script src="/js/main.js?v=20261223u"></script>', `<script>${main}</script>`, "js/main.js");
   return s;
 }

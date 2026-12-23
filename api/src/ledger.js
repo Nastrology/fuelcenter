@@ -25,7 +25,7 @@ export function ledger(D, fromKey, toKey) {
 
   D.trf.forEach((r) => {
     if (!r.TANGGAL) return;
-    const q = flowQty(r.START_FLOW, r.END_FLOW), ke = code(r.KE), dari = code(r.DARI);
+    const q = (r.START_FLOW === "" || r.END_FLOW === "" || r.START_FLOW == null || r.END_FLOW == null) ? N(r.QTY) : flowQty(r.START_FLOW, r.END_FLOW), ke = code(r.KE), dari = code(r.DARI);
     const k1 = ke + "|" + r.TANGGAL + "|" + r.SHIFT + "|" + r.PENGISIAN;
     if (MT[ke]) { const km = ke + "|" + r.TANGGAL + "|" + r.SHIFT; trfMtIn[km] = (trfMtIn[km] || 0) + q; }       // FT -> maintank
     else if (isFS(dari)) { trfTo[k1] = (trfTo[k1] || 0) + q; (trfToBy[k1] || (trfToBy[k1] = {}))[dari] = ((trfToBy[k1] || {})[dari] || 0) + q; } // received from FS

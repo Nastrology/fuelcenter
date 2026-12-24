@@ -51,6 +51,8 @@ test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   assert.match(main, /stTouched/);                                  // pilihan manual penerima tidak ditimpa
   assert.match(read("api/src/rpc.js"), /apiSettingJalurTandon/);
   assert.match(recv, /TANDON AKTIF TRANSFER/);
+  assert.match(recv, /data-tandon-gear/);
+  assert.match(recv, /FCtandonGearOpen/);
   assert.match(recv, /FCTANDON_TRF_JALUR = \['Jalur 1', 'Jalur 2', 'Jalur 3'\]/);
   assert.match(main, /FCtandonTransferHtml\(\)\+'<button class="mt-new"/);   // akun fuelman
   assert.match(main, /FCtandonTransferHtml\(\)\+\s*uiFilter/);              // halaman Transfer stock

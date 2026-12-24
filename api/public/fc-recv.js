@@ -96,7 +96,7 @@ function FCrecvNew() {
 var FCTANDON_JALUR = ['Jalur 5', 'Jalur 6', 'Jalur 7'];
 var FCTANDON_FS = ['FS11', 'FS12', 'FS13', 'FS14', 'FS15'];
 var FCTANDON_TRF_JALUR = ['Jalur 1', 'Jalur 2', 'Jalur 3'];
-function FCtandonCardHtml(title, jalurList, offered) {
+function FCtandonSectionHtml(title, jalurList, offered) {
   var fs = FCTANDON_FS.filter(function (c) { return mtCodes().indexOf(c) >= 0; });
   if (!fs.length) fs = FCTANDON_FS;
   var rows = jalurList.filter(function (j) { return offered.indexOf(j) >= 0; }).map(function (j) {
@@ -105,19 +105,32 @@ function FCtandonCardHtml(title, jalurList, offered) {
       '<option value="">— pilih tandon —</option>' + opt(fs, cur) + '</select></div>';
   }).join('');
   if (!rows) return '';
-  return '<div class="card"><h3><span>' + title + '</span></h3><div class="tf-g3">' + rows + '</div></div>';
+  return '<div class="tf-sec"><div class="tf-lb">' + title + '</div><div class="tf-g3">' + rows + '</div></div>';
+}
+function FCtandonGearHtml(kind) {
+  return '<div style="display:flex;justify-content:flex-end;margin:0 0 8px"><button type="button" class="btn ghost sm" data-tandon-gear="' + kind + '" title="Setting tandon aktif" aria-label="Setting tandon aktif">' +
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button></div>';
 }
 function FCtandonAktifHtml() {
   if (!FCfieldRecv()) return '';
-  return FCtandonCardHtml('TANDON AKTIF PENERIMAAN', FCTANDON_JALUR, JALUR_RCV);
+  return FCtandonGearHtml('penerimaan');
 }
 /** tandon aktif pengeluaran/transfer Jalur 1/2/3: fuelman Mode Transfer dan admin Mode General */
 function FCtandonTransferHtml() {
   if (!(window.S && S.user && ((S.user.role === 'FUELMAN' && S.mode === 'TRANSFER') ||
     (['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL')))) return '';
-  return FCtandonCardHtml('TANDON AKTIF TRANSFER', FCTANDON_TRF_JALUR, JALUR_TRF);
+  return FCtandonGearHtml('transfer');
+}
+function FCtandonGearOpen(kind) {
+  var admin = ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL';
+  var body = '';
+  if (kind === 'transfer' || admin) body += FCtandonSectionHtml('TANDON AKTIF TRANSFER', FCTANDON_TRF_JALUR, JALUR_TRF);
+  if (kind === 'penerimaan' || admin) body += FCtandonSectionHtml('TANDON AKTIF PENERIMAAN', FCTANDON_JALUR, JALUR_RCV);
+  modal('Setting tandon aktif', '<div class="tf">' + body + '</div>', '<span class="sp"></span><button class="btn" data-close>Selesai</button>');
+  FCtandonAktifBind();
 }
 function FCtandonAktifBind() {
+  document.querySelectorAll('[data-tandon-gear]').forEach(function (b) { b.onclick = function () { FCtandonGearOpen(b.dataset.tandonGear); }; });
   document.querySelectorAll('[data-tandon-jalur]').forEach(function (sel) {
     sel.onchange = function () {
       var jalur = sel.dataset.tandonJalur, tandon = sel.value;

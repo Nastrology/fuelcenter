@@ -292,7 +292,7 @@ export function receivingRouter({ pool, auth, wrap }) {
       for (const rec of recs) saved.push(await saveReceiving(client, rec, req.user, { field, cek }));
       if (cek) { await client.query("ROLLBACK"); return res.json({ cek: true, saved }); }   // nothing stored
       // draft yang baru diselesaikan: hapus dalam transaksi yang sama (draft tidak pernah ikut total)
-      if (recs.length === 1 && recs[0] && recs[0].draft_id) await dropDraftAfterSave(client, recs[0].draft_id, req.user);
+      if (recs.length === 1 && recs[0] && recs[0].draft_id) await dropDraftAfterSave(client, recs[0].draft_id, req.user, saved[0] && (saved[0].ID || saved[0].id));
       await client.query("COMMIT");
       res.json({ saved });
     } catch (e) {
@@ -362,7 +362,8 @@ export function receivingRouter({ pool, auth, wrap }) {
     if (!img || img.length > 9000000) return res.status(400).json({ error: "Foto tidak valid / terlalu besar" });
     const hit = (await pool.query("SELECT id FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
     if (!hit) return res.status(404).json({ error: "Data tidak ditemukan" });
-    const rel = `recv/${req.params.id}-${slot}.jpg`;
+    // File baru memakai path unik: foto lama tidak ditimpa sebelum baris DB berhasil menunjuk file baru.
+    const rel = `recv/${req.params.id}-${slot}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     await fotoStore.put(rel, Buffer.from(img, "base64"), { contentType: "image/jpeg" });
     try {
       await pool.query("INSERT INTO receiving_photos (receiving_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (receiving_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path", [req.params.id, slot, rel]);
@@ -380,7 +381,7 @@ export function receivingRouter({ pool, auth, wrap }) {
     // baris lama menyimpan path absolut di bawah PHOTO_DIR; store memakai path relatif
     const root = (process.env.PHOTO_DIR || "/data/photos").replace(/\/+$/, "");
     const rel = row.f.startsWith(root + "/") ? row.f.slice(root.length + 1) : row.f;
-    res.set("Cache-Control", "private, max-age=300").type("image/jpeg");
+    res.set("Cache-Control", "private, no-store").type("image/jpeg");
     fotoStore.send(res, rel, () => res.status(404).json({ error: "File foto tidak ada." }), next);
   }));
   r.delete("/PENERIMAAN/:id/foto/:slot", auth(), wrap(async (req, res) => {

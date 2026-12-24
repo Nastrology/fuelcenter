@@ -114,6 +114,7 @@ const BIG_ROUTES = [
   ["/api/fuel/:table", "2mb"],                                                // bulk save, up to 500 records
   ["/api/fuel/NONPO/:id/foto/:slot", "9mb"],
   ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],
+  ["/api/recv-draft/:id/foto/:slot", "9mb"],   // foto draft penerimaan (JPEG base64)
   ["/api/presisi/rkb", "2mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));

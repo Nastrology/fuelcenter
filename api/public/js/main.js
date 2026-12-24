@@ -2192,12 +2192,17 @@ function recvFSel(rows){
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
 function recvDetail(r){
   if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct;
-  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Foto bukti',Number(r.FOTO_COUNT||0)+'/3 (Flow, Sample Solar, Actual BA)'],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Foto bukti',Number(r.FOTO_COUNT||0)+'/3'+(recvStaff()?'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'+[[1,'Foto Flow'],[2,'Foto Sample Solar'],[3,'Foto Actual BA']].map(function(x){return '<button type="button" data-rvd-foto="'+x[0]+'" title="Klik '+x[1]+' untuk lihat besar / edit" style="border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--surface);cursor:pointer;text-align:left"><span id="rvdFoto'+x[0]+'" style="display:flex;width:92px;height:64px;align-items:center;justify-content:center;color:var(--muted);font-size:11px">Memuat…</span><small style="display:block;margin-top:5px">'+x[1]+'</small></button>';}).join('')+'</div>':' (Flow, Sample Solar, Actual BA)')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
   modal('Detail penerimaan','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
     recvStaff()?'<button class="btn ghost" id="rvdB">Bukti / Print BA</button><button class="btn ghost" id="rvdF">Foto</button><span class="sp"></span><button class="btn ghost" id="rvdD">Hapus</button><button class="btn" id="rvdE">Edit</button>':'<button class="btn ghost" data-close>Tutup</button>');
   if(!recvStaff()) return;
   $('#rvdB').onclick=function(){ recvBukti(r); };
   $('#rvdF').onclick=function(){ closeModal(); FCfotoEdit(r); };
+  document.querySelectorAll('[data-rvd-foto]').forEach(function(b){ b.onclick=function(){ closeModal(); FCfotoEdit(r,Number(b.dataset.rvdFoto)); }; });
+  [1,2,3].forEach(function(slot){ FCfotoAmbil(FCfotoUrlPenerimaan(r.ID,slot)).then(function(src){
+    var box=document.getElementById('rvdFoto'+slot); if(!box){ if(src) URL.revokeObjectURL(src); return; }
+    box.innerHTML=src?'<img src="'+src+'" alt="" style="width:92px;height:64px;object-fit:cover;border-radius:6px">':'Belum ada foto';
+  }).catch(function(){ var box=document.getElementById('rvdFoto'+slot); if(box) box.textContent='Gagal dimuat'; }); });
   $('#rvdE').onclick=function(){ closeModal(); recvForm(r); };
   $('#rvdD').onclick=function(){ closeModal(); delBtn('PENERIMAAN',r.ID,pgRecv)(); };
 }
@@ -2521,7 +2526,7 @@ function recvForm(r){
   $('#modalRoot').onchange=function(e){ if(e.target.id==='pQF') calc(); };   // onchange menimpa handler lama: listener tidak menumpuk tiap recvForm dibuka
   var fl=flowLink({box:$('#pFl'),st:$('#pSF'),jl:function(){return $('#pJL').value;},d:function(){return $('#pTGL').value;},sh:function(){return $('#pSH').value;},id:r.ID&&String(r.ID).indexOf('ROW-')!==0?r.ID:'',isNew:!r.ID,rev:r});
   ['pJL','pSH'].forEach(function(id){ $('#'+id).addEventListener('input',fl.load); }); $('#pTGL').addEventListener('change',fl.load);
-  calc(); bindFotoRows(); FCrecvForm(r);
+  calc(); bindFotoRows(); FCfotoIsiForm(r); FCrecvForm(r);
   /* No BA auto tampil di form: nomor saja dilengkapi dari vendor (transportir/supplier PO) + tanggal;
      hasil auto mengikuti perubahan vendor/tanggal, nomor lengkap manual tidak disentuh. */
   var baAutoVal='';

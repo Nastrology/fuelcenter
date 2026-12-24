@@ -379,9 +379,18 @@ function FCdraftPick(d) { var o = {}; FCDRAFT_KEYS.forEach(function (k) { if (d[
 /** tombol "Simpan draft" di form penerimaan baru: id draft lama ikut agar draft yang sama diperbarui */
 function FCdraftSave(r, d, btn) {
   btn.disabled = true;
-  run('apiRecvDraftSave', S.token, r._DRAFT_ID || '', FCdraftPick(d)).then(function () {
-    closeModal(); FCdraftDrop(); toast('Draft tersimpan. Lanjutkan dari daftar Draft penerimaan.', 4500); pgRecv();
-  }).catch(function (e) { btn.disabled = false; toast('⚠ ' + e.message, 5000); });
+  var files = [[1, '#pFotoFlow'], [2, '#pFotoSample'], [3, '#pFotoBa']].map(function (x) {
+    var el = $(x[1]); return [x[0], el && el.files && el.files[0]];
+  }).filter(function (x) { return x[1]; });
+  run('apiRecvDraftSave', S.token, r._DRAFT_ID || '', FCdraftPick(d), files.length > 0).then(function (saved) {
+    r._DRAFT_ID = saved.id;   // foto gagal: Simpan draft lagi memperbarui draft yang sama, bukan membuat baru
+    return FCfotoUnggah('/api/recv-draft/' + saved.id + '/foto/', files);
+  }).then(function () {
+    closeModal(); FCdraftDrop(); toast('Draft tersimpan' + (files.length ? ' dengan foto' : '') + '. Lanjutkan dari daftar Draft penerimaan.', 4500); pgRecv();
+  }).catch(function (e) {
+    btn.disabled = false;
+    toast('⚠ ' + e.message + (r._DRAFT_ID ? ' Draft data tersimpan; foto lama tetap ada, coba Simpan draft lagi.' : ''), 7000);
+  });
 }
 /** kartu daftar draft di halaman Penerimaan (penerima lapangan: draft sendiri; staf: semua) */
 function FCdraftCard() { return '<div class="card" id="rvDraftCard"><h3><span>DRAFT PENERIMAAN (belum disimpan final)</span></h3><div id="rvDraft"><div class="empty">Memuat…</div></div></div>'; }
@@ -397,7 +406,7 @@ function FCdraftLoad() {
         esc(d.NO_DOKUMEN || 'Tanpa no dokumen') + ' · ' + esc(d.NOPOL || '-') + '</b><span class="nowrap"><button type="button" class="btn sm" data-dro="' + i + '">Lanjutkan</button> ' +
         (x.milik_saya || FCdraftStaff() ? '<button type="button" class="btn ghost sm" data-drd="' + i + '">Hapus</button>' : '') + '</span></div>' +
         '<div class="mu">' + esc(d.TANGGAL || '-') + (d.SHIFT ? ' · Shift ' + esc(d.SHIFT) : '') + ' · ' + esc(d.TRANSPORTIR || '-') + ' · PO ' + esc(d.NO_PO || '-') + ' · ' + esc(d.JALUR || '-') + ' → ' + esc(d.STORAGE || '-') + '</div>' +
-        '<div class="mu">Disimpan ' + esc(new Date(x.updated_at).toLocaleString('id-ID')) + ' oleh ' + esc(x.updated_by_name || x.created_by_name || '') + '</div></div>';
+        '<div class="mu">Foto bukti ' + Number(x.foto_count || 0) + '/3 · Disimpan ' + esc(new Date(x.updated_at).toLocaleString('id-ID')) + ' oleh ' + esc(x.updated_by_name || x.created_by_name || '') + '</div></div>';
     }).join('');
     box.querySelectorAll('[data-dro]').forEach(function (b) { b.onclick = function () { var x = rows[+b.dataset.dro]; recvForm(Object.assign({ VISUAL: 'BERSIH' }, x.data, { _DRAFT_ID: x.id })); }; });
     box.querySelectorAll('[data-drd]').forEach(function (b) {
@@ -628,37 +637,154 @@ function FCrecvFotoUpload(rec, saved) {
   });
 }
 
-/* edit/unggah ulang/hapus foto flow + sample + actual BA untuk penerimaan yang sudah tersimpan */
-function FCfotoEdit(row) {
-  modal('Foto penerimaan', '<p class="mu">Dokumen ' + esc(row.NO_DOKUMEN || '-') + ' · foto tersimpan: ' + Number(row.FOTO_COUNT || 0) + '/3. Unggah ulang menimpa foto lama.</p>' +
-    '<div class="tf-g3">' + fotoRowHtml('feFlow', 'Foto Flow') + fotoRowHtml('feSample', 'Foto Sample Solar') + fotoRowHtml('feBa', 'Foto Actual BA') + '</div>' +
-    '<div class="tf-g3 mt">' + [[1, 'Hapus Flow'], [2, 'Hapus Sample'], [3, 'Hapus Actual BA']].map(function (x) { return '<button type="button" class="btn ghost sm" data-fe-del="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-    '<div id="feErr" class="neg"></div>',
-    '<button type="button" class="btn" id="feSave">Simpan foto</button>');
-  bindFotoRows();
-  document.querySelectorAll('[data-fe-del]').forEach(function (b) {
-    b.onclick = function () {
-      fetch('/api/fuel/PENERIMAAN/' + row.ID + '/foto/' + b.dataset.feDel, { method: 'DELETE', headers: { authorization: 'Bearer ' + S.token } })
-        .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal dihapus'); closeModal(); pgRecv(); })
-        .catch(function (e) { $('#feErr').textContent = e.message; });
-    };
+/* Ambil foto tersimpan sebagai object URL. 404 = belum ada foto; error lain dilempar. */
+function FCfotoAmbil(url) {
+  return fetch(url + '?v=' + Date.now(), { headers: { authorization: 'Bearer ' + S.token }, cache: 'no-store' }).then(function (rr) {
+    if (rr.status === 404) return null;
+    if (!rr.ok) return rr.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Foto gagal dimuat'); });
+    return rr.blob().then(function (b) { return URL.createObjectURL(b); });
   });
-  $('#feSave').onclick = function () {
-    var files = [[1, $('#feFlow').files[0]], [2, $('#feSample').files[0]], [3, $('#feBa').files[0]]].filter(function (x) { return x[1]; });
-    if (!files.length) { $('#feErr').textContent = 'Pilih minimal satu foto.'; return; }
-    Promise.all(files.map(function (x) {
+}
+function FCfotoUrlPenerimaan(id, slot) { return '/api/fuel/PENERIMAAN/' + encodeURIComponent(id) + '/foto/' + slot; }
+function FCfotoUrlDraft(id, slot) { return '/api/recv-draft/' + encodeURIComponent(id) + '/foto/' + slot; }
+/* Unggah berurutan; berhenti di kegagalan pertama supaya slot yang sudah berhasil tetap tersimpan. */
+function FCfotoUnggah(prefix, files) {
+  return files.reduce(function (chain, x) {
+    return chain.then(function () {
       return new Promise(function (res, rej) {
         var rd = new FileReader();
         rd.onload = function () {
-          fetch('/api/fuel/PENERIMAAN/' + row.ID + '/foto/' + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
-            .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal diunggah'); res(); }).catch(rej);
+          fetch(prefix + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
+            .then(function (rr) {
+              if (rr.ok) return res();
+              return rr.json().catch(function () { return {}; }).then(function (j) { rej(new Error(j.error || 'Foto gagal diunggah')); });
+            }).catch(rej);
         };
-        rd.onerror = rej; rd.readAsDataURL(x[1]);
+        rd.onerror = function () { rej(new Error('Foto gagal dibaca')); };
+        rd.readAsDataURL(x[1]);
       });
-    })).then(function () { closeModal(); pgRecv(); }).catch(function (e) { $('#feErr').textContent = e.message; });
-  };
+    });
+  }, Promise.resolve());
+}
+/* Form edit penerimaan / buka draft: foto tersimpan tampil lagi (tidak terlihat hilang).
+   Memilih file baru hanya mengganti pratinjau; foto lama di server tetap sampai upload berhasil. */
+function FCfotoIsiForm(r) {
+  if (!r || (!r.ID && !r._DRAFT_ID)) return;
+  [[1, 'pFotoFlow'], [2, 'pFotoSample'], [3, 'pFotoBa']].forEach(function (x) {
+    var url = r.ID ? FCfotoUrlPenerimaan(r.ID, x[0]) : FCfotoUrlDraft(r._DRAFT_ID, x[0]);
+    FCfotoAmbil(url).then(function (src) {
+      if (!src) return;
+      var inp = document.getElementById(x[1]), th = document.getElementById(x[1] + 'Th'), nm = document.getElementById(x[1] + 'Nm');
+      if (!inp || !th || (inp.files && inp.files[0])) { URL.revokeObjectURL(src); return; }   // user sudah memilih foto baru
+      th.src = src; th.classList.remove('hidden');
+      var ic = th.parentNode.querySelector('.foto-ic'); if (ic) ic.classList.add('hidden');
+      if (nm) nm.textContent = 'Foto tersimpan — klik untuk ganti';
+    }).catch(function () { /* foto gagal dimuat tidak menghalangi edit data */ });
+  });
 }
 
+/* Detail penerimaan: foto dipencet -> tampilan besar + Edit/Ganti + Hapus.
+   Foto lama tetap tampil sampai foto baru berhasil tersimpan di server. */
+function FCfotoEdit(row, awalSlot) {
+  var labels = { 1: 'Foto Flow', 2: 'Foto Sample Solar', 3: 'Foto Actual BA' };
+  var st = [1, 2, 3].map(function (slot) { return { slot: slot, label: labels[slot], url: null, ada: false, file: null, fileUrl: null, gagal: '' }; });
+  var aktif = st.filter(function (x) { return x.slot === Number(awalSlot); })[0] || st[0];
+  modal('Foto penerimaan',
+    '<p class="mu">Dokumen ' + esc(row.NO_DOKUMEN || '-') + ' · foto tersimpan: <b id="feCount">…</b>/3. Klik foto untuk melihat besar.</p>' +
+    '<div id="feBig"></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px" id="feThumbs"></div>' +
+    '<div id="feErr" class="neg" style="margin-top:10px"></div>',
+    '<button type="button" class="btn ghost" data-close>Tutup</button><span class="sp"></span><button type="button" class="btn" id="feSave">Simpan foto</button>');
+  var md = $('#modalRoot .modal'); if (md) md.classList.add('m-lg');
+  var err = function (m) { var e = $('#feErr'); if (e) e.textContent = m || ''; };
+  var hitung = function () {
+    var n = st.filter(function (x) { return x.ada; }).length;
+    row.FOTO_COUNT = n;
+    var c = $('#feCount'); if (c) c.textContent = n;
+  };
+  var draw = function () {
+    hitung();
+    var x = aktif, src = x.fileUrl || x.url;
+    $('#feBig').innerHTML =
+      '<div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface)">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>' + esc(x.label) + '</b>' +
+      '<span style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<label class="btn ghost sm" style="cursor:pointer">' + (x.ada ? 'Edit / Ganti foto' : 'Tambah foto') +
+      '<input type="file" id="feFile" accept="image/*" class="hidden"></label>' +
+      (x.ada ? '<button type="button" class="btn ghost sm danger" id="feDel">Hapus</button>' : '') +
+      '</span></div>' +
+      (src ? '<img src="' + src + '" alt="' + esc(x.label) + '" style="display:block;width:100%;max-height:55vh;object-fit:contain;border-radius:8px;background:#111">'
+           : '<div class="empty">Belum ada ' + esc(x.label) + '</div>') +
+      (x.file ? '<div class="mu" style="margin-top:8px">Foto baru belum tersimpan — klik Simpan foto. Foto lama tetap ada sampai simpan berhasil.</div>' : '') +
+      (x.gagal ? '<div class="neg" style="margin-top:8px">' + esc(x.gagal) + ' Foto lama tetap tampil; klik Simpan foto untuk mencoba lagi.</div>' : '') +
+      '</div>';
+    $('#feThumbs').innerHTML = st.map(function (y) {
+      var s2 = y.fileUrl || y.url;
+      return '<button type="button" data-fe-slot="' + y.slot + '" style="border:' + (y === aktif ? '2px' : '1px') + ' solid ' + (y === aktif ? 'var(--accent,#c2410c)' : 'var(--border)') +
+        ';border-radius:12px;padding:8px;background:var(--surface);cursor:pointer;text-align:left;min-width:0">' +
+        (s2 ? '<img src="' + s2 + '" alt="" style="display:block;width:100%;height:110px;object-fit:cover;border-radius:8px">'
+            : '<span style="display:flex;height:110px;align-items:center;justify-content:center;color:var(--muted);border:1px dashed var(--border);border-radius:8px">Belum ada foto</span>') +
+        '<b style="display:block;margin-top:7px">' + esc(y.label) + '</b><small class="mu">' + (y.file ? 'Foto baru belum tersimpan' : y.ada ? 'Tersimpan' : 'Kosong') + '</small></button>';
+    }).join('');
+    document.querySelectorAll('[data-fe-slot]').forEach(function (b) {
+      b.onclick = function () { aktif = st[Number(b.dataset.feSlot) - 1]; err(''); draw(); };
+    });
+    var inp = $('#feFile');
+    if (inp) inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      if (x.fileUrl) URL.revokeObjectURL(x.fileUrl);
+      x.file = f; x.fileUrl = URL.createObjectURL(f); x.gagal = ''; err(''); draw();
+    };
+    var del = $('#feDel');
+    if (del) del.onclick = function () {
+      if (!confirm('Hapus ' + x.label + ' tersimpan?')) return;
+      del.disabled = true;
+      fetch(FCfotoUrlPenerimaan(row.ID, x.slot), { method: 'DELETE', headers: { authorization: 'Bearer ' + S.token } })
+        .then(function (rr) {
+          if (rr.ok) return;
+          return rr.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Foto gagal dihapus'); });
+        }).then(function () {
+          if (x.url) URL.revokeObjectURL(x.url);
+          x.url = null; x.ada = false; err(''); draw(); rcClear(); if (S.page === 'fu-recv') pgRecv();
+          toast(x.label + ' dihapus');
+        }).catch(function (e) { err(e.message); draw(); });
+    };
+  };
+  draw();
+  st.forEach(function (x) {
+    FCfotoAmbil(FCfotoUrlPenerimaan(row.ID, x.slot)).then(function (src) {
+      if (!src) return;
+      if (x.url) URL.revokeObjectURL(x.url);
+      x.url = src; x.ada = true; draw();
+    }).catch(function (e) { err(e.message); });
+  });
+  $('#feSave').onclick = function () {
+    var pending = st.filter(function (x) { return x.file; });
+    if (!pending.length) { err('Pilih foto baru dulu lewat Edit / Ganti foto.'); return; }
+    var btn = this; btn.disabled = true; err('');
+    pending.reduce(function (chain, x) {
+      return chain.then(function () {
+        return FCfotoUnggah('/api/fuel/PENERIMAAN/' + encodeURIComponent(row.ID) + '/foto/', [[x.slot, x.file]])
+          .then(function () { return FCfotoAmbil(FCfotoUrlPenerimaan(row.ID, x.slot)); })
+          .then(function (src) {
+            if (!src) throw new Error(x.label + ' belum terbaca setelah disimpan.');
+            if (x.url) URL.revokeObjectURL(x.url);
+            if (x.fileUrl) URL.revokeObjectURL(x.fileUrl);
+            x.url = src; x.ada = true; x.file = null; x.fileUrl = null; x.gagal = ''; draw();
+          })
+          .catch(function (e) {
+            x.gagal = e.message;
+            if (x.fileUrl) { URL.revokeObjectURL(x.fileUrl); x.fileUrl = null; }   // pratinjau kembali ke foto lama
+            draw();
+            throw e;
+          });
+      });
+    }, Promise.resolve()).then(function () {
+      rcClear(); if (S.page === 'fu-recv') pgRecv();
+      toast('Foto tersimpan'); draw();
+    }).catch(function (e) { err(e.message); }).finally(function () { btn.disabled = false; });
+  };
+}
 function FCsoundingModal() {
   modal('Sounding Akhir — closing stok maintank', '<div id="snBody"><div class="empty">Memuat…</div></div>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');

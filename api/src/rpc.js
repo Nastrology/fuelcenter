@@ -164,7 +164,7 @@ const H = {
   async apiTangkiDash([t, f]) { return api("GET", `/api/reports/tangki${qs(f || {})}`, t); },
   async apiRecvRingkas([t, f]) { return api("GET", `/api/reports/penerimaan-ringkas${qs(f || {})}`, t); },
   async apiRecvDraftList([t]) { return (await api("GET", "/api/recv-draft", t)).rows; },
-  async apiRecvDraftSave([t, id, data]) { return (await api("POST", "/api/recv-draft", t, { id: id || "", data: data || {} })).saved; },
+  async apiRecvDraftSave([t, id, data, fotoBaru]) { return (await api("POST", "/api/recv-draft", t, { id: id || "", data: data || {}, foto_baru: !!fotoBaru })).saved; },
   async apiRecvDraftDelete([t, id]) { await api("DELETE", `/api/recv-draft/${encodeURIComponent(id)}`, t); return true; },
   async apiRecvSap([t, from, to]) { return api("GET", `/api/reports/penerimaan-sap${qs({ from, to })}`, t); },
   async apiClosingInfo([t]) { return api("GET", "/api/closing", t); },

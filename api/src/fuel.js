@@ -535,7 +535,7 @@ export async function toLedgerInput(pool) {
     q("SELECT id,tanggal,shift,pengisian,ft,transfer_in,flow_awal,flow_akhir,groundtest,transfer_out,sounding,sounding_qty,keterangan FROM ft_reports WHERE deleted_at IS NULL"),
     q("SELECT id,tanggal,shift,storage,sounding,qty,temp,terima_lain,keluar_lain,keterangan FROM fs_soundings WHERE deleted_at IS NULL"),
     q("SELECT tanggal,shift,ft,lokasi FROM ft_locations WHERE deleted_at IS NULL"),
-    q("SELECT storage,tanggal,qty FROM stock_openings WHERE deleted_at IS NULL"),
+    q("SELECT storage,tanggal,qty,keterangan FROM stock_openings WHERE deleted_at IS NULL"),
     q("SELECT kode, jenis, aktif, urut FROM storages ORDER BY urut NULLS LAST, kode"),
     // Non-PO: TRANSFER seperti transfer biasa; PASOK seperti penerimaan non-PO (supplier/transportir NON-PO).
     // PASOK ke FT/FS10 masuk pen untuk split laporan DAN sebagai transfer dari 'NONPO' supaya stok FT ikut

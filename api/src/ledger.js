@@ -7,6 +7,19 @@ const code = (v) => String(v === null || v === undefined ? "" : v).trim().toUppe
 const N = (v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0);
 const flowQty = (a, b) => (a === "" || b === "" || a === null || b === null || a === undefined || b === undefined ? 0 : b - a);
 
+/**
+ * Stock awal yang boleh me-reset book: baris pertama storage, tanggal 1, atau
+ * keterangan "opname". Baris tengah bulan lain (mis. sisa upload closing
+ * 24 Des FS12 qty 233.961) tidak memutus ledger: stock awal hari itu tetap
+ * closing hari sebelumnya.
+ */
+export function effectiveOpenings(list) {
+  return (list || []).filter((a, i) => {
+    const d = String(a.TANGGAL || a.tanggal || ""), ket = String(a.KETERANGAN || a.keterangan || "");
+    return i === 0 || /-01$/.test(d) || /opname/i.test(ket);
+  });
+}
+
 export function keyAdd(key, n) {
   const d = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) + n * 86400000);
   return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + d.getUTCDate()).slice(-2);
@@ -48,7 +61,7 @@ export function ledger(D, fromKey, toKey) {
 
   const out = {};
   D.sto.forEach((st) => {
-    const c = st.kode, isMT = !!MT[c], list = awal[c] || [];
+    const c = st.kode, isMT = !!MT[c], list = effectiveOpenings(awal[c] || []);
     const before = list.filter((a) => a.TANGGAL <= fromKey);
     let start;
     if (before.length) start = before[before.length - 1].TANGGAL;

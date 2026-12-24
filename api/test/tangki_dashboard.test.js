@@ -95,7 +95,7 @@ test("stock acuan = akhir ledger hari ini + dev sounding sebelum periode", () =>
 });
 
 test("reset stock opening sesudah sounding membatalkan dev; hari sama/masa depan/terhapus tidak", () => {
-  const reset = tank(run(base({ awalExtra: [awal("FS11", "2026-12-12", 9000)] })));
+  const reset = tank(run(base({ awalExtra: [awal("FS11", "2026-12-12", 9000, { KETERANGAN: "stock opname" })] })));
   assert.equal(reset.stockBuku, 9700); // 9.000 + 1.000 - 300
   assert.equal(reset.stockAcuan, 9700); // dev +500 tidak dipakai lagi
   assert.equal(reset.acuanSumber, "stock_awal");
@@ -105,7 +105,7 @@ test("reset stock opening sesudah sounding membatalkan dev; hari sama/masa depan
   assert.equal(reset.selisih, 500); // selisih saat sounding tetap fakta
 
   // opening bertanggal sama dengan sounding: reset di awal hari itu, dev tetap sah
-  const samaHari = tank(run(base({ awalExtra: [awal("FS11", "2026-12-11", 11000)] })));
+  const samaHari = tank(run(base({ awalExtra: [awal("FS11", "2026-12-11", 11000, { KETERANGAN: "stock opname" })] })));
   assert.equal(samaHari.stockBuku, 13200);
   assert.equal(samaHari.selisih, -500); // 12.000 - (11.000+2.000-500)
   assert.equal(samaHari.stockAcuan, 12700);

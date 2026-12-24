@@ -22,7 +22,7 @@
 // sounding_merah (umur >6 slot), sounding_shift_berjalan (perkiraan),
 // selisih_besar, melebihi_kapasitas, stock_buku_negatif,
 // stock_acuan_negatif, acuan_dari_stock_awal.
-import { ledger, keyAdd } from "./ledger.js";
+import { ledger, keyAdd, effectiveOpenings } from "./ledger.js";
 import { toLedgerInput } from "./fuel.js";
 import { dashCfg } from "./presisi.js";
 import { fieldReceiver } from "./receiving.js";
@@ -102,8 +102,16 @@ const normSounding = (r) => ({
 const normOpening = (r) => ({
   storage: code(r.storage ?? r.STORAGE),
   tanggal: r.tanggal ?? r.TANGGAL,
+  keterangan: r.keterangan ?? r.KETERANGAN ?? "",
   deleted: !!(r.deleted_at ?? r.DELETED_AT),
 });
+// Hanya opening yang benar-benar me-reset ledger (lihat effectiveOpenings):
+// baris tengah bulan tanpa keterangan opname tidak membatalkan dev sounding.
+const effectiveOpeningRows = (rows) => {
+  const by = {};
+  rows.filter((o) => !o.deleted && o.tanggal).forEach((o) => { (by[o.storage] || (by[o.storage] = [])).push(o); });
+  return Object.values(by).flatMap((list) => effectiveOpenings(list.sort((a, b) => (a.tanggal < b.tanggal ? -1 : 1))));
+};
 
 function resolveNow(opts) {
   const cfg = opts.cfg || APP_DEFAULT;
@@ -171,7 +179,7 @@ export function computeTangkiFromData(data, query, opts = {}) {
   const codeSet = new Set(codes);
   const D = data.ledgerInput || { sto: [], trf: [], pen: [], ft: [], snd: [], lok: [], awal: [] };
   const soundings = (data.soundings || D.snd || []).map(normSounding).filter((s) => codeSet.has(s.storage));
-  const openings = (data.openings || D.awal || []).map(normOpening).filter((o) => codeSet.has(o.storage));
+  const openings = effectiveOpeningRows((data.openings || D.awal || []).map(normOpening).filter((o) => codeSet.has(o.storage)));
 
   // Sounding terakhir per tangki: qty sah, tidak terhapus, slot 1/2 dan
   // slot <= slot sekarang (sounding hari ini shift 2 saat masih shift 1

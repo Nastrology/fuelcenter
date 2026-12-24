@@ -2798,6 +2798,18 @@ function pgTrfM(){
     $('#mtList').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){trfForm(F.mtRows[+b.dataset.e]);};});
   }).catch(fail);
 }
+function trfJalurNo(r){ var m=/([1-7])/.exec(String(r.JALUR||'')); return m?Number(m[1]):99; }
+function trfJalurLabel(r){ var n=trfJalurNo(r); return n===99?'Tanpa jalur':'Jalur '+n; }
+function trfSortJalur(a,b){
+  var fa=(a.START_FLOW===''||a.START_FLOW==null)?Infinity:Number(a.START_FLOW);
+  var fb=(b.START_FLOW===''||b.START_FLOW==null)?Infinity:Number(b.START_FLOW);
+  return trfJalurNo(a)-trfJalurNo(b)
+    || String(a.TANGGAL||'').localeCompare(String(b.TANGGAL||''))
+    || (fa<fb?-1:fa>fb?1:0)
+    || (Number(a.SHIFT)||0)-(Number(b.SHIFT)||0)
+    || (Number(a.PENGISIAN)||0)-(Number(b.PENGISIAN)||0)
+    || String(a.KE||'').localeCompare(String(b.KE||''),'id',{numeric:true});
+}
 function pgTrf(){
   if(S.mode==='TRANSFER'){ pgTrfM(); return; }
   var r0=F.trfRng||[fuToday(),fuToday()];
@@ -2824,6 +2836,7 @@ function pgTrf(){
       if(F.trfFFt&&String(r.KE||'').toUpperCase()!==F.trfFFt) return false;
       if(F.trfFJalur){ var jm=/([1-7])/.exec(String(r.JALUR||'')); if(F.trfFJalur==='NONE'){ if(jm) return false; } else if(!jm||'Jalur '+jm[1]!==F.trfFJalur) return false; }
       return !q||[r.DARI,r.KE,r.KETERANGAN,r.UPDATED_BY||r.CREATED_BY].join(' ').toUpperCase().indexOf(q)>=0;});
+    rows.sort(trfSortJalur);   // berurutan tiap jalur: Jalur 1, 2, 3 dst, dalam jalur Start flow menaik, tanpa jalur terakhir
     F.trfView=rows; F.trfSel=F.trfSel||{};
     var selRows=rows.filter(function(r){return F.trfSel[r.ID];});
     var selAll=(F.trfRows||rows).filter(function(r){return F.trfSel[r.ID];});   // seleksi di luar filter tidak hilang diam-diam: totalnya tampil di tombol & keterangan
@@ -2832,17 +2845,29 @@ function pgTrf(){
     var tot=0, by={}, K={calc:0,d:0,red:0,apr:0}, dup={}, ndup=0, tvSeen={}; rows.forEach(function(r){var k=[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|'); dup[k]=(dup[k]||0)+1;});
     (F.trfRows||rows).forEach(function(r){ var tvk=F.trfSap?F.trfSap.key(r.TANGGAL,r.DARI,r.KE,trfQty(r)):'', tvi=F.trfSap?F.trfSap.idx[tvk]:null, tvn=tvSeen[tvk]=(tvSeen[tvk]||0)+1;
       r._tv=tvi&&tvi.aktif[tvn-1]?{aktif:[tvi.aktif[tvn-1]],hist:tvi.hist}:(tvi?{aktif:[],hist:tvi.hist}:null); });   // alokasi validasi SAP dari seluruh rentang
-    var h=rows.map(function(r,i){var qq=trfQty(r); tot+=qq; by[r.DARI]=(by[r.DARI]||0)+qq;
+    var rowHtml=function(r,i){var qq=trfQty(r); tot+=qq; by[r.DARI]=(by[r.DARI]||0)+qq;
       var dx=trfDev(r); if(r.APPROVAL_GL) K.apr++; if(dx!==''){ K.calc++; K.d+=dx; if(qq&&Math.abs(dx/qq)>DEV_LIM) K.red++; }   // same rule as the dashboard
       var sq=function(s,q){return '<td class="r num"'+(s===''||s==null?'':' title="Sounding '+String(s).replace('.',',')+' cm"')+'>'+fn0(q)+'</td>';};
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.PENGISIAN,r.DARI,r.KE,r.START_FLOW,r.END_FLOW].join('|')]>1; if(isDup) ndup++;
       var tvInfo=r._tv;
       var tvCell='<td class="c" data-tv="'+i+'" title="Validasi SAP" style="cursor:pointer;font-weight:700;color:'+(F.trfSapErr?'#b45309':tvInfo&&tvInfo.aktif.length?'#15803d':'#b91c1c')+'">'+(F.trfSapErr?'?':tvInfo&&tvInfo.aktif.length?'✓':'✕')+'</td>';
       return '<tr class="rv-row" data-tf="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td class="c"><input type="checkbox" data-tfsel="'+i+'"'+(F.trfSel[r.ID]?' checked':'')+' aria-label="Pilih baris"></td><td class="c">'+sdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c">'+r.PENGISIAN+'</td><td class="c"><b>'+esc(r.DARI)+'</b></td><td class="c"><b>'+esc(r.KE)+'</b></td><td class="c">'+esc(r.JALUR?jalurN(r.JALUR):'-')+'</td><td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+n0(qq)+'</b></td>'+
-        '<td class="r num">'+(r.SND_AWAL===''||r.SND_AWAL==null?'<span class="mu">-</span>':String(r.SND_AWAL).replace('.',','))+'</td>'+sq('',r.QTY_AWAL)+'<td class="r num">'+(r.SND_AKHIR===''||r.SND_AKHIR==null?'<span class="mu">-</span>':String(r.SND_AKHIR).replace('.',','))+'</td>'+sq('',r.QTY_AKHIR)+'<td class="r">'+fdev(trfDev(r))+(r.APPROVAL_GL?' <span class="chip warn" title="'+esc(r.ALASAN_GL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY)+'</td>'+tvCell+'</tr>';}).join('');   // tanpa sel Edit/Hapus: klik baris membuka detail (Edit/Hapus di sana)
-    $('#tfTbl').innerHTML=sapErrHtml('Validasi Transfer SAP gagal dimuat',F.trfSapErr)+'<table class="dense tf-t"><thead><tr><th class="c"><input type="checkbox" id="tfSelAll" aria-label="Pilih semua hasil filter"'+(rows.length&&selRows.length===rows.length?' checked':'')+'></th><th>Tanggal</th><th>Shift</th><th>Pengisian</th><th>Dari</th><th>Ke</th><th>Jalur</th><th>Start flow</th><th>End flow</th><th>Qty</th><th>Sounding awal</th><th>Stock awal</th><th>Sounding akhir</th><th>Stock akhir</th><th>Deviasi</th><th>Keterangan</th><th>Input oleh</th><th>Validasi</th></tr></thead><tbody>'+(h||'<tr><td colspan="18" class="empty">Belum ada transfer</td></tr>')+
-      '</tbody><tfoot><tr><td colspan="9">TOTAL ('+rows.length+' transfer)</td><td class="r num">'+n0(tot)+'</td><td colspan="8"></td></tr></tfoot></table>';
-    tcOpt($('#tfTbl table'),[7,8,10,11,12,13,15,16]);
+        '<td class="r num">'+(r.SND_AWAL===''||r.SND_AWAL==null?'<span class="mu">-</span>':String(r.SND_AWAL).replace('.',','))+'</td>'+sq('',r.QTY_AWAL)+'<td class="r num">'+(r.SND_AKHIR===''||r.SND_AKHIR==null?'<span class="mu">-</span>':String(r.SND_AKHIR).replace('.',','))+'</td>'+sq('',r.QTY_AKHIR)+'<td class="r">'+fdev(trfDev(r))+(r.APPROVAL_GL?' <span class="chip warn" title="'+esc(r.ALASAN_GL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY)+'</td>'+tvCell+'</tr>';};
+    var groups={}, gorder=[];
+    rows.forEach(function(r,i){ var label=trfJalurLabel(r);
+      if(!groups[label]){ groups[label]={label:label,n:trfJalurNo(r),html:'',count:0,tot:0,sel:0}; gorder.push(groups[label]); }
+      var g=groups[label]; g.html+=rowHtml(r,i); g.count++; g.tot+=trfQty(r); if(F.trfSel[r.ID]) g.sel++; });
+    gorder.sort(function(a,b){return a.n-b.n;});
+    var thead=function(g){ return '<thead><tr><th class="c"><input type="checkbox" data-tfselall="'+esc(g.label)+'" aria-label="Pilih semua '+esc(g.label)+'"'+(g.count&&g.sel===g.count?' checked':'')+'></th><th>Tanggal</th><th>Shift</th><th>Pengisian</th><th>Dari</th><th>Ke</th><th>Jalur</th><th>Start flow</th><th>End flow</th><th>Qty</th><th>Sounding awal</th><th>Stock awal</th><th>Sounding akhir</th><th>Stock akhir</th><th>Deviasi</th><th>Keterangan</th><th>Input oleh</th><th>Validasi</th></tr></thead>'; };
+    var sections=gorder.map(function(g){
+      return '<div class="sec-h" style="position:sticky;left:0">'+esc(g.label)+' · '+g.count+' transfer · total '+n0(g.tot)+' L</div>'+
+        '<table class="dense tf-t">'+thead(g)+'<tbody>'+g.html+'</tbody>'+
+        '<tfoot><tr><td colspan="9">TOTAL '+esc(g.label)+' ('+g.count+' transfer)</td><td class="r num">'+n0(g.tot)+'</td><td colspan="8"></td></tr></tfoot></table>';
+    }).join('');
+    $('#tfTbl').innerHTML=sapErrHtml('Validasi Transfer SAP gagal dimuat',F.trfSapErr)+
+      (sections||'<div class="empty">Belum ada transfer</div>')+
+      (rows.length?'<div class="sec-h" style="position:sticky;left:0">TOTAL SEMUA ('+rows.length+' transfer) · '+n0(tot)+' L</div>':'');
+    $('#tfTbl').querySelectorAll('table').forEach(function(t){ tcOpt(t,[7,8,10,11,12,13,15,16]); });
     $('#tfKpi').innerHTML=kpiU('Total transfer',n0(tot),'L',rows.length+' transfer · '+Object.keys(by).length+' FS')+
       kpiU('Deviasi transfer',K.calc?dev(Math.round(K.d)):'-',K.calc?'L':'',K.calc+' transfer dengan sounding awal &amp; akhir')+
       kpiU('Lewat 0,30%',n0(K.red),'transfer',K.apr?K.apr+' dengan approval GL':'tanpa approval GL',K.red?'bad':'ok');
@@ -2851,12 +2876,13 @@ function pgTrf(){
     $('#tfTbl').querySelectorAll('input[data-tfsel]').forEach(function(cb){cb.onclick=function(ev){ev.stopPropagation(); var r=F.trfView[+cb.dataset.tfsel];
       if(cb.checked){ if(Object.keys(F.trfSel).length>=500){ cb.checked=false; toast('Maksimal 500 baris sekali Ubah Dari'); return; } F.trfSel[r.ID]=1; }
       else delete F.trfSel[r.ID]; draw();};});
-    var sa=$('#tfSelAll'); if(sa) sa.onclick=function(ev){ev.stopPropagation();
+    $('#tfTbl').querySelectorAll('input[data-tfselall]').forEach(function(sa){ sa.onclick=function(ev){ev.stopPropagation();
+      var grows=rows.filter(function(r){return trfJalurLabel(r)===sa.dataset.tfselall;});
       if(sa.checked){ var sisa=500-Object.keys(F.trfSel).length, ambil=0;
-        rows.forEach(function(r){ if(!F.trfSel[r.ID]&&ambil<sisa){ F.trfSel[r.ID]=1; ambil++; } });
-        if(rows.some(function(r){return !F.trfSel[r.ID];})) toast('Dipilih sampai batas 500 baris sekali Ubah Dari',4000);
-      } else rows.forEach(function(r){ delete F.trfSel[r.ID]; });   // lepas centang hanya baris tampil; seleksi di luar filter tetap terhitung di tombol
-      draw();};
+        grows.forEach(function(r){ if(!F.trfSel[r.ID]&&ambil<sisa){ F.trfSel[r.ID]=1; ambil++; } });
+        if(grows.some(function(r){return !F.trfSel[r.ID];})) toast('Dipilih sampai batas 500 baris sekali Ubah Dari',4000);
+      } else grows.forEach(function(r){ delete F.trfSel[r.ID]; });   // lepas centang hanya bagian jalur ini; seleksi di luar filter tetap terhitung di tombol
+      draw();};});
     $('#tfTbl').querySelectorAll('td[data-tv]').forEach(function(td){td.onclick=function(ev){ev.stopPropagation(); var r=F.trfView[+td.dataset.tv]; trfSapModal(r&&r._tv);};});
   };
   $('#tfQ').oninput=function(){F.trfQ=this.value; draw();};
@@ -2930,9 +2956,11 @@ function trfJalurExport(d,jalurSel){
     var wb=XLSX.utils.book_new(), totLoncat=0;
     jalur.forEach(function(j){
       var list=by[j].slice().sort(function(a,b){
-        return (Number(a.SHIFT)||0)-(Number(b.SHIFT)||0)
+        var fa=(a.START_FLOW===''||a.START_FLOW==null)?Infinity:Number(a.START_FLOW);
+        var fb=(b.START_FLOW===''||b.START_FLOW==null)?Infinity:Number(b.START_FLOW);
+        return (fa<fb?-1:fa>fb?1:0)
+          || (Number(a.SHIFT)||0)-(Number(b.SHIFT)||0)
           || String(jamOf(a)||'99:99').localeCompare(String(jamOf(b)||'99:99'))
-          || (Number(a.START_FLOW)||0)-(Number(b.START_FLOW)||0)
           || String(a.CREATED_AT||'').localeCompare(String(b.CREATED_AT||''));
       });
       var aoa=[['No','Tanggal','Shift','Jam','Pengisian','Dari','Ke','Flow Awal','Flow Akhir','Qty Flow','Status Flow','Selisih Flow Awal']];

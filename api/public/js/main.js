@@ -2486,7 +2486,7 @@ function recvForm(r){
     '<div class="tf-sec"><div class="tf-lb">Quality</div>'+
       '<div class="tf-g3w">'+segH('pVIS','Visual',['BERSIH','KERUH','BERAIR','LAINNYA'],r.VISUAL||'BERSIH')+fldH('pDEN','Density (kg/m³)',r.DENSITY,{num:1,ph:'845'})+fldH('pTMP','Temp. (°C)',r.TEMP,{num:1,ph:'30'})+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Bongkar</div>'+
-      '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE).replace('<div class="field">','<div>')+'</div></div>'+
+      '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE||(!r.ID&&typeof jalurTandonOf==='function'?jalurTandonOf(FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR)):r.STORAGE)).replace('<div class="field">','<div>')+'</div></div>'+
       '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+'<div class="field"><label>Flowmeter akhir (otomatis)</label><input id="pEF" readonly value="'+esc(r.END_FLOW||'')+'"></div>'+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g3">'+
       fotoRowHtml('pFotoFlow','Foto Flow')+fotoRowHtml('pFotoSample','Foto Sample Solar')+fotoRowHtml('pFotoBa','Foto Actual BA')+'</div></div>'+
@@ -2526,6 +2526,17 @@ function recvForm(r){
   $('#modalRoot').onchange=function(e){ if(e.target.id==='pQF') calc(); };   // onchange menimpa handler lama: listener tidak menumpuk tiap recvForm dibuka
   var fl=flowLink({box:$('#pFl'),st:$('#pSF'),jl:function(){return $('#pJL').value;},d:function(){return $('#pTGL').value;},sh:function(){return $('#pSH').value;},id:r.ID&&String(r.ID).indexOf('ROW-')!==0?r.ID:'',isNew:!r.ID,rev:r});
   ['pJL','pSH'].forEach(function(id){ $('#'+id).addEventListener('input',fl.load); }); $('#pTGL').addEventListener('change',fl.load);
+  /* tandon mengikuti setting tandon aktif jalur (server) pada form baru, sampai penerima memilih tandon sendiri */
+  if(!r.ID&&typeof jalurTandonOf==='function'){
+    var stTouched=false, stSeg=document.querySelector('#modalRoot .seg[data-for="pST"]');
+    if(stSeg) stSeg.addEventListener('click',function(){ stTouched=true; });
+    $('#pJL').addEventListener('input',function(){
+      if(stTouched) return;
+      var t=jalurTandonOf($('#pJL').value);
+      if(t&&mtCodes().indexOf(t)>=0){ $('#pST').value=t;
+        if(stSeg) stSeg.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on',b.dataset.v===t); }); }
+    });
+  }
   calc(); bindFotoRows(); FCfotoIsiForm(r); FCrecvForm(r);
   /* No BA auto tampil di form: nomor saja dilengkapi dari vendor (transportir/supplier PO) + tanggal;
      hasil auto mengikuti perubahan vendor/tanggal, nomor lengkap manual tidak disentuh. */
@@ -3787,8 +3798,9 @@ function pgTangki(){
         uiFld('Shift','<select id="tgShift"><option value="">Semua shift</option>'+
           '<option value="1"'+(st.shift==='1'?' selected':'')+'>Shift 1</option>'+
           '<option value="2"'+(st.shift==='2'?' selected':'')+'>Shift 2</option></select>')],
-      metaId:'tgMeta'})+
+      metaId:'tgMeta'})+(field&&typeof FCtandonAktifHtml==='function'?FCtandonAktifHtml():'')+
     '<div id="tgBody"></div>'+(field?'<div class="sec-l">Ringkasan penerimaan</div><div id="rsBody"><div class="empty">Memuat…</div></div>':'');
+  if(field&&typeof FCtandonAktifBind==='function') FCtandonAktifBind();
   $('#tgReload').onclick=function(){ tgLoad(true); };
   var lp=$('#tgLaporan'); if(lp) lp.onclick=function(){ if(typeof FCrcvLaporan==='function') FCrcvLaporan(); };
   if($('#tgClose')) $('#tgClose').onclick=function(){ tgClosingForm(function(){ tgLoad(true); }); };

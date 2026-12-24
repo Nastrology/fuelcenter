@@ -10,6 +10,14 @@ import { fmAwalFor } from "./jalur.js";   // understands 545.000 / 545,000 (Indo
 
 const flag = (v, def) => (v === undefined || v === null || v === "" ? def : !["0", "false", "tidak", "no", "n", "off"].includes(String(v).toLowerCase()));
 
+// Tandon aktif penerimaan: penerima lapangan boleh mengubah tandon default Jalur 5/6/7 saja
+// (FS11–FS15); pengaturan jalur/tandon lain tetap khusus admin.
+export const TANDON_AKTIF_JALUR = ["Jalur 5", "Jalur 6", "Jalur 7"];
+export const TANDON_AKTIF_FS = ["FS11", "FS12", "FS13", "FS14", "FS15"];
+export const canSetJalurTandon = (u) => !!u && (
+  (u.role === "FUELMAN" && u.boleh_terima === true && u.mode === "RECEIVING") ||
+  (["ADMIN", "SCM", "GL"].includes(u.role) && u.mode === "GENERAL"));
+
 export async function loadSetting(q) {
   const jalur = (await q.query(`SELECT j.kode, j.nama, j.tandon_default AS tandon, j.aktif, j.transfer, j.bongkar, j.urut, j.keterangan, j.fm_awal,
       (SELECT count(*)::int FROM transfers t WHERE t.jalur = j.kode AND t.deleted_at IS NULL) AS n_transfer,
@@ -36,6 +44,34 @@ export function settingRouter({ pool, auth, wrap }) {
   const admin = [auth("ADMIN", "SCM", "GL"), (req, res, next) => (req.user.mode !== "GENERAL" ? bad(res, "Login dengan Mode General untuk mengubah pengaturan.", 403) : next())];
 
   r.get("/", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await loadSetting(pool)); }));
+
+  // penerima lapangan: setting tandon aktif per jalur bongkar (Jalur 5/6/7 -> FS11–FS15).
+  // Hanya kolom tandon_default jalur itu yang berubah; tersimpan di server dan dipakai form penerimaan.
+  r.post("/jalur-tandon", auth(), wrap(async (req, res) => {
+    if (!canSetJalurTandon(req.user)) return bad(res, "Hanya penerima lapangan (Mode Receiving) yang bisa mengubah tandon aktif jalur.", 403);
+    const b = req.body || {};
+    const jalurIn = String(b.jalur || "").replace(/\s+/g, " ").trim();
+    const tandonIn = String(b.tandon || "").trim().toUpperCase();
+    const jalur = TANDON_AKTIF_JALUR.find((j) => j.toLowerCase() === jalurIn.toLowerCase());
+    if (!jalur) return bad(res, "Jalur harus Jalur 5, Jalur 6, atau Jalur 7.");
+    if (!TANDON_AKTIF_FS.includes(tandonIn)) return bad(res, "Tandon harus FS11, FS12, FS13, FS14, atau FS15.");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('setting_jalur'))");
+      const j = (await client.query("SELECT kode, tandon_default FROM jalur WHERE lower(kode) = lower($1) AND aktif AND bongkar", [jalur])).rows[0];
+      if (!j) throw new Bad(`${jalur} tidak aktif untuk bongkar. Minta admin mengaktifkannya di Jalur & Tandon.`);
+      const t = (await client.query("SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif AND upper(kode) = $1", [tandonIn])).rows[0];
+      if (!t) throw new Bad(`Tandon ${tandonIn} tidak aktif. Pilih tandon lain.`);
+      if (j.tandon_default !== t.kode) {
+        await client.query("UPDATE jalur SET tandon_default=$2 WHERE kode=$1", [j.kode, t.kode]);
+        await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'UBAH_TANDON_JALUR','jalur',$2,$3)",
+          [req.user.id, j.kode, { by: req.user.nrp, tandon: t.kode, sebelumnya: j.tandon_default || null }]);
+      }
+      await client.query("COMMIT");
+      res.json({ ok: true, jalur: j.kode, tandon: t.kode });
+    } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); throw e; } finally { client.release(); }
+  }));
 
   r.post("/jalur", ...admin, wrap(async (req, res) => {
     const b = req.body || {}, client = await pool.connect();

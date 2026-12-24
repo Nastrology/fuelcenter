@@ -214,6 +214,7 @@ const H = {
   // admin: jalur & tandon
   async apiSettingGet([t]) { return api("GET", "/api/setting", t); },
   async apiSettingJalurSave([t, rec]) { return (await api("POST", "/api/setting/jalur", t, rec || {})).saved; },
+  async apiSettingJalurTandon([t, rec]) { return api("POST", "/api/setting/jalur-tandon", t, rec || {}); },
   async apiSettingOverview([t]) { return api("GET", "/api/setting/overview", t); },
   async apiUsersList([t]) { return (await api("GET", "/api/setting/users", t)).rows; },
   async apiUserReset([t, nrp]) { return api("POST", "/api/setting/users/reset", t, { nrp }); },

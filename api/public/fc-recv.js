@@ -82,20 +82,56 @@ function FCrecvSaved(rec) {
   FCdraftDrop();
 }
 
-/** a new receiving as the phone starts it: date/shift from the WITA clock (shift 1 05:00-16:59, before 05:00 = yesterday's shift 2), last jalur/tandon if still offered */
+/** a new receiving as the phone starts it: date/shift from the WITA clock (shift 1 05:00-16:59, before 05:00 = yesterday's shift 2);
+ *  tandon mengikuti setting tandon aktif jalur itu (server), bukan isian terakhir di HP */
 function FCrecvNew() {
   var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(), t = fuToday(), last = FClastGet();
+  var jl = JALUR_RCV.indexOf(last.jalur) >= 0 ? last.jalur : (JALUR_RCV[0] || '');
+  var st = typeof jalurTandonOf === 'function' ? jalurTandonOf(jl) : '';
   recvForm({ TANGGAL: h < 5 ? FCaddDays(t, -1) : t, SHIFT: h >= 5 && h < 17 ? 1 : 2, VISUAL: 'BERSIH',
-    JALUR: JALUR_RCV.indexOf(last.jalur) >= 0 ? last.jalur : '', STORAGE: mtCodes().indexOf(last.storage) >= 0 ? last.storage : '' });
+    JALUR: jl, STORAGE: mtCodes().indexOf(st) >= 0 ? st : (mtCodes().indexOf(last.storage) >= 0 ? last.storage : '') });
+}
+
+/* ---------- setting tandon aktif per jalur (penerima lapangan): Jalur 5/6/7 -> FS11–FS15, tersimpan di server ---------- */
+var FCTANDON_JALUR = ['Jalur 5', 'Jalur 6', 'Jalur 7'];
+var FCTANDON_FS = ['FS11', 'FS12', 'FS13', 'FS14', 'FS15'];
+function FCtandonAktifHtml() {
+  if (!FCfieldRecv()) return '';
+  var fs = FCTANDON_FS.filter(function (c) { return mtCodes().indexOf(c) >= 0; });
+  if (!fs.length) fs = FCTANDON_FS;
+  var rows = FCTANDON_JALUR.filter(function (j) { return JALUR_RCV.indexOf(j) >= 0; }).map(function (j) {
+    var cur = typeof jalurTandonOf === 'function' ? jalurTandonOf(j) : '';
+    return '<div class="field"><label>' + esc(j) + '</label><select data-tandon-jalur="' + esc(j) + '" aria-label="Tandon aktif ' + esc(j) + '">' +
+      '<option value="">— pilih tandon —</option>' + opt(fs, cur) + '</select></div>';
+  }).join('');
+  if (!rows) return '';
+  return '<div class="card"><h3><span>TANDON AKTIF PENERIMAAN</span></h3><div class="tf-g3">' + rows + '</div></div>';
+}
+function FCtandonAktifBind() {
+  document.querySelectorAll('[data-tandon-jalur]').forEach(function (sel) {
+    sel.onchange = function () {
+      var jalur = sel.dataset.tandonJalur, tandon = sel.value;
+      if (!tandon) return;
+      var prev = typeof jalurTandonOf === 'function' ? jalurTandonOf(jalur) : '';
+      sel.disabled = true;
+      run('apiSettingJalurTandon', S.token, { jalur: jalur, tandon: tandon }).then(function (x) {
+        if (typeof JALUR_CFG !== 'undefined' && JALUR_CFG[x.jalur]) JALUR_CFG[x.jalur].tandon = x.tandon;
+        ((F.init && F.init.jalur) || []).forEach(function (j) { if (j.kode === x.jalur) j.tandon = x.tandon; });
+        sel.disabled = false;
+        toast(x.jalur + ' → ' + x.tandon + ' tersimpan');
+      }).catch(function (e) { sel.value = prev; sel.disabled = false; toast('⚠ ' + e.message, 5000); });
+    };
+  });
 }
 
 /* ---------- the receiving page of a field receiver: new form + own recent receivings (no table, no edit/delete) ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCdraftCard() +
+  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCtandonAktifHtml() + FCdraftCard() +
     '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>' +
     '';
   $('#rvAdd').onclick = FCrecvNew;
+  FCtandonAktifBind();
   FCdraftLoad();
   $('#rvReload').onclick = function () { pgRecv(); };
   if (FCAUTO) { FCAUTO = false; setTimeout(FCrecvNew, 0); }

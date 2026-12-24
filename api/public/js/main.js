@@ -28,7 +28,7 @@ function bindFotoRow(id){
       var ic=th.parentNode.querySelector('.foto-ic'); if(ic) ic.classList.add('hidden'); }
   });
 }
-function bindFotoRows(){ ['pFotoFlow','pFotoSample','feFlow','feSample'].forEach(bindFotoRow); }
+function bindFotoRows(){ ['pFotoFlow','pFotoSample','pFotoBa','feFlow','feSample','feBa'].forEach(bindFotoRow); }
 function stChip(s,a){ if(!s&&!a) return chip('-','mute'); return Math.round(s-a)===0?chip('PRESISI','ok'):chip('TIDAK PRESISI','bad'); }
 function store(k,v){try{ if(v==null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v);}catch(e){}}
 function recall(k){try{return sessionStorage.getItem(k);}catch(e){return null;}}
@@ -2192,7 +2192,7 @@ function recvFSel(rows){
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
 function recvDetail(r){
   if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct;
-  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Foto bukti',Number(r.FOTO_COUNT||0)+'/3 (Flow, Sample Solar, Actual BA)'],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
   modal('Detail penerimaan','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
     recvStaff()?'<button class="btn ghost" id="rvdB">Bukti / Print BA</button><button class="btn ghost" id="rvdF">Foto</button><span class="sp"></span><button class="btn ghost" id="rvdD">Hapus</button><button class="btn" id="rvdE">Edit</button>':'<button class="btn ghost" data-close>Tutup</button>');
   if(!recvStaff()) return;
@@ -2225,12 +2225,17 @@ function recvSapXls(){
 function recvBukti(r){
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
   w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan bukti penerimaan…</p>');
-  run('apiBaNomor',S.token,'BUKTI-PENERIMAAN|'+r.ID,r.TANGGAL,r.TANGGAL).then(function(x){
-    w.document.open(); w.document.write(recvBuktiHtml(r,x.n)); w.document.close();
+  var fotoLabels=['Foto Flow','Foto Sample Solar','Foto Actual BA'];
+  var ambilFoto=function(sl){ return fetch('/api/fuel/PENERIMAAN/'+r.ID+'/foto/'+sl,{headers:{authorization:'Bearer '+S.token}})
+    .then(function(rr){ return rr.ok?rr.blob():null; })
+    .then(function(b){ if(!b) return null; return new Promise(function(res){ var fr=new FileReader(); fr.onload=function(){res({label:fotoLabels[sl-1],src:fr.result});}; fr.onerror=function(){res(null);}; fr.readAsDataURL(b); }); })
+    .catch(function(){ return null; }); };
+  Promise.all([run('apiBaNomor',S.token,'BUKTI-PENERIMAAN|'+r.ID,r.TANGGAL,r.TANGGAL),ambilFoto(1),ambilFoto(2),ambilFoto(3)]).then(function(x){
+    w.document.open(); w.document.write(recvBuktiHtml(r,x[0].n,x.slice(1).filter(Boolean))); w.document.close();
     setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
   }).catch(function(e){ w.close(); fail(e); });
 }
-function recvBuktiHtml(r,n){
+function recvBuktiHtml(r,n,photos){
   var c=recvCalc(r), B=bTxt(c), tg=new Date(String(r.TANGGAL)+'T00:00:00'), now=new Date();
   var pick=function(a,b){ return a!==''&&a!=null?a:b; };
   var qf=pick(r.QTY_FLOW,c.qty), vt=pick(r.VOL_TERA,c.vol), da=pick(r.DEV_ACT,c.devAct), dd=pick(r.DEV_DO,c.devDo), lp=pick(r.LOST_PCT,c.lost), dp=pick(r.DEV_DO_PCT,c.devDoP);
@@ -2264,9 +2269,12 @@ function recvBuktiHtml(r,n){
     'table.kv{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 6px}table.kv td{border:1px solid #333;padding:1.1mm 2.5mm;vertical-align:middle;line-height:1.25}table.kv td:first-child{width:58mm;background:#E8ECF1;font-weight:bold;white-space:nowrap}'+
     '.sg{width:100%;border-collapse:collapse}.sg td{text-align:center;width:25%;vertical-align:top;padding:1px 0}.sg .sp{height:17mm}.sg .nm{border-bottom:1px solid #111;margin:0 4mm;padding-bottom:2px;font-weight:bold;min-height:5mm}'+
     '.dt-r{text-align:right;margin:8px 0 2px}@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}'+
+    '.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.lamp-img{display:block;max-width:100%;max-height:62mm;margin:3mm auto 6mm;object-fit:contain}.lamp-lb{text-align:center;font-weight:bold}'+
     '</style></head><body><div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd">'+body+'</div>'+
     '<div class="nt"><span>PRINT-'+('00'+n).slice(-3)+' · '+esc(r.TANGGAL)+' shift '+esc(r.SHIFT)+'</span><span>dicetak '+baTgl(now)+' '+p2(now.getHours())+':'+p2(now.getMinutes())+' · '+esc(S.user&&S.user.name||'')+'</span></div>'+
-    '<div class="ft"><img src="'+BA_LH.f+'"></div></div></body></html>';
+    '<div class="ft"><img src="'+BA_LH.f+'"></div></div>'+
+    ((photos&&photos.length)?'<div class="pg"><div class="hd"><img src="'+BA_LH.h+'"></div><div class="bd"><h1>LAMPIRAN</h1>'+photos.map(function(ph){return '<div class="lamp-lb">'+esc(ph.label)+'</div><img class="lamp-img" src="'+ph.src+'">';}).join('')+'</div><div class="ft"><img src="'+BA_LH.f+'"></div></div>':'')+
+    '</body></html>';
 }
 /* ---- BAST PO KAPAL: laporan penerimaan solar per PO + periode, layout contoh BAST kapal,
    background kop/footer BA yang sudah ada (BA_LH), isinya saja yang diisi dari data penerimaan + Master PO. ---- */
@@ -2475,8 +2483,8 @@ function recvForm(r){
     '<div class="tf-sec"><div class="tf-lb">Bongkar</div>'+
       '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE).replace('<div class="field">','<div>')+'</div></div>'+
       '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+'<div class="field"><label>Flowmeter akhir (otomatis)</label><input id="pEF" readonly value="'+esc(r.END_FLOW||'')+'"></div>'+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g2">'+
-      fotoRowHtml('pFotoFlow','Foto Flow')+fotoRowHtml('pFotoSample','Foto Sample Solar')+'</div></div>'+
+    '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g3">'+
+      fotoRowHtml('pFotoFlow','Foto Flow')+fotoRowHtml('pFotoSample','Foto Sample Solar')+fotoRowHtml('pFotoBa','Foto Actual BA')+'</div></div>'+
     '<div class="tf-sec">'+fldH('pKET','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div>'+
     '<div class="ana" id="pAna"></div>'+
     '<div class="apr hidden" id="pApr"><div class="an-h">APPROVAL GL <span>Analisa merah, wajib approval GL untuk menyimpan</span></div><div class="tf-g2">'+

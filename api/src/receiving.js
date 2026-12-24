@@ -5,6 +5,8 @@ import { Bad, isDate, toNum, toTime, code, text, uuidRe, makassarToday, blockRec
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { appCfg } from "./appcfg.js";
 import { dropDraftAfterSave } from "./recv_draft.js";
+import { photoStore } from "./filestore.js";
+const fotoStore = photoStore();
 
 export const STAFF = ["ADMIN", "SCM", "GL"];   // accounts that may write receivings / DATA UNIT (VIEWER incl. APK-SYNC: read-only)
 
@@ -349,21 +351,44 @@ export function receivingRouter({ pool, auth, wrap }) {
     } finally { client.release(); }
   }));
 
-  // Foto penerimaan dari web: slot 1 = foto flow, slot 2 = foto sample solar (JPEG base64).
+  // Foto penerimaan dari web: slot 1 = foto flow, slot 2 = foto sample solar, slot 3 = foto actual BA (JPEG base64).
+  const fotoSlot = (v) => ([1, 2, 3].includes(Number(v)) ? Number(v) : 0);
+  const fotoMig = (res) => res.status(503).json({ error: "Slot Foto Actual BA belum aktif. Minta Nanas jalankan migrasi db/031_foto_actual_ba.sql lalu coba lagi." });
   r.post("/PENERIMAAN/:id/foto/:slot", auth(), wrap(async (req, res) => {
     if (!canSave(req.user)) return res.status(403).json({ error: refuse(req.user) });
-    const slot = Number(req.params.slot);
-    if (!uuidRe.test(req.params.id) || ![1, 2].includes(slot)) return res.status(404).json({ error: "Data tidak ditemukan" });
+    const slot = fotoSlot(req.params.slot);
+    if (!uuidRe.test(req.params.id) || !slot) return res.status(404).json({ error: "Data tidak ditemukan" });
     const img = String((req.body || {}).image || "").replace(/^data:image\/\w+;base64,/, "");
     if (!img || img.length > 9000000) return res.status(400).json({ error: "Foto tidak valid / terlalu besar" });
     const hit = (await pool.query("SELECT id FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
     if (!hit) return res.status(404).json({ error: "Data tidak ditemukan" });
-    const fs = await import("node:fs/promises"), path = await import("node:path");
-    const dir = path.join(process.env.PHOTO_DIR || "/data/photos", "recv");
-    await fs.mkdir(dir, { recursive: true });
-    const file = path.join(dir, `${req.params.id}-${slot}.jpg`);
-    await fs.writeFile(file, Buffer.from(img, "base64"));
-    await pool.query("INSERT INTO receiving_photos (receiving_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (receiving_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path", [req.params.id, slot, file]);
+    const rel = `recv/${req.params.id}-${slot}.jpg`;
+    await fotoStore.put(rel, Buffer.from(img, "base64"), { contentType: "image/jpeg" });
+    try {
+      await pool.query("INSERT INTO receiving_photos (receiving_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (receiving_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path", [req.params.id, slot, rel]);
+    } catch (e) { if (e.code === "23514" || e.code === "42P01") return fotoMig(res); throw e; }
+    res.json({ ok: true, slot });
+  }));
+  r.get("/PENERIMAAN/:id/foto/:slot", auth(), wrap(async (req, res, next) => {
+    if (!canSave(req.user)) return res.status(403).json({ error: refuse(req.user) });
+    const slot = fotoSlot(req.params.slot);
+    if (!uuidRe.test(req.params.id) || !slot) return res.status(404).json({ error: "Data tidak ditemukan" });
+    let row;
+    try { row = (await pool.query("SELECT foto_path AS f FROM receiving_photos WHERE receiving_id=$1 AND slot=$2", [req.params.id, slot])).rows[0]; }
+    catch (e) { if (e.code === "42P01") return fotoMig(res); throw e; }
+    if (!row || !row.f) return res.status(404).json({ error: "Belum ada foto." });
+    // baris lama menyimpan path absolut di bawah PHOTO_DIR; store memakai path relatif
+    const root = (process.env.PHOTO_DIR || "/data/photos").replace(/\/+$/, "");
+    const rel = row.f.startsWith(root + "/") ? row.f.slice(root.length + 1) : row.f;
+    res.set("Cache-Control", "private, max-age=300").type("image/jpeg");
+    fotoStore.send(res, rel, () => res.status(404).json({ error: "File foto tidak ada." }), next);
+  }));
+  r.delete("/PENERIMAAN/:id/foto/:slot", auth(), wrap(async (req, res) => {
+    if (!canSave(req.user)) return res.status(403).json({ error: refuse(req.user) });
+    const slot = fotoSlot(req.params.slot);
+    if (!uuidRe.test(req.params.id) || !slot) return res.status(404).json({ error: "Data tidak ditemukan" });
+    try { await pool.query("DELETE FROM receiving_photos WHERE receiving_id=$1 AND slot=$2", [req.params.id, slot]); }
+    catch (e) { if (e.code === "42P01") return fotoMig(res); throw e; }
     res.json({ ok: true, slot });
   }));
 

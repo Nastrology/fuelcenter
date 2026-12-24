@@ -585,13 +585,13 @@ function FCpgFlow() {
   };
   $('#flTgl').onchange = load; $('#flShift').onchange = load; $('#flReload').onclick = load; load();
 }
-/* upload foto flow (slot 1) + sample solar (slot 2) setelah penerimaan tersimpan.
+/* upload foto flow (slot 1) + sample solar (slot 2) + actual BA (slot 3) setelah penerimaan tersimpan.
  * ID langsung dipakai bila pemanggil memberinya (argumen kedua: id / baris tersimpan / hasil apiFuelSave,
  * atau rec.ID saat edit) supaya foto tidak salah tempel ke penerimaan lain yang NO_DOKUMEN-nya sama.
  * Tanpa ID: fallback lama cari NO_DOKUMEN di tanggal itu, dipersempit NOPOL/shift/jalur/storage bila dobel. */
 function FCrecvFotoUpload(rec, saved) {
-  var f1 = $('#pFotoFlow'), f2 = $('#pFotoSample');
-  var files = [[1, f1 && f1.files[0]], [2, f2 && f2.files[0]]].filter(function (x) { return x[1]; });
+  var f1 = $('#pFotoFlow'), f2 = $('#pFotoSample'), f3 = $('#pFotoBa');
+  var files = [[1, f1 && f1.files[0]], [2, f2 && f2.files[0]], [3, f3 && f3.files[0]]].filter(function (x) { return x[1]; });
   if (!files.length) return Promise.resolve();
   rec = rec || {};
   var idDari = function (v) {
@@ -628,15 +628,23 @@ function FCrecvFotoUpload(rec, saved) {
   });
 }
 
-/* edit/unggah ulang foto flow + sample untuk penerimaan yang sudah tersimpan */
+/* edit/unggah ulang/hapus foto flow + sample + actual BA untuk penerimaan yang sudah tersimpan */
 function FCfotoEdit(row) {
-  modal('Foto penerimaan', '<p class="mu">Dokumen ' + esc(row.NO_DOKUMEN || '-') + ' · foto tersimpan: ' + Number(row.FOTO_COUNT || 0) + '/2. Unggah ulang menimpa foto lama.</p>' +
-    '<div class="tf-g2">' + fotoRowHtml('feFlow', 'Foto Flow') + fotoRowHtml('feSample', 'Foto Sample Solar') + '</div>' +
+  modal('Foto penerimaan', '<p class="mu">Dokumen ' + esc(row.NO_DOKUMEN || '-') + ' · foto tersimpan: ' + Number(row.FOTO_COUNT || 0) + '/3. Unggah ulang menimpa foto lama.</p>' +
+    '<div class="tf-g3">' + fotoRowHtml('feFlow', 'Foto Flow') + fotoRowHtml('feSample', 'Foto Sample Solar') + fotoRowHtml('feBa', 'Foto Actual BA') + '</div>' +
+    '<div class="tf-g3 mt">' + [[1, 'Hapus Flow'], [2, 'Hapus Sample'], [3, 'Hapus Actual BA']].map(function (x) { return '<button type="button" class="btn ghost sm" data-fe-del="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
     '<div id="feErr" class="neg"></div>',
     '<button type="button" class="btn" id="feSave">Simpan foto</button>');
   bindFotoRows();
+  document.querySelectorAll('[data-fe-del]').forEach(function (b) {
+    b.onclick = function () {
+      fetch('/api/fuel/PENERIMAAN/' + row.ID + '/foto/' + b.dataset.feDel, { method: 'DELETE', headers: { authorization: 'Bearer ' + S.token } })
+        .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal dihapus'); closeModal(); pgRecv(); })
+        .catch(function (e) { $('#feErr').textContent = e.message; });
+    };
+  });
   $('#feSave').onclick = function () {
-    var files = [[1, $('#feFlow').files[0]], [2, $('#feSample').files[0]]].filter(function (x) { return x[1]; });
+    var files = [[1, $('#feFlow').files[0]], [2, $('#feSample').files[0]], [3, $('#feBa').files[0]]].filter(function (x) { return x[1]; });
     if (!files.length) { $('#feErr').textContent = 'Pilih minimal satu foto.'; return; }
     Promise.all(files.map(function (x) {
       return new Promise(function (res, rej) {

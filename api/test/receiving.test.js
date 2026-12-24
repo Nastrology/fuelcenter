@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeReceiving, cleanReceiving, saveReceiving } from "../src/receiving.js";
+import { computeReceiving, cleanReceiving, saveReceiving, noBaAuto, supplierCode, isGlUser, namaNorm } from "../src/receiving.js";
 import { teraCode, teraQty, teraFill, teraTable } from "../src/tera.js";
 import { toNum, toTime, Bad } from "../src/util.js";
 
@@ -82,4 +82,22 @@ test("tera fill on save: only when liters were not sent", async () => {
   o = { ke: "2505", snd_awal: 10, snd_akhir: 10.5 };    await teraFill(q, "TRANSFER", { snd_awal: 10, snd_akhir: 10.5 }, o); assert.equal(o.qty_awal, 5000); assert.equal(o.qty_akhir, 5100);
   o = { storage: "FS11", sounding: 10, temp: null };    await teraFill(q, "SOUNDING", {}, o);                               assert.equal(o.qty, 5000);
   o = { ft: "ZZ", sounding: 999 };                      await teraFill(q, "FT", { sounding: 999 }, o);                      assert.equal(o.sounding_qty, undefined);   // not in table: untouched, no error
+});
+
+test("noBaAuto: nomor saja dilengkapi vendor + bulan romawi/tahun; format lengkap tidak diubah", () => {
+  assert.equal(noBaAuto("33587", "PPN", "2026-12-24"), "33587/PPN/XII/2026");
+  assert.equal(noBaAuto("33587", "PT. SINARALAM DUTAPERDANA II", "2027-01-05"), "33587/SADP/I/2027");
+  assert.equal(noBaAuto("00123", "PETRO PERKASA INDONESIA (PPI)", "2026-06-01"), "00123/PPI/VI/2026");
+  assert.equal(noBaAuto("33587/PPN/XII/2026", "SADP", "2027-01-05"), "33587/PPN/XII/2026");   // sudah lengkap: jangan digandakan
+  assert.equal(noBaAuto("DO-123", "PPN", "2026-12-24"), "DO-123");
+  assert.equal(noBaAuto("33587", "", "2026-12-24"), "33587");   // vendor belum dikenal: apa adanya
+  assert.equal(supplierCode("PERTAMINA PATRA NIAGA"), "PPN");
+});
+
+test("isGlUser/namaNorm: semua GL Fuel termasuk role ADMIN jabatan GL FUEL", () => {
+  assert.equal(isGlUser({ role: "GL", jabatan: "" }), true);
+  assert.equal(isGlUser({ role: "ADMIN", jabatan: "GL FUEL" }), true);
+  assert.equal(isGlUser({ role: "SCM", jabatan: "Group Leader Fuel" }), true);
+  assert.equal(isGlUser({ role: "FUELMAN", jabatan: "FUELMAN" }), false);
+  assert.equal(namaNorm("  Bagus   Prayogo "), namaNorm("BAGUS PRAYOGO"));
 });

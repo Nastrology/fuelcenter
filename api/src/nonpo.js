@@ -3,24 +3,32 @@
 // Jenis TRANSFER: dari/ke storage (semua jenis aktif). Jenis PASOK: ke maintank/FT,
 // sumber BIB (dari luar, tanpa PO) atau UNIT (penyedotan/pengurasan, unit_sumber = teks bebas: ember, tank, IBC, unit apa pun, tidak perlu terdaftar).
 // - TIDAK kena hold sama sekali (tahanPenerimaan maupun tahanBBM tidak berlaku di sini).
-// - Akses: ADMIN/SCM/GL mode GENERAL via aplikasi utama saja (FUELMAN/VIEWER/mode lain ditolak).
+// - Akses: ADMIN/SCM/GL mode GENERAL, plus penerima lapangan (FUELMAN mode RECEIVING boleh_terima)
+//   dari halaman penerimaan (input/daftar/edit/hapus Non-PO & penyedotan; jalur penerima hanya 5/6/7).
 // - Foto opsional, slot 1-2, pola receiving_photos (tabel non_po_photos, file di PHOTO_DIR/nonpo/).
 // - Bila jalur diisi, qty = flow akhir - flow awal (dihitung server) dan baris ikut rantai flow
 //   (lastFlow di jalur.js menggabung non_po_movements dengan transfers + receivings).
 import { Router } from "express";
 import path from "node:path";
-import { Bad, isDate, toNum, code, text, uuidRe, blockReceivingMode } from "./util.js";
+import { Bad, isDate, toNum, code, text, uuidRe } from "./util.js";
 import { resolveJalur } from "./jalur.js";
+import { fieldReceiver } from "./receiving.js";
 
 import { photoStore } from "./filestore.js";
 const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 
 export const NONPO_STAFF = ["ADMIN", "SCM", "GL"];   // siapa boleh input/edit/hapus Non-PO (Q5/Q10)
-/** ADMIN/SCM/GL mode GENERAL saja; FUELMAN/VIEWER dan mode TRANSFER/RECEIVING ditolak. */
-export const canWriteNonPo = (u) => !!u && u.mode === "GENERAL" && NONPO_STAFF.includes(u.role);
-export const refuseNonPo = (u) => (u.role === "FUELMAN" ? "Menu Non-PO hanya untuk ADMIN / SCM / GL (bukan input lapangan)."
+/** ADMIN/SCM/GL mode GENERAL, atau penerima lapangan (FUELMAN RECEIVING boleh_terima). */
+export const canWriteNonPo = (u) => !!u && ((u.mode === "GENERAL" && NONPO_STAFF.includes(u.role)) || fieldReceiver(u));
+export const refuseNonPo = (u) => (u.role === "FUELMAN" ? "Akun Anda belum diizinkan input Non-PO. Minta admin mencentang izin penerimaan di menu PENGGUNA, lalu login Mode Receiving."
   : !NONPO_STAFF.includes(u.role) ? "Akun ini hanya bisa melihat data (tidak bisa input/ubah/hapus)."
   : `Menu Non-PO hanya untuk Mode General (mode ${u.mode} tidak bisa).`);
+/** Baca daftar/foto Non-PO: mode RECEIVING hanya penerima lapangan; mode lain seperti sebelumnya. */
+const blockNonPoRead = (req, res) => {
+  if (req.user.mode !== "RECEIVING" || fieldReceiver(req.user)) return false;
+  res.status(403).json({ error: "Mode Receiving hanya untuk penerima lapangan. Login Mode General untuk menu ini." });
+  return true;
+};
 
 // Tabel/kolom Non-PO belum ada / izin ditolak (migrasi belum jalan): baca degrade
 // kosong, tulis balas 503 dengan migrasi yang harus dijalankan, bukan 500 generik.
@@ -100,6 +108,9 @@ export async function saveNonPo(client, rec, user) {
     } else full.unit_sumber = null;
   }
   full.jalur = await resolveJalur(client, full.jalur, "nonpo", old ? old.jalur : null);   // jalur 1-7 boleh, tanpa jalur juga boleh
+  // penerima lapangan hanya jalur bongkar 5/6/7 (atau tanpa jalur); baris lama ber-jalur lain tetap bisa diedit apa adanya
+  if (fieldReceiver(user) && full.jalur && !["Jalur 5", "Jalur 6", "Jalur 7"].includes(full.jalur) && full.jalur !== (old ? old.jalur : null))
+    throw new Bad("Penerima lapangan hanya bisa memakai Jalur 5, Jalur 6, Jalur 7, atau tanpa jalur.");
   if (full.jalur) {
     if (full.flow_awal === null || full.flow_awal === undefined || full.flow_akhir === null || full.flow_akhir === undefined)
       throw new Bad("Flowmeter awal dan akhir wajib diisi bila jalur diisi.");
@@ -138,7 +149,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
   r.use(auth());
 
   r.get("/NONPO", wrap(async (req, res) => {
-    if (blockReceivingMode(req, res)) return;
+    if (blockNonPoRead(req, res)) return;
     const { from, to, jenis, q } = req.query;
     if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: "from/to harus YYYY-MM-DD" });
     const w = ["n.deleted_at IS NULL"], p = [];
@@ -209,7 +220,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
   }));
 
   r.get("/NONPO/:id/foto/:slot", wrap(async (req, res, next) => {
-    if (blockReceivingMode(req, res)) return;
+    if (blockNonPoRead(req, res)) return;
     const slot = slotOf(req.params.slot);
     if (!slot || !uuidRe.test(req.params.id)) return res.status(400).json({ error: "Slot atau ID tidak valid." });
     let row;

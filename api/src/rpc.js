@@ -139,6 +139,8 @@ const H = {
   async apiMonitoringPoDetail([t, noPo]) { return api("GET", `/api/fuel/monitoring-po/${encodeURIComponent(noPo)}`, t); },
   async apiJalurLast([t, jalur, tanggal, shift, exclude]) { return api("GET", `/api/fuel/jalur-last${qs({ jalur, tanggal, shift, exclude })}`, t); },
   async apiGlList([t]) { return (await api("GET", "/api/gl", t)).rows; },
+  async apiRecvApprovalList([t]) { const r = await api("GET", "/api/fuel/APPROVAL-PENERIMAAN", t); return r.rows.map((x) => toSheet("PENERIMAAN", x)); },
+  async apiRecvApprovalSave([t, id, aksi]) { const r = await api("POST", `/api/fuel/PENERIMAAN/${encodeURIComponent(id)}/approval`, t, { aksi }); return toSheet("PENERIMAAN", r.saved); },
   async apiUnitList([t]) { return (await api("GET", "/api/units", t)).rows.map(unitOut); },
   async apiUnitSave([t, rec]) { await api("POST", "/api/units", t, unitIn(rec || {})); return (await api("GET", "/api/units", t)).rows.map(unitOut); },
 

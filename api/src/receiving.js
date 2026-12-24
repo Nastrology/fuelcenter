@@ -40,6 +40,30 @@ export function analyzeReceiving(m, c = computeReceiving(m)) {
 }
 const nopolKey = (s) => String(s === null || s === undefined ? "" : s).toUpperCase().replace(/\s+/g, "");
 
+/** Kode vendor dari transportir/supplier PO (pola poSupplierCode di frontend). */
+export function supplierCode(v) {
+  const x = String(v || "").toUpperCase();
+  if (/PERTAMINA|PATRA NIAGA|1000000104|\(PPN\)|(^|\s)PPN(\s|$)/.test(x)) return "PPN";
+  if (/SINARALAM|DUTAPERDANA|1000000366|\(SADP\)|(^|\s)SADP(\s|$)/.test(x)) return "SADP";
+  if (/PETRO PERKASA|1000000191|\(PPI\)|(^|\s)PPI(\s|$)/.test(x)) return "PPI";
+  return "";
+}
+const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+/** No BA auto: nomor saja (mis. 33587) dilengkapi jadi 33587/PPN/XII/2026 dari vendor + tanggal
+ *  penerimaan. Nomor yang sudah berformat lengkap (ada "/") tidak diubah/digandakan. */
+export function noBaAuto(no, vendor, tanggal) {
+  const n = String(no === null || no === undefined ? "" : no).trim();
+  if (!/^\d+$/.test(n)) return n || null;
+  const v = supplierCode(vendor) || (["PPN", "SADP", "PPI"].includes(String(vendor || "").trim().toUpperCase()) ? String(vendor).trim().toUpperCase() : "");
+  const t = String(tanggal || "").slice(0, 10);
+  if (!v || !isDate(t)) return n;
+  return `${n}/${v}/${ROMAWI[Number(t.slice(5, 7)) - 1]}/${t.slice(0, 4)}`;
+}
+/** GL Fuel (role GL atau jabatan GL/Group Leader, pola Approval RKB/Form Refueling). */
+export const isGlUser = (u) => !!u && (String(u.role || "").trim().toUpperCase() === "GL"
+  || /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(String(u.jabatan || "")));
+export const namaNorm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+
 /**
  * The UNLOADING sheet formulas, computed server-side.
  * Same results as the sheet except two deliberate fixes of incomplete rows:
@@ -157,6 +181,16 @@ export async function saveReceiving(client, rec, user, { field = false, cek = fa
     if (!(rec && rec.id) && (!o.tanggal || ![makassarToday(), makassarToday(Date.now() - 86400000)].includes(o.tanggal))) throw new Bad("Tanggal penerimaan harus hari ini atau kemarin (WITA).");
   }
   if (rec && rec.id && uuidRe.test(String(rec.id))) old = (await client.query("SELECT * FROM receivings WHERE id=$1 AND deleted_at IS NULL", [rec.id])).rows[0] || null;
+  // No BA auto: nomor saja dilengkapi vendor (transportir, atau supplier PO) + bulan romawi/tahun tanggal
+  if (o.no_dokumen && /^\d+$/.test(String(o.no_dokumen).trim())) {
+    let vendor = supplierCode(o.transportir !== undefined ? o.transportir : old && old.transportir);
+    const po = o.no_po !== undefined ? o.no_po : old && old.no_po;
+    if (!vendor && po) {
+      const pr = (await client.query("SELECT supplier, keterangan FROM purchase_orders WHERE no_po=$1", [po])).rows[0];
+      if (pr) vendor = supplierCode(pr.supplier) || supplierCode(pr.keterangan);
+    }
+    o.no_dokumen = noBaAuto(o.no_dokumen, vendor, o.tanggal || (old && String(old.tanggal).slice(0, 10)));
+  }
   const docKey = o.no_dokumen ? o.no_dokumen.toLowerCase() : null;
   const byDoc = docKey ? (await client.query("SELECT * FROM receivings WHERE lower(no_dokumen)=$1 AND deleted_at IS NULL", [docKey])).rows[0] : null;
   if (field && byDoc && !(rec && rec.id && byDoc.id === rec.id)) throw new Forbidden(`No dokumen ${o.no_dokumen} sudah ada (diinput ${byDoc.tanggal}). Edit baris itu dari daftar penerimaan.`);
@@ -201,6 +235,18 @@ export async function saveReceiving(client, rec, user, { field = false, cek = fa
       if (ex) { row = ex; already = true; }
     }
     if (!row) throw new Error("INSERT receivings tidak mengembalikan baris");
+  }
+  // Status approval deviasi (db/030): merah + GL terpilih = MENUNGGU approval GL itu;
+  // edit yang mengubah angka deviasi/GL mengembalikan ke MENUNGGU, edit lain mempertahankan status.
+  // Sebelum migrasi db/030 jalan kolomnya belum ada: lewati (pilih GL tetap tersimpan di approval_gl).
+  if (!cek && !already) {
+    const merah = analyzeReceiving(full, c).merah && !!full.approval_gl;
+    const sama = old && ["kapasitas", "tera_depan", "tera_belakang", "density", "temp", "flow_awal", "flow_akhir"]
+      .every((k) => String(old[k] ?? "") === String(full[k] ?? "")) && namaNorm(old.approval_gl) === namaNorm(full.approval_gl);
+    try {
+      if (merah && !sama) await client.query("UPDATE receivings SET approval_status='MENUNGGU', approval_by=NULL, approval_at=NULL WHERE id=$1", [row.id]);
+      else if (!merah) await client.query("UPDATE receivings SET approval_status=NULL, approval_by=NULL, approval_at=NULL WHERE id=$1", [row.id]);
+    } catch (e) { if (e.code !== "42703" && e.code !== "42P01") throw e; }
   }
   const out = (await client.query(`${SELECT} WHERE r.id=$1`, [row.id])).rows[0];
   if (!already) await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'receivings',$3,$4)", [user.id, old ? "UBAH" : "TAMBAH", row.id, o]);
@@ -252,6 +298,53 @@ export function receivingRouter({ pool, auth, wrap }) {
       if (e instanceof Forbidden) return res.status(403).json({ error: e.message });
       if (e instanceof Bad) return res.status(400).json({ error: e.message, ...(e.perlu ? { perlu: e.perlu } : {}) });
       if (e.code === "23505") return res.status(409).json({ error: "No dokumen sudah dipakai penerimaan lain." });
+      throw e;
+    } finally { client.release(); }
+  }));
+
+  // Approval deviasi: penerimaan merah yang ditujukan ke GL yang login dan masih MENUNGGU.
+  // Status di kolom approval_status (db/030); sebelum migrasi, baris ber-approval_gl dianggap MENUNGGU.
+  r.get("/APPROVAL-PENERIMAAN", auth(), wrap(async (req, res) => {
+    if (!isGlUser(req.user)) return res.status(403).json({ error: "Hanya GL Fuel yang bisa membuka Approval Penerimaan." });
+    const { rows } = await pool.query(`${SELECT} WHERE r.deleted_at IS NULL AND r.approval_gl IS NOT NULL AND r.approval_gl <> ''
+      ORDER BY r.tanggal DESC, r.shift DESC, r.created_at DESC LIMIT 500`);
+    const me = namaNorm(req.user.nama);
+    const mine = rows.map(decorate).filter((x) => namaNorm(x.approval_gl) === me
+      && (!x.approval_status || x.approval_status === "MENUNGGU") && x.analisa && x.analisa.merah);
+    res.json({ rows: mine });
+  }));
+
+  r.post("/PENERIMAAN/:id/approval", auth(), wrap(async (req, res) => {
+    if (!isGlUser(req.user)) return res.status(403).json({ error: "Hanya GL Fuel yang bisa approve penerimaan ini." });
+    if (!uuidRe.test(req.params.id)) return res.status(404).json({ error: "Data tidak ditemukan" });
+    const aksi = String((req.body || {}).aksi || "").toUpperCase();
+    if (!["APPROVE", "REJECT"].includes(aksi)) return res.status(400).json({ error: "Aksi harus APPROVE atau REJECT." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('receivings'))");
+      const hit = (await client.query("SELECT * FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+      if (!hit) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Data tidak ditemukan" }); }
+      if (namaNorm(hit.approval_gl) !== namaNorm(req.user.nama)) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: `Penerimaan ini ditujukan ke GL ${hit.approval_gl || "-"}.` });
+      }
+      if (hit.approval_status && hit.approval_status !== "MENUNGGU") {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: `Penerimaan ini sudah ${hit.approval_status}.` });
+      }
+      const status = aksi === "APPROVE" ? "APPROVED" : "DITOLAK";
+      await client.query("UPDATE receivings SET approval_status=$2, approval_by=$3, approval_at=now() WHERE id=$1",
+        [hit.id, status, req.user.nama]);
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,$2,'receivings',$3,$4)",
+        [req.user.id, aksi === "APPROVE" ? "APPROVE_DEVIASI" : "REJECT_DEVIASI", hit.id, { status, gl: req.user.nama }]);
+      const out = (await client.query(`${SELECT} WHERE r.id=$1`, [hit.id])).rows[0];
+      await client.query("COMMIT");
+      res.json({ saved: decorate(out) });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      if (e.code === "42703" || e.code === "42P01")
+        return res.status(503).json({ error: "Kolom approval deviasi belum ada. Minta Nanas jalankan migrasi db/030_approval_deviasi.sql lalu coba lagi." });
       throw e;
     } finally { client.release(); }
   }));

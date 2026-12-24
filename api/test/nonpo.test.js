@@ -42,13 +42,15 @@ test("cleanNonPo: normalisasi + validasi tanggal/angka", () => {
   assert.throws(() => cleanNonPo({ tanggal: "2026-13-40" }), /Tanggal tidak valid/);
 });
 
-test("canWriteNonPo: hanya ADMIN/SCM/GL mode GENERAL", () => {
+test("canWriteNonPo: ADMIN/SCM/GL mode GENERAL + penerima lapangan RECEIVING", () => {
   assert.equal(canWriteNonPo({ role: "ADMIN", mode: "GENERAL" }), true);
   assert.equal(canWriteNonPo({ role: "SCM", mode: "GENERAL" }), true);
   assert.equal(canWriteNonPo({ role: "GL", mode: "GENERAL" }), true);
   assert.equal(canWriteNonPo({ role: "ADMIN", mode: "TRANSFER" }), false);
   assert.equal(canWriteNonPo({ role: "ADMIN", mode: "RECEIVING" }), false);
   assert.equal(canWriteNonPo({ role: "FUELMAN", mode: "GENERAL" }), false);
+  assert.equal(canWriteNonPo({ role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }), true);   // teman penerimaan input Non-PO/penyedotan
+  assert.equal(canWriteNonPo({ role: "FUELMAN", mode: "RECEIVING", boleh_terima: false }), false);
   assert.equal(canWriteNonPo({ role: "VIEWER", mode: "GENERAL" }), false);
 });
 
@@ -174,7 +176,7 @@ test("saveNonPo LIMBAH: dari FS/FT, ke null, qty manual, alasan default", async 
   assert.equal(p[2], "LIMBAH"); assert.equal(p[3], "2505"); assert.equal(p[4], null);
   assert.equal(p[5], null); assert.equal(p[8], 1100); assert.equal(p[12], "Pembuangan limbah biosolar"); assert.equal(p[16], "Bagus Prayogo"); // rev_gl = GL terpilih BA limbah
   assert.equal(p[9], "06/BA/PPA-FA-LOG/XII/2026"); // nomor BA otomatis urut per tahun, bulan romawi
-  await assert.rejects(() => saveNonPo(fakeClient({ storages }), { tanggal: "2026-12-07", shift: 1, jenis: "LIMBAH", qty: 10 }, USER), /DARI/);
+  await assert.rejects(() => saveNonPo(fakeClient({ storages }), { tanggal: "2026-12-07", shift: 1, jenis: "LIMBAH", qty: 10, rev_gl: "Bagus Prayogo" }, USER), /DARI/);
 });
 
 test("ledger LIMBAH: stok Dari berkurang, tujuan tidak bertambah", () => {

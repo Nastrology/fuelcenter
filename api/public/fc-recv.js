@@ -14,9 +14,9 @@ FCTERIMA = FCterimaUrl();
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
-function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-tangki','fu-flow','fu-rcv-snd'] : base; }
+function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd'] : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-tangki', 'DASHBOARD']];
+var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-nonpo', 'NON-PO'], ['fu-tangki', 'DASHBOARD']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -109,6 +109,7 @@ function FCpgRecvField() {
       var red = r.ANALISA && r.ANALISA.merah;
       return '<div class="mt-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="overflow-wrap:anywhere">' + esc(r.NO_DOKUMEN || '-') + ' · ' + esc(r.NOPOL || '') + '</b>' +
         '<span class="bq ' + (red ? 'bad' : 'ok') + '">' + (red ? 'MERAH' : 'OK') + '</span></div>' +
+        (r.APPROVAL_GL ? '<div class="mu">Approval GL ' + esc(r.APPROVAL_GL) + ' · ' + esc(r.APPROVAL_STATUS || 'MENUNGGU') + '</div>' : '') +
         '<div class="mu">' + esc(r.TANGGAL) + ' · Shift ' + esc(r.SHIFT) + ' · ' + esc(r.JALUR || '-') + ' → ' + esc(r.STORAGE || '') + '</div>' +
         '<div class="mu">Qty flow ' + v(r.QTY_FLOW) + ' L · vol tera ' + v(r.VOL_TERA) + ' L · deviasi ' + (r.DEV_ACT === '' || r.DEV_ACT == null ? '-' : n0(r.DEV_ACT) + ' L (' + fpct(r.LOST_PCT) + ')') + '</div></div>';
     }).join('') : '<div class="empty">Belum ada penerimaan yang Anda input hari ini atau kemarin.</div>';

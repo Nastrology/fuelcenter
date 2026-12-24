@@ -134,7 +134,7 @@ function tgModePages(){
 function modeOk(p){ var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.indexOf(p)<0; }
 /* role: .adm buttons are ADMIN only, .admU (UPLOAD DATA BASE) ADMIN/SCM/GL (kartu MASTER UNIT ikut endpoint POST /unit) */
 function roleAsli(){ return (typeof F!=='undefined'&&F&&F.init&&F.init.roleAsli)||(S.user&&S.user.role)||''; }   // role asli dari backend (F.init.roleAsli); fallback role login lama
-function isGlUser(){ if(String(roleAsli()||'').trim().toUpperCase()==='GL') return true; var j=String((S.user&&S.user.jabatan)||(typeof F!=='undefined'&&F&&F.init&&F.init.jabatan)||''); return /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(j); }   // GL bisa role ADMIN dengan jabatan GL FUEL (akun Toha): menu Approval RKB tetap muncul
+function isGlUser(){ if(String(roleAsli()||'').trim().toUpperCase()==='GL') return true; var j=String((S.user&&S.user.jabatan)||(typeof F!=='undefined'&&F&&F.init&&F.init.jabatan)||''); return /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(j); }   // GL bisa role ADMIN dengan jabatan GL FUEL (akun Toha): menu Approval Dokumen tetap muncul
 function namaNorm(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(); }
 function rkbMine(x){ var me=namaNorm(S.user&&S.user.name); return !!me&&namaNorm(x&&x.gl)===me; }
 function roleHide(){
@@ -557,6 +557,14 @@ function poSupplierCode(supplier,textSolar){ var x=(String(supplier||'')+' '+Str
   if(/PETRO PERKASA|1000000191|\(PPI\)|(^|\s)PPI(\s|$)/.test(x)) return 'PPI';
   if(/\(BIB\)|(^|\s)BIB(\s|$)/.test(x)) return 'BIB';
   return ''; }
+/* No BA auto: nomor saja (33587) dilengkapi 33587/PPN/XII/2026 dari vendor + tanggal penerimaan;
+   nomor lengkap berformat lama (ada '/') tidak diubah. */
+function baNoAuto(no,vendor,tanggal){ var n=String(no==null?'':no).trim();
+  if(!/^\d+$/.test(n)) return n;
+  var v=poSupplierCode(vendor,'')||(['PPN','SADP','PPI'].indexOf(String(vendor||'').trim().toUpperCase())>=0?String(vendor).trim().toUpperCase():'');
+  var t=String(tanggal||'').slice(0,10);
+  if(!v||!/^\d{4}-\d{2}-\d{2}$/.test(t)) return n;
+  return n+'/'+v+'/'+['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][Number(t.slice(5,7))-1]+'/'+t.slice(0,4); }
 function upPick(r,keys){ var o={}; keys.forEach(function(k){ if(r[k]!==undefined&&r[k]!=='') o[k]=r[k]; }); return o; }
 function upIsNum(v){ if(v===''||v==null) return false; if(typeof v==='number') return isFinite(v); var n=Number(String(v).trim().replace(/\./g,'').replace(',','.')); return isFinite(n); }
 var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MPO:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',TRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',GRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
@@ -2052,7 +2060,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgRkbApproval,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -2145,7 +2153,7 @@ function pgRecv(){
         '<td class="c">'+esc(r.JALUR||'-')+'</td><td class="c"><b>'+esc(r.STORAGE)+'</b></td><td class="c mono">'+esc(r.JAM_START||'-')+'–'+esc(r.JAM_STOP||'-')+'</td>'+
         '<td class="r num">'+fn0(r.START_FLOW)+'</td><td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+fn0(qf)+'</b></td><td class="r num">'+fn0(vt==null?'':Math.round(vt))+'</td>'+
         '<td class="r">'+fdev(da==null?'':Math.round(da))+'</td><td class="c">'+pc(lp)+'</td><td class="r">'+fdev(dd==null?'':dd)+'</td><td class="c">'+pc(dp)+'</td>'+
-        '<td>'+(r.APPROVAL_GL?'<span class="chip warn" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+'</span>':'<span class="mu">-</span>')+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td>'+
+        '<td>'+aprChip(r)+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td>'+
         '<td class="c" data-gr="'+i+'" title="Validasi GR SAP" style="cursor:pointer;font-weight:700;color:'+(F.grErr?'#b45309':r._gr&&r._gr.aktif.length?'#15803d':'#b91c1c')+'">'+(F.grErr?'?':r._gr&&r._gr.aktif.length?'✓':'✕')+'</td></tr>';}).join('');
     $('#rvTbl').innerHTML=sapErrHtml('Validasi GR SAP gagal dimuat',F.grErr)+'<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>Driver</th><th>No lambung</th><th>No polisi</th><th>No dokumen</th><th>No PO</th><th>Kapasitas</th><th>T2 D / B</th><th>Tera site D / B</th><th>Selisih (cm)</th><th>Visual</th><th>Density</th><th>Temp</th><th>Blend</th><th>Jalur</th><th>Tandon</th><th>Jam</th><th>Flow awal</th><th>Flow akhir</th><th>Qty flow</th><th>Vol. tera</th><th>Dev. actual</th><th>Lost %</th><th>Dev. DO</th><th>Dev. DO %</th><th>Approval GL</th><th>Keterangan</th><th>Input oleh</th><th>Validasi</th></tr></thead><tbody>'+
       (h||'<tr><td colspan="31" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
@@ -2184,7 +2192,7 @@ function recvFSel(rows){
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
 function recvDetail(r){
   if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct;
-  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
   modal('Detail penerimaan','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
     recvStaff()?'<button class="btn ghost" id="rvdB">Bukti / Print BA</button><button class="btn ghost" id="rvdF">Foto</button><span class="sp"></span><button class="btn ghost" id="rvdD">Hapus</button><button class="btn" id="rvdE">Edit</button>':'<button class="btn ghost" data-close>Tutup</button>');
   if(!recvStaff()) return;
@@ -2193,6 +2201,9 @@ function recvDetail(r){
   $('#rvdE').onclick=function(){ closeModal(); recvForm(r); };
   $('#rvdD').onclick=function(){ closeModal(); delBtn('PENERIMAAN',r.ID,pgRecv)(); };
 }
+function aprStatus(r){ return r.APPROVAL_GL?(r.APPROVAL_STATUS||'MENUNGGU'):''; }
+function aprChip(r){ var st=aprStatus(r); if(!st) return '<span class="mu">-</span>';
+  return '<span class="chip '+(st==='APPROVED'?'ok':st==='DITOLAK'?'bad':'warn')+'" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+' · '+esc(st)+'</span>'; }
 function recvStaff(){ return S.user&&((S.mode==='GENERAL'&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0)||(S.mode==='RECEIVING'&&S.user.role==='FUELMAN')); }
 function recvSapXls(){
   var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim()||(recvFOn()?'filter':'');
@@ -2233,7 +2244,7 @@ function recvBuktiHtml(r,n){
     ['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Jam bongkar',esc(r.JAM_START||'-')+' – '+esc(r.JAM_STOP||'-')],
     ['Flowmeter awal / akhir',fn0(r.START_FLOW)+' / '+fn0(r.END_FLOW)],['<b>Qty diterima (flowmeter)</b>','<b>'+L(qf)+'</b>'],
     ['Volume tera',L(vt==null||vt===''?'':Math.round(vt))],['Deviasi actual',L(da==null||da===''?'':Math.round(da))+P(lp)],['Deviasi DO',L(dd)+P(dp)],
-    ['Approval GL',esc(r.APPROVAL_GL||'-')+(r.CATATAN_APPROVAL?' · '+esc(r.CATATAN_APPROVAL):'')],['Keterangan',esc(r.KETERANGAN||'-')]];
+    ['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')+(r.CATATAN_APPROVAL?' · '+esc(r.CATATAN_APPROVAL):'')],['Keterangan',esc(r.KETERANGAN||'-')]];
   var tbl='<table class="kv">'+rows.map(function(x){ return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</table>';
   var body='<h1>BERITA ACARA PENERIMAAN BBM</h1><h2>NO DOKUMEN: '+esc(r.NO_DOKUMEN||'-')+'</h2>'+
     '<p class="in">Pada hari '+BA_HARI[tg.getDay()]+', tanggal '+baTgl(tg)+', shift '+esc(r.SHIFT)+', telah dilakukan penerimaan BBM solar dengan rincian sebagai berikut:</p>'+tbl+
@@ -2450,7 +2461,7 @@ function recvForm(r){
     '<div class="tf">'+
     '<div class="tf-sec"><div class="tf-lb">Dokumen</div>'+
       '<div class="tf-g4">'+fldH('pTGL','Tanggal',r.TANGGAL,{type:'date'})+segH('pSH','Shift',[1,2],r.SHIFT)+fldH('pTR','Transportir',r.TRANSPORTIR,{ph:'PPN / SADP …',list:'dlTR'})+fldH('pDO','Kapasitas / Qty DO (L)',r.KAPASITAS,{num:1,ph:'0'})+'</div>'+
-      '<div class="tf-g2 mt">'+fldH('pDOC','No. dokumen',r.NO_DOKUMEN)+fldH('pPO','No. PO',r.NO_PO,{list:'dlPO'})+'</div>'+
+      '<div class="tf-g2 mt">'+fldH('pDOC','No. BA / dokumen',r.NO_DOKUMEN,{ph:'nomor saja, mis. 33587'})+fldH('pPO','No. PO',r.NO_PO,{list:'dlPO'})+'</div>'+
       '<datalist id="dlPO">'+po.map(function(x){return '<option value="'+esc(x[0])+'">'+esc(x[1])+'</option>';}).join('')+'</datalist>'+
       '<datalist id="dlTR">'+Object.keys(trs).sort().map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist></div>'+
     '<div class="tf-sec"><div class="tf-lb">Unit</div>'+
@@ -2503,6 +2514,17 @@ function recvForm(r){
   var fl=flowLink({box:$('#pFl'),st:$('#pSF'),jl:function(){return $('#pJL').value;},d:function(){return $('#pTGL').value;},sh:function(){return $('#pSH').value;},id:r.ID&&String(r.ID).indexOf('ROW-')!==0?r.ID:'',isNew:!r.ID,rev:r});
   ['pJL','pSH'].forEach(function(id){ $('#'+id).addEventListener('input',fl.load); }); $('#pTGL').addEventListener('change',fl.load);
   calc(); bindFotoRows(); FCrecvForm(r);
+  /* No BA auto tampil di form: nomor saja dilengkapi dari vendor (transportir/supplier PO) + tanggal;
+     hasil auto mengikuti perubahan vendor/tanggal, nomor lengkap manual tidak disentuh. */
+  var baAutoVal='';
+  var baVendor=function(){ var m=((F.init&&F.init.po)||[]).filter(function(x){ return String(x[0])===String($('#pPO').value||'').trim(); })[0]||[];
+    return poSupplierCode($('#pTR').value,'')||poSupplierCode(m[1],m[2]); };
+  var baExpand=function(){ var el=$('#pDOC'), v=el.value.trim();
+    var num=/^\d+$/.test(v)?v:(baAutoVal&&v===baAutoVal?v.split('/')[0]:'');
+    if(!num) return;
+    var out=baNoAuto(num,baVendor(),$('#pTGL').value);
+    if(out!==v){ el.value=out; baAutoVal=out; } };
+  ['pDOC','pTR','pPO','pTGL'].forEach(function(id){ var el=$('#'+id); if(el){ el.addEventListener('change',baExpand); el.addEventListener('blur',baExpand); } });
   if($('#pDraft')) $('#pDraft').onclick=function(){ FCdraftSave(r,draft(),this); };   // draft: boleh belum lengkap, tidak dihitung
   $('#pSave').onclick=function(){
     var d=draft(), u=unitFind(d.NOPOL);
@@ -2520,6 +2542,7 @@ function recvForm(r){
     Object.assign(rec,fl.get());
     if(r._DRAFT_ID) rec.DRAFT_ID=r._DRAFT_ID;   // server menghapus draft ini setelah penerimaan tersimpan
     if(!u){ toast('Unit belum terdaftar, isi data unit dulu',3500); FCunitForm({NOPOL:rec.NOPOL},function(){ recvForm(d); }); return; }
+    baExpand(); rec.NO_DOKUMEN=$('#pDOC').value.trim();
     var red=!!$('#pAna').dataset.red, gv=$('#pGL').value.trim();
     if(red&&!gv){ toast('Analisa merah: pilih GL yang approve dulu',3500); $('#pGL').focus(); return; }
     rec.APPROVAL_GL=red?gv:''; rec.CATATAN_APPROVAL=red?$('#pAN').value:'';
@@ -2643,7 +2666,7 @@ function rekapanDetail(f){
   if(!f) return;
   var belum=f.status==='MENUNGGU CHECK'&&f.lengkap===false;
   var canCheck=['ADMIN','SCM'].indexOf(roleAsli())>=0&&f.status==='MENUNGGU CHECK'&&!belum;
-  var canApprove=isGlUser()&&f.status==='DONE CHECK'&&rkbMine(f);   // sama Approval RKB: GL role ADMIN jabatan GL FUEL tetap bisa, nama dinormalisasi
+  var canApprove=isGlUser()&&f.status==='DONE CHECK'&&rkbMine(f);   // sama Approval Dokumen: GL role ADMIN jabatan GL FUEL tetap bisa, nama dinormalisasi
   modal('Form Rekapan · '+f.nomor,
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span><b>'+esc(f.ft)+'</b></span><span>'+fdate(f.tanggal)+' · Shift '+f.shift+'</span><span>GL '+esc(f.gl)+'</span>'+rekChip(f.status_tampil||f.status)+'</div><div id="rkTot" style="margin-bottom:6px"></div>'+
     '<div style="color:var(--muted)">Dibuat '+esc(f.created_by||'-')+(f.checked_by?' · Dicek '+esc(f.checked_by):'')+(f.approved_by?' · Di-approve '+esc(f.approved_by):'')+' · Print '+f.print_count+'×</div><div id="rkQr"></div>'+rekHistHtml(f),
@@ -2651,8 +2674,8 @@ function rekapanDetail(f){
     (canCheck?'<button class="btn ghost" id="rkCheck">DONE CHECK</button>':belum&&['ADMIN','SCM'].indexOf(roleAsli())>=0?rkbLockBtn('DONE CHECK'):'')+
     (canApprove?'<button class="btn ghost" id="rkApprove">APPROVE</button>':'')+
     (f.status==='APPROVE'?'<button class="btn" id="rkPrint">Print</button>':rkbLockBtn('Print')));
-  if($('#rkCheck')) $('#rkCheck').onclick=function(){ run('apiRekapanCheck',S.token,f.id).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); }).catch(fail); };
-  if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); }).catch(fail); };
+  if($('#rkCheck')) $('#rkCheck').onclick=function(){ run('apiRekapanCheck',S.token,f.id).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
+  if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
   if($('#rkPrint')) $('#rkPrint').onclick=function(){ rekapanPrint(f); };
   rekQrs(f,f.created_by?[f.created_by]:[],76).then(function(q){ var el=$('#rkQr'); if(el) el.innerHTML=ttdRowHtml(q.list,q.qr); });
   run('apiRekapanFt',S.token,f.ft,String(f.tanggal).slice(0,10),f.shift).then(function(r){ var t=$('#rkTot'); if(t) t.innerHTML='Total Pengeluaran <b>'+n0(r.pengeluaran)+' L</b>'+(r.pengeluaran_sementara?' (sementara)':'')+' · Deviasi <b>'+(r.deviasi==null?'—':n0(r.deviasi)+' L')+'</b>'; }).catch(function(){});
@@ -2893,9 +2916,9 @@ function trfDetail(r){
 /* ================== NON-PO: penerimaan / transfer tanpa PO ke maintank atau FT ================== */
 function npJenisLabel(j){ return j==='PASOK'?'PENERIMAAN':j==='LIMBAH'?'PEMBUANGAN LIMBAH BIOSOLAR':(j||'-'); }
 function pgNonPo(){
-  if(!modeOk('fu-nonpo')){ $('#page').innerHTML='<div class="empty">Menu ini hanya untuk Mode General.</div>'; return; }
+  if(!modeOk('fu-nonpo')){ $('#page').innerHTML='<div class="empty">Menu ini hanya untuk Mode General dan penerima lapangan.</div>'; return; }
   var r0=F.npRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=pageH('Non-PO','Transfer / penerimaan / pembuangan limbah biosolar tanpa PO','<button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-nonpo'):'')+pageH('Non-PO','','<button type="button" class="btn-add" id="npSedot"><i>+</i>Form Penyedotan</button> <button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
     uiFilter({aria:'Filter Non-PO',cls:'rp-fb',presets:'<div class="seg rd-presets" id="npSeg" role="group" aria-label="Jenis">'+[['','Semua'],['TRANSFER','Transfer'],['PASOK','Penerimaan'],['LIMBAH','Limbah']].map(function(x){ return '<button type="button" data-npj="'+x[0]+'"'+((F.npJ||'')===x[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+x[1]+'</button>'; }).join('')+'</div>'+
         '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PENERIMAAN</option><option value="LIMBAH">LIMBAH</option></select>',
       fields:[uiFld('Dari','<input type="date" id="npA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="npB" value="'+r0[1]+'">'),
@@ -2906,6 +2929,7 @@ function pgNonPo(){
   var ch=function(){var a=$('#npA').value,b=$('#npB').value||a; if(!a) return; if(b<a) b=a; F.npRng=[a,b]; pgNonPo();};
   $('#npA').onchange=ch; $('#npB').onchange=ch;
   $('#npNew').onclick=function(){ nonpoForm({TANGGAL:fuToday(),SHIFT:1,JENIS:'TRANSFER'}); };
+  $('#npSedot').onclick=function(){ nonpoForm({TANGGAL:fuToday(),SHIFT:1,JENIS:'PASOK',SUMBER:'UNIT'}); };
   var draw=function(){
     var q=(F.npQ||'').trim().toUpperCase(), j=F.npJ||'';
     var rows=(F.npRows||[]).filter(function(r){ if(j&&r.JENIS!==j) return false;
@@ -2915,7 +2939,7 @@ function pgNonPo(){
       var isDup=dup[[r.TANGGAL,r.SHIFT,r.JENIS,r.DARI,r.KE,r.QTY].join('|')]>1; if(isDup) ndup++;
       return '<tr class="rv-row" data-np="'+i+'" title="Klik untuk detail"'+(isDup?' style="background:#fef3c7"':'')+'><td>'+fdate(r.TANGGAL)+(isDup?' <span class="chip warn">DOBEL</span>':'')+'</td><td class="c">'+r.SHIFT+'</td><td class="c"><span class="chip '+(r.JENIS==='PASOK'?'ok':r.JENIS==='LIMBAH'?'warn':'info')+'">'+esc(npJenisLabel(r.JENIS))+'</span></td>'+
         '<td class="c"><b>'+esc(r.DARI||r.UNIT_SUMBER||'(luar)')+'</b> → <b>'+esc(r.KE||'LIMBAH')+'</b></td><td>'+(r.JENIS==='PASOK'?esc(r.SUMBER||'')+(r.UNIT_SUMBER?' · <span class="mono">'+esc(r.UNIT_SUMBER)+'</span>':''):'<span class="mu">-</span>')+'</td>'+
-        '<td class="c">'+esc(r.JALUR?String(r.JALUR).replace('Jalur ',''):'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
+        '<td class="c">'+esc(r.JALUR||'-')+'</td><td class="r num"><b>'+n0(qq)+'</b></td><td class="mono">'+esc(r.NO_DOKUMEN||'')+'</td><td>'+esc(r.ALASAN||'')+(r.KETERANGAN?' <small class="mu">· '+esc(r.KETERANGAN)+'</small>':'')+'</td><td>'+esc(r.CREATED_BY||'')+'</td><td class="c">'+(r.FOTO_ADA?'Ada':'-')+'</td>'+
         '</tr>';}).join('');
     $('#npTbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Dari → Ke</th><th>Sumber</th><th>Jalur</th><th>Qty (L)</th><th>No. BA</th><th>Alasan</th><th>Input oleh</th><th>Foto</th></tr></thead><tbody>'+(h||'<tr><td colspan="11" class="empty">Belum ada data Non-PO</td></tr>')+
       '</tbody><tfoot><tr><td colspan="6">TOTAL ('+rows.length+')</td><td class="r num">'+n0(totT+totP+totL)+'</td><td colspan="5"><span class="pill">TRANSFER '+n0(totT)+'</span> <span class="pill">PENERIMAAN '+n0(totP)+'</span> <span class="pill">LIMBAH '+n0(totL)+'</span></td></tr></tfoot></table>';
@@ -2997,7 +3021,7 @@ function nonpoLimbahPrint(r){
 function nonpoForm(r){
   if(!F.gl){ loading(true,'Memuat…'); runC('apiGlList',S.token).then(function(g){F.gl=g;}).catch(function(){F.gl=[];}).then(function(){ loading(false); nonpoForm(r); }); return; }
   var isNew=!r.ID, npPh={}, qCalc='';
-  var jOpts='<option value="">— tanpa jalur —</option>'+FCjalurOpts(JALUR_ALL, r.JALUR).map(function(p){return '<option value="'+esc(p[0])+'"'+(String(p[0])===String(r.JALUR||'')?' selected':'')+'>'+esc(p[0])+(p[1].indexOf('nonaktif')>=0?' (nonaktif)':'')+'</option>';}).join('');
+  var jOpts='<option value="">— tanpa jalur —</option>'+FCjalurOpts(FCfieldRecv()?JALUR_RCV:JALUR_ALL, r.JALUR).map(function(p){return '<option value="'+esc(p[0])+'"'+(String(p[0])===String(r.JALUR||'')?' selected':'')+'>'+esc(p[0])+(p[1].indexOf('nonaktif')>=0?' (nonaktif)':'')+'</option>';}).join('');
   modal(r.ID?'EDIT NON-PO':'FORM NON-PO',
     '<div class="tf">'+
     '<div class="tf-sec"><div class="tf-lb">Waktu &amp; jenis</div><div class="tf-g3">'+
@@ -5305,19 +5329,52 @@ function rkbHistHtml(x){
     return '<tr><td class="nowrap">'+d.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})+' '+p2(d.getHours())+'.'+p2(d.getMinutes())+'</td><td>'+esc(h.aksi)+'</td><td>'+esc(h.oleh||'-')+'</td><td>'+esc(h.ke||'-')+'</td></tr>'; }).join('');
   return '<div style="margin-top:16px"><b>Riwayat</b><div class="tbl-wrap" style="margin-top:8px"><table class="dense"><thead><tr><th>Waktu</th><th>Aksi</th><th>Oleh</th><th>Ke</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
 }
-function pgRkbApproval(){
+function recvApprovalDetail(r){
+  if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty;
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No. BA / dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],
+    ['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],
+    ['Dev. actual',(r.DEV_ACT!==''&&r.DEV_ACT!=null?dev(Math.round(r.DEV_ACT))+' L':'-')],['Dev. DO',(r.DEV_DO!==''&&r.DEV_DO!=null?dev(r.DEV_DO)+' L':'-')],
+    ['Catatan approval',esc(r.CATATAN_APPROVAL||'-')],['Input oleh',esc(r.CREATED_BY||'-')]];
+  modal('Approval Dokumen · Deviasi Penerimaan '+esc(r.NO_DOKUMEN||''),
+    '<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
+    '<button class="btn ghost" id="rvApReject">Tolak</button><span class="sp"></span><button class="btn" id="rvApOk">Approve</button>');
+  var act=function(aksi){ run('apiRecvApprovalSave',S.token,r.ID,aksi).then(function(){
+      closeModal(); toast(aksi==='APPROVE'?'Penerimaan di-approve':'Penerimaan ditolak'); pgApprovalDokumen(); }).catch(fail); };
+  $('#rvApOk').onclick=function(){ act('APPROVE'); };
+  $('#rvApReject').onclick=function(){ confirmBox('Tolak penerimaan','Tolak approval deviasi '+esc(r.NO_DOKUMEN||'')+'?',function(){ act('REJECT'); }); };
+}
+/* Approval Dokumen: satu menu monitoring approval GL terpilih — Form Refueling, RKB,
+   dan deviasi penerimaan. Klik baris membuka detail dokumen itu (approve/reject sesuai aturannya). */
+function pgApprovalDokumen(){
   var el=$('#page'); if(!el) return;
-  el.innerHTML='<div class="page-h"><h2>Approval RKB</h2></div><div id="rkbApBody"><div class="empty">Memuat…</div></div>';
-  runC('apiRkb',S.token).then(function(list){
-    F.rkb=list||[];
-    var rows=F.rkb.filter(function(x){ return rkbPending(x)&&rkbMine(x); })
-      .sort(function(a,b){ return a.tgl<b.tgl?-1:1; });
-    var body=$('#rkbApBody'); if(!body) return;
-    body.innerHTML='<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Tanggal</th><th>Pemohon</th><th>No. RKB</th><th class="r">Total Item</th><th>Status</th></tr></thead><tbody>'+
-      (rows.length?rows.map(function(x){ return '<tr data-rkb-ap="'+x.id+'" style="cursor:pointer"><td class="nowrap">'+fdate(x.tgl)+'</td><td>'+esc(x.pengaju||'-')+'</td><td class="nowrap"><b>'+esc(rkbNo(x))+'</b></td><td class="r num">'+x.items.length+'</td><td>'+rkbChip('MENUNGGU APPROVAL')+'</td></tr>'; }).join('')
-      :'<tr><td class="empty" colspan="5">Tidak ada RKB menunggu approval</td></tr>')+'</tbody></table></div></div>';
-    body.querySelectorAll('[data-rkb-ap]').forEach(function(r){ r.onclick=function(){
-      rkbApprovalDetail(F.rkb.filter(function(x){return x.id===r.dataset.rkbAp;})[0]); }; });
+  el.innerHTML='<div class="page-h"><h2>Approval Dokumen</h2></div><div id="apDokBody"><div class="empty">Memuat…</div></div>';
+  var kosong=function(){ return []; };
+  Promise.all([runC('apiRekapanForms',S.token).catch(kosong),runC('apiRkb',S.token).catch(kosong),runC('apiRecvApprovalList',S.token).catch(kosong)])
+  .then(function(x){
+    var body=$('#apDokBody'); if(!body||S.page!=='fu-rkb-approval') return;
+    F.rekForms=x[0]||[]; F.rkb=x[1]||[]; F.recvApRows=x[2]||[];
+    var rows=[];
+    F.rekForms.filter(function(f){ return rkbMine(f)&&f.status!=='APPROVE'; }).forEach(function(f){
+      rows.push({jenis:'Form Refueling',tgl:String(f.tanggal).slice(0,10),no:f.nomor,dari:f.created_by||'-',
+        ket:f.ft+' · Shift '+f.shift,status:f.status_tampil||f.status,chip:rekChip(f.status_tampil||f.status),
+        buka:function(){ rekapanDetail(f); }}); });
+    F.rkb.filter(function(r){ return rkbPending(r)&&rkbMine(r); }).forEach(function(r){
+      rows.push({jenis:'RKB',tgl:r.tgl,no:rkbNo(r),dari:r.pengaju||'-',ket:r.items.length+' barang',
+        status:'MENUNGGU APPROVAL',chip:rkbChip('MENUNGGU APPROVAL'),buka:function(){ rkbApprovalDetail(r); }}); });
+    F.recvApRows.forEach(function(r){
+      rows.push({jenis:'Deviasi Penerimaan',tgl:r.TANGGAL,no:r.NO_DOKUMEN||'-',dari:r.CREATED_BY||'-',
+        ket:(r.JALUR||'-')+' → '+(r.STORAGE||'-'),status:'MENUNGGU',chip:'<span class="bq warn">MENUNGGU</span>',
+        buka:function(){ recvApprovalDetail(r); }}); });
+    rows.sort(function(a,b){ return String(a.tgl).localeCompare(String(b.tgl))||String(a.jenis).localeCompare(String(b.jenis)); });
+    F.apDokRows=rows;
+    var cnt=function(j){ return rows.filter(function(r){ return r.jenis===j; }).length; };
+    body.innerHTML='<div class="kpis k3">'+kpiU('Form Refueling',String(cnt('Form Refueling')),'dokumen','')+
+      kpiU('RKB',String(cnt('RKB')),'dokumen','')+kpiU('Deviasi Penerimaan',String(cnt('Deviasi Penerimaan')),'dokumen','')+'</div>'+
+      '<div class="card tc">'+tcHead('Approval Dokumen','','','apDokN')+'<div class="tbl-wrap"><table class="dense"><thead><tr><th>Dokumen</th><th>Tanggal</th><th>Nomor</th><th>Dari</th><th>Keterangan</th><th>Status</th></tr></thead><tbody>'+
+      (rows.length?rows.map(function(r,i){ return '<tr data-ap-dok="'+i+'" style="cursor:pointer"><td><b>'+esc(r.jenis)+'</b></td><td class="nowrap">'+fdate(r.tgl)+'</td><td class="nowrap mono"><b>'+esc(r.no)+'</b></td><td>'+esc(r.dari)+'</td><td>'+esc(r.ket)+'</td><td>'+r.chip+'</td></tr>'; }).join('')
+      :'<tr><td class="empty" colspan="6">Tidak ada dokumen menunggu approval</td></tr>')+'</tbody></table></div></div>';
+    var n=$('#apDokN'); if(n) n.textContent=rows.length+' dokumen';
+    body.querySelectorAll('[data-ap-dok]').forEach(function(tr){ tr.onclick=function(){ F.apDokRows[+tr.dataset.apDok].buka(); }; });
   }).catch(fail);
 }
 function rkbApprovalDetail(x){
@@ -5325,14 +5382,14 @@ function rkbApprovalDetail(x){
   var rows=x.items.map(function(it,i){
     return '<tr><td class="c"><input type="checkbox" data-ap-acc="'+i+'" checked></td><td><b>'+esc(it.barang)+'</b>'+(it.ukuran?'<div style="color:var(--muted);font-size:13px">Ukuran '+esc(it.ukuran)+'</div>':'')+(it.ket?'<div style="color:var(--muted);font-size:13px">'+esc(it.ket)+'</div>':'')+'</td>'+
     '<td class="r num">'+n0(it.qty)+' '+esc(it.satuan)+'</td><td><input data-ap-qty="'+i+'" inputmode="decimal" value="'+esc(it.qty)+'" style="width:90px"></td></tr>'; }).join('');
-  modal('Approval RKB · '+rkbNo(x),
+  modal('Approval Dokumen · RKB '+rkbNo(x),
     '<div style="color:var(--muted);margin-bottom:12px">'+fdate(x.tgl)+' · Pengaju '+esc(x.pengaju||'-')+' · '+x.items.length+' barang. Centang barang yang di-ACC, ganti qty kalau dikurangi. Tidak dicentang berarti cancel.</div>'+
     '<div class="tbl-wrap"><table class="dense"><thead><tr><th>ACC</th><th>Barang</th><th>Qty diajukan</th><th>Qty disetujui</th></tr></thead><tbody>'+rows+'</tbody></table></div>',
     '<button class="btn ghost" id="rkApReject">Tolak semua</button><span class="sp"></span><button class="btn" id="rkApOk">Approve</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
   $('#rkApReject').onclick=function(){ confirmBox('Tolak RKB','Tolak semua barang di '+rkbNo(x)+'?',function(){
     x.approval='DITOLAK'; rkbHist(x,'Ditolak GL');
-    rkbSave(F.rkb,'RKB ditolak').then(function(){ closeModal(); pgRkbApproval(); }).catch(fail); }); };
+    rkbSave(F.rkb,'RKB ditolak').then(function(){ closeModal(); pgApprovalDokumen(); }).catch(fail); }); };
   $('#rkApOk').onclick=function(){
     var kept=[],cancel=[];
     x.items.forEach(function(it,i){ var acc=document.querySelector('[data-ap-acc="'+i+'"]').checked;
@@ -5341,7 +5398,7 @@ function rkbApprovalDetail(x){
     if(!kept.length){ toast('Centang minimal 1 barang, atau Tolak semua'); return; }
     x.items=kept; x.approval='APPROVED'; x.approvedBy=(S.user&&S.user.name)||x.gl; x.approvedAt=new Date().toISOString();
     rkbHist(x,'Approve GL ('+kept.length+' barang'+(cancel.length?', cancel: '+cancel.join(', '):'')+')');
-    rkbSave(F.rkb,'RKB '+rkbNo(x)+' di-approve').then(function(){ closeModal(); pgRkbApproval(); }).catch(fail); };
+    rkbSave(F.rkb,'RKB '+rkbNo(x)+' di-approve').then(function(){ closeModal(); pgApprovalDokumen(); }).catch(fail); };
 }
 function pgRkbEmail(){
   var el=$('#page'); if(!el) return;

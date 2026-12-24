@@ -186,6 +186,33 @@ app.post("/api/auth/login", wrap(async (req, res) => {
              wajib_ganti_password: u.wajib_ganti_password });
 }));
 
+// Field-app login fallback (FUEL app): the app first asks the SS6 server (/home/login), which knows
+// nothing about passwords an admin sets in PENGGUNA. When SS6 refuses, the patched app calls this with
+// the same NRP + password; it checks ONLY the FuelCenter password (users.password_hash, the field the
+// PENGGUNA Edit/Reset writes) for an active FUELMAN/GL account. Same lockout reservation as web login.
+// Returns a FuelCenter JWT + profile for the app session; there is no SS6 token, so SS6 refuel submit
+// still needs the SS6 password, while transfer/FM sync and penerimaan run on this session.
+app.post("/api/auth/field-login", wrap(async (req, res) => {
+  const ip = clientIp(req);
+  if (recentFails(ip).length >= FAIL_LIMIT) return bad(res, "too many failed attempts", 429);
+  const { nrp: nrpRaw, password: passwordRaw, ft: ftRaw } = req.body || {};
+  if (typeof nrpRaw !== "string" || typeof passwordRaw !== "string" || typeof ftRaw !== "string" || !ftRaw.trim())
+    return bad(res, "nrp, password and ft required");
+  const nrp = nrpRaw.trim(), password = passwordRaw.trim(), ft = ftRaw.trim().toUpperCase();
+  const hit = noteLoginAttempt(ip);
+  const fail = () => bad(res, "NRP dan password tidak cocok", 401);
+  const u = (await pool.query(RESERVE_LOGIN, [nrp, MAX_FAILS, LOCK_MIN])).rows[0];
+  if (!u) { await bcrypt.compare(password, DUMMY_HASH); return fail(); }
+  const ok = await bcrypt.compare(password, u.password_hash);
+  if (!ok || !["FUELMAN", "GL"].includes(u.role)) return fail();
+  await pool.query("UPDATE users SET failed_logins=0, locked_until=NULL WHERE id=$1", [u.id]);
+  failHits.delete(ip);
+  await pool.query("INSERT INTO audit_log (user_id, aksi, data) VALUES ($1,'login',$2)", [u.id, { via: "FIELD-APP" }]);
+  const mode = effectiveMode(u, "RECEIVING");
+  res.json({ token: sign(u, mode, ft), user: { nrp: u.nrp, nama: u.nama, jabatan: u.jabatan, role: u.role, mode, boleh_terima: u.boleh_terima, terima: canEnterReceiving({ ...u, mode }) },
+    profile: { nrp: u.nrp, nama: u.nama, ft }, wajib_ganti_password: !!u.wajib_ganti_password });
+}));
+
 // Exchange an SS6 token for a FuelCenter JWT, without asking for NRP + password again (fase 1, §3.1).
 // The SS6 token is validated server-to-server and is NEVER logged or stored. Generic 401 for every
 // failure (bad token, SS6 unreachable, NRP unknown in FuelCenter) so nothing is enumerable.

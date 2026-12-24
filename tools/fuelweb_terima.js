@@ -45,6 +45,28 @@ async function fcExchange(){
   })();
   try{ return await fcExchange.p; }finally{ fcExchange.p = null; }
 }
+/* Login aplikasi lapangan dengan password FuelCenter (yang admin buat di PENGGUNA).
+ * Dipakai hanya bila login SS6 ditolak: SS6 tidak tahu password FuelCenter.
+ * Sukses -> JWT FuelCenter disimpan seperti hasil exchange, token SS6 lama dibuang
+ * (supaya tidak tertukar), dan profil dikembalikan untuk sesi aplikasi tanpa token SS6.
+ * Gagal / server tidak terjangkau -> null, pemanggil menampilkan penolakan SS6 seperti semula. */
+async function fcFieldLogin(nrp, password, ft){
+  try{
+    var r = await fetch("/fc-api/auth/field-login", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({nrp: nrp, password: password, ft: ft})});
+    var j = null;
+    try{ j = await r.json(); }catch(e){}
+    if(!r.ok || !j || !j.token || !j.profile) return null;
+    fcAuth = {token: j.token, user: j.user};
+    try{
+      localStorage.setItem("fuel.fcToken", j.token);
+      localStorage.setItem("fuel.fcUser", JSON.stringify(j.user));
+    }catch(e){}
+    try{ await Ht.removeItem(be.token); }catch(e){}
+    return j;
+  }catch(e){ return null; }
+}
 /* JWT yang masih berlaku (>=60 detik); tukar baru bila tidak ada / hampir habis. */
 async function fcGetJwt(){
   if(fcAuth && fcAuth.token && fcJwtExp(fcAuth.token) * 1000 > Date.now() + 60000) return fcAuth.token;

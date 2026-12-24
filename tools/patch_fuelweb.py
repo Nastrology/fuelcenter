@@ -15,6 +15,9 @@ THREE sources are supported, detected from app.js / index.html:
   submit while BBM is held). It does NOT re-apply #0-#22.
 - V9EA14: the live build 9ea14c9ef877 (already contains #0-#24, the Penerimaan tab hidden). Applies ONLY patch #25
   (photo of the flowmeter akhir on the Transfer tab). It does NOT re-apply #0-#24.
+- V20261224: the live build 202612241040. Applies ONLY patch #26 (login fallback: when SS6 refuses the
+  NRP + password, try the FuelCenter password an admin set in PENGGUNA via /fc-api/auth/field-login;
+  the session then has no SS6 token, transfer/FM/penerimaan run on the FuelCenter JWT).
 Every replacement must match exactly once, else nothing is written. The input dir is never modified.
 
 Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
@@ -71,7 +74,8 @@ V3A72 = 'Kn="9.6"' in s and 'fc-build" content="3a723d1cccac"' in idx
 VDC83 = 'Kn="9.6"' in s and 'fc-build" content="dc837cc94c66"' in idx
 V92B2 = 'Kn="9.6"' in s and 'fc-build" content="92b2a0d97a52"' in idx
 V9EA14 = 'Kn="9.6"' in s and 'fc-build" content="9ea14c9ef877"' in idx
-assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 9ea14c9ef877"
+V20261224 = 'Kn="9.6"' in s and 'fc-build" content="202612241040"' in idx
+assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 9ea14c9ef877 / 202612241040"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -317,6 +321,28 @@ elif V9EA14:
     irep('sw.js?v=9ea14c9ef877', f'sw.js?v={BUILD}')
     irep('fc-build" content="9ea14c9ef877"', f'fc-build" content="{BUILD}"')
     irep("var B='9ea14c9ef877'", f"var B='{BUILD}'")
+elif V20261224:
+    # ---- V20261224: login fallback to the FuelCenter password (patch #26) ----
+    # The app login asks only the SS6 server, which does not know passwords an admin sets in
+    # PENGGUNA. On an SS6 refusal, try /fc-api/auth/field-login with the same NRP + password;
+    # success enters the app with profile from FuelCenter and NO SS6 token (token:"" keeps the
+    # SS6 validate/exchange effects off), JWT stored as fuel.fcToken like the exchange does.
+    _terima = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
+    _a = _terima.index("/* Login aplikasi lapangan dengan password FuelCenter")
+    _b = _terima.index("/* JWT yang masih berlaku")
+    rep("/* JWT yang masih berlaku", _terima[_a:_b] + "/* JWT yang masih berlaku")
+    rep('catch(j){if(j.kind==="rejected")g({kind:"bad",title:"Login ditolak",text:j.status===400?"NRP dan password tidak cocok.":j.message});else{await Le();return}}',
+        'catch(j){if(j.kind==="rejected"){let fcj=await fcFieldLogin(s.trim(),c,f);'
+        'if(fcj){let J=Pr()==="public";await Ht.multiSet([[be.siteId,String(o)],[be.isPublic,String(J)]]),'
+        'await Ze(be.lastLogin,{siteId:o,isPublic:J,nrp:s.trim(),ft:f}),d(""),g(null),'
+        'e({token:"",siteId:o,isPublic:J,profile:{nrp:fcj.profile.nrp,nama:fcj.profile.nama,ft:f}})}'
+        'else g({kind:"bad",title:"Login ditolak",text:j.status===400?"NRP dan password tidak cocok.":j.message})}'
+        'else{await Le();return}}')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    irep('app.js?v=202612241040', f'app.js?v={BUILD}')
+    irep('sw.js?v=202612241040', f'sw.js?v={BUILD}')
+    irep('fc-build" content="202612241040"', f'fc-build" content="{BUILD}"')
+    irep("var B='202612241040'", f"var B='{BUILD}'")
 else:
     # ---- V92B2: stop the direct SS6 refuel submit while BBM is held (patch #23) ----
     # Source is the live 92b2a0d97a52 build (already contains #0-#22). Only the refuel submit is gated:

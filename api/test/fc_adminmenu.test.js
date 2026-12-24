@@ -36,6 +36,7 @@ test("settingUserRows escapes, hides self-deactivate, shows unlock only when loc
   const h = m.settingUserRows(U, "81230001");
   assert.match(h, /Budi &lt;b&gt;/);
   assert.equal((h.match(/data-ac=/g) || []).length, 1);
+  assert.equal((h.match(/data-del=/g) || []).length, 1);   // Hapus shown for others, never for own account
   assert.equal((h.match(/data-ul=/g) || []).length, 1);
   assert.match(h, /class="off"/);
 });

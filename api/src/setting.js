@@ -126,7 +126,7 @@ export function settingRouter({ pool, auth, wrap }) {
     const teraAnomali = (await q(`WITH t AS (SELECT kode_tera, dip_cm, liter, lag(liter) OVER (PARTITION BY kode_tera ORDER BY dip_cm) pl FROM tera_points)
                                   SELECT kode_tera FROM t WHERE dip_cm > 1 AND (liter = 0 OR liter < pl * 0.95 OR (pl > 0 AND liter > pl * 1.5)) GROUP BY kode_tera ORDER BY kode_tera`)).map((x) => x.kode_tera);
     const u = (await q(`SELECT count(*)::int total, count(*) FILTER (WHERE locked_until > now())::int locked,
-        count(*) FILTER (WHERE wajib_ganti_password AND aktif)::int initial_pw, count(*) FILTER (WHERE NOT aktif)::int inactive FROM users WHERE nrp <> 'APK-SYNC'`))[0];
+        count(*) FILTER (WHERE wajib_ganti_password AND aktif)::int initial_pw, count(*) FILTER (WHERE NOT aktif)::int inactive FROM users WHERE nrp <> 'APK-SYNC' AND position('#HAPUS#' in nrp) = 0`))[0];
     const s = (await q(`SELECT count(*) FILTER (WHERE error IS NOT NULL AND diterima > now() - interval '7 days')::int errors7,
         to_char(max(diterima) AT TIME ZONE 'Asia/Makassar','DD/MM HH24:MI') last FROM sync_events`))[0];
     const devices = (await q("SELECT count(*)::int c FROM devices"))[0].c;
@@ -138,10 +138,10 @@ export function settingRouter({ pool, auth, wrap }) {
   r.get("/users", ...admin, wrap(async (_req, res) => {
     res.json({ rows: (await pool.query(`SELECT u.nrp, u.nama, u.jabatan, u.role, u.mode, u.aktif, u.boleh_terima, u.wajib_ganti_password AS initial_pw, u.failed_logins, (u.locked_until > now()) AS locked,
         (SELECT to_char(max(a.waktu) AT TIME ZONE 'Asia/Makassar','DD/MM HH24:MI') FROM audit_log a WHERE a.user_id = u.id AND a.aksi = 'login') AS last_login
-      FROM users u WHERE u.nrp <> 'APK-SYNC' ORDER BY u.aktif DESC, u.role, u.nama LIMIT 500`)).rows });
+      FROM users u WHERE u.nrp <> 'APK-SYNC' AND position('#HAPUS#' in u.nrp) = 0 ORDER BY u.aktif DESC, u.role, u.nama LIMIT 500`)).rows });
   }));
   const userOf = async (client, nrp) => {
-    const u = (await client.query("SELECT id, nrp, nama, jabatan, role, mode, aktif, boleh_terima FROM users WHERE lower(nrp) = lower($1) AND nrp <> 'APK-SYNC' ORDER BY (nrp = $1) DESC LIMIT 1", [String(nrp || "").trim()])).rows[0];
+    const u = (await client.query("SELECT id, nrp, nama, jabatan, role, mode, aktif, boleh_terima FROM users WHERE lower(nrp) = lower($1) AND nrp <> 'APK-SYNC' AND position('#HAPUS#' in nrp) = 0 ORDER BY (nrp = $1) DESC LIMIT 1", [String(nrp || "").trim()])).rows[0];
     if (!u) throw new Bad("NRP tidak ditemukan.");
     return u;
   };
@@ -304,6 +304,29 @@ export function settingRouter({ pool, auth, wrap }) {
         [req.user.id, u.nrp, { by: req.user.nrp, nama, jabatan, role, mode, boleh_terima: boleh, aktif, password_diubah: !!newPw, wajib_ganti: newPw ? wajibGanti : undefined, sebelumnya: { nama: u.nama, jabatan: u.jabatan, role: u.role, mode: u.mode, boleh_terima: u.boleh_terima, aktif: u.aktif } }]);
       await client.query("COMMIT");
       res.json({ ok: true, nrp: u.nrp, nama, jabatan, role, mode, boleh_terima: boleh, aktif, password_diubah: !!newPw, wajib_ganti: newPw ? wajibGanti : false });
+    } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); throw e; } finally { client.release(); }
+  }));
+
+  // Delete an unimportant account (PENGGUNA screen, "Hapus"). Soft delete: old transactions keep
+  // pointing at this row (created_by etc.), so the row stays but is renamed out of the way
+  // (nrp + '#HAPUS#' + epoch), deactivated, password scrambled and sessions revoked. The account
+  // disappears from the list, can no longer log in, and its NRP can be reused for a new account.
+  r.post("/users/delete", ...admin, wrap(async (req, res) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('setting_users'))");
+      const u = await userOf(client, (req.body || {}).nrp);
+      if (u.id === req.user.id) throw new Bad("Anda tidak bisa menghapus akun sendiri.");
+      if (!mayManage(req.user, u)) { await client.query("ROLLBACK"); return bad(res, MANAGE_DENIED, 403); }
+      await client.query(`UPDATE users SET nrp = nrp || '#HAPUS#' || extract(epoch from now())::bigint,
+        aktif=false, boleh_terima=false, password_hash=$2, token_version=token_version+1 WHERE id=$1`,
+        [u.id, await bcrypt.hash(crypto.randomBytes(24).toString("base64url"), 10)]);
+      if ((await client.query("SELECT count(*)::int c FROM users WHERE aktif AND role IN ('ADMIN','SCM','GL')")).rows[0].c < 1) throw new Bad("Minimal harus ada satu akun admin (ADMIN/SCM/GL) yang aktif.");
+      await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'hapus_pengguna','users',$2,$3)",
+        [req.user.id, u.nrp, { by: req.user.nrp, nama: u.nama, jabatan: u.jabatan, role: u.role, mode: u.mode, aktif: u.aktif }]);
+      await client.query("COMMIT");
+      res.json({ ok: true, nrp: u.nrp, nama: u.nama });
     } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); throw e; } finally { client.release(); }
   }));
 

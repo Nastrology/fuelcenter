@@ -48,7 +48,7 @@ function settingUserRows(list, meNrp) {
     return '<tr' + (u.aktif ? '' : ' class="off"') + '><td><b>' + esc(u.nrp) + '</b></td><td>' + esc(u.nama) + '</td><td>' + esc(u.jabatan || '') + '</td><td>' + esc(u.role) + ' ' + mdSel + '</td>' +
       '<td>' + badges + '</td><td class="c">' + terimaCell(u, i) + '</td><td class="c">' + esc(u.last_login || '-') + '</td><td class="c" style="white-space:nowrap">' +
       '<button class="btn ghost sm" data-ed="' + i + '">Edit</button> <button class="btn ghost sm" data-rs="' + i + '">Reset password</button> ' + (u.locked ? '<button class="btn ghost sm" data-ul="' + i + '">Buka kunci</button> ' : '') +
-      (u.nrp === meNrp ? '' : '<button class="btn ghost sm" data-ac="' + i + '">' + (u.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>') + '</td></tr>';
+      (u.nrp === meNrp ? '' : '<button class="btn ghost sm" data-ac="' + i + '">' + (u.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button> <button class="btn ghost sm" data-del="' + i + '">Hapus</button>') + '</td></tr>';
   }).join('');
 }
 function userFilter(list, q, mode) {
@@ -62,7 +62,7 @@ function pgUsers() {
   if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Pengguna', '', '') + '<div class="empty">Khusus admin.</div>'; return; }
   var mode = F.usMode || 'all', all = [], view = [];
   $('#page').innerHTML = pageH('Pengguna', 'Akun login: role, mode, izin penerimaan, reset password.', '') +
-    '<details class="mini rp-how" data-keep="how-users"' + (F.keep && F.keep['how-users'] ? ' open' : '') + '><summary>Aturan akun</summary><div class="rp-how-b"><p>Reset password = password awal acak, tampil ke admin, wajib diganti saat login. Edit pengguna juga bisa menetapkan password baru (ketik sendiri atau Buat acak); password baru tampil ke admin setelah simpan, langsung berlaku kecuali Wajib diganti dicentang. Akun terkunci terbuka sendiri setelah 15 menit.</p>' +
+    '<details class="mini rp-how" data-keep="how-users"' + (F.keep && F.keep['how-users'] ? ' open' : '') + '><summary>Aturan akun</summary><div class="rp-how-b"><p>Reset password = password awal acak, tampil ke admin, wajib diganti saat login. Edit pengguna juga bisa menetapkan password baru (ketik sendiri atau Buat acak); password baru tampil ke admin setelah simpan, langsung berlaku kecuali Wajib diganti dicentang. Akun terkunci terbuka sendiri setelah 15 menit. Hapus = akun hilang dari daftar dan tidak bisa login, data transaksi lama tetap ada.</p>' +
     '<p>Penerimaan: centang fuelman yang boleh input penerimaan dari HP (Mode Receiving, data baru saja).</p><p>Mode: ganti mode = semua sesi akun itu logout, login ulang dengan mode baru.</p></div></details>' +
     '<div class="card"><div class="tb-bar"><input id="usQ" class="q" placeholder="Cari NRP / nama / jabatan…" value="' + esc(F.usQ || '') + '"><div class="seg" id="usSeg">' +
     [['all', 'Semua'], ['locked', 'Terkunci'], ['initial', 'Password awal'], ['inactive', 'Nonaktif'], ['terima', 'Boleh penerimaan']].map(function (m) { return '<button data-v="' + m[0] + '"' + (m[0] === mode ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') +
@@ -103,6 +103,12 @@ function pgUsers() {
       };
     });
     one('data-ul', function (u) { run('apiUserUnlock', S.token, u.nrp).then(function (r) { toast(r && r.aktif === false ? 'Kunci dibuka, tapi akun ' + u.nrp + ' masih nonaktif' : 'Akun ' + u.nrp + ' dibuka'); load(); }).catch(fail); });
+    one('data-del', function (u) {
+      confirmBox('Hapus pengguna ' + u.nama + '?', 'Akun NRP ' + u.nrp + ' (' + u.nama + ') dihapus dari daftar dan tidak bisa login lagi. Data transaksi lama tetap ada, NRP bisa dipakai lagi untuk akun baru.', function () {
+        loading(true, 'Menghapus…');
+        run('apiUserDelete', S.token, u.nrp).then(function () { loading(false); toast('Pengguna ' + u.nama + ' dihapus'); load(); }).catch(fail);
+      });
+    });
     one('data-ac', function (u) {
       var go = function () { run('apiUserActive', S.token, u.nrp, u.aktif ? 0 : 1).then(function () { toast('Akun ' + u.nrp + (u.aktif ? ' dinonaktifkan' : ' diaktifkan')); load(); }).catch(fail); };
       if (u.aktif) confirmBox('Nonaktifkan ' + u.nama + '?', 'Akun tidak bisa login sampai diaktifkan lagi. Data tetap ada.', go); else go();

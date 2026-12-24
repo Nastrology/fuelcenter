@@ -101,7 +101,7 @@ function FCtandonSectionHtml(title, jalurList, offered) {
   if (!fs.length) fs = FCTANDON_FS;
   var rows = jalurList.filter(function (j) { return offered.indexOf(j) >= 0; }).map(function (j) {
     var cur = typeof jalurTandonOf === 'function' ? jalurTandonOf(j) : '';
-    return '<div class="field"><label>' + esc(j) + '</label><select data-tandon-jalur="' + esc(j) + '" aria-label="Tandon aktif ' + esc(j) + '">' +
+    return '<div class="field"><label>' + esc(j) + ' — maintank</label><select data-tandon-jalur="' + esc(j) + '" aria-label="Tandon aktif ' + esc(j) + '">' +
       '<option value="">— pilih tandon —</option>' + opt(fs, cur) + '</select></div>';
   }).join('');
   if (!rows) return '';
@@ -124,8 +124,8 @@ function FCtandonTransferHtml() {
 function FCtandonGearOpen(kind) {
   var admin = ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL';
   var body = '';
-  if (kind === 'transfer' || admin) body += FCtandonSectionHtml('TANDON AKTIF TRANSFER', FCTANDON_TRF_JALUR, JALUR_TRF);
-  if (kind === 'penerimaan' || admin) body += FCtandonSectionHtml('TANDON AKTIF PENERIMAAN', FCTANDON_JALUR, JALUR_RCV);
+  if (kind === 'transfer' || admin) body += FCtandonSectionHtml('Jalur Transfer', FCTANDON_TRF_JALUR, JALUR_TRF);
+  if (kind === 'penerimaan' || admin) body += FCtandonSectionHtml('Jalur Penerimaan', FCTANDON_JALUR, JALUR_RCV);
   modal('Setting tandon aktif', '<div class="tf">' + body + '</div>', '<span class="sp"></span><button class="btn" data-close>Selesai</button>');
   FCtandonAktifBind();
 }

@@ -41,7 +41,7 @@ test("endpoint jalur-tandon hanya mengubah tandon_default jalur bongkar aktif", 
 
 test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   const recv = read("api/public/fc-recv.js");
-  assert.match(recv, /TANDON AKTIF PENERIMAAN/);
+  assert.match(recv, /Jalur Penerimaan/);
   assert.match(recv, /data-tandon-jalur/);
   assert.match(recv, /apiSettingJalurTandon/);
   assert.match(recv, /FCtandonAktifHtml\(\) \+ FCdraftCard\(\)/);   // tab Penerimaan Solar
@@ -50,7 +50,9 @@ test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   assert.match(main, /jalurTandonOf\(FCjalurVal\(JALUR_RCV,r\.JALUR,F\.lastJalurR\)\)/);  // form baru default tandon aktif
   assert.match(main, /stTouched/);                                  // pilihan manual penerima tidak ditimpa
   assert.match(read("api/src/rpc.js"), /apiSettingJalurTandon/);
-  assert.match(recv, /TANDON AKTIF TRANSFER/);
+  assert.match(recv, /Jalur Transfer/);
+  assert.match(recv, /Jalur Penerimaan/);
+  assert.match(recv, /— maintank/);
   assert.match(recv, /data-tandon-gear/);
   assert.match(recv, /FCtandonGearOpen/);
   assert.match(recv, /FCTANDON_TRF_JALUR = \['Jalur 1', 'Jalur 2', 'Jalur 3'\]/);

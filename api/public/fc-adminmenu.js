@@ -62,7 +62,7 @@ function pgUsers() {
   if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Pengguna', '', '') + '<div class="empty">Khusus admin.</div>'; return; }
   var mode = F.usMode || 'all', all = [], view = [];
   $('#page').innerHTML = pageH('Pengguna', 'Akun login: role, mode, izin penerimaan, reset password.', '') +
-    '<details class="mini rp-how" data-keep="how-users"' + (F.keep && F.keep['how-users'] ? ' open' : '') + '><summary>Aturan akun</summary><div class="rp-how-b"><p>Reset password = password awal acak, tampil sekali, wajib diganti saat login. Akun terkunci terbuka sendiri setelah 15 menit.</p>' +
+    '<details class="mini rp-how" data-keep="how-users"' + (F.keep && F.keep['how-users'] ? ' open' : '') + '><summary>Aturan akun</summary><div class="rp-how-b"><p>Reset password = password awal acak, tampil ke admin, wajib diganti saat login. Edit pengguna juga bisa menetapkan password baru (ketik sendiri atau Buat acak); password baru tampil ke admin setelah simpan, langsung berlaku kecuali Wajib diganti dicentang. Akun terkunci terbuka sendiri setelah 15 menit.</p>' +
     '<p>Penerimaan: centang fuelman yang boleh input penerimaan dari HP (Mode Receiving, data baru saja).</p><p>Mode: ganti mode = semua sesi akun itu logout, login ulang dengan mode baru.</p></div></details>' +
     '<div class="card"><div class="tb-bar"><input id="usQ" class="q" placeholder="Cari NRP / nama / jabatan…" value="' + esc(F.usQ || '') + '"><div class="seg" id="usSeg">' +
     [['all', 'Semua'], ['locked', 'Terkunci'], ['initial', 'Password awal'], ['inactive', 'Nonaktif'], ['terima', 'Boleh penerimaan']].map(function (m) { return '<button data-v="' + m[0] + '"' + (m[0] === mode ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') +
@@ -117,7 +117,10 @@ function pgUsers() {
         '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], u.role || 'FUELMAN') + '</select></div></div>' +
       '<div class="tf-g2 mt"><div class="field"><label for="uMode">Mode</label><select id="uMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], u.mode || 'GENERAL') + '</select></div>' +
         '<div class="field"><label>Penerimaan</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uTerima"> Boleh input penerimaan</label><p class="mu" id="uTerimaNote">Hanya untuk akun FUELMAN.</p></div></div>' +
-      (ed ? '<div class="field mt"><label>Status</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uAktif"' + (u.aktif ? ' checked' : '') + '> Aktif</label></div><p class="mu mt">NRP tidak bisa diubah. Ganti role/mode atau nonaktifkan = semua sesi akun ini logout.</p>'
+      (ed ? '<div class="tf-g2 mt"><div class="field"><label for="uPw">Password baru</label><div style="display:flex;gap:8px"><input id="uPw" type="text" autocomplete="new-password" placeholder="kosong = tidak diubah" style="flex:1;min-width:0"><button type="button" class="btn ghost sm" id="uPwGen">Buat acak</button></div><p class="mu">Minimal 8 karakter. Isi bila pemilik lupa password; password baru tampil ke admin setelah simpan.</p></div>' +
+        '<div class="field"><label>Status</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uAktif"' + (u.aktif ? ' checked' : '') + '> Aktif</label>' +
+        '<label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-top:8px"><input type="checkbox" id="uWajib"> Wajib diganti saat login</label></div></div>' +
+        '<p class="mu mt">NRP tidak bisa diubah. Ganti role/mode, nonaktifkan, atau ganti password = semua sesi akun ini logout.</p>'
           : '<p class="mu mt">Akun baru langsung aktif. Password awal tampil sekali, wajib diganti saat login pertama.</p>') + '</div></div>',
       '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="uSave">Simpan</button>');
     $('#modalRoot .modal').classList.add('m-sm');
@@ -129,14 +132,27 @@ function pgUsers() {
       $('#uTerimaNote').textContent = fm ? 'Fuelman ini boleh input penerimaan dari HP (Mode Receiving).' : 'Hanya untuk FUELMAN. ADMIN/SCM/GL selalu boleh, VIEWER hanya lihat.';
     };
     $('#uRole').onchange = syncTerima; syncTerima();
+    if (ed) $('#uPwGen').onclick = function () {
+      var c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', out = '';
+      var a = new Uint32Array(10); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.floor(Math.random() * 1e9); });
+      for (var i = 0; i < 10; i++) out += c[a[i] % c.length];
+      $('#uPw').value = out; $('#uPw').focus(); $('#uPw').select();
+    };
     $('#uSave').onclick = function () {
       var b = this; b.disabled = true;
       loading(true, 'Menyimpan…');
       var rec = { nrp: $('#uNrp').value, nama: $('#uNama').value, jabatan: $('#uJab').value, role: $('#uRole').value, mode: $('#uMode').value, boleh_terima: $('#uTerima').checked ? 1 : 0 };
-      if (ed) rec.aktif = $('#uAktif').checked ? 1 : 0;
+      if (ed) { rec.aktif = $('#uAktif').checked ? 1 : 0; rec.password = $('#uPw').value.trim(); rec.wajib_ganti = $('#uWajib').checked ? 1 : 0; }
+      if (ed && rec.password && rec.password.length < 8) { b.disabled = false; toast('Password baru minimal 8 karakter'); return; }
       run(ed ? 'apiUserUpdate' : 'apiUserCreate', S.token, rec)
         .then(function (r) {
           loading(false);
+          if (ed && r.password_diubah) {
+            modal('PASSWORD BARU', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). Password lama sudah tidak berlaku' + (r.wajib_ganti ? ' dan wajib diganti saat login.' : ', langsung bisa dipakai login.') + '</p>' +
+              '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all">' + esc(rec.password) + '</div>' +
+              '<p class="mu">Ketuk/blok tulisan di atas untuk menyalin.</p></div>', '<button class="btn" data-close>Selesai</button>');
+            $('#modalRoot .modal').classList.add('m-sm'); load(); return;
+          }
           if (ed) { closeModal(); toast('Pengguna ' + r.nama + ' disimpan'); load(); return; }
           modal('PASSWORD AWAL', '<div class="tf"><p>Berikan ke <b>' + esc(r.nama) + '</b> (NRP ' + esc(r.nrp) + '). <b>Password ini hanya tampil sekali</b> dan wajib diganti saat login pertama.</p>' +
             '<div style="font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;margin:8px 0;background:var(--soft-2);border-radius:10px;user-select:all" id="rsPw">' + esc(r.password) + '</div>' +

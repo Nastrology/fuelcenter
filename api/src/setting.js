@@ -280,16 +280,30 @@ export function settingRouter({ pool, auth, wrap }) {
       if (!["GENERAL", "TRANSFER", "RECEIVING"].includes(mode)) throw new Bad("Mode harus GENERAL, TRANSFER, atau RECEIVING.");
       const aktif = flag(b.aktif, u.aktif);
       const boleh = role === "FUELMAN" ? flag(b.boleh_terima, false) : false;
+      // Admin may set a new password for any account he may manage (incl. FUELMAN).
+      // Empty = keep the stored password. The old password is never shown (only its hash exists).
+      const newPw = typeof b.password === "string" ? b.password.trim() : "";
+      if (newPw && newPw.length < 8) throw new Bad("Password baru minimal 8 karakter.");
+      const wajibGanti = flag(b.wajib_ganti, false);
       if (!mayManage(req.user, u) || !mayManage(req.user, { role })) { await client.query("ROLLBACK"); return bad(res, MANAGE_DENIED, 403); }
       if (u.id === req.user.id && (!aktif || role !== u.role || mode !== u.mode)) throw new Bad("Role, mode, dan status aktif akun sendiri tidak bisa diubah di sini — minta admin lain.");
-      const kick = role !== u.role || mode !== u.mode || (u.aktif && !aktif);
-      await client.query(`UPDATE users SET nama=$2, jabatan=$3, role=$4, mode=$5, boleh_terima=$6, aktif=$7${kick ? ", token_version=token_version+1" : ""} WHERE id=$1`,
-        [u.id, nama, jabatan, role, mode, boleh, aktif]);
+      const kick = role !== u.role || mode !== u.mode || (u.aktif && !aktif) || !!newPw;
+      if (newPw) {
+        // New password applies at once; wajib_ganti only when the admin ticks it.
+        // Old sessions end and any lock is cleared, same as reset password.
+        await client.query(`UPDATE users SET nama=$2, jabatan=$3, role=$4, mode=$5, boleh_terima=$6, aktif=$7,
+          password_hash=$8, wajib_ganti_password=$9, ss6_blocked=false, failed_logins=0, locked_until=NULL,
+          token_version=token_version+1 WHERE id=$1`,
+          [u.id, nama, jabatan, role, mode, boleh, aktif, await bcrypt.hash(newPw, 10), wajibGanti]);
+      } else {
+        await client.query(`UPDATE users SET nama=$2, jabatan=$3, role=$4, mode=$5, boleh_terima=$6, aktif=$7${kick ? ", token_version=token_version+1" : ""} WHERE id=$1`,
+          [u.id, nama, jabatan, role, mode, boleh, aktif]);
+      }
       if ((await client.query("SELECT count(*)::int c FROM users WHERE aktif AND role IN ('ADMIN','SCM','GL')")).rows[0].c < 1) throw new Bad("Minimal harus ada satu akun admin (ADMIN/SCM/GL) yang aktif.");
       await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'ubah_pengguna','users',$2,$3)",
-        [req.user.id, u.nrp, { by: req.user.nrp, nama, jabatan, role, mode, boleh_terima: boleh, aktif, sebelumnya: { nama: u.nama, jabatan: u.jabatan, role: u.role, mode: u.mode, boleh_terima: u.boleh_terima, aktif: u.aktif } }]);
+        [req.user.id, u.nrp, { by: req.user.nrp, nama, jabatan, role, mode, boleh_terima: boleh, aktif, password_diubah: !!newPw, wajib_ganti: newPw ? wajibGanti : undefined, sebelumnya: { nama: u.nama, jabatan: u.jabatan, role: u.role, mode: u.mode, boleh_terima: u.boleh_terima, aktif: u.aktif } }]);
       await client.query("COMMIT");
-      res.json({ ok: true, nrp: u.nrp, nama, jabatan, role, mode, boleh_terima: boleh, aktif });
+      res.json({ ok: true, nrp: u.nrp, nama, jabatan, role, mode, boleh_terima: boleh, aktif, password_diubah: !!newPw, wajib_ganti: newPw ? wajibGanti : false });
     } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); throw e; } finally { client.release(); }
   }));
 

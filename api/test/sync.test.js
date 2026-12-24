@@ -195,7 +195,7 @@ test("processEvent: transfer without flow awal and without jalur -> Bad (never s
   assert.match(o.error, /FM awal kosong/);
 });
 test("processEvent: a transfer takes the same advisory lock as the web saves, and a re-sent record id changes nothing", async () => {
-  const { log, pool } = fakePool((q) => (/SELECT 1 FROM transfers WHERE client_id/.test(q) ? { rows: [{}], rowCount: 1 } : baseHandler(q)));
+  const { log, pool } = fakePool((q) => (/FROM transfers WHERE client_id/.test(q) ? { rows: [{ id: "x", flow_awal: 1, flow_akhir: 100 }], rowCount: 1 } : baseHandler(q)));
   const o = await processEvent(pool, { eid: "t:6b", type: "transfer", record: { id: "6", nrp: "N", tandon: "FS11", ft: "2505", fmAwal: 1, fmAkhir: 100, waktu: "2026-11-20 10:00:00" } }, cfgCtx());
   assert.equal(o.ack, true); assert.equal(o.error, undefined);
   assert.ok(log.includes("SELECT pg_advisory_xact_lock(hashtext('transfers'))"));
@@ -229,7 +229,7 @@ test("NRP format beda (nol depan/spasi/strip) tetap dikenali; duplikat transfer 
     if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [] };
     if (/FROM users WHERE aktif/.test(q)) return { rows: [{ id: "u9", nrp: "81230107" }] };
     if (/SELECT 1 FROM storages/.test(q)) return { rows: [{}], rowCount: 1 };
-    if (/SELECT 1 FROM transfers WHERE client_id/.test(q)) return { rows: [{}], rowCount: 1 };
+    if (/FROM transfers WHERE client_id/.test(q)) return { rows: [{ id: "x", flow_awal: 1, flow_akhir: 100 }], rowCount: 1 };
     return baseHandler(q, p);
   });
   const o = await processEvent(pool, { eid: "t:9", type: "transfer", record: { id: "9", nrp: "081230107", tandon: "FS12", ft: "2505", fmAwal: 1, fmAkhir: 100, waktu: "2026-11-20 10:00:00" } }, cfgCtx());
@@ -240,7 +240,7 @@ test("reprocessSyncEvent: event gagal diproses ulang dari payload tersimpan", as
   const client = { query: async (q) => {
     if (/INSERT INTO devices/.test(q)) return { rows: [{ id: "dev" }] };
     if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [{ id: "u1" }] };
-    if (/SELECT 1 FROM transfers WHERE client_id/.test(q)) return { rows: [{}], rowCount: 1 };
+    if (/FROM transfers WHERE client_id/.test(q)) return { rows: [{ id: "x", flow_awal: 1, flow_akhir: 100 }], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   }, release() {} };
   const pool = { connect: async () => client, query: async (q) => {

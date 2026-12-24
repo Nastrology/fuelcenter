@@ -15,7 +15,7 @@ import { Bad, clientIp } from "./util.js";
 import jwt from "jsonwebtoken";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { fieldReceiver, refuseReceiving, saveReceiving } from "./receiving.js";
-import { tableCode } from "./tera.js";
+import { tableCode, teraQty } from "./tera.js";
 import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
 import { queueBbm, forwardToSheet } from "./review.js";
 import { findTransferNaturalKeyMatch } from "./fuel.js";
@@ -195,8 +195,15 @@ async function applyTransfer(client, rec, ctx) {
   const id = str(rec.id); if (!id) throw new Bad("Transfer tanpa id");
   // same lock as the web saves (fuel.js): fill numbering and the duplicate key cannot race with a web entry
   await client.query("SELECT pg_advisory_xact_lock(hashtext('transfers'))");
-  if ((await client.query("SELECT 1 FROM transfers WHERE client_id=$1", [id])).rowCount)
-    return `record ${id} sudah tersimpan sebelumnya (dikirim ulang), tidak diubah`;          // L1: a re-sent record changes nothing, says so
+  const existingTrf = (await client.query("SELECT * FROM transfers WHERE client_id=$1 AND deleted_at IS NULL", [id])).rows[0];
+  if (existingTrf) {
+    const faE = numOrNull(rec.fmAwal, "FM awal", R.FLOW), fkE = numOrNull(rec.fmAkhir, "FM akhir", R.FLOW);
+    if (faE === null || fkE === null || fkE < faE) return `record ${id} sudah tersimpan sebelumnya (dikirim ulang), tidak diubah`;
+    if (Number(existingTrf.flow_awal) === faE && Number(existingTrf.flow_akhir) === fkE)
+      return `record ${id} sudah tersimpan sebelumnya (dikirim ulang), tidak diubah`;
+    await client.query("UPDATE transfers SET flow_awal=$2, flow_akhir=$3, updated_at=now() WHERE id=$1", [existingTrf.id, faE, fkE]);
+    return `flow transfer diperbarui ${faE}–${fkE} (edit baris yang sama)`;
+  }
   const dari = str(rec.tandon).toUpperCase();
   if (!dari) throw new Bad("Transfer tanpa tandon (jalur belum punya tandon default?)");
   if (!str(rec.ft)) throw new Bad("Transfer tanpa FT");
@@ -352,6 +359,40 @@ async function applyFm(client, rec, ctx) {
   if (linked) await client.query("UPDATE flowmeter_readings SET ft_report_id=$2 WHERE id=$1", [ins.id, linked]);
   if (mode === "below") await client.query("UPDATE flowmeter_readings SET keterangan=concat_ws(' ', keterangan, $2::text) WHERE id=$1", [ins.id, `[tidak masuk laporan FT: di bawah flow awal ${slot.flow_awal}]`]);
   if (linked && own && foto) await client.query("UPDATE ft_reports SET foto_akhir=COALESCE(foto_akhir,$2) WHERE id=$1", [linked, foto]);
+  const sndClose = numOrNull(rec.soundingClosing ?? rec.soundingAkhir, "Sounding closing", R.SND);
+  if (linked && sndClose !== null) {
+    let qtyClose = numOrNull(rec.soundingClosingL ?? rec.soundingAkhirL, "Liter closing", R.LITER);
+    if (qtyClose === null) qtyClose = await teraQty(client, ft, sndClose, null).catch(() => null);
+    await client.query("UPDATE ft_reports SET sounding=$2, sounding_qty=COALESCE($3,sounding_qty) WHERE id=$1", [linked, sndClose, qtyClose]);
+    if (qtyClose !== null) notes.push(`sounding closing ${sndClose} cm = ${Math.round(qtyClose)} L`);
+  }
+  if (rec.buatForm) {
+    try {
+      await client.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS operator text DEFAULT ''`);
+      await client.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS fuelman_pendamping text DEFAULT ''`);
+      await client.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS sounding_closing numeric`);
+      await client.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS sounding_qty numeric`);
+      const fid = `${ft}|${when.tanggal}|${when.shift}`;
+      const ex = (await client.query("SELECT * FROM rekapan_forms WHERE id=$1", [fid])).rows[0];
+      const qtyClose2 = sndClose === null ? null : (numOrNull(rec.soundingClosingL, "Liter closing", R.LITER) ?? await teraQty(client, ft, sndClose, null).catch(() => null));
+      if (!ex) {
+        const fts = (await client.query("SELECT kode FROM storages WHERE jenis='FT' ORDER BY urut NULLS LAST, kode")).rows.map((r) => String(r.kode).toUpperCase());
+        const idx = Math.max(0, fts.indexOf(ft)), total = Math.max(fts.length, idx + 1);
+        const days = Math.round((Date.parse(when.tanggal) - Date.parse("2026-12-01")) / 864e5);
+        const no = Math.max(1, ((days * 2) + (when.shift - 1)) * total + idx + 1);
+        const creator = str(rec.nama) || (await client.query("SELECT nama FROM users WHERE id=$1", [ctx.user.id])).rows[0]?.nama || "";
+        await client.query(`INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,operator,fuelman_pendamping,sounding_closing,sounding_qty,hist)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) ON CONFLICT (id) DO NOTHING`,
+          [fid, no, ft, when.tanggal, when.shift, str(rec.gl), creator, str(rec.operator), str(rec.fuelmanPendamping), sndClose, qtyClose2,
+           JSON.stringify([{ t: new Date().toISOString(), aksi: "Form dibuat dari APK (Buat Form)", oleh: creator }])]);
+        notes.push("form refueling dibuat, menunggu cek admin + pilih GL");
+      } else if (ex.status === "MENUNGGU CHECK") {
+        await client.query("UPDATE rekapan_forms SET operator=$2, fuelman_pendamping=$3, sounding_closing=COALESCE($4,sounding_closing), sounding_qty=COALESCE($5,sounding_qty) WHERE id=$1",
+          [fid, str(rec.operator), str(rec.fuelmanPendamping), sndClose, qtyClose2]);
+        notes.push("form refueling diperbarui dari APK");
+      }
+    } catch (e) { notes.push("form belum bisa dibuat: " + e.message); }
+  }
   await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'TAMBAH','flowmeter_readings',$2,$3)", [ctx.user.id, ins.id, { via: "APK", eid: ctx.eid }]);
   return notes.join("; ") || null;
 }
@@ -388,6 +429,31 @@ async function applyFmAwal(client, rec, ctx) {
    app's own life cycle decides: BELUM TERKIRIM / TERTAHAN / DITOLAK SERVER (still in the queue, latest wins) < TERINPUT < DIHAPUS DI HP. */
 const STATUS_RANK_SQL = (col) => `(CASE upper(coalesce(${col},'')) WHEN 'DIHAPUS DI HP' THEN 3 WHEN 'TERINPUT' THEN 2 WHEN '' THEN 0 ELSE 1 END)`;
 const lenient = (f) => { try { return f(); } catch { return null; } };   // a mirror row is not worth rejecting for a GPS glitch
+
+async function upsertSs6FromApk(client, type, rec, status) {
+  const id = str(rec.id), cn = str(rec.cn), ft = str(rec.ft);
+  if (!id || !cn || !ft) return;
+  let when; try { when = shiftOf(rec.waktuIsi, {}); } catch { return; }
+  const vol = type === "hapus" || status === "DIHAPUS DI HP" ? 0 : numOrNull(rec.volume, "Volume");
+  if (vol === null) return;
+  let fuelman = str(rec.nama) || null;
+  if (!fuelman && str(rec.nrp)) {
+    const u = (await client.query("SELECT nama FROM users WHERE nrp=$1", [str(rec.nrp)])).rows[0];
+    fuelman = u ? u.nama : null;
+  }
+  await client.query(
+    `INSERT INTO ss6_transactions (transaction_id, unit_raw, tanggal, shift, jam, volume, hm, gas_station, lokasi, fuelman, input_by, dibuat_pada)
+     VALUES ($1,$2,$3,$4,$5::time,$6,$7,$8,$9,$10,$11,now())
+     ON CONFLICT (transaction_id) DO UPDATE SET unit_raw=EXCLUDED.unit_raw, tanggal=EXCLUDED.tanggal, shift=EXCLUDED.shift,
+       jam=EXCLUDED.jam, volume=EXCLUDED.volume, hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station,
+       lokasi=EXCLUDED.lokasi, fuelman=COALESCE(EXCLUDED.fuelman, ss6_transactions.fuelman), input_by=EXCLUDED.input_by`,
+    ["APK-" + id, cn, when.tanggal, when.shift, String(when.ts).slice(11, 19), vol,
+     numOrNull(rec.hm, "HM"), ft, str(rec.lokasi) || null, fuelman, str(rec.nrp) || null]);
+  await client.query(
+    `UPDATE ss6_transactions t SET unit_id=a.unit_id FROM unit_aliases a
+      WHERE t.transaction_id=$1 AND upper(regexp_replace(a.alias,'[^A-Z0-9]','','g'))=upper(regexp_replace(t.unit_raw,'[^A-Z0-9]','','g'))`,
+    ["APK-" + id]).catch(() => {});
+}
 async function applyRefuel(client, type, rec, ctx) {   // mirror only: the official refuel record lives in the company SS6 system
   const id = str(rec.id); if (!id) throw new Bad("Refuel tanpa id");
   let waktu = null; try { waktu = parseWaktu(rec.waktuIsi).iso + "+08"; } catch { /* keep null */ }
@@ -400,7 +466,8 @@ async function applyRefuel(client, type, rec, ctx) {   // mirror only: the offic
        cara_kirim=COALESCE(NULLIF(EXCLUDED.cara_kirim,''), refuel_mirror.cara_kirim), volume=EXCLUDED.volume, hm=EXCLUDED.hm`,
     [id, waktu, str(rec.nrp) || null, str(rec.ft) || null, str(rec.cn) || null, str(rec.lokasi) || null, numOrNull(rec.hm, "HM"), numOrNull(rec.volume, "Volume"),
      status, str(rec.cara) || null, lenient(() => numOrNull(rec.lat, "lat", R.LAT)), lenient(() => numOrNull(rec.lon, "lon", R.LON))]);
-  return null;
+  await upsertSs6FromApk(client, type, rec, status);   // satu input APK: SS6 perusahaan + Pengeluaran SS6 FuelCenter
+  return "masuk Pengeluaran SS6 FuelCenter";
 }
 
 

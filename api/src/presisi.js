@@ -390,12 +390,14 @@ export function presisiRouter({ pool, auth, wrap }) {
         gl text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'MENUNGGU CHECK',
         created_by text, created_at timestamptz DEFAULT now(),
         checked_by text, checked_at timestamptz, approved_by text, approved_at timestamptz,
-        hist jsonb NOT NULL DEFAULT '[]'::jsonb, UNIQUE (ft, tanggal, shift))`);
+        hist jsonb NOT NULL DEFAULT '[]'::jsonb, operator text DEFAULT '', fuelman_pendamping text DEFAULT '',
+        sounding_closing numeric, sounding_qty numeric, UNIQUE (ft, tanggal, shift))`);
       // Tabel lama yang skemanya kurang dilengkapi satu-satu.
       for (const c of ["no int", "ft text", "tanggal date", "shift int", "gl text DEFAULT ''",
         "status text DEFAULT 'MENUNGGU CHECK'", "created_by text", "created_at timestamptz DEFAULT now()",
         "checked_by text", "checked_at timestamptz", "approved_by text", "approved_at timestamptz",
-        "hist jsonb DEFAULT '[]'::jsonb"])
+        "hist jsonb DEFAULT '[]'::jsonb", "operator text DEFAULT ''", "fuelman_pendamping text DEFAULT ''",
+        "sounding_closing numeric", "sounding_qty numeric"])
         await pool.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS ${c}`);
       return true;
     })().catch((e) => { rekReady = null; console.error("rekEnsure", e.message); return false; });
@@ -431,7 +433,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const ft = String(req.body.ft || "").trim().toUpperCase(), tanggal = String(req.body.tanggal || "");
     const shift = Number(req.body.shift) === 2 ? 2 : 1, gl = String(req.body.gl || "").trim();
     if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
-    if (!gl) return bad(res, "Pilih GL dulu.");
+    // GL boleh kosong saat buat form: admin memilih GL saat DONE CHECK.
     if (!(await rekEnsure())) return rekNotReady(res);
     const id = `${ft}|${tanggal}|${shift}`;
     let f = await rekGet(id);
@@ -458,7 +460,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       glList = (await pool.query("SELECT nama FROM users WHERE aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP') ORDER BY nama")).rows
         .map((r) => namaNorm(r.nama));
     } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade master GL", e.message); }
-    const glOk = !glList.length || glList.includes(namaNorm(gl));
+    const glOk = !gl || !glList.length || glList.includes(namaNorm(gl));
     if (!f) {
       if (masterFt.length && !masterFt.some((x) => x.kode === ft && x.aktif))
         return bad(res, `FT ${ft} tidak terdaftar / tidak aktif.`);
@@ -471,14 +473,22 @@ export function presisiRouter({ pool, auth, wrap }) {
       const days = Math.round((Date.parse(tanggal) - Date.parse("2026-12-01")) / 864e5);
       const no = Math.max(1, ((days * 2) + (shift - 1)) * total + idx + 1);
       f = (await pool.query(
-        `INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,hist) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)
+        `INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,operator,fuelman_pendamping,sounding_closing,sounding_qty,hist)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
          ON CONFLICT (id) DO NOTHING RETURNING *`,
-        [id, no, ft, tanggal, shift, gl, req.user.nama,
-         JSON.stringify([{ t: new Date().toISOString(), aksi: "Form dibuat & dikirim ke GL " + gl, oleh: req.user.nama }])])).rows[0] || await rekGet(id);
-    } else if (f.status === "MENUNGGU CHECK" && f.gl !== gl) {
+        [id, no, ft, tanggal, shift, gl, req.user.nama, String(req.body.operator || "").trim(),
+         String(req.body.fuelman_pendamping || req.body.fuelmanPendamping || "").trim(),
+         req.body.sounding_closing ?? null, req.body.sounding_qty ?? null,
+         JSON.stringify([{ t: new Date().toISOString(), aksi: gl ? "Form dibuat & dikirim ke GL " + gl : "Form dibuat, menunggu cek admin + pilih GL", oleh: req.user.nama }])])).rows[0] || await rekGet(id);
+    } else if (f.status === "MENUNGGU CHECK") {
       if (!glOk) return bad(res, `GL ${gl} tidak terdaftar.`);
-      f = (await pool.query("UPDATE rekapan_forms SET gl=$2, hist=$3::jsonb WHERE id=$1 RETURNING *",
-        [id, gl, JSON.stringify(rekHist(f, "GL diganti ke " + gl, req.user.nama))])).rows[0];
+      f = (await pool.query(`UPDATE rekapan_forms SET gl=CASE WHEN $2<>'' THEN $2 ELSE gl END,
+          operator=$3, fuelman_pendamping=$4, sounding_closing=COALESCE($5,sounding_closing),
+          sounding_qty=COALESCE($6,sounding_qty), hist=$7::jsonb WHERE id=$1 RETURNING *`,
+        [id, gl, String(req.body.operator || "").trim(),
+         String(req.body.fuelman_pendamping || req.body.fuelmanPendamping || "").trim(),
+         req.body.sounding_closing ?? null, req.body.sounding_qty ?? null,
+         JSON.stringify(rekHist(f, gl && f.gl !== gl ? "GL diganti ke " + gl : "Form diperbarui", req.user.nama))])).rows[0];
     }
     res.json(rekOut(f, await rekLengkap(f)));
   }));
@@ -508,9 +518,11 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (f.status !== "MENUNGGU CHECK") return bad(res, "Form sudah " + f.status + ".");
     if (!(await rekLengkap(f))) return bad(res, "Belum lengkap: flow akhir FT shift ini belum masuk.");
+    const glPilih = String((req.body || {}).gl || f.gl || "").trim();
+    if (!glPilih) return bad(res, "Pilih GL dulu sebelum DONE CHECK.");
     const out = (await pool.query(
-      "UPDATE rekapan_forms SET status='DONE CHECK', checked_by=$2, checked_at=now(), hist=$3::jsonb WHERE id=$1 RETURNING *",
-      [f.id, req.user.nama, JSON.stringify(rekHist(f, "DONE CHECK Admin Fuel", req.user.nama))])).rows[0];
+      "UPDATE rekapan_forms SET status='DONE CHECK', gl=$4, checked_by=$2, checked_at=now(), hist=$3::jsonb WHERE id=$1 RETURNING *",
+      [f.id, req.user.nama, JSON.stringify(rekHist(f, "DONE CHECK Admin Fuel, GL " + glPilih, req.user.nama)), glPilih])).rows[0];
     res.json(rekOut(out, true));
   }));
 
@@ -548,9 +560,9 @@ export function presisiRouter({ pool, auth, wrap }) {
       await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
         token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
         nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
-        created_at timestamptz DEFAULT now())`);
+        operator text, fuelman_pendamping text, created_at timestamptz DEFAULT now())`);
       for (const c of ["kunci text", "no text", "perihal text", "nama text", "jabatan text DEFAULT ''",
-        "waktu text", "created_at timestamptz DEFAULT now()"])
+        "waktu text", "operator text", "fuelman_pendamping text", "created_at timestamptz DEFAULT now()"])
         await pool.query(`ALTER TABLE ttd_qr ADD COLUMN IF NOT EXISTS ${c}`);
       await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ttd_qr_kunci_key ON ttd_qr (kunci)");
       return true;
@@ -601,12 +613,12 @@ export function presisiRouter({ pool, auth, wrap }) {
       const perihal = `Form Refueling · Rekapitulasi Pengeluaran Solar ${f.ft} Shift ${f.shift}`;
       if (peran === "admin") {
         if (!String(f.checked_by || "").trim()) return ttdDitolak(404, "Admin penanda tangan tidak ditemukan.");
-        return { no, perihal, nama: String(f.checked_by).trim(), jabatan: "Admin Fuel", waktu: f.checked_at || f.created_at };
+        return { no, perihal, nama: String(f.checked_by).trim(), jabatan: "Admin Fuel", waktu: f.checked_at || f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
       }
       if (peran === "gl") {
         const nama = String(f.approved_by || f.gl || "").trim();
         if (!nama) return ttdDitolak(404, "GL penanda tangan tidak ditemukan.");
-        return { no, perihal, nama, jabatan: "GL Fuel", waktu: f.approved_at || f.created_at };
+        return { no, perihal, nama, jabatan: "GL Fuel", waktu: f.approved_at || f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
       }
       // fuelman: nama di kunci harus fuelman shift itu (SS6) / pembuat form
       let kandidat = [f.created_by];
@@ -621,7 +633,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       const nama = kandidat.map((n) => String(n || "").trim())
         .find((n) => n && n.toUpperCase() === String(namaKunci).trim().toUpperCase());
       if (!nama) return ttdDitolak(404, "Fuelman penanda tangan tidak ditemukan.");
-      return { no, perihal, nama, jabatan: "Fuelman", waktu: f.created_at };
+      return { no, perihal, nama, jabatan: "Fuelman", waktu: f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
     }
     return ttdDitolak(400, "Kunci tanda tangan tidak dikenali.");
   };
@@ -632,15 +644,26 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (d.error) return bad(res, d.error, d.status);
     if (!(await ttdEnsure())) return ttdNotReady(res);
     try {
-      const row = (await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu)
-        VALUES ($1,$2,$3,$4,$5,$6,$7)
+      const row = (await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu,operator,fuelman_pendamping)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
         ON CONFLICT (kunci) DO UPDATE SET no=EXCLUDED.no, perihal=EXCLUDED.perihal,
-          nama=EXCLUDED.nama, jabatan=EXCLUDED.jabatan, waktu=EXCLUDED.waktu
+          nama=EXCLUDED.nama, jabatan=EXCLUDED.jabatan, waktu=EXCLUDED.waktu,
+          operator=EXCLUDED.operator, fuelman_pendamping=EXCLUDED.fuelman_pendamping
         RETURNING token`,
         [crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
-         kunci, d.no, d.perihal, d.nama, d.jabatan, ttdWaktu(d.waktu)])).rows[0];
+         kunci, d.no, d.perihal, d.nama, d.jabatan, ttdWaktu(d.waktu), d.operator ?? null, d.fuelman_pendamping ?? null])).rows[0];
       res.json({ token: row.token });
     } catch (e) { if (tableNotReady(e)) return ttdNotReady(res); throw e; }
+  }));
+
+  // Spreadsheet aplikasi tetap jalan di belakang, tidak tampil di APK: admin download dari web.
+  r.get("/spreadsheet-apk.csv", ...admin, wrap(async (req, res) => {
+    const rows = (await pool.query(`SELECT client_id, to_char(waktu_isi AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI') waktu,
+        nrp, ft, cn, lokasi, hm, volume, status, cara_kirim FROM refuel_mirror ORDER BY waktu_isi DESC NULLS LAST LIMIT 20000`)).rows;
+    const escCsv = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const csv = ["id,waktu,nrp,ft,unit,lokasi,hm,volume,status,cara_kirim",
+      ...rows.map((r) => [r.client_id, r.waktu, r.nrp, r.ft, r.cn, r.lokasi, r.hm, r.volume, r.status, r.cara_kirim].map(escCsv).join(","))].join("\n");
+    res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="spreadsheet-apk-refueling.csv"' }).send(csv);
   }));
 
   r.get("/transactions", auth(), wrap(async (req, res) => {
@@ -1168,14 +1191,15 @@ export async function ttdVerifikasi(pool, token) {
   let row = null;
   try {
     // Tanpa DDL di jalur publik: tabel belum ada -> degrade "tidak ditemukan".
-    row = (await pool.query("SELECT no,perihal,nama,jabatan,waktu FROM ttd_qr WHERE token=$1", [String(token || "")])).rows[0];
+    row = (await pool.query("SELECT no,perihal,nama,jabatan,waktu,operator,fuelman_pendamping FROM ttd_qr WHERE token=$1", [String(token || "")])).rows[0];
   } catch (e) { if (!tableNotReady(e)) throw e; console.error("ttdVerifikasi degrade", e.message); }
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const body = row
     ? `<div style="font-weight:800;color:#15803d;font-size:20px;margin-bottom:14px">Dokumen SAH</div>
        <div>No: ${esc(row.no)}</div><div>Perihal: ${esc(row.perihal)}</div>
        <div>Ditandatangani: ${esc(row.nama)}${row.jabatan ? ` (${esc(row.jabatan)})` : ""}</div>
-       <div>Waktu: ${esc(row.waktu)}</div>`
+       <div>Waktu: ${esc(row.waktu)}</div>
+       ${row.operator !== null && row.operator !== undefined ? `<div>Operator bertugas: ${esc(row.operator || "-")}</div><div>Fuelman pendamping: ${esc(row.fuelman_pendamping || "-")}</div>` : ""}`
     : `<div style="font-weight:800;color:#b91c1c;font-size:20px">Dokumen tidak ditemukan</div>`;
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Verifikasi Dokumen</title></head><body style="margin:0;font-family:Arial,sans-serif;background:#f3f4f6;color:#111">

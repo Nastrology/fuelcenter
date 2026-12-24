@@ -547,6 +547,7 @@ function pgUpload(){
    '<div class="up-grid">'+card('SS6')+card('SAP')+'</div>'+
    '<div class="sec-l">Data fuel <small>baris yang sama di-update, bukan dobel</small></div>'+
    '<div class="up-grid up-grid3">'+UPF.map(fcard).join('')+'</div>'+
+   '<div class="up-card up2"><div class="up-h"><div><h3>Spreadsheet APK</h3></div></div><button class="btn ghost u-w100" id="sheetApkDl">⬇ Download Spreadsheet APK</button></div>'+
    '<details class="up-card up-per"><summary>Pengaturan periode presisi</summary><div class="tools u-mt12"><input type="month" id="perIn" value="'+esc(S.data.periode||'')+'"><button class="btn ghost" id="perSave">Simpan &amp; Hitung Ulang</button></div></details>';
 }
 /* ================== UPLOAD DATA FUEL (1 pintu) ================== */
@@ -882,6 +883,7 @@ function bindUpload(){
       var ws=XLSX.utils.aoa_to_sheet([cfg[t]]), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,t); XLSX.writeFile(wb,'TEMPLATE_UPLOAD_'+t+'.xlsx'); }).catch(fail); };
     $('#go'+t).onclick=function(){ doUpload(t); };
   });
+  var sd=$('#sheetApkDl'); if(sd) sd.onclick=function(){ fetch('/api/presisi/spreadsheet-apk.csv',{headers:{Authorization:'Bearer '+S.token}}).then(function(r){ if(!r.ok) throw new Error('Download gagal'); return r.blob(); }).then(function(b){ var a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='spreadsheet-apk-refueling.csv'; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);},4000); }).catch(fail); };
   $('#perSave').onclick=function(){loading(true,'Menyimpan periode & menghitung ulang…');
     run('apiSetPeriode',S.token,$('#perIn').value).then(function(r){toast('Periode '+r.periode+' disimpan');return loadMonth(r.periode);}).catch(fail);};
 }
@@ -2671,7 +2673,8 @@ function rekHistHtml(f){
 }
 function rekQrs(f,fuelmen,px){
   var no=f.nomor||'', per='Form Refueling · Rekapitulasi Pengeluaran Solar '+f.ft+' Shift '+f.shift;
-  var list=(fuelmen||[]).map(function(n,i){ return {kunci:'REK|'+f.id+'|fuelman|'+n,no:no,perihal:per,nama:n,jabatan:'Fuelman',waktu:f.created_at}; });
+  var pembuat=f.created_by||((fuelmen||[])[0]||'');
+  var list=pembuat?[{kunci:'REK|'+f.id+'|fuelman|'+pembuat,no:no,perihal:per,nama:pembuat,jabatan:'Fuelman',waktu:f.created_at}]:[];
   if(f.checked_by) list.push({kunci:'REK|'+f.id+'|admin',no:no,perihal:per,nama:f.checked_by,jabatan:'Admin Fuel',waktu:f.checked_at});
   if(f.approved_by) list.push({kunci:'REK|'+f.id+'|gl',no:no,perihal:per,nama:f.approved_by,jabatan:'GL Fuel',waktu:f.approved_at});
   return ttdQrs(list,px||84).then(function(qr){ return {list:list,qr:qr}; });
@@ -2694,12 +2697,15 @@ function rekapanDetail(f){
   var canApprove=isGlUser()&&f.status==='DONE CHECK'&&rkbMine(f);   // sama Approval Dokumen: GL role ADMIN jabatan GL FUEL tetap bisa, nama dinormalisasi
   modal('Form Rekapan · '+f.nomor,
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span><b>'+esc(f.ft)+'</b></span><span>'+fdate(f.tanggal)+' · Shift '+f.shift+'</span><span>GL '+esc(f.gl)+'</span>'+rekChip(f.status_tampil||f.status)+'</div><div id="rkTot" style="margin-bottom:6px"></div>'+
-    '<div style="color:var(--muted)">Dibuat '+esc(f.created_by||'-')+(f.checked_by?' · Dicek '+esc(f.checked_by):'')+(f.approved_by?' · Di-approve '+esc(f.approved_by):'')+' · Print '+f.print_count+'×</div><div id="rkQr"></div>'+rekHistHtml(f),
+    '<div style="color:var(--muted)">Dibuat '+esc(f.created_by||'-')+' · Operator '+(esc(f.operator||'-'))+' · Fuelman pendamping '+(esc(f.fuelman_pendamping||'-'))+(f.sounding_closing!=null?' · Sounding closing '+esc(f.sounding_closing)+' cm'+(f.sounding_qty!=null?' = '+n0(f.sounding_qty)+' L':''):'')+(f.checked_by?' · Dicek '+esc(f.checked_by):'')+(f.approved_by?' · Di-approve '+esc(f.approved_by):'')+' · Print '+f.print_count+'×</div>'+
+    (canCheck?'<div class="field" style="margin-top:10px"><label>GL (dipilih admin)</label><select id="rkGlPick"><option value="">— pilih GL —</option>'+(F.gl||[]).map(function(g){ var n=typeof g==='string'?g:(g.nama||g.name||''); return '<option'+(n===f.gl?' selected':'')+'>'+esc(n)+'</option>'; }).join('')+'</select></div>':'')+
+    '<div id="rkQr"></div>'+rekHistHtml(f),
     '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span>'+
     (canCheck?'<button class="btn ghost" id="rkCheck">DONE CHECK</button>':belum&&['ADMIN','SCM'].indexOf(roleAsli())>=0?rkbLockBtn('DONE CHECK'):'')+
     (canApprove?'<button class="btn ghost" id="rkApprove">APPROVE</button>':'')+
-    (f.status==='APPROVE'?'<button class="btn" id="rkPrint">Print</button>':rkbLockBtn('Print')));
-  if($('#rkCheck')) $('#rkCheck').onclick=function(){ run('apiRekapanCheck',S.token,f.id).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
+    (f.status==='APPROVE'?'<button class="btn" id="rkPrint">Download / Print</button>':rkbLockBtn('Download / Print')));
+  if(canCheck&&!F.gl) runC('apiGlList',S.token).then(function(g){F.gl=g; rekapanDetail(f);}).catch(function(){});
+  if($('#rkCheck')) $('#rkCheck').onclick=function(){ var gl=$('#rkGlPick')?$('#rkGlPick').value:f.gl; if(!gl){ toast('Pilih GL dulu'); return; } run('apiRekapanCheck',S.token,f.id,gl).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
   if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
   if($('#rkPrint')) $('#rkPrint').onclick=function(){ rekapanPrint(f); };
   rekQrs(f,f.created_by?[f.created_by]:[],76).then(function(q){ var el=$('#rkQr'); if(el) el.innerHTML=ttdRowHtml(q.list,q.qr); });
@@ -2738,14 +2744,16 @@ function rekapanDialog(){
     fts.map(function(k){return '<option>'+esc(k)+'</option>';}).join('')+'</select></div>'+
     '<div class="field"><label>Tanggal</label><input type="date" id="rkD" value="'+d0+'"></div>'+
     segH('rkShift','Shift',[1,2],F.trfShift||1)+
-    '<div class="field"><label>GL</label><select id="rkGl"><option value="">— pilih GL —</option>'+
+    '<div class="field"><label>Nama operator (opsional)</label><input id="rkOperator" placeholder="Kosongkan bila tidak ada"></div>'+
+    '<div class="field"><label>Fuelman pendamping (opsional)</label><input id="rkPendamping" placeholder="Kosongkan bila tidak ada"></div>'+
+    '<div class="field"><label>Sounding closing akhir (cm, opsional)</label><input id="rkSnd" type="number" step="0.1" placeholder="Liter otomatis dari tabel tera"></div>'+
+    '<div class="field"><label>GL (opsional, admin bisa pilih saat cek)</label><select id="rkGl"><option value="">— pilih GL —</option>'+
     (F.gl||[]).map(function(g){ var n=typeof g==='string'?g:(g.nama||g.name||''); return '<option>'+esc(n)+'</option>'; }).join('')+'</select></div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="rkGo">Buat &amp; Kirim</button>');
   $('#rkGo').onclick=function(){
     var ft=$('#rkFt').value, d=$('#rkD').value, sh=$('#rkShift').value, gl=$('#rkGl').value;
     if(!ft||!d){ toast('Pilih Fuel Truck dan tanggal'); return; }
-    if(!gl){ toast('Pilih GL dulu'); return; }
-    run('apiRekapanFormCreate',S.token,{ft:ft,tanggal:d,shift:+sh,gl:gl}).then(function(f){
+    run('apiRekapanFormCreate',S.token,{ft:ft,tanggal:d,shift:+sh,gl:gl,operator:$('#rkOperator').value.trim(),fuelman_pendamping:$('#rkPendamping').value.trim(),sounding_closing:$('#rkSnd').value===''?null:Number($('#rkSnd').value)}).then(function(f){
       toast('Form '+f.nomor+' · '+(f.status_tampil||f.status)); if(S.page==='tp-rekapan') pgRekapan(); rekapanDetail(f);
     }).catch(fail);
   };
@@ -2757,8 +2765,8 @@ function rekapanHtml(r,qr){ qr=qr||{};
   var snd=function(s,q){ return q==null?'—':n0(q)+' L'+(s==null?'':' ('+String(s).replace('.',',')+' cm)'); };
   var kv=function(lab,val){ return '<div style="display:grid;grid-template-columns:150px 10px 1fr"><span>'+lab+'</span><span>:</span><b>'+val+'</b></div>'; };
   var stamp=function(t){ return '<span style="display:inline-block;border:2px solid #15803d;color:#15803d;font-weight:800;padding:1px 8px;transform:rotate(-4deg);letter-spacing:1px">'+t+'</span>'; };
-  var fuelmen=(r.fuelmen&&r.fuelmen.length?r.fuelmen:(r.fuelman?[r.fuelman]:(f.created_by?[f.created_by]:[])));
-  var sigFuel=fuelmen.length?fuelmen.map(function(n){ return '<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|fuelman|'+n]||stamp('CREATED'))+'<div style="'+sigNameStyle('('+n+')',12.5,28)+'">('+esc(n)+')</div></div>'; }).join(''):'<br><br>(............................)';
+  var pembuat=f.created_by||r.fuelman||'';
+  var sigFuel=pembuat?'<div style="margin-top:8px;text-align:center">'+(qr['REK|'+f.id+'|fuelman|'+pembuat]||stamp('CREATED'))+'<div style="'+sigNameStyle('('+pembuat+')',12.5,28)+'">('+esc(pembuat)+')</div></div>'+(f.operator?'<div style="text-align:center;font-size:11px">Operator: '+esc(f.operator)+'</div>':'')+(f.fuelman_pendamping?'<div style="text-align:center;font-size:11px">Fuelman pendamping: '+esc(f.fuelman_pendamping)+'</div>':''):'<br><br>(............................)';
   var rows=r.rows||[], pairs=Math.max(40,Math.ceil(rows.length/2)), tr='';
   var cell=function(i){ var x=rows[i];
     return '<td style="border:1px solid #999;padding:1px 4px;text-align:center;width:34px">'+(i+1)+'</td>'+

@@ -137,6 +137,13 @@ export function reviewRouter({ pool, auth, wrap }) {
           ON CONFLICT (client_id) DO UPDATE SET status='TERINPUT', volume=EXCLUDED.volume, hm=EXCLUDED.hm`,
           [clientId, row.waktu_isi, row.nrp, row.ft, row.cn, row.lokasi, row.hm, row.volume,
            str(rec.cara) || null, num(rec.lat), num(rec.lon)]);
+        if (row.cn && row.ft && row.tanggal) await client.query(
+          `INSERT INTO ss6_transactions (transaction_id, unit_raw, tanggal, shift, jam, volume, hm, gas_station, lokasi, fuelman, input_by, dibuat_pada)
+           VALUES ($1,$2,$3,$4,$5::time,$6,$7,$8,$9,$10,$11,now())
+           ON CONFLICT (transaction_id) DO UPDATE SET volume=EXCLUDED.volume, hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station`,
+          ["APK-" + clientId, row.cn, row.tanggal, row.shift,
+           row.waktu_isi ? new Date(row.waktu_isi).toISOString().slice(11,19) : null,
+           row.volume, row.hm, row.ft, row.lokasi, str(rec.nama) || null, row.nrp]);
       }
       await client.query("COMMIT");
       res.json({ ok: true, client_id: clientId, status });

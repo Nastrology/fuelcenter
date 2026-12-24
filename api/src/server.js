@@ -14,6 +14,7 @@ import { baRouter } from "./ba.js";
 import { settingRouter } from "./setting.js";
 import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
+import { chatRouter } from "./chat.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { trfPhotoRouter } from "./trfphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
@@ -395,6 +396,7 @@ app.use("/api/review", reviewRouter({ pool, auth, wrap }));
 app.use("/api/ft-photo", ftPhotoRouter({ pool, auth, wrap }));
 app.use("/api/transfer-photo", trfPhotoRouter({ pool, auth, wrap }));
 app.use("/api/dbview", dbviewRouter({ pool, auth, wrap }));
+app.use("/api/chat", chatRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 
@@ -431,6 +433,7 @@ app.get("/fc-admin.js", sendPage("fc-admin.js"));
 app.get("/fc-adminmenu.js", sendPage("fc-adminmenu.js"));
 app.get("/fc-ftphoto.js", sendPage("fc-ftphoto.js"));
 app.get("/fc-recv.js", sendPage("fc-recv.js"));
+app.get("/fc-chat.js", sendPage("fc-chat.js"));
 // the field app's PENERIMAAN button (APK/web 9.4.3) opens https://<host>/terima: there is ONE receiving input (the main page), /terima only
 // forwards to it ("/?terima=1": login offers Receiving mode, then lands on the receiving page)
 app.get(["/terima", "/terima/"], sendPage("terima.html"));

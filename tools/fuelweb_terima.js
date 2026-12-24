@@ -927,3 +927,96 @@ function fcRecvQueue(props){
             kind: "danger", onPress: function(){ delEv(ev); }, style: {flex: 1}})));
     }));
 }
+
+/* ---------- Chat Fuel Center (icon logo TTD, panel bisa dikecilin/ditutup) ----------
+ * Teman APK/fuel-web pilih admin; bongkaran (boleh terima) pilih admin/GL;
+ * admin/GL bisa semua FT login + penerimaan. Polling = online + pesan baru. */
+function fcChat(props){
+  var session = props.session;
+  var ft = (session && session.profile && session.profile.ft) || "";
+  var _u = Ee.useState, _e = Ee.useEffect, _r2 = Ee.useRef;
+  var oS = _u(false), open = oS[0], setOpen = oS[1];
+  var mS = _u(false), mini = mS[0], setMini = mS[1];
+  var cS = _u([]), contacts = cS[0], setContacts = cS[1];
+  var sS = _u(null), sel = sS[0], setSel = sS[1];
+  var gS = _u([]), msgs = gS[0], setMsgs = gS[1];
+  var iS = _u(""), input = iS[0], setInput = iS[1];
+  var selRef = _r2(null); selRef.current = sel;
+  var busyRef = _r2(false);
+  var poll = function(){
+    if(busyRef.current) return; busyRef.current = true;
+    var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
+      (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
+    fcFetch(q).then(function(j){
+      setContacts(j.contacts || []);
+      if(selRef.current) setMsgs(j.messages || []);
+    }).catch(function(){}).then(function(){ busyRef.current = false; });
+  };
+  _e(function(){ poll(); var t = setInterval(poll, 4000); return function(){ clearInterval(t); }; }, []);
+  var unread = contacts.reduce(function(a, c){ return a + (c.unread || 0); }, 0);
+  var cur = contacts.filter(function(c){ return c.id === sel; })[0];
+  var send = function(){
+    var body = input.trim(); if(!sel || !body) return;
+    setInput("");
+    fcFetch("/chat/messages", {method: "POST", body: {to: sel, body: body, source: "apk", ft: ft}})
+      .then(function(){ poll(); })
+      .catch(function(e){ setInput(body); Ji.alert("Chat", e.message || "Gagal kirim"); });
+  };
+  var jam = function(at){ try{ return new Date(at).toLocaleTimeString("id-ID", {hour: "2-digit", minute: "2-digit"}); }catch(e){ return ""; } };
+  var ce = Ee.default.createElement;
+  return ce(E, {style: {position: "absolute", right: 14, bottom: 84, zIndex: 999, alignItems: "flex-end"}},
+    open ? ce(E, {style: {width: 330, maxWidth: "92%", height: mini ? undefined : 470, backgroundColor: "#fff",
+        borderRadius: 14, overflow: "hidden", marginBottom: 10, borderWidth: 1, borderColor: "#ddd",
+        shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, elevation: 12}},
+      ce(E, {style: {backgroundColor: "#13235B", flexDirection: "row", alignItems: "center", padding: 10}},
+        ce(A9, {source: {uri: "__FC_LOGO_URI__"}, style: {width: 30, height: 27, borderRadius: 15, backgroundColor: "#fff"}, resizeMode: "contain"}),
+        ce(P, {style: {color: "#fff", fontWeight: "bold", fontSize: 15, flex: 1, marginLeft: 8}, numberOfLines: 1},
+          cur ? cur.nama : "Fuel Center"),
+        ce(Ne, {onPress: function(){ setMini(!mini); }, style: {paddingHorizontal: 8}},
+          ce(P, {style: {color: "#fff", fontSize: 20}}, "–")),
+        ce(Ne, {onPress: function(){ setOpen(false); }, style: {paddingHorizontal: 8}},
+          ce(P, {style: {color: "#fff", fontSize: 20}}, "×"))),
+      mini ? null : ce(E, {style: {flex: 1}},
+        ce(Ye, {style: {maxHeight: 150, borderBottomWidth: 1, borderBottomColor: "#eee"}},
+          contacts.length ? contacts.map(function(c){
+            return ce(Ne, {key: c.id, onPress: function(){ setSel(c.id); selRef.current = c.id; poll(); },
+                style: {flexDirection: "row", alignItems: "center", padding: 9,
+                  backgroundColor: c.id === sel ? "rgba(227,20,27,0.08)" : "#fff"}},
+              ce(E, {style: {width: 10, height: 10, borderRadius: 5, marginRight: 8,
+                backgroundColor: c.online ? "#22c55e" : "#bbb"}}),
+              ce(E, {style: {flex: 1}},
+                ce(P, {style: {fontSize: 13, fontWeight: "bold", color: "#111"}, numberOfLines: 1},
+                  c.nama + " · " + c.label + (c.online ? " · online" : " · offline")),
+                ce(P, {style: {fontSize: 11, color: "#777"}, numberOfLines: 1}, c.last || "Belum ada pesan")),
+              c.unread ? ce(E, {style: {backgroundColor: "#E3141B", borderRadius: 9, minWidth: 18, height: 18,
+                  alignItems: "center", justifyContent: "center", paddingHorizontal: 5}},
+                ce(P, {style: {color: "#fff", fontSize: 11, fontWeight: "bold"}}, String(c.unread))) : null);
+          }) : ce(P, {style: {padding: 12, color: "#777", fontSize: 12, textAlign: "center"}}, "Belum ada yang online.")),
+        ce(Ye, {style: {flex: 1, backgroundColor: "#f4f4f2", padding: 10}},
+          !sel ? ce(P, {style: {color: "#777", fontSize: 12, textAlign: "center", padding: 12}},
+              "Pilih nama online untuk mulai chat.")
+            : msgs.length ? msgs.map(function(m){
+                return ce(E, {key: m.id, style: {alignSelf: m.mine ? "flex-end" : "flex-start", maxWidth: "82%",
+                    backgroundColor: m.mine ? "#E3141B" : "#fff", borderRadius: 12, padding: 8, marginBottom: 6,
+                    borderWidth: m.mine ? 0 : 1, borderColor: "#ddd"}},
+                  ce(P, {style: {color: m.mine ? "#fff" : "#111", fontSize: 13}}, m.body),
+                  ce(P, {style: {color: m.mine ? "#ffd7d9" : "#999", fontSize: 10, textAlign: "right"}},
+                    jam(m.at) + (m.mine && m.read ? " ✓✓" : "")));
+              }) : ce(P, {style: {color: "#777", fontSize: 12, textAlign: "center", padding: 12}},
+              "Belum ada pesan. Tulis di bawah.")),
+        ce(E, {style: {flexDirection: "row", padding: 9, borderTopWidth: 1, borderTopColor: "#eee", alignItems: "center"}},
+          ce(ql, {value: input, onChangeText: setInput, placeholder: "Tulis pesan…", maxLength: 1000,
+            style: {flex: 1, borderWidth: 1, borderColor: "#ccc", borderRadius: 20, paddingHorizontal: 14,
+              paddingVertical: 8, fontSize: 13, color: "#111", marginRight: 8}}),
+          ce(Ne, {onPress: send, style: {backgroundColor: "#E3141B", borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10}},
+            ce(P, {style: {color: "#fff", fontWeight: "bold", fontSize: 13}}, "Kirim"))))) : null,
+    ce(Ne, {onPress: function(){ setOpen(!open); setMini(false); if(!open) poll(); },
+        accessibilityLabel: "Chat Fuel Center",
+        style: {width: 56, height: 56, borderRadius: 28, backgroundColor: "#E3141B", alignItems: "center",
+          justifyContent: "center", borderWidth: 2, borderColor: "#fff",
+          shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 10, elevation: 10}},
+      ce(A9, {source: {uri: "__FC_LOGO_URI__"}, style: {width: 38, height: 34, borderRadius: 19, backgroundColor: "#fff"}, resizeMode: "contain"}),
+      unread ? ce(E, {style: {position: "absolute", top: -4, right: -4, backgroundColor: "#FFB300", borderRadius: 10,
+          minWidth: 20, height: 20, alignItems: "center", justifyContent: "center", paddingHorizontal: 5}},
+        ce(P, {style: {color: "#1A1414", fontSize: 11, fontWeight: "bold"}}, unread > 99 ? "99+" : String(unread))) : null));
+}

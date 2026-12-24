@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { chatKind, canChat, contactLabel } from "../src/chat.js";
+
+const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
+const admin = { id: "a", nama: "Admin", role: "ADMIN", aktif: true };
+const scm = { id: "s", nama: "SCM", role: "SCM", aktif: true };
+const gl = { id: "g", nama: "GL", role: "ADMIN", jabatan: "GL FUEL", aktif: true };
+const ft = { id: "f", nama: "FT", role: "FUELMAN", aktif: true };
+const recv = { id: "r", nama: "Panji", role: "FUELMAN", boleh_terima: true, aktif: true };
+
+test("jenis chat: admin/GL semua, bongkaran admin/GL, teman APK admin", () => {
+  assert.equal(chatKind(admin, "web"), "admin");
+  assert.equal(chatKind(scm, "web"), "admin");
+  assert.equal(chatKind(gl, "apk"), "gl");
+  assert.equal(chatKind(recv, "web"), "penerimaan");
+  assert.equal(chatKind(recv, "apk"), "penerimaan");
+  assert.equal(chatKind(ft, "apk"), "apk");
+  assert.equal(chatKind(ft, "web"), "ft");
+});
+
+test("izin chat sesuai konsep Joseph", () => {
+  // admin/GL bisa semua FT login + penerimaan
+  assert.ok(canChat(admin, "admin", ft));
+  assert.ok(canChat(admin, "admin", recv));
+  assert.ok(canChat(gl, "gl", ft));
+  assert.ok(canChat(gl, "gl", recv));
+  // bongkaran pilih admin atau GL, bukan FT
+  assert.ok(canChat(recv, "penerimaan", admin));
+  assert.ok(canChat(recv, "penerimaan", gl));
+  assert.ok(!canChat(recv, "penerimaan", ft));
+  // teman APK pilih admin saja
+  assert.ok(canChat(ft, "apk", admin));
+  assert.ok(canChat(ft, "apk", scm));
+  assert.ok(!canChat(ft, "apk", gl));
+  assert.ok(!canChat(ft, "apk", recv));
+  // balasan ke partner lama selalu bisa; diri sendiri / nonaktif tidak
+  assert.ok(canChat(ft, "apk", gl, true));
+  assert.ok(!canChat(ft, "apk", ft, true));
+  assert.ok(!canChat(admin, "admin", { ...ft, aktif: false }, true));
+});
+
+test("label kontak", () => {
+  assert.equal(contactLabel(admin, null), "Admin");
+  assert.equal(contactLabel(gl, null), "GL");
+  assert.equal(contactLabel(ft, { ft: "FT2509" }), "FT2509");
+  assert.equal(contactLabel(recv, null), "Penerimaan");
+});
+
+test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
+  const web = read("../public/fc-chat.js");
+  const idx = read("../public/index.html");
+  const server = read("../src/server.js");
+  const terima = read("../../tools/fuelweb_terima.js");
+  const apk = read("../../tools/fuel_chat_apk.js");
+  const patchWeb = read("../../tools/patch_fuelweb.py");
+  const patchApk = read("../../tools/patch_fuelapk_chat.py");
+  const mig = read("../../db/034_chat_fuelcenter.sql");
+  assert.match(web, /qr-logo\.svg/);
+  assert.match(web, /fcChatBadge/);
+  assert.match(web, /fcChatMini/);
+  assert.match(web, /fcChatClose/);
+  assert.match(idx, /fc-chat\.js\?v=20261225c/);
+  assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
+  assert.match(terima, /function fcChat\(/);
+  assert.match(apk, /function FCChat\(/);
+  assert.match(patchWeb, /patch #28/);
+  assert.match(patchApk, /9\.10/);
+  assert.match(mig, /CREATE TABLE IF NOT EXISTS chat_messages/);
+});

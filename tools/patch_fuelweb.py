@@ -18,7 +18,9 @@ THREE sources are supported, detected from app.js / index.html:
 - V20261224: the live build 202612241040. Applies ONLY patch #26 (login fallback: when SS6 refuses the
   NRP + password, try the FuelCenter password an admin set in PENGGUNA via /fc-api/auth/field-login;
   the session then has no SS6 token, transfer/FM/penerimaan run on the FuelCenter JWT).
-- V6EAD: the live build 6eadfcc997d4 (the V20261224 output, still Kn="9.6"). Applies ONLY patch #27
+- V6EAD: a live Kn="9.6" build with fcTerima+fcFieldLogin (6eadfcc997d4, later re-served as
+  4b7465e6f858, same content). Applies patch #27 + #28 (Chat Fuel Center: icon logo TTD + badge,
+  panel dikecilin/ditutup; teman pilih admin, bongkaran admin/GL, admin/GL semua).
   (9.9 parity with the APK: Kn="9.9", FM Akhir button BUAT FORM + sounding closing + operator/fuelman
   pendamping on the fm record, Transfer FM awal editable, Spreadsheet box hidden in Data).
   Deploy with tools/deploy_fuelweb.sh; phones reload to the new build (update check + SW above).
@@ -63,7 +65,7 @@ Fase 4 (history + pemulihan) notes:
   GAGAL / MENUNGGU PERBAIKAN rows (l.recvStatus + l.lastError) + PERBAIKI/HAPUS.
   The rest of ANTREAN is untouched.
 """
-import hashlib, shutil, sys, os
+import hashlib, re, shutil, sys, os
 
 def _env(k):
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env")):
@@ -79,8 +81,10 @@ VDC83 = 'Kn="9.6"' in s and 'fc-build" content="dc837cc94c66"' in idx
 V92B2 = 'Kn="9.6"' in s and 'fc-build" content="92b2a0d97a52"' in idx
 V9EA14 = 'Kn="9.6"' in s and 'fc-build" content="9ea14c9ef877"' in idx
 V20261224 = 'Kn="9.6"' in s and 'fc-build" content="202612241040"' in idx
-V6EAD = 'Kn="9.6"' in s and 'fc-build" content="6eadfcc997d4"' in idx
-assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224 or V6EAD, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 9ea14c9ef877 / 202612241040 / 6eadfcc997d4"
+_m = re.search(r'fc-build" content="([0-9a-z]+)"', idx)
+SRC_BUILD = _m.group(1) if _m else ""
+V6EAD = 'Kn="9.6"' in s and 'function fcTerima(' in s and 'function fcHold(' in s and 'function fcChat(' not in s
+assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224 or V6EAD, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor a live Kn=9.6 build with fcTerima+fcFieldLogin (patch #27+#28 source)"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -89,6 +93,11 @@ def irep(old, new):
     global idx
     assert idx.count(old) == 1, f"index.html patch does not match exactly once ({idx.count(old)}): {old[:80]}"
     idx = idx.replace(old, new, 1)
+def logo_uri():
+    svg = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api", "public", "img", "qr-logo.svg"), encoding="utf8").read()
+    m = re.search(r'href="data:image/png;base64,([A-Za-z0-9+/=]+)"', svg)
+    assert m, "qr-logo.svg: PNG logo TTD tidak ditemukan"
+    return "data:image/png;base64," + m.group(1)
 
 if VENDOR:
     SYNC_URL, APP_KEY = "https://fuel.nastrology.my.id/sync", _env("SYNC_APP_KEY")
@@ -187,7 +196,7 @@ html{-webkit-tap-highlight-color:transparent}
     irep("</body>", UPD + "\n</body>")
 elif V96:
     # ---- V96: terima patches #12-#17 (PLAN.md fase 3) ----
-    TERIMA_JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
+    TERIMA_JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read().replace("__FC_LOGO_URI__", logo_uri())
     assert "function fcTerima(" in TERIMA_JS and "function fcSendRecv(" in TERIMA_JS and "function fcRecvHist(" in TERIMA_JS and "function fcRecvQueue(" in TERIMA_JS, "fuelweb_terima.js is incomplete"
     # 12. Ic(): receiving events carry photos:[id1,id2] and NO record.id; other types unchanged.
     IC_OLD = 'function Ic(e,t,r){let n=Uo(),o={eid:e[0]+":"+n,type:e,record:{...t,id:n,device:O.meta.deviceId,appVersion:Kn},photo:r||null,createdAt:new Date().toISOString()};return O.sheetbox.push(o),await it(),Ut(),n}'
@@ -356,6 +365,36 @@ elif V6EAD:
     # (still runs behind, download from FuelCenter web), Transfer FM awal locked-but-editable,
     # FM Akhir = BUAT FORM with sounding closing (liter otomatis) + operator/pendamping opsional
     # carried on the fm record (buatForm/soundingClosing/operator/fuelmanPendamping).
+    # Live bisa tertinggal di #24 (4b7465e6f858: belum foto transfer #25 + field-login #26):
+    # terapkan yang belum ada dulu, baru #27+#28, supaya satu deploy langsung terbaru.
+    if 'fcTP' not in s:
+        rep('[oe,Z]=(0,z.useState)("tandon"),de=async()=>{g(!0);try{await fr(!0)}',
+            '[oe,Z]=(0,z.useState)("tandon"),[fcTP,fcTPset]=(0,z.useState)(null),[fcTS,fcTSset]=(0,z.useState)(!1),fcTo=ve(tC),'
+            'fcTM=async()=>{ir.dismiss(),await eC()?fcTSset(!0):k({kind:"bad",text:"Izin kamera ditolak. Izinkan kamera di pengaturan HP."})},'
+            'de=async()=>{g(!0);try{await fr(!0)}')
+        rep(':ce<=J?"Harus lebih besar dari FM awal ("+ee(J)+")":"",teraAwal:',
+            ':ce<=J?"Harus lebih besar dari FM awal ("+ee(J)+")":"",foto:fcTP?"":"Ambil foto flowmeter akhir",teraAwal:')
+        rep('akurasi:te?te.acc:""}),D(!1),_(!1),k({kind:"ok",title:"Transfer tersimpan"',
+            'akurasi:te?te.acc:""},fcTP.path),D(!1),_(!1),fcTPset(null),k({kind:"ok",title:"Transfer tersimpan"')
+        rep(r'z.default.createElement(cn,{label:"2 \xB7 Flowmeter akhir",unit:"L",icon:"counter",value:f,onChange:b,error:v?Ae.fmAkhir:"",onFocus:()=>A.scrollTo("fm",120)}),',
+            r'z.default.createElement(cn,{label:"2 \xB7 Flowmeter akhir",unit:"L",icon:"counter",value:f,onChange:b,error:v?Ae.fmAkhir:"",onFocus:()=>A.scrollTo("fm",120)}),'
+            r'fcTP?z.default.createElement(W4,{path:fcTP.path,onRetake:fcTM}):z.default.createElement(Ne,{onPress:fcTM,style:[fcTo.photoBtn,v&&!fcTP&&{borderColor:r.bad}]},'
+            r'z.default.createElement(ye,{name:"camera-plus-outline",size:42,color:r.primary}),z.default.createElement(P,{style:fcTo.photoText},"Ambil foto flowmeter akhir"),'
+            r'z.default.createElement(P,{style:n.small},"Wajib \xB7 foto dikecilkan otomatis agar hemat kuota")),')
+        rep('style:{flex:1.6}}))))))}function L3(',
+            'style:{flex:1.6}}))))),z.default.createElement(U4,{visible:fcTS,title:"Foto flowmeter akhir "+e.profile.ft,onClose:()=>fcTSset(!1),onDone:te=>{fcTSset(!1),fcTPset(te)}}))}function L3(')
+    if 'fcFieldLogin' not in s:
+        _t26 = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
+        _a = _t26.index("/* Login aplikasi lapangan dengan password FuelCenter")
+        _b = _t26.index("/* JWT yang masih berlaku")
+        rep("/* JWT yang masih berlaku", _t26[_a:_b] + "/* JWT yang masih berlaku")
+        rep('catch(j){if(j.kind==="rejected")g({kind:"bad",title:"Login ditolak",text:j.status===400?"NRP dan password tidak cocok.":j.message});else{await Le();return}}',
+            'catch(j){if(j.kind==="rejected"){let fcj=await fcFieldLogin(s.trim(),c,f);'
+            'if(fcj){let J=Pr()==="public";await Ht.multiSet([[be.siteId,String(o)],[be.isPublic,String(J)]]),'
+            'await Ze(be.lastLogin,{siteId:o,isPublic:J,nrp:s.trim(),ft:f}),d(""),g(null),'
+            'e({token:"",siteId:o,isPublic:J,profile:{nrp:fcj.profile.nrp,nama:fcj.profile.nama,ft:f}})}'
+            'else g({kind:"bad",title:"Login ditolak",text:j.status===400?"NRP dan password tidak cocok.":j.message})}'
+            'else{await Le();return}}')
     rep('Kn="9.6"', 'Kn="9.9"')
     rep('N.default.createElement(E,{style:r.sheetBox},N.default.createElement(ye,{name:"google-spreadsheet"',
         'N.default.createElement(E,{style:[r.sheetBox,{display:"none"}]},N.default.createElement(ye,{name:"google-spreadsheet"')
@@ -383,15 +422,21 @@ elif V6EAD:
         'operator:OP.trim(),fuelmanPendamping:PD.trim(),keterangan:d.trim(),')
     rep('title:"SIMPAN FM AKHIR"', 'title:"BUAT FORM"')
     rep('title:"FM awal & akhir tersimpan"', 'title:"Form dibuat"')
+    # ---- patch #28: Chat Fuel Center (icon logo TTD + badge, panel dikecilin/ditutup) ----
+    _terima = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
+    _chat = _terima[_terima.index("/* ---------- Chat Fuel Center"):].replace("__FC_LOGO_URI__", logo_uri())
+    rep('async function eC(){try{return await lr.check(lr.PERMISSIONS.CAMERA)?!0:await F4()}catch{return!1}}',
+        _chat.rstrip("\n") + "\n" + 'async function eC(){try{return await lr.check(lr.PERMISSIONS.CAMERA)?!0:await F4()}catch{return!1}}')
+    rep('m))})))}var fC', 'm))})),U.default.createElement(fcChat,{session:e}))}var fC')
     rep(r'". Kedua foto & data dikirim ke spreadsheet saat ada internet."',
         r'". Form masuk FuelCenter: admin cek + pilih GL, lalu GL approve. Form yang sudah approve bisa di-download."')
     rep('c(""),f(""),y(null),setFA(""),setPA(null),v(!1)};',
         'c(""),f(""),y(null),setFA(""),setPA(null),setSC(""),setOP(""),setPD(""),v(!1)};')
     BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
-    irep('app.js?v=6eadfcc997d4', f'app.js?v={BUILD}')
-    irep('sw.js?v=6eadfcc997d4', f'sw.js?v={BUILD}')
-    irep('fc-build" content="6eadfcc997d4"', f'fc-build" content="{BUILD}"')
-    irep("var B='6eadfcc997d4'", f"var B='{BUILD}'")
+    irep(f'app.js?v={SRC_BUILD}', f'app.js?v={BUILD}')
+    irep(f'sw.js?v={SRC_BUILD}', f'sw.js?v={BUILD}')
+    irep(f'fc-build" content="{SRC_BUILD}"', f'fc-build" content="{BUILD}"')
+    irep(f"var B='{SRC_BUILD}'", f"var B='{BUILD}'")
 else:
     # ---- V92B2: stop the direct SS6 refuel submit while BBM is held (patch #23) ----
     # Source is the live 92b2a0d97a52 build (already contains #0-#22). Only the refuel submit is gated:

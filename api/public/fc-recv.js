@@ -124,7 +124,7 @@ function FCtandonAktifBind() {
   });
 }
 
-/* ---------- the receiving page of a field receiver: new form + own recent receivings (no table, no edit/delete) ---------- */
+/* ---------- the receiving page of a field receiver: new form + own recent receivings with a clear Edit button ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
   $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCtandonAktifHtml() + FCdraftCard() +
@@ -141,14 +141,15 @@ function FCpgRecvField() {
     F.recvRows = rows;     // transportir suggestions of the form
     var mine = rows.filter(function (r) { return String(r.CREATED_BY) === me && String(r.CREATED_AT || '').slice(0, 10) >= y; })
       .sort(function (a, b) { return String(b.CREATED_AT).localeCompare(String(a.CREATED_AT)); });
-    $('#rvMine').innerHTML = mine.length ? mine.map(function (r) {
+    $('#rvMine').innerHTML = mine.length ? mine.map(function (r, i) {
       var red = r.ANALISA && r.ANALISA.merah;
       return '<div class="mt-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="overflow-wrap:anywhere">' + esc(r.NO_DOKUMEN || '-') + ' · ' + esc(r.NOPOL || '') + '</b>' +
         '<span class="bq ' + (red ? 'bad' : 'ok') + '">' + (red ? 'MERAH' : 'OK') + '</span></div>' +
         (r.APPROVAL_GL ? '<div class="mu">Approval GL ' + esc(r.APPROVAL_GL) + ' · ' + esc(r.APPROVAL_STATUS || 'MENUNGGU') + '</div>' : '') +
         '<div class="mu">' + esc(r.TANGGAL) + ' · Shift ' + esc(r.SHIFT) + ' · ' + esc(r.JALUR || '-') + ' → ' + esc(r.STORAGE || '') + '</div>' +
-        '<div class="mu">Qty flow ' + v(r.QTY_FLOW) + ' L · vol tera ' + v(r.VOL_TERA) + ' L · deviasi ' + (r.DEV_ACT === '' || r.DEV_ACT == null ? '-' : n0(r.DEV_ACT) + ' L (' + fpct(r.LOST_PCT) + ')') + '</div></div>';
+        '<div class="mu">Qty flow ' + v(r.QTY_FLOW) + ' L · vol tera ' + v(r.VOL_TERA) + ' L · deviasi ' + (r.DEV_ACT === '' || r.DEV_ACT == null ? '-' : n0(r.DEV_ACT) + ' L (' + fpct(r.LOST_PCT) + ')') + '</div>' + '<div style="margin-top:8px"><button type="button" class="btn ghost sm" data-rv-mine-edit="' + i + '">Edit</button></div></div>';
     }).join('') : '<div class="empty">Belum ada penerimaan yang Anda input hari ini atau kemarin.</div>';
+    document.querySelectorAll('[data-rv-mine-edit]').forEach(function (b) { b.onclick = function () { recvForm(mine[+b.dataset.rvMineEdit]); }; });
   }).catch(function (e) { var b = $('#rvMine'); if (b) b.innerHTML = '<div class="empty">Daftar tidak bisa dimuat: ' + esc(e.message) + '</div>'; });
 }
 

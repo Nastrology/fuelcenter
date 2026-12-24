@@ -44,3 +44,12 @@ test("draft: foto diupload ke draft, dipertahankan saat update, muncul lagi, pin
   assert.deepEqual(cleanDraft({ TANGGAL: "2026-12-24", SHIFT: 1 }, { allowEmpty: true }),
     { TANGGAL: "2026-12-24", SHIFT: "1" });
 });
+
+test("edit penerimaan terlihat: tombol Edit di daftar, detail, dan kartu penerima", () => {
+  assert.match(main, /data-rv-edit/);
+  assert.match(main, /<th>Aksi<\/th><th>Tanggal<\/th>/);
+  assert.match(main, /id="rvdE">Edit/);
+  assert.match(main, /S\.mode!=='TRANSFER'.*ADMIN.*SCM.*GL.*tgFieldReceiver/);
+  assert.match(recv, /data-rv-mine-edit/);
+  assert.match(recv, /recvForm\(mine\[\+b\.dataset\.rvMineEdit\]\)/);
+});

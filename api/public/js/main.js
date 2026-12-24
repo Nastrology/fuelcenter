@@ -2147,7 +2147,7 @@ function pgRecv(){
       var qn=Number(qf)||0;   // same rule as Dashboard Penerimaan "Ritase > 0,30%" (merahActual): |dev. actual / qty flow| over 0,30%
       if(qn&&da!==''&&da!=null&&Math.abs(da/qn)>DEV_LIM) T.red++;
       var pc=function(x){ return x===''||x==null?'-':'<span class="'+(Math.abs(x)>FAME.dev?'neg':'')+'">'+fpct(x)+'</span>'; };
-      return '<tr class="rv-row" data-rv="'+i+'" title="Klik untuk detail"><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+r.SHIFT+'</td><td>'+esc(r.TRANSPORTIR)+'</td><td>'+esc(r.DRIVER)+'</td><td class="mono">'+esc(r.NO_LAMBUNG)+'</td><td class="mono">'+esc(r.NOPOL)+'</td><td class="mono">'+esc(r.NO_DOKUMEN)+'</td><td class="mono">'+esc(r.NO_PO)+'</td>'+
+      return '<tr class="rv-row" data-rv="'+i+'" title="Klik untuk detail"><td class="c">'+(recvStaff()?'<button type="button" class="btn ghost sm" data-rv-edit="'+i+'">Edit</button>':'<span class="mu">-</span>')+'</td><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+r.SHIFT+'</td><td>'+esc(r.TRANSPORTIR)+'</td><td>'+esc(r.DRIVER)+'</td><td class="mono">'+esc(r.NO_LAMBUNG)+'</td><td class="mono">'+esc(r.NOPOL)+'</td><td class="mono">'+esc(r.NO_DOKUMEN)+'</td><td class="mono">'+esc(r.NO_PO)+'</td>'+
         '<td class="r num">'+fn0(r.KAPASITAS)+'</td><td class="r num">'+v(r.T2_DEPAN,1)+' / '+v(r.T2_BELAKANG,1)+'</td><td class="r num">'+v(r.TERA_DEPAN,1)+' / '+v(r.TERA_BELAKANG,1)+'</td><td class="r num">'+v(r.SELISIH!==''?r.SELISIH:c.sel,1)+'</td>'+
         '<td class="c">'+esc(r.VISUAL||'-')+'</td><td class="r num">'+v(r.DENSITY,4)+'</td><td class="r num">'+v(r.TEMP,1)+'</td><td class="c"><span class="chip '+(B.c||'mute')+'" title="'+esc(B.s)+(c.d15?' · D15 '+c.d15.toFixed(1):'')+'">'+B.t+'</span></td>'+
         '<td class="c">'+esc(r.JALUR||'-')+'</td><td class="c"><b>'+esc(r.STORAGE)+'</b></td><td class="c mono">'+esc(r.JAM_START||'-')+'–'+esc(r.JAM_STOP||'-')+'</td>'+
@@ -2155,9 +2155,9 @@ function pgRecv(){
         '<td class="r">'+fdev(da==null?'':Math.round(da))+'</td><td class="c">'+pc(lp)+'</td><td class="r">'+fdev(dd==null?'':dd)+'</td><td class="c">'+pc(dp)+'</td>'+
         '<td>'+aprChip(r)+'</td><td>'+esc(r.KETERANGAN)+'</td><td>'+esc(r.UPDATED_BY||r.CREATED_BY||'')+'</td>'+
         '<td class="c" data-gr="'+i+'" title="Validasi GR SAP" style="cursor:pointer;font-weight:700;color:'+(F.grErr?'#b45309':r._gr&&r._gr.aktif.length?'#15803d':'#b91c1c')+'">'+(F.grErr?'?':r._gr&&r._gr.aktif.length?'✓':'✕')+'</td></tr>';}).join('');
-    $('#rvTbl').innerHTML=sapErrHtml('Validasi GR SAP gagal dimuat',F.grErr)+'<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>Driver</th><th>No lambung</th><th>No polisi</th><th>No dokumen</th><th>No PO</th><th>Kapasitas</th><th>T2 D / B</th><th>Tera site D / B</th><th>Selisih (cm)</th><th>Visual</th><th>Density</th><th>Temp</th><th>Blend</th><th>Jalur</th><th>Tandon</th><th>Jam</th><th>Flow awal</th><th>Flow akhir</th><th>Qty flow</th><th>Vol. tera</th><th>Dev. actual</th><th>Lost %</th><th>Dev. DO</th><th>Dev. DO %</th><th>Approval GL</th><th>Keterangan</th><th>Input oleh</th><th>Validasi</th></tr></thead><tbody>'+
-      (h||'<tr><td colspan="31" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="8">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
-    tcOpt($('#rvTbl table'),[3,4,5,7,8,9,10,11,12,13,14,18,19,20,25,26,28,29]);
+    $('#rvTbl').innerHTML=sapErrHtml('Validasi GR SAP gagal dimuat',F.grErr)+'<table class="dense"><thead><tr><th>Aksi</th><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>Driver</th><th>No lambung</th><th>No polisi</th><th>No dokumen</th><th>No PO</th><th>Kapasitas</th><th>T2 D / B</th><th>Tera site D / B</th><th>Selisih (cm)</th><th>Visual</th><th>Density</th><th>Temp</th><th>Blend</th><th>Jalur</th><th>Tandon</th><th>Jam</th><th>Flow awal</th><th>Flow akhir</th><th>Qty flow</th><th>Vol. tera</th><th>Dev. actual</th><th>Lost %</th><th>Dev. DO</th><th>Dev. DO %</th><th>Approval GL</th><th>Keterangan</th><th>Input oleh</th><th>Validasi</th></tr></thead><tbody>'+
+      (h||'<tr><td colspan="32" class="empty">Belum ada penerimaan</td></tr>')+'</tbody><tfoot><tr><td colspan="9">TOTAL ('+rows.length+' penerimaan)</td><td class="r num">'+n0(T.k)+'</td><td colspan="12"></td><td class="r num">'+n0(T.f)+'</td><td></td><td class="r">'+dev(Math.round(T.a))+'</td><td class="c">'+(T.f?fpct(T.a/T.f):'-')+'</td><td class="r">'+dev(T.d)+'</td><td class="c">'+(T.f?fpct(T.d/T.f):'-')+'</td><td colspan="4"></td></tr></tfoot></table>';
+    tcOpt($('#rvTbl table'),[4,5,6,8,9,10,11,12,13,14,15,19,20,21,26,27,29,30]);
     var avg=T.f?T.a/T.f:null;   // the table's total Lost %
     var vnd=['PPN','SADP','PPI']; Object.keys(V).forEach(function(k){ if(vnd.indexOf(k)<0)vnd.push(k); });
     $('#rvKpi').innerHTML=kpiU('Total diterima',n0(T.f)+' <small class="u">L</small> <small style="font-size:15px;color:'+(avg!=null&&Math.abs(avg)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(avg==null?'-':fpct(avg))+'</small>','',dev(Math.round(T.a))+' L<br>'+vnd.map(function(k){return k+' '+((V[k]||{}).n||0);}).join(' · '))+
@@ -2165,6 +2165,7 @@ function pgRecv(){
         return kpiU(k,n0(x.q)+' <small class="u">L</small> <small style="font-size:15px;color:'+(pc!=null&&Math.abs(pc)>DEV_LIM?'#b91c1c':'#15803d')+'">'+(pc==null?'-':fpct(pc))+'</small>','',dev(Math.round(x.d))+' L · '+x.n+' penerimaan'); }).join('');
     $('#rvN').textContent=rows.length+' baris'+(q?' · hasil cari':'')+(recvFOn()?' · difilter':'');
     $('#rvTbl').querySelectorAll('tr[data-rv]').forEach(function(tr){tr.onclick=function(){recvDetail(F.recvView[+tr.dataset.rv]);};});
+    $('#rvTbl').querySelectorAll('[data-rv-edit]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation(); recvForm(F.recvView[+b.dataset.rvEdit]);};});
     $('#rvTbl').querySelectorAll('td[data-gr]').forEach(function(td){td.onclick=function(ev){ev.stopPropagation(); var r=F.recvView[+td.dataset.gr]; grModal(r,r&&r._gr);};});
   };
   F.recvDraw=draw;
@@ -2209,7 +2210,7 @@ function recvDetail(r){
 function aprStatus(r){ return r.APPROVAL_GL?(r.APPROVAL_STATUS||'MENUNGGU'):''; }
 function aprChip(r){ var st=aprStatus(r); if(!st) return '<span class="mu">-</span>';
   return '<span class="chip '+(st==='APPROVED'?'ok':st==='DITOLAK'?'bad':'warn')+'" title="'+esc(r.CATATAN_APPROVAL||'')+'">'+esc(r.APPROVAL_GL)+' · '+esc(st)+'</span>'; }
-function recvStaff(){ return S.user&&((S.mode==='GENERAL'&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0)||(S.mode==='RECEIVING'&&S.user.role==='FUELMAN')); }
+function recvStaff(){ return !!S.user&&S.mode!=='TRANSFER'&&(['ADMIN','SCM','GL'].indexOf(S.user.role)>=0||tgFieldReceiver()); }
 function recvSapXls(){
   var rg=F.recvRng||[fuMonth()+'-01',fuToday()], view=F.recvView||[], keep={}, q=(F.recvQ||'').trim()||(recvFOn()?'filter':'');
   view.forEach(function(r){ keep[r.ID]=1; });

@@ -190,6 +190,36 @@ export async function ensureFtStorage(client, raw) {
   return { kode: ins.kode, note: `FT ${ins.kode} didaftarkan otomatis di master storage` };
 }
 
+/**
+ * Sounding transfer dari aplikasi. APK mengirim tangkiTera = FT login dengan awalan
+ * (FT2545 / FT52528AMM), master memakai kode tanpa awalan (2545 / 52528AMM):
+ * bandingkan ternormalisasi, kalau tidak sounding FT tujuan terbuang ke keterangan
+ * dan kolom Sounding awal/akhir Daftar transfer kosong. Sounding tangki lain
+ * (mis. tandon FS13 pilihan lama) tetap hanya dicatat, tidak masuk kolom FT.
+ */
+export function transferSounding(rec, ke) {
+  const tera = str(rec.tangkiTera).toUpperCase();
+  const sa = numOrNull(rec.teraAwal, "Sounding awal", R.SND), sb = numOrNull(rec.teraAkhir, "Sounding akhir", R.SND);
+  if (sa === null && sb === null) return { a: null, qa: null, b: null, qb: null, note: null };
+  if (tera && bareFt(tera) !== bareFt(ke))
+    return { a: null, qa: null, b: null, qb: null, note: `sounding tangki ${tera}: ${sa ?? "-"} -> ${sb ?? "-"} cm` };
+  return { a: sa, qa: numOrNull(rec.teraAwalL, "Liter awal", R.LITER), b: sb, qb: numOrNull(rec.teraAkhirL, "Liter akhir", R.LITER), note: null };
+}
+/** Liter sounding dari tabel tera server bila APK tidak mengirimnya (tabel FT berawalan FT tidak ketemu di config HP). */
+async function fillSoundingLiters(client, ke, snd) {
+  if (snd.a !== null && snd.qa === null) snd.qa = await teraQty(client, ke, snd.a, null).catch(() => null);
+  if (snd.b !== null && snd.qb === null) snd.qb = await teraQty(client, ke, snd.b, null).catch(() => null);
+  return snd;
+}
+/** Lengkapi sounding baris yang sudah ada (kirim ulang / duplikat manual) tanpa menimpa yang sudah terisi. */
+async function completeSounding(client, rowId, snd) {
+  if (snd.a === null && snd.b === null) return;
+  await client.query(
+    `UPDATE transfers SET snd_awal=COALESCE(snd_awal,$2), qty_awal=COALESCE(qty_awal,$3),
+       snd_akhir=COALESCE(snd_akhir,$4), qty_akhir=COALESCE(qty_akhir,$5), updated_at=now() WHERE id=$1`,
+    [rowId, snd.a, snd.qa, snd.b, snd.qb]);
+}
+
 /* ---------- event handlers (each runs inside the event's own transaction, after SAVEPOINT ev) ---------- */
 async function applyTransfer(client, rec, ctx) {
   const id = str(rec.id); if (!id) throw new Bad("Transfer tanpa id");
@@ -197,6 +227,8 @@ async function applyTransfer(client, rec, ctx) {
   await client.query("SELECT pg_advisory_xact_lock(hashtext('transfers'))");
   const existingTrf = (await client.query("SELECT * FROM transfers WHERE client_id=$1 AND deleted_at IS NULL", [id])).rows[0];
   if (existingTrf) {
+    const sndE = await fillSoundingLiters(client, existingTrf.ke, transferSounding(rec, existingTrf.ke));
+    await completeSounding(client, existingTrf.id, sndE);   // baris lama yang sounding-nya terbuang ikut dilengkapi
     const faE = numOrNull(rec.fmAwal, "FM awal", R.FLOW), fkE = numOrNull(rec.fmAkhir, "FM akhir", R.FLOW);
     if (faE === null || fkE === null || fkE < faE) return `record ${id} sudah tersimpan sebelumnya (dikirim ulang), tidak diubah`;
     if (Number(existingTrf.flow_awal) === faE && Number(existingTrf.flow_akhir) === fkE)
@@ -232,11 +264,9 @@ async function applyTransfer(client, rec, ctx) {
   const n = (await client.query("SELECT count(*)::int c FROM transfers WHERE ke=$1 AND tanggal=$2 AND shift=$3 AND deleted_at IS NULL", [ke, when.tanggal, when.shift])).rows[0].c;
   const pengisian = Math.min(2, n + 1);
   if (n + 1 > 2) notes.push(`pengisian ke-${n + 1} dalam shift (dicatat sebagai 2, periksa)`);
-  // sounding: only meaningful for the web's deviation logic when it was taken in the destination FT
-  let snd = { a: null, qa: null, b: null, qb: null };
-  const tera = str(rec.tangkiTera).toUpperCase(), sa = numOrNull(rec.teraAwal, "Sounding awal", R.SND), sb = numOrNull(rec.teraAkhir, "Sounding akhir", R.SND);
-  if ((sa !== null || sb !== null) && tera === ke) snd = { a: sa, qa: numOrNull(rec.teraAwalL, "Liter awal", R.LITER), b: sb, qb: numOrNull(rec.teraAkhirL, "Liter akhir", R.LITER) };
-  else if (sa !== null || sb !== null) notes.push(`sounding tandon ${tera || dari}: ${sa ?? "-"} -> ${sb ?? "-"} cm`);
+  // sounding FT tujuan (tangkiTera berawalan FT dari APK dinormalisasi di transferSounding)
+  const snd = await fillSoundingLiters(client, ke, transferSounding(rec, ke));
+  if (snd.note) notes.push(snd.note);
   const [lat, lon, akurasi] = gps(rec);
   const photo = checkPhoto(ctx.photoB64);                 // foto flowmeter akhir (aplikasi baru); rusak = Bad sebelum apa pun ditulis
   const ket = ["[APK" + (rec.appVersion ? " v" + str(rec.appVersion) : "") + "]"].concat(notes.length ? [notes.join("; ")] : []).join(" ");
@@ -247,6 +277,7 @@ async function applyTransfer(client, rec, ctx) {
        AND upper(regexp_replace(ke,'\\s+','','g')) IN ($5,$6) AND deleted_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 1`,
     [when.tanggal, dari, Math.round(fa * 100) / 100, Math.round(fk * 100) / 100, ke, "FT" + ke])).rows[0];
   if (manual) {
+    await completeSounding(client, manual.id, snd);
     const photo2 = checkPhoto(ctx.photoB64);
     if (photo2 && !manual.foto_akhir) {
       const foto = await writePhotoOnce(path.join("transfer", photoDir(when.tanggal)), safeId(id), ctx.eid, photo2);
@@ -259,6 +290,7 @@ async function applyTransfer(client, rec, ctx) {
     // Sudah diinput manual/upload dengan FT + flow akhir yang sama = transfer yang sama, datanya sudah masuk:
     // jangan ditolak sebagai gagal, lengkapi fotonya bila baris yang ada belum punya.
     if (sameTransferReading(dup, ke, fk)) {
+      await completeSounding(client, dup.id, snd);
       const photo2 = checkPhoto(ctx.photoB64);
       if (photo2 && !dup.foto_akhir) {
         const foto = await writePhotoOnce(path.join("transfer", photoDir(when.tanggal)), safeId(id), ctx.eid, photo2);
@@ -621,6 +653,8 @@ export async function buildConfig(pool, ft) {
     const v = []; for (const p of pts) v[Math.round(p.d * 10)] = Math.round(p.l);
     for (let i = 0; i < v.length; i++) if (v[i] === undefined) v[i] = null;
     teraWide[kode.toUpperCase()] = { s: -(koef ? koef.k : 0), d: 0.1, v };       // liters at cm = s + i*d  (our table adds the coefficient to the sounding)
+    // APK mencari tabel dengan kode FT login berawalan FT (FT2545), master tanpa awalan (2545): beri aliasnya
+    if (!/^FS\d/i.test(kode) && !/^FT(?=\d)/i.test(kode)) teraWide["FT" + kode.toUpperCase()] = teraWide[kode.toUpperCase()];
   }
   return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, tahanBBM: !!cfg.tahanBBM, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
 }

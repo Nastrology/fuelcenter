@@ -291,3 +291,17 @@ test("transfer FT baru masuk; yang sudah diinput manual tidak dobel saat proses 
   const o2 = await processEvent(b.pool, { eid: "t:11b", type: "transfer", record: rec }, cfgCtx());
   assert.equal(o2.error, undefined); assert.equal(b.seen.transfers.length, 0);
 });
+test("sounding transfer APK: tangkiTera berawalan FT cocok dengan kode master tanpa awalan", async () => {
+  const { transferSounding } = await import("../src/sync.js");
+  // APK: tangkiTera = FT login (FT2545), master/Daftar transfer: 2545 — dulu beda, sounding terbuang
+  assert.deepEqual(
+    transferSounding({ tangkiTera: "FT2545", teraAwal: 90, teraAkhir: 120, teraAwalL: "", teraAkhirL: "" }, "2545"),
+    { a: 90, qa: null, b: 120, qb: null, note: null });
+  assert.equal(transferSounding({ tangkiTera: "FT52528AMM", teraAwal: 10, teraAkhir: 20 }, "52528AMM").a, 10);
+  assert.equal(transferSounding({ tangkiTera: "2545", teraAwal: 10, teraAkhir: 20, teraAwalL: "100", teraAkhirL: "200" }, "2545").qb, 200);
+  // sounding tangki lain (tandon) tidak masuk kolom FT, hanya catatan
+  const lain = transferSounding({ tangkiTera: "FS13", teraAwal: 100.5, teraAkhir: 98 }, "2545");
+  assert.equal(lain.a, null); assert.match(lain.note, /FS13/);
+  assert.deepEqual(transferSounding({ tangkiTera: "FT2545", teraAwal: null, teraAkhir: "" }, "2545"),
+    { a: null, qa: null, b: null, qb: null, note: null });
+});

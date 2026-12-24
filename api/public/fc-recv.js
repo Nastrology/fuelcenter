@@ -666,7 +666,7 @@ function FCrecvFotoUpload(rec, saved) {
         var rd = new FileReader();
         rd.onload = function () {
           fetch('/api/fuel/PENERIMAAN/' + encodeURIComponent(id) + '/foto/' + x[0], { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: rd.result }) })
-            .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal diunggah'); res(); }).catch(rej);
+            .then(function (rr) { if (!rr.ok) throw new Error('Foto gagal diunggah'); return rr.json().catch(function(){return {};}); }).then(function(j){ if (j && j.drive === false) toast('Foto tersimpan di server, Google Drive gagal: ' + (j.driveError || '')); res(); }).catch(rej);
         };
         rd.onerror = rej; rd.readAsDataURL(x[1]);
       });

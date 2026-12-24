@@ -6,6 +6,7 @@ import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { appCfg } from "./appcfg.js";
 import { dropDraftAfterSave } from "./recv_draft.js";
 import { photoStore } from "./filestore.js";
+import { mirrorFotoDrive } from "./drivefoto.js";
 const fotoStore = photoStore();
 
 export const STAFF = ["ADMIN", "SCM", "GL"];   // accounts that may write receivings / DATA UNIT (VIEWER incl. APK-SYNC: read-only)
@@ -360,7 +361,7 @@ export function receivingRouter({ pool, auth, wrap }) {
     if (!uuidRe.test(req.params.id) || !slot) return res.status(404).json({ error: "Data tidak ditemukan" });
     const img = String((req.body || {}).image || "").replace(/^data:image\/\w+;base64,/, "");
     if (!img || img.length > 9000000) return res.status(400).json({ error: "Foto tidak valid / terlalu besar" });
-    const hit = (await pool.query("SELECT id FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+    const hit = (await pool.query("SELECT id, tanggal, no_dokumen, storage FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
     if (!hit) return res.status(404).json({ error: "Data tidak ditemukan" });
     // File baru memakai path unik: foto lama tidak ditimpa sebelum baris DB berhasil menunjuk file baru.
     const rel = `recv/${req.params.id}-${slot}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
@@ -368,7 +369,10 @@ export function receivingRouter({ pool, auth, wrap }) {
     try {
       await pool.query("INSERT INTO receiving_photos (receiving_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (receiving_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path", [req.params.id, slot, rel]);
     } catch (e) { if (e.code === "23514" || e.code === "42P01") return fotoMig(res); throw e; }
-    res.json({ ok: true, slot });
+    const namaSlot = { 1: "FotoFlow", 2: "FotoSample", 3: "FotoActualBA" }[slot];
+    const tgl = hit.tanggal ? new Date(hit.tanggal).toISOString().slice(0, 10) : "";
+    const drive = await mirrorFotoDrive(pool, { nama: `${tgl}_${hit.storage || ""}_${String(hit.no_dokumen || "").replace(/[^\w-]+/g, "-")}_${namaSlot}.jpg`, image: img });
+    res.json({ ok: true, slot, ...drive });
   }));
   r.get("/PENERIMAAN/:id/foto/:slot", auth(), wrap(async (req, res, next) => {
     if (!canSave(req.user)) return res.status(403).json({ error: refuse(req.user) });

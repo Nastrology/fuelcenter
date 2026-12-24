@@ -143,6 +143,12 @@ export function settingRouter({ pool, auth, wrap }) {
       res.json({ ok: !o.error, error: o.error || null });
     } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }
   }));
+  r.post("/foto-drive", ...admin, wrap(async (req, res) => {
+    const url = String((req.body || {}).url || "").trim();
+    if (url && !/^https:\/\/script\.google\.com\//.test(url)) return bad(res, "URL harus Apps Script script.google.com.");
+    await putSetting(pool, "FOTO_DRIVE_URL", { url });
+    res.json({ ok: true, url });
+  }));
   r.post("/app", ...admin, wrap(async (req, res) => {
     const b = req.body || {}, cur = await appCfg(pool);
     try {

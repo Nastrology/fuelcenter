@@ -18,6 +18,10 @@ THREE sources are supported, detected from app.js / index.html:
 - V20261224: the live build 202612241040. Applies ONLY patch #26 (login fallback: when SS6 refuses the
   NRP + password, try the FuelCenter password an admin set in PENGGUNA via /fc-api/auth/field-login;
   the session then has no SS6 token, transfer/FM/penerimaan run on the FuelCenter JWT).
+- V6EAD: the live build 6eadfcc997d4 (the V20261224 output, still Kn="9.6"). Applies ONLY patch #27
+  (9.9 parity with the APK: Kn="9.9", FM Akhir button BUAT FORM + sounding closing + operator/fuelman
+  pendamping on the fm record, Transfer FM awal editable, Spreadsheet box hidden in Data).
+  Deploy with tools/deploy_fuelweb.sh; phones reload to the new build (update check + SW above).
 Every replacement must match exactly once, else nothing is written. The input dir is never modified.
 
 Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
@@ -75,7 +79,8 @@ VDC83 = 'Kn="9.6"' in s and 'fc-build" content="dc837cc94c66"' in idx
 V92B2 = 'Kn="9.6"' in s and 'fc-build" content="92b2a0d97a52"' in idx
 V9EA14 = 'Kn="9.6"' in s and 'fc-build" content="9ea14c9ef877"' in idx
 V20261224 = 'Kn="9.6"' in s and 'fc-build" content="202612241040"' in idx
-assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 9ea14c9ef877 / 202612241040"
+V6EAD = 'Kn="9.6"' in s and 'fc-build" content="6eadfcc997d4"' in idx
+assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224 or V6EAD, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor the live builds 3a723d1cccac / dc837cc94c66 / 92b2a0d97a52 / 9ea14c9ef877 / 202612241040 / 6eadfcc997d4"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -343,6 +348,50 @@ elif V20261224:
     irep('sw.js?v=202612241040', f'sw.js?v={BUILD}')
     irep('fc-build" content="202612241040"', f'fc-build" content="{BUILD}"')
     irep("var B='202612241040'", f"var B='{BUILD}'")
+elif V6EAD:
+    # ---- V6EAD: 9.9 parity with the APK (patch #27) ----
+    # Source is the live 6eadfcc997d4 build (patch #26 output, Kn still "9.6", SIMPAN FM AKHIR).
+    # Same changes as tools/patch_fuelapk99.py, in fuel-web names (cn=NumField, Cr=TextField,
+    # dn=toNumber, Ep=teraToLiter, ee=fmtNum): version 9.9, Spreadsheet box hidden in Data
+    # (still runs behind, download from FuelCenter web), Transfer FM awal locked-but-editable,
+    # FM Akhir = BUAT FORM with sounding closing (liter otomatis) + operator/pendamping opsional
+    # carried on the fm record (buatForm/soundingClosing/operator/fuelmanPendamping).
+    rep('Kn="9.6"', 'Kn="9.9"')
+    rep('N.default.createElement(E,{style:r.sheetBox},N.default.createElement(ye,{name:"google-spreadsheet"',
+        'N.default.createElement(E,{style:[r.sheetBox,{display:"none"}]},N.default.createElement(ye,{name:"google-spreadsheet"')
+    rep('[fcTS,fcTSset]=(0,z.useState)(!1),fcTo=ve(tC),',
+        '[fcTS,fcTSset]=(0,z.useState)(!1),[FAX,setFAX]=(0,z.useState)(""),fcTo=ve(tC),')
+    rep('J=X?Math.max(Number(X.fmAwal)||0,j):null,',
+        'J=FAX!==""&&dn(FAX)!==null?dn(FAX):X?Math.max(Number(X.fmAwal)||0,j):null,')
+    rep('"FM awal mengikuti transfer terakhir di HP ini yang belum terkirim."):null,',
+        '"FM awal mengikuti transfer terakhir di HP ini yang belum terkirim."):null,'
+        'X?z.default.createElement(cn,{label:"FM awal (terkunci, bisa diedit bila selisih)",unit:"L",icon:"counter",'
+        'value:FAX,onChange:setFAX,placeholder:String(J===null?"":J),'
+        'hint:"Kosong = flow akhir sebelumnya. Ketik ulang bila salah, langsung update."}):null,')
+    rep('[SA,setSA]=(0,Ee.useState)(!1),x=dn(u)',
+        '[SA,setSA]=(0,Ee.useState)(!1),[SC,setSC]=(0,Ee.useState)(""),[OP,setOP]=(0,Ee.useState)(""),'
+        '[PD,setPD]=(0,Ee.useState)(""),x=dn(u)')
+    rep('Ee.default.createElement(E,{onLayout:l.onLayout("note")}),Ee.default.createElement(Cr,{label:"Keterangan (opsional)"',
+        'Ee.default.createElement(cn,{label:"Sounding closing akhir (cm)",unit:"cm",icon:"ruler",value:SC,onChange:setSC,'
+        'hint:(()=>{let q=dn(SC);if(q===null)return"Liter closing otomatis dari tabel tera";'
+        'let L=Ep(e.profile.ft,q);return L===null?"Tabel tera belum ada \\u2014 liter dihitung server":"= "+ee(L)+" L"})()}),'
+        'Ee.default.createElement(Cr,{label:"Nama operator (opsional)",icon:"account-outline",value:OP,onChange:setOP,autoCapitalize:"words"}),'
+        'Ee.default.createElement(Cr,{label:"Fuelman pendamping (opsional)",icon:"account-multiple-outline",value:PD,onChange:setPD,autoCapitalize:"words"}),'
+        'Ee.default.createElement(E,{onLayout:l.onLayout("note")}),Ee.default.createElement(Cr,{label:"Keterangan (opsional)"')
+    rep('fmAkhir:x,keterangan:d.trim(),',
+        'fmAkhir:x,buatForm:!0,soundingClosing:dn(SC),soundingClosingL:(()=>{let q=dn(SC);return q===null?null:Ep(e.profile.ft,q)})(),'
+        'operator:OP.trim(),fuelmanPendamping:PD.trim(),keterangan:d.trim(),')
+    rep('title:"SIMPAN FM AKHIR"', 'title:"BUAT FORM"')
+    rep('title:"FM awal & akhir tersimpan"', 'title:"Form dibuat"')
+    rep(r'". Kedua foto & data dikirim ke spreadsheet saat ada internet."',
+        r'". Form masuk FuelCenter: admin cek + pilih GL, lalu GL approve. Form yang sudah approve bisa di-download."')
+    rep('c(""),f(""),y(null),setFA(""),setPA(null),v(!1)};',
+        'c(""),f(""),y(null),setFA(""),setPA(null),setSC(""),setOP(""),setPD(""),v(!1)};')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    irep('app.js?v=6eadfcc997d4', f'app.js?v={BUILD}')
+    irep('sw.js?v=6eadfcc997d4', f'sw.js?v={BUILD}')
+    irep('fc-build" content="6eadfcc997d4"', f'fc-build" content="{BUILD}"')
+    irep("var B='6eadfcc997d4'", f"var B='{BUILD}'")
 else:
     # ---- V92B2: stop the direct SS6 refuel submit while BBM is held (patch #23) ----
     # Source is the live 92b2a0d97a52 build (already contains #0-#22). Only the refuel submit is gated:

@@ -444,6 +444,19 @@ app.get("/app/version.json", (_req, res, next) => {
 });
 // APK download when releases live in Supabase Storage (private bucket): a short-lived link, so the file never passes through
 // the function (Vercel caps a response at 4.5 MB). Only names the publish script makes; on the VPS the web server serves the APK.
+// OTA JS bundle for the field app (APK 9.9+ with tools/fuel_ota_loader.js): manifest + bundle file written by
+// tools/publish_fuelbundle.py (data/app-bundle.json + data/bundle/<name>). Phones RELOAD the new bundle, no reinstall;
+// /app/version.json above stays the install-a-new-APK prompt for native changes.
+app.get("/app/bundle.json", (_req, res, next) => {
+  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" }).type("application/json");
+  releases.send(res, "app-bundle.json", () => res.status(404).json({ error: "belum ada bundle" }), next);
+});
+const BUNDLE_NAME = /^fuel-bundle-v\d+(?:\.\d+){1,3}-[a-z0-9]{4,32}\.js$/;
+app.get("/app/bundle/:name", (req, res, next) => {
+  res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" }).type("application/javascript");
+  if (!BUNDLE_NAME.test(req.params.name)) return bad(res, "tidak ada", 404);
+  releases.send(res, `bundle/${req.params.name}`, () => res.status(404).json({ error: "tidak ada" }), next);
+});
 const APK_NAME = /^fuel-v\d+(?:\.\d+){1,3}-[a-z0-9]{4,32}\.apk$/;
 app.get("/app/download/:name", wrap(async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" });

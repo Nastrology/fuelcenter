@@ -2801,7 +2801,7 @@ function pgTrfM(){
 function pgTrf(){
   if(S.mode==='TRANSFER'){ pgTrfM(); return; }
   var r0=F.trfRng||[fuToday(),fuToday()];
-  $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
+  $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
     uiFilter({aria:'Filter transfer',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="tfA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="tfB" value="'+r0[1]+'">'),
       uiFld('Shift','<select id="tfShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Dari','<select id="tfFs"><option value="">Semua Dari</option></select>'),
@@ -2813,6 +2813,7 @@ function pgTrf(){
   var ch=function(){var a=$('#tfA').value,b=$('#tfB').value||a; if(!a) return; if(b<a) b=a; F.trfRng=[a,b]; F.trfSel={}; pgTrf();};
   $('#tfA').onchange=ch; $('#tfB').onchange=ch;
   $('#tfRekap').onclick=rekapanDialog;
+  $('#tfJalurXls').onclick=function(){ trfJalurExport($('#tfA').value); };
   $('#tfNew').onclick=function(){ trfForm({TANGGAL:F.trfLastDay||fuToday(),SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1,DARI:F.trfFrom||''}); };
   var draw=function(){
     var q=(F.trfQ||'').trim().toUpperCase();
@@ -2904,6 +2905,50 @@ function pgTrf(){
     opts('#tfFs',rows.map(function(r){return r.DARI;}),'Semua Dari',F.trfFFs);   // generik: semua nilai Dari/Ke di rentang, bukan hanya FS/FT
     opts('#tfFt',rows.map(function(r){return r.KE;}),'Semua Ke',F.trfFFt);
     draw(); }).catch(fail);
+}
+/* Export Jalur tandon transfer satu tanggal: satu sheet per jalur (1-7 yang ada datanya),
+   baris urut shift -> jam -> flow awal; Flow Akhir baris sebelumnya harus jadi Flow Awal
+   baris berikutnya, yang tidak sama ditandai LONCAT + selisihnya. */
+function trfJalurExport(d){
+  if(!d){ toast('Pilih tanggal Dari dulu'); return; }
+  loading(true,'Menyiapkan export jalur…');
+  run('apiFuelList',S.token,'TRANSFER',d,d).then(function(rows){
+    var jamOf=function(r){ return String(r.JAM||'').slice(0,5)||String(r.CREATED_AT||'').slice(11,16); };
+    var by={}; var tanpa=0;
+    (rows||[]).forEach(function(r){
+      var m=/([1-7])/.exec(String(r.JALUR||'')); if(!m){ tanpa++; return; }
+      var j='Jalur '+m[1]; (by[j]=by[j]||[]).push(r);
+    });
+    var jalur=Object.keys(by).sort();
+    if(!jalur.length){ loading(false); toast('Tidak ada transfer ber-jalur tanggal '+fdate(d)+(tanpa?' ('+tanpa+' transfer tanpa jalur)':''),4500); return; }
+    var wb=XLSX.utils.book_new(), totLoncat=0;
+    jalur.forEach(function(j){
+      var list=by[j].slice().sort(function(a,b){
+        return (Number(a.SHIFT)||0)-(Number(b.SHIFT)||0)
+          || String(jamOf(a)||'99:99').localeCompare(String(jamOf(b)||'99:99'))
+          || (Number(a.START_FLOW)||0)-(Number(b.START_FLOW)||0)
+          || String(a.CREATED_AT||'').localeCompare(String(b.CREATED_AT||''));
+      });
+      var aoa=[['No','Tanggal','Shift','Jam','Pengisian','Dari','Ke','Flow Awal','Flow Akhir','Qty Flow','Status Flow','Selisih Flow Awal']];
+      var prevAkhir=null, tot=0;
+      list.forEach(function(r,i){
+        var awal=(r.START_FLOW===''||r.START_FLOW==null)?'':Number(r.START_FLOW);
+        var akhir=(r.END_FLOW===''||r.END_FLOW==null)?'':Number(r.END_FLOW);
+        var qty=trfQty(r); tot+=qty;
+        var status='AWAL', selisih='';
+        if(prevAkhir!==null&&awal!==''){ selisih=awal-prevAkhir; status=selisih===0?'NYAMBUNG':'LONCAT'; if(selisih!==0) totLoncat++; }
+        aoa.push([i+1,String(r.TANGGAL||d).slice(0,10),Number(r.SHIFT)||'',jamOf(r),Number(r.PENGISIAN)||'',r.DARI||'',r.KE||'',awal,akhir,qty,status,selisih]);
+        if(akhir!=='') prevAkhir=akhir;
+      });
+      aoa.push(['','','','','','','TOTAL','','',tot,'','']);
+      var ws=XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols']=[{wch:5},{wch:12},{wch:7},{wch:8},{wch:11},{wch:10},{wch:12},{wch:16},{wch:16},{wch:12},{wch:13},{wch:16}];
+      XLSX.utils.book_append_sheet(wb,ws,j);
+    });
+    var nm='Transfer-Jalur-'+d+'.xlsx';
+    XLSX.writeFile(wb,nm); loading(false);
+    toast('Export '+nm+': '+jalur.join(', ')+(totLoncat?' · '+totLoncat+' LONCAT':' · flow nyambung semua')+(tanpa?' · '+tanpa+' tanpa jalur tidak ikut':''),5500);
+  }).catch(fail);
 }
 function trfDetail(r){
   if(!r) return;

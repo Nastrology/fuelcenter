@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { Bad, toNum, blockReceivingMode } from "./util.js";
 import { putSetting, dashCfg, dashCfgForSave } from "./presisi.js";
 import { toNum as toNumId } from "./presisi_core.js";
-import { appCfg, syncKeys, validHm } from "./sync.js";
+import { appCfg, syncKeys, validHm, reprocessSyncEvent } from "./sync.js";
 import { fmAwalFor } from "./jalur.js";   // understands 545.000 / 545,000 (Indonesian thousands), as the old dashboard did
 
 const flag = (v, def) => (v === undefined || v === null || v === "" ? def : !["0", "false", "tidak", "no", "n", "off"].includes(String(v).toLowerCase()));
@@ -95,6 +95,17 @@ export function settingRouter({ pool, auth, wrap }) {
     const host = req.get("host") || "";
     res.json({ url: `${req.get("x-forwarded-proto") || req.protocol}://${host}/sync`, key: syncKeys()[0] || null, cfg: await appCfg(pool),
       stats: { events: st.total, errors: st.errors, notes: st.notes, devices, last: st.last, bbm }, problems });
+  }));
+  // proses ulang kiriman aplikasi yang gagal (transfer/fm/fmawal) setelah penyebabnya diperbaiki
+  r.post("/sync/reprocess", ...admin, wrap(async (req, res) => {
+    const eid = String((req.body || {}).eid || "").trim();
+    if (!eid) return bad(res, "eid kosong");
+    try {
+      const o = await reprocessSyncEvent(pool, eid);
+      await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','sync_events',$2)",
+        [req.user.id, { reprocess: eid, error: o.error || null }]).catch(() => {});
+      res.json({ ok: !o.error, error: o.error || null });
+    } catch (e) { if (e instanceof Bad) return bad(res, e.message); throw e; }
   }));
   r.post("/app", ...admin, wrap(async (req, res) => {
     const b = req.body || {}, cur = await appCfg(pool);

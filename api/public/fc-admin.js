@@ -125,8 +125,10 @@ function settingJalurRows(list) {
 function settingProblemRows(list) {
   return (list || []).map(function (p) {
     var bad = !!p.error;
+    var canRetry = bad && ['transfer', 'fm', 'fmawal'].indexOf(p.tipe) >= 0;
     return '<tr' + (bad ? '' : ' class="off"') + '><td>' + esc(p.waktu || '') + '</td><td>' + esc(p.tipe || '') + '</td><td>' + esc(p.nama || '') + ' <span class="mu">' + esc(p.nrp || '') + '</span></td>' +
-      '<td>' + esc(p.ft || '') + '</td><td>' + esc(p.jalur || '') + '</td><td>' + (bad ? '<span class="neg">' + esc(p.error) + '</span>' : '<span class="mu">catatan: ' + esc(p.catatan) + '</span>') + '</td></tr>';
+      '<td>' + esc(p.ft || '') + '</td><td>' + esc(p.jalur || '') + '</td><td>' + (bad ? '<span class="neg">' + esc(p.error) + '</span>' : '<span class="mu">catatan: ' + esc(p.catatan) + '</span>') +
+      (canRetry ? ' <button class="btn ghost sm" data-retry="' + esc(p.eid || '') + '">Proses ulang</button>' : '') + '</td></tr>';
   }).join('');
 }
 
@@ -213,6 +215,14 @@ function pgSetting() {
         .then(function () { toast('Pengaturan aplikasi tersimpan'); b.disabled = false; return loadApp(); })
         .catch(function (e) { b.disabled = false; toast('⚠ ' + e.message, 5000); });
     };
+    $('#apBox').querySelectorAll('[data-retry]').forEach(function (b) {
+      b.onclick = function () {
+        b.disabled = true;
+        run('apiSettingSyncReprocess', S.token, b.dataset.retry)
+          .then(function (x) { toast(x.ok ? 'Berhasil diproses, data masuk' : 'Masih gagal: ' + (x.error || ''), 6000); return loadApp(); })
+          .catch(function (e) { b.disabled = false; toast('⚠ ' + e.message, 5000); });
+      };
+    });
     var rb = $('#apBbmResend');
     if (rb) rb.onclick = function () {
       var b = this; b.disabled = true;

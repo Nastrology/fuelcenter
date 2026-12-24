@@ -226,6 +226,7 @@ const H = {
   async apiUserDelete([t, nrp]) { return api("POST", "/api/setting/users/delete", t, { nrp }); },
   async apiSettingSyncGet([t]) { return api("GET", "/api/setting/sync", t); },
   async apiSettingAppSave([t, rec]) { return api("POST", "/api/setting/app", t, rec || {}); },
+  async apiSettingSyncReprocess([t, eid]) { return api("POST", "/api/setting/sync/reprocess", t, { eid }); },
   async apiReviewBbmResend([t]) { return api("POST", "/api/review/bbm/resend", t, {}); },
   async apiSettingTandonSave([t, rec]) { return (await api("POST", "/api/setting/tandon", t, rec || {})).saved; },
 

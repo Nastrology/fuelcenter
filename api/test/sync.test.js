@@ -215,3 +215,37 @@ test("BBM hold: queued id is the record id, not the sync event eid (app eids loo
   assert.equal(o.ack, true);
   assert.equal(o.queued, "TEST123");   // was the event eid "r:TEST123:TERINPUT": forwardToSheet then found no bbm_review row and silently skipped, so held rows never reached the sheet
 });
+test("NRP format beda (nol depan/spasi/strip) tetap dikenali; duplikat transfer yang sama bukan gagal", async () => {
+  const { normalizeNrp, sameTransferReading } = await import("../src/sync.js");
+  assert.equal(normalizeNrp(" 08123-0107 "), "81230107");
+  assert.equal(normalizeNrp("81230107"), "81230107");
+  assert.equal(sameTransferReading({ ke: "2505", flow_akhir: "65744.29" }, "2505", 65744.29), true);
+  assert.equal(sameTransferReading({ ke: "2514", flow_akhir: "65744.29" }, "2505", 65744.29), false);
+  assert.equal(sameTransferReading({ ke: "2505", flow_akhir: "65744.30" }, "2505", 65744.29), false);
+  // userFor fallback: exact miss, normalized hit (single)
+  const { pool } = fakePool((q) => {
+    if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [] };
+    if (/FROM users WHERE aktif/.test(q)) return { rows: [{ id: "u9", nrp: "81230107" }] };
+    if (/SELECT 1 FROM storages/.test(q)) return { rows: [{}], rowCount: 1 };
+    if (/SELECT 1 FROM transfers WHERE client_id/.test(q)) return { rows: [{}], rowCount: 1 };
+    return baseHandler(q);
+  });
+  const o = await processEvent(pool, { eid: "t:9", type: "transfer", record: { id: "9", nrp: "081230107", tandon: "FS12", ft: "2505", fmAwal: 1, fmAkhir: 100, waktu: "2026-11-20 10:00:00" } }, cfgCtx());
+  assert.equal(o.ack, true); assert.equal(o.error, undefined);
+});
+test("reprocessSyncEvent: event gagal diproses ulang dari payload tersimpan", async () => {
+  const { reprocessSyncEvent } = await import("../src/sync.js");
+  const client = { query: async (q) => {
+    if (/INSERT INTO devices/.test(q)) return { rows: [{ id: "dev" }] };
+    if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [{ id: "u1" }] };
+    if (/SELECT 1 FROM transfers WHERE client_id/.test(q)) return { rows: [{}], rowCount: 1 };
+    return { rows: [], rowCount: 0 };
+  }, release() {} };
+  const pool = { connect: async () => client, query: async (q) => {
+    if (/FROM sync_events WHERE eid/.test(q)) return { rows: [{ eid: "t:10", tipe: "transfer", payload: { type: "transfer", record: { id: "10", nrp: "81230107", tandon: "FS12", ft: "2505", fmAwal: 1, fmAkhir: 100, waktu: "2026-11-20 10:00:00" } }, foto_path: null, error: "NRP tidak terdaftar" }] };
+    if (/FROM settings/.test(q)) return { rows: [] };
+    return { rows: [], rowCount: 0 };
+  } };
+  const o = await reprocessSyncEvent(pool, "t:10");
+  assert.equal(o.ack, true); assert.equal(o.error, undefined);
+});

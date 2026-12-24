@@ -134,12 +134,26 @@ export function badReason(e) {
  * Anything else is a Bad: kept in sync_events with the reason and acknowledged (the admin registers the NRP; the event is not lost).
  * Mirror events (refuel/pending/terinput/hapus/master) carry no person of ours and need no user.
  */
+/** NRP as the SS6 profile sends it vs as admin typed it: spaces/dashes and leading zeros must not orphan a transfer. */
+export const normalizeNrp = (v) => {
+  const s = str(v).replace(/[\s-]/g, "");
+  return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s.toUpperCase();
+};
 async function userFor(client, nrp) {
   const n = str(nrp);
-  const u = n ? (await client.query("SELECT id FROM users WHERE nrp=$1 AND aktif", [n])).rows[0] : null;
+  let u = n ? (await client.query("SELECT id FROM users WHERE nrp=$1 AND aktif", [n])).rows[0] : null;
+  if (!u && n) {   // format beda (nol di depan / spasi / strip): cocokkan ternormalisasi, hanya bila hasilnya tunggal
+    const want = normalizeNrp(n);
+    const rows = (await client.query("SELECT id, nrp FROM users WHERE aktif AND position('#HAPUS#' in nrp) = 0")).rows
+      .filter((x) => normalizeNrp(x.nrp) === want);
+    if (rows.length === 1) u = rows[0];
+  }
   if (!u) throw new Bad(`NRP ${n || "(kosong)"} tidak terdaftar / nonaktif di FuelCenter`);
   return { id: u.id, known: true };
 }
+/** Existing row is the very same transfer the app sent (same FT + flow akhir at stored 2-decimal precision). */
+export const sameTransferReading = (row, ke, fk) => !!row && str(row.ke).toUpperCase() === str(ke).toUpperCase() &&
+  Math.round(Number(row.flow_akhir) * 100) === Math.round(Number(fk) * 100);
 async function deviceFor(client, kode) {
   const k = str(kode).slice(0, 60); if (!k) return null;
   return (await client.query(
@@ -191,8 +205,20 @@ async function applyTransfer(client, rec, ctx) {
   const ket = ["[APK" + (rec.appVersion ? " v" + str(rec.appVersion) : "") + "]"].concat(notes.length ? [notes.join("; ")] : []).join(" ");
   // db/020 retired the DB unique index so spreadsheet upload can replace by its new key;
   // field sync keeps the old duplicate rule here, under the same transfers advisory lock.
-  if (await findTransferNaturalKeyMatch(client, { tanggal: when.tanggal, dari, jalur, flow_awal: fa }))
-    throw new Bad(`Duplikat: sudah ada transfer ${dari}${jalur ? " " + jalur : ""} pada ${when.tanggal} dengan flow awal ${fa} (mungkin sudah diinput manual)`);
+  const dup = await findTransferNaturalKeyMatch(client, { tanggal: when.tanggal, dari, jalur, flow_awal: fa });
+  if (dup) {
+    // Sudah diinput manual/upload dengan FT + flow akhir yang sama = transfer yang sama, datanya sudah masuk:
+    // jangan ditolak sebagai gagal, lengkapi fotonya bila baris yang ada belum punya.
+    if (sameTransferReading(dup, ke, fk)) {
+      const photo2 = checkPhoto(ctx.photoB64);
+      if (photo2 && !dup.foto_akhir) {
+        const foto = await writePhotoOnce(path.join("transfer", photoDir(when.tanggal)), safeId(id), ctx.eid, photo2);
+        await client.query("UPDATE transfers SET foto_akhir=$2 WHERE id=$1 AND foto_akhir IS NULL", [dup.id, foto]);
+      }
+      return `transfer yang sama sudah ada di Daftar transfer (${dari} ke ${ke}, flow ${fa}–${fk}), tidak diduplikat`;
+    }
+    throw new Bad(`Duplikat: sudah ada transfer ${dari}${jalur ? " " + jalur : ""} pada ${when.tanggal} dengan flow awal ${fa} ke ${dup.ke} flow akhir ${dup.flow_akhir} (beda dengan kiriman aplikasi ke ${ke} flow akhir ${fk})`);
+  }
   let row;
   try {
     row = (await client.query(
@@ -443,6 +469,25 @@ export async function processEvent(pool, ev, ctx0) {
     await client.query("ROLLBACK").catch(() => {});
     throw e;
   } finally { client.release(); }
+}
+
+/**
+ * Admin reprocess of an acknowledged-but-rejected event (transfer/fm/fmawal): the phone already dropped it from
+ * its queue, but payload + rejected photo are kept in sync_events. After the cause is fixed (NRP activated,
+ * master completed, duplicate row removed) this runs the same event again so the data reaches Daftar transfer
+ * without re-entry on the phone. Returns processEvent's { ack, error? }.
+ */
+export async function reprocessSyncEvent(pool, eid) {
+  const row = (await pool.query("SELECT eid, tipe, payload, foto_path, error FROM sync_events WHERE eid=$1", [eid])).rows[0];
+  if (!row) throw new Bad("Event tidak ditemukan");
+  if (!row.error) throw new Bad("Event ini tidak gagal, tidak perlu diproses ulang");
+  if (!TIMED.has(row.tipe)) throw new Bad(`Event tipe ${row.tipe} tidak bisa diproses ulang dari sini`);
+  const rec = (row.payload && row.payload.record) || {};
+  let photoB64 = null;
+  if (row.foto_path) { const buf = await PHOTOS.get(row.foto_path).catch(() => null); if (buf) photoB64 = buf.toString("base64"); }
+  await pool.query("UPDATE sync_events SET diproses=NULL, error=NULL, catatan=NULL WHERE eid=$1", [eid]);
+  return processEvent(pool, { eid, type: row.tipe, record: rec, photoB64 },
+    { device: str(rec.device), cfg: await appCfg(pool), now: Date.now() });
 }
 
 /* ---------- config for the app ---------- */

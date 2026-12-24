@@ -152,7 +152,8 @@ async function userFor(client, nrp) {
   return { id: u.id, known: true };
 }
 /** Existing row is the very same transfer the app sent (same FT + flow akhir at stored 2-decimal precision). */
-export const sameTransferReading = (row, ke, fk) => !!row && str(row.ke).toUpperCase() === str(ke).toUpperCase() &&
+const bareFt = (v) => str(v).toUpperCase().replace(/\s+/g, "").replace(/^FT(?=\d)/, "");
+export const sameTransferReading = (row, ke, fk) => !!row && bareFt(row.ke) === bareFt(ke) &&
   Math.round(Number(row.flow_akhir) * 100) === Math.round(Number(fk) * 100);
 async function deviceFor(client, kode) {
   const k = str(kode).slice(0, 60); if (!k) return null;
@@ -160,6 +161,34 @@ async function deviceFor(client, kode) {
     `INSERT INTO devices (kode_hp, terakhir_aktif) VALUES ($1, now()) ON CONFLICT (kode_hp) DO UPDATE SET terakhir_aktif = now() RETURNING id`, [k])).rows[0].id;
 }
 async function storageExists(client, kode) { return !!(await client.query("SELECT 1 FROM storages WHERE kode=$1", [kode])).rowCount; }
+/**
+ * FT dari aplikasi: master memakai kode tanpa awalan FT (2545), aplikasi mengirim FT2545 / FT52505AMM.
+ * Cocokkan ke kode master yang ada; yang benar-benar belum ada didaftarkan otomatis sebagai FT aktif
+ * (kode tanpa awalan FT) supaya transfer/FM masuk, bukan gagal "belum terdaftar di master storage".
+ * Mengembalikan { kode, note } — kode master yang dipakai di data.
+ */
+export async function ensureFtStorage(client, raw) {
+  const sent = str(raw).toUpperCase().replace(/\s+/g, "");
+  if (!sent) throw new Bad("FT kosong");
+  const bare = sent.replace(/^FT(?=\d)/, "");
+  const candidates = [...new Set([sent, bare])];
+  const rows = (await client.query("SELECT kode, jenis, aktif FROM storages WHERE kode = ANY($1)", [candidates])).rows;
+  const hit = rows.find((r) => r.kode === bare) || rows[0];
+  if (hit) {
+    if (hit.jenis === "FT" && !hit.aktif) {
+      await client.query("UPDATE storages SET aktif=true WHERE kode=$1", [hit.kode]);
+      return { kode: hit.kode, note: `FT ${hit.kode} diaktifkan lagi di master storage` };
+    }
+    return { kode: hit.kode, note: hit.kode !== sent ? `FT ${sent} dicatat sebagai ${hit.kode} (kode master)` : null };
+  }
+  if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(bare)) throw new Bad(`Kode FT tidak wajar: ${sent.slice(0, 40)}`);
+  const ins = (await client.query(
+    `INSERT INTO storages (kode, jenis, keterangan, aktif, urut)
+     VALUES ($1,'FT','Fuel Truck (otomatis dari aplikasi)',true,(SELECT coalesce(max(urut),0)+1 FROM storages WHERE jenis='FT'))
+     ON CONFLICT (kode) DO UPDATE SET aktif=true WHERE storages.jenis='FT' RETURNING kode`, [bare])).rows[0];
+  if (!ins) throw new Bad(`FT ${sent} bentrok dengan master storage bukan FT`);
+  return { kode: ins.kode, note: `FT ${ins.kode} didaftarkan otomatis di master storage` };
+}
 
 /* ---------- event handlers (each runs inside the event's own transaction, after SAVEPOINT ev) ---------- */
 async function applyTransfer(client, rec, ctx) {
@@ -168,18 +197,19 @@ async function applyTransfer(client, rec, ctx) {
   await client.query("SELECT pg_advisory_xact_lock(hashtext('transfers'))");
   if ((await client.query("SELECT 1 FROM transfers WHERE client_id=$1", [id])).rowCount)
     return `record ${id} sudah tersimpan sebelumnya (dikirim ulang), tidak diubah`;          // L1: a re-sent record changes nothing, says so
-  const dari = str(rec.tandon).toUpperCase(), ke = str(rec.ft).toUpperCase();
+  const dari = str(rec.tandon).toUpperCase();
   if (!dari) throw new Bad("Transfer tanpa tandon (jalur belum punya tandon default?)");
-  if (!ke) throw new Bad("Transfer tanpa FT");
-  if (dari === ke) throw new Bad("Tandon dan FT sama");
+  if (!str(rec.ft)) throw new Bad("Transfer tanpa FT");
   if (!(await storageExists(client, dari))) throw new Bad(`Tandon ${dari} belum terdaftar di master storage`);
-  if (!(await storageExists(client, ke))) throw new Bad(`FT ${ke} belum terdaftar di master storage`);
+  const ftReg = await ensureFtStorage(client, rec.ft);   // FT baru dari aplikasi: daftar otomatis, transfer tetap masuk
+  const ke = ftReg.kode;
+  if (dari === ke) throw new Bad("Tandon dan FT sama");
   let fa = numOrNull(rec.fmAwal, "FM awal", R.FLOW);
   const fk = numOrNull(rec.fmAkhir, "FM akhir", R.FLOW);
   if (fk === null) throw new Bad("FM akhir kosong");
   const when = shiftOf(rec.waktu, ctx.cfg);
   const jalur = await resolveJalur(client, rec.jalur, "transfer", null);
-  const notes = [...ctx.notes];
+  const notes = [...ctx.notes, ...(ftReg.note ? [ftReg.note] : [])];
   if (fa === null) {          // M1: without a flow awal the transfer counts 0 L and escapes the duplicate key; the server knows the jalur's last reading
     if (!jalur) throw new Bad("FM awal kosong dan jalur tidak diisi: flow awal tidak bisa ditentukan");
     const aw = await fmAwalFor(client, jalur, { tanggal: when.tanggal, shift: when.shift });
@@ -205,6 +235,18 @@ async function applyTransfer(client, rec, ctx) {
   const ket = ["[APK" + (rec.appVersion ? " v" + str(rec.appVersion) : "") + "]"].concat(notes.length ? [notes.join("; ")] : []).join(" ");
   // db/020 retired the DB unique index so spreadsheet upload can replace by its new key;
   // field sync keeps the old duplicate rule here, under the same transfers advisory lock.
+  const manual = (await client.query(
+    `SELECT * FROM transfers WHERE tanggal=$1 AND dari=$2 AND round(flow_awal,2)=$3::numeric AND round(flow_akhir,2)=$4::numeric
+       AND upper(regexp_replace(ke,'\\s+','','g')) IN ($5,$6) AND deleted_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 1`,
+    [when.tanggal, dari, Math.round(fa * 100) / 100, Math.round(fk * 100) / 100, ke, "FT" + ke])).rows[0];
+  if (manual) {
+    const photo2 = checkPhoto(ctx.photoB64);
+    if (photo2 && !manual.foto_akhir) {
+      const foto = await writePhotoOnce(path.join("transfer", photoDir(when.tanggal)), safeId(id), ctx.eid, photo2);
+      await client.query("UPDATE transfers SET foto_akhir=$2 WHERE id=$1 AND foto_akhir IS NULL", [manual.id, foto]);
+    }
+    return `transfer yang sama sudah ada di Daftar transfer (${dari} ke ${ke}, flow ${fa}–${fk}), tidak diduplikat`;
+  }
   const dup = await findTransferNaturalKeyMatch(client, { tanggal: when.tanggal, dari, jalur, flow_awal: fa });
   if (dup) {
     // Sudah diinput manual/upload dengan FT + flow akhir yang sama = transfer yang sama, datanya sudah masuk:
@@ -278,10 +320,11 @@ export function pickAwalSlot(slots, fm) {
 
 async function applyFm(client, rec, ctx) {
   const id = str(rec.id); if (!id) throw new Bad("FM akhir tanpa id");
-  const ft = str(rec.ft).toUpperCase();
-  if (!ft || !(await storageExists(client, ft))) throw new Bad(`FT ${ft || "(kosong)"} belum terdaftar di master storage`);
+  if (!str(rec.ft)) throw new Bad("FT (kosong) belum terdaftar di master storage");
+  const ftReg = await ensureFtStorage(client, rec.ft);
+  const ft = ftReg.kode;
   const fm = numOrNull(rec.fmAkhir, "FM akhir", R.FLOW); if (fm === null) throw new Bad("FM akhir kosong");
-  const when = shiftOf(rec.waktu, ctx.cfg), notes = [...ctx.notes];
+  const when = shiftOf(rec.waktu, ctx.cfg), notes = [...ctx.notes, ...(ftReg.note ? [ftReg.note] : [])];
   const photo = checkPhoto(ctx.photoB64);                 // a broken photo is a Bad before anything is written
   const [lat, lon, akurasi] = gps(rec);
   await client.query("SELECT pg_advisory_xact_lock(hashtext('ft_reports'))");    // same lock as the web FT saves
@@ -316,10 +359,11 @@ async function applyFm(client, rec, ctx) {
 /** FM awal (new in the patched web app): sets flow_awal of the FT's running slot and keeps the photo as foto_awal. Never overwrites a typed value. */
 async function applyFmAwal(client, rec, ctx) {
   const id = str(rec.id); if (!id) throw new Bad("FM awal tanpa id");
-  const ft = str(rec.ft).toUpperCase();
-  if (!ft || !(await storageExists(client, ft))) throw new Bad(`FT ${ft || "(kosong)"} belum terdaftar di master storage`);
+  if (!str(rec.ft)) throw new Bad("FT (kosong) belum terdaftar di master storage");
+  const ftReg = await ensureFtStorage(client, rec.ft);
+  const ft = ftReg.kode;
   const fm = numOrNull(rec.fmAwal, "FM awal", R.FLOW); if (fm === null) throw new Bad("FM awal kosong");
-  const when = shiftOf(rec.waktu, ctx.cfg), notes = [...ctx.notes];
+  const when = shiftOf(rec.waktu, ctx.cfg), notes = [...ctx.notes, ...(ftReg.note ? [ftReg.note] : [])];
   const photo = checkPhoto(ctx.photoB64);
   await client.query("SELECT pg_advisory_xact_lock(hashtext('ft_reports'))");
   const { slot, mode } = pickAwalSlot(await slotsOf(client, when, ft), fm);
@@ -499,7 +543,7 @@ export async function buildConfig(pool, ft) {
   const jalur = [];
   for (const j of jl) jalur.push({ jalur: j.kode, aktif: true, tandon: j.tandon, tangkiTera: j.tandon, fmAwal: (await fmAwalFor(pool, j.kode)).awal });   // admin setting or last flow akhir
   // tera tables for the tanks the app can calibrate: its own FT and the tandon of the listed jalur
-  const codes = new Set(jalur.map((j) => j.tandon)); const f = str(ft).toUpperCase(); if (f) codes.add(f);
+  const codes = new Set(jalur.map((j) => j.tandon)); const f = str(ft).toUpperCase().replace(/\s+/g, ""); if (f) { codes.add(f); codes.add(f.replace(/^FT(?=\d)/, "")); }
   const teraWide = {};
   for (const kode of codes) {
     if (!(await storageExists(pool, kode))) continue;

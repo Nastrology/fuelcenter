@@ -153,7 +153,9 @@ function fakePool(handler) {
   return { log, pool: { query: async (q, p) => { log.push(q); return { rows: [] }; }, connect: async () => client } };
 }
 const cfgCtx = (now = Date.parse("2026-11-20T04:00:00Z")) => ({ device: "HP", cfg: APP_DEFAULT, now });
-const baseHandler = (q) => {
+const baseHandler = (q, p) => {
+  if (/FROM storages WHERE kode = ANY/.test(q)) return { rows: [{ kode: (p[0].at(-1) || "2505"), jenis: "FT", aktif: true }] };
+  if (/INSERT INTO storages/.test(q)) return { rows: [{ kode: p[0] }] };
   if (/INSERT INTO devices/.test(q)) return { rows: [{ id: "dev" }] };
   if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [{ id: "u1" }] };
   return null;
@@ -171,24 +173,24 @@ test("processEvent: phone clock in the future -> Bad 'Jam HP salah', acknowledge
   assert.equal(o.ack, true); assert.match(o.error, /Jam HP salah/);
 });
 test("processEvent: a Postgres data error (22003) inside the handler is acknowledged with the reason", async () => {
-  const { log, pool } = fakePool((q) => {
+  const { log, pool } = fakePool((q, p) => {
     if (/SELECT 1 FROM storages/.test(q)) return { rows: [{}], rowCount: 1 };
     if (/INSERT INTO flowmeter_readings/.test(q)) throw Object.assign(new Error("numeric field overflow"), { code: "22003" });
-    return baseHandler(q);
+    return baseHandler(q, p);
   });
   const o = await processEvent(pool, { eid: "f:3", type: "fm", record: { id: "3", nrp: "N", ft: "2505", fmAkhir: 5, waktu: "2026-11-20 10:00:00" } }, cfgCtx());
   assert.equal(o.ack, true); assert.match(o.error, /22003/); assert.ok(log.includes("ROLLBACK TO SAVEPOINT ev"));
 });
 test("processEvent: a connection error is NOT acknowledged (the phone retries)", async () => {
-  const { log, pool } = fakePool((q) => {
-    if (/SELECT 1 FROM storages/.test(q)) throw Object.assign(new Error("Connection terminated"), { code: undefined });
-    return baseHandler(q);
+  const { log, pool } = fakePool((q, p) => {
+    if (/FROM storages WHERE kode = ANY/.test(q)) throw Object.assign(new Error("Connection terminated"), { code: undefined });
+    return baseHandler(q, p);
   });
   await assert.rejects(processEvent(pool, { eid: "f:4", type: "fm", record: { id: "4", nrp: "N", ft: "2505", fmAkhir: 5, waktu: "2026-11-20 10:00:00" } }, cfgCtx()), /Connection terminated/);
   assert.equal(log.at(-1), "ROLLBACK");
 });
 test("processEvent: transfer without flow awal and without jalur -> Bad (never stored as 0 L)", async () => {
-  const { pool } = fakePool((q) => (/SELECT 1 FROM storages/.test(q) ? { rows: [{}], rowCount: 1 } : baseHandler(q)));
+  const { pool } = fakePool((q, p) => (/SELECT 1 FROM storages/.test(q) ? { rows: [{}], rowCount: 1 } : baseHandler(q, p)));
   const o = await processEvent(pool, { eid: "t:5", type: "transfer", record: { id: "5", nrp: "N", tandon: "FS11", ft: "2505", fmAwal: "", fmAkhir: 100, waktu: "2026-11-20 10:00:00" } }, cfgCtx());
   assert.match(o.error, /FM awal kosong/);
 });
@@ -223,12 +225,12 @@ test("NRP format beda (nol depan/spasi/strip) tetap dikenali; duplikat transfer 
   assert.equal(sameTransferReading({ ke: "2514", flow_akhir: "65744.29" }, "2505", 65744.29), false);
   assert.equal(sameTransferReading({ ke: "2505", flow_akhir: "65744.30" }, "2505", 65744.29), false);
   // userFor fallback: exact miss, normalized hit (single)
-  const { pool } = fakePool((q) => {
+  const { pool } = fakePool((q, p) => {
     if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [] };
     if (/FROM users WHERE aktif/.test(q)) return { rows: [{ id: "u9", nrp: "81230107" }] };
     if (/SELECT 1 FROM storages/.test(q)) return { rows: [{}], rowCount: 1 };
     if (/SELECT 1 FROM transfers WHERE client_id/.test(q)) return { rows: [{}], rowCount: 1 };
-    return baseHandler(q);
+    return baseHandler(q, p);
   });
   const o = await processEvent(pool, { eid: "t:9", type: "transfer", record: { id: "9", nrp: "081230107", tandon: "FS12", ft: "2505", fmAwal: 1, fmAkhir: 100, waktu: "2026-11-20 10:00:00" } }, cfgCtx());
   assert.equal(o.ack, true); assert.equal(o.error, undefined);
@@ -248,4 +250,44 @@ test("reprocessSyncEvent: event gagal diproses ulang dari payload tersimpan", as
   } };
   const o = await reprocessSyncEvent(pool, "t:10");
   assert.equal(o.ack, true); assert.equal(o.error, undefined);
+});
+test("FT aplikasi belum terdaftar: daftar otomatis aktif, transfer masuk; FT2545 cocok ke master 2545", async () => {
+  const { ensureFtStorage } = await import("../src/sync.js");
+  const inserted = [];
+  const client = { query: async (q, p) => {
+    if (/FROM storages WHERE kode = ANY/.test(q)) return { rows: p[0].includes("2545") ? [{ kode: "2545", jenis: "FT", aktif: true }] : [] };
+    if (/INSERT INTO storages/.test(q)) { inserted.push(p[0]); return { rows: [{ kode: p[0] }] }; }
+    return { rows: [], rowCount: 0 };
+  } };
+  assert.equal((await ensureFtStorage(client, "FT2545")).kode, "2545");
+  assert.deepEqual(inserted, []);
+  const baru = await ensureFtStorage(client, "FT52505AMM");
+  assert.equal(baru.kode, "52505AMM"); assert.deepEqual(inserted, ["52505AMM"]);
+  assert.match(baru.note, /didaftarkan otomatis/);
+});
+test("transfer FT baru masuk; yang sudah diinput manual tidak dobel saat proses ulang", async () => {
+  const mk = (manualRow) => {
+    const seen = { storages: [], transfers: [] };
+    const { pool } = fakePool((q, p) => {
+      if (/SELECT 1 FROM storages/.test(q)) return { rows: [{}], rowCount: 1 };
+      if (/FROM storages WHERE kode = ANY/.test(q)) return { rows: [] };
+      if (/INSERT INTO storages/.test(q)) { seen.storages.push(p[0]); return { rows: [{ kode: p[0] }] }; }
+      if (/FROM jalur WHERE/.test(q)) return { rows: [{ kode: "Jalur 2", aktif: true, transfer: true }] };
+      if (/SELECT tandon_default FROM jalur/.test(q)) return { rows: [{ tandon_default: "FS12" }] };
+      if (/count\(\*\)::int c FROM transfers/.test(q)) return { rows: [{ c: 0 }] };
+      if (/FROM transfers WHERE tanggal=\$1 AND dari=\$2 AND round\(flow_awal/.test(q)) return { rows: manualRow ? [manualRow] : [] };
+      if (/FROM transfers\s+WHERE tanggal/.test(q)) return { rows: [] };
+      if (/INSERT INTO transfers/.test(q)) { seen.transfers.push(p); return { rows: [{ id: "tr1" }] }; }
+      return baseHandler(q, p);
+    });
+    return { pool, seen };
+  };
+  const rec = { id: "11", nrp: "N", tandon: "FS12", ft: "FT9999", jalur: "Jalur 2", fmAwal: 100, fmAkhir: 5100, waktu: "2026-11-20 10:00:00" };
+  const a = mk(null);
+  const o1 = await processEvent(a.pool, { eid: "t:11", type: "transfer", record: rec }, cfgCtx());
+  assert.equal(o1.error, undefined); assert.deepEqual(a.seen.storages, ["9999"]);
+  assert.equal(a.seen.transfers.length, 1); assert.equal(a.seen.transfers[0][4], "9999");
+  const b = mk({ id: "manual1", ke: "9999", flow_akhir: "5100", foto_akhir: null });
+  const o2 = await processEvent(b.pool, { eid: "t:11b", type: "transfer", record: rec }, cfgCtx());
+  assert.equal(o2.error, undefined); assert.equal(b.seen.transfers.length, 0);
 });

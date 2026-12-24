@@ -308,11 +308,13 @@ export function receivingRouter({ pool, auth, wrap }) {
   // Approval deviasi: penerimaan merah yang ditujukan ke GL yang login dan masih MENUNGGU.
   // Status di kolom approval_status (db/030); sebelum migrasi, baris ber-approval_gl dianggap MENUNGGU.
   r.get("/APPROVAL-PENERIMAAN", auth(), wrap(async (req, res) => {
-    if (!isGlUser(req.user)) return res.status(403).json({ error: "Hanya GL Fuel yang bisa membuka Approval Penerimaan." });
+    // GL: dokumen ditujukan ke dia. Admin/SCM: report teman lapangan saja (semua), approve tetap GL.
+    const admin = ["ADMIN", "SCM"].includes(String(req.user.role || "").toUpperCase());
+    if (!isGlUser(req.user) && !admin) return res.status(403).json({ error: "Hanya GL Fuel / Admin yang bisa membuka Approval Penerimaan." });
     const { rows } = await pool.query(`${SELECT} WHERE r.deleted_at IS NULL AND r.approval_gl IS NOT NULL AND r.approval_gl <> ''
       ORDER BY r.tanggal DESC, r.shift DESC, r.created_at DESC LIMIT 500`);
     const me = namaNorm(req.user.nama);
-    const mine = rows.map(decorate).filter((x) => namaNorm(x.approval_gl) === me
+    const mine = rows.map(decorate).filter((x) => (admin && !isGlUser(req.user) || namaNorm(x.approval_gl) === me)
       && (!x.approval_status || x.approval_status === "MENUNGGU") && x.analisa && x.analisa.merah);
     res.json({ rows: mine });
   }));

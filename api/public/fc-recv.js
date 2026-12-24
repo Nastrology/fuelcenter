@@ -499,7 +499,22 @@ function FCrcvLaporanCanvas(d, tgl, sh) {
              ak: Number(L[L.length - 1].END_FLOW != null ? L[L.length - 1].END_FLOW : L[L.length - 1].FLOW_AKHIR) };
   });
   var W = 1080, pad = 56;
-  var rows = 3 + 3 + Math.max(tangki.length, 1) + 3 + (d.perTransportir || []).length + (d.perPo || []).length;
+  /* Penerimaan per vendor dirinci tandon yang menerima: satu tandon = satu baris "PPN  FS11";
+   * dua tandon atau lebih = total vendor sekali, bawahnya rincian FS11, FS12, ... */
+  var vendorRows = [];
+  var pct0 = function (v) { return v == null ? '-' : (v > 0 ? '+' : '') + Number(v).toFixed(2).replace('.', ',') + '%'; };
+  var sgn0 = function (v) { return (v > 0 ? '+' : '') + n0(v); };
+  (d.perTransportir || []).forEach(function (x) {
+    var st = x.perStorage || [];
+    var angka = function (v) { return [n0(v.volume), n0(v.volume + v.devTera), sgn0(v.devTera), pct0(v.devTeraPct)]; };
+    if (st.length === 1) vendorRows.push([x.label + '  ' + st[0].label].concat(angka(st[0])));
+    else if (st.length > 1) {
+      vendorRows.push([x.label].concat(angka(x)));
+      st.forEach(function (s) { var r = ['    ' + s.label].concat(angka(s)); r._rincian = 1; vendorRows.push(r); });
+    } else vendorRows.push([x.label].concat(angka(x)));
+    vendorRows.forEach(function (r) { if (!r._rincian) r._b = 1; });
+  });
+  var rows = 3 + 3 + Math.max(tangki.length, 1) + 3 + vendorRows.length + (d.perPo || []).length;
   var cv = document.createElement('canvas'); cv.width = W; cv.height = 1150 + rows * 42;
   var c = cv.getContext('2d'), y = pad;
   c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, cv.height);
@@ -512,7 +527,7 @@ function FCrcvLaporanCanvas(d, tgl, sh) {
   var table = function (cols, data) {
     y += 38; cols.forEach(function (h) { txt(h[0], h[1], y, 22, true, '#6b7280', h[2]); });
     y += 16; line('#d1d5db');
-    data.forEach(function (r) { y += 40; r.forEach(function (v, i) { txt(v, cols[i][1], y, 26, i === 0 && r._b, '#111827', cols[i][2]); }); });
+    data.forEach(function (r) { y += 40; r.forEach(function (v, i) { txt(v, cols[i][1], y, 26, !!r._b, '#111827', cols[i][2]); }); });
     y += 10;
   };
   txt('LAPORAN PENERIMAAN SOLAR', pad, y + 34, 40, true); y += 76;
@@ -531,8 +546,7 @@ function FCrcvLaporanCanvas(d, tgl, sh) {
   table([['Jalur', pad, 'left'], ['Awal', 420, 'right'], ['Akhir', 680, 'right'], ['Total (L)', W - pad, 'right']],
     jalurFlow.map(function (x) { return [x.j.replace('JALUR', 'Jalur'), x.aw == null ? '-' : n0(x.aw), x.ak == null ? '-' : n0(x.ak), x.aw == null ? '-' : n0(x.ak - x.aw)]; }));
   sec('PENERIMAAN PER VENDOR');
-  table([['Vendor', pad, 'left'], ['FM (L)', 430, 'right'], ['Actual (L)', 650, 'right'], ['Dev (L)', 850, 'right'], ['%', W - pad, 'right']],
-    (d.perTransportir || []).map(function (x) { return [x.label, n0(x.volume), n0(x.volume + x.devTera), sgn(x.devTera), pct(x.devTeraPct)]; }));
+  table([['Vendor', pad, 'left'], ['FM (L)', 430, 'right'], ['Actual (L)', 650, 'right'], ['Dev (L)', 850, 'right'], ['%', W - pad, 'right']], vendorRows);
   sec('PENERIMAAN PER PO');
   table([['PO', pad, 'left'], ['FM (L)', 430, 'right'], ['Actual (L)', 650, 'right'], ['Dev (L)', 850, 'right'], ['%', W - pad, 'right']],
     (d.perPo || []).map(function (x) { return [x.label, n0(x.volume), n0(x.volume + x.devTera), sgn(x.devTera), pct(x.devTeraPct)]; }));

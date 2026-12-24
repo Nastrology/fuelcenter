@@ -78,7 +78,9 @@ export function computeRingkasFromRows(rows, filters = {}) {
     if (["jalur", "transportir", "storage", "po"].some((k) => f[k] && f[k] !== L[k])) continue;
     addRow(total, r);
     addRow(grp(jl, L.jalur), r);
-    addRow(grp(tr, L.transportir), r);
+    const t = grp(tr, L.transportir, { storageMap: new Map() });
+    addRow(t, r);
+    addRow(grp(t.storageMap, L.storage), r);
     const p = grp(po, L.po, { transportirSet: new Set(), awal: null, akhir: null });
     addRow(p, r);
     p.transportirSet.add(L.transportir);
@@ -101,7 +103,11 @@ export function computeRingkasFromRows(rows, filters = {}) {
     filters: f,
     total: finish(total),
     perJalur: [...jl.values()].map((x) => share(finish(x))).sort(byJalur),
-    perTransportir: [...tr.values()].map((x) => share(finish(x))).sort(byVolume),
+    // perStorage: rincian tandon yang menerima saja (FS11, FS12, ...), untuk laporan per vendor
+    perTransportir: [...tr.values()].map(({ storageMap, ...x }) => ({
+      ...share(finish(x)),
+      perStorage: [...storageMap.values()].map((s) => finish(s)).sort(byJalur),
+    })).sort(byVolume),
     perPo,
     perShift: [...sh.values()].map((x) => share(finish(x))).sort((a, b) => a.label < b.label ? -1 : 1),
     perHari: [...hari.values()].map((x) => share(finish(x))).sort((a, b) => a.label < b.label ? -1 : 1),

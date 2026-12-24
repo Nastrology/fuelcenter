@@ -31,6 +31,9 @@ test("ringkasan: total per jalur, per PO, per transportir dan deviasi per PO", (
   // jalur urut angka, (kosong) terakhir
   assert.deepEqual(d.perJalur.map((x) => x.label), ["JALUR 5", "JALUR 6", "JALUR 10", "(kosong)"]);
   assert.deepEqual(d.perTransportir.map((x) => [x.label, x.volume]), [["PPN", 11990], ["SADP", 5100]]);
+  // rincian tandon per vendor: hanya tandon yang menerima
+  assert.deepEqual(d.perTransportir[0].perStorage.map((x) => [x.label, x.volume]), [["FS11", 11990]]);
+  assert.deepEqual(d.perTransportir[1].perStorage.map((x) => [x.label, x.volume]), [["FS12", 5100]]);
   const po1 = d.perPo.find((x) => x.label === "PO-1");
   assert.deepEqual(po1.transportir, ["PPN", "SADP"]);
   assert.equal(po1.ritase, 2);

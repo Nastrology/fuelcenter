@@ -447,7 +447,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     await ensurePoCols(pool);
     try {
       const { rows } = await pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir,
-        coalesce(t.no_lambung,'') AS no_lambung, r.qty_flow::float AS qty_flow
+        coalesce(t.no_lambung,'') AS no_lambung, r.flow_awal::float AS flow_awal, r.flow_akhir::float AS flow_akhir, r.qty_flow::float AS qty_flow
         FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id
         WHERE r.deleted_at IS NULL AND r.no_po = $1 ORDER BY r.tanggal DESC, r.shift DESC`, [req.params.noPo]);
       res.json({ rows });

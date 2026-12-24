@@ -120,6 +120,10 @@ test("SAP: satu baris per DO, urut tanggal/shift/jam, qty = qty flow (cadangan f
   assert.deepEqual(rows[1].slice(0, 12), ["12.12.2026", "12.12.2026", "DO-1", "DA 2", "SADP", "46", "M1", 5000, "L", "P1", "FS77", "101"]);
   assert.deepEqual(rows[2].slice(0, 12), ["13.12.2026", "13.12.2026", "DO-2", "DA 1", "PPN", "45", "M1", 8000.46, "L", "P1", "FS11", "101"]);
   assert.equal(rows[1][17], "08:00-08:40");
+  // Flow Awal/Akhir/Qty Flow di ujung kolom info; kolom GR SAP di depan tidak bergeser
+  assert.deepEqual(rows[0].slice(-3), ["Flow Awal", "Flow Akhir", "Qty Flow"]);
+  assert.deepEqual(rows[1].slice(-3), [100, 5100, 5000]);
+  assert.deepEqual(rows[2].slice(-3), ["", "", 8000.46]);   // tanpa flow: kosong, tidak dikarang
 });
 
 // ---------- halaman ----------

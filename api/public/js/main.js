@@ -5754,7 +5754,7 @@ function moExport(m){
     var pen=x[0]||[], trf=x[1]||[], rkb=(x[2]&&x[2].rows)||x[2]||[];
     var wb=XLSX.utils.book_new();
     var add=function(name,rows){ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{Keterangan:'Tidak ada data'}]),name); };
-    add('Penerimaan',pen.map(function(r){ return {Tanggal:r.TANGGAL,Shift:r.SHIFT,Transportir:r.TRANSPORTIR||'',NoPolisi:r.NOPOL||'',NoDokumen:r.NO_DOKUMEN||'',NoPO:r.NO_PO||'',Jalur:r.JALUR||'',Storage:r.STORAGE||'',QtyFlow:r.QTY_FLOW}; }));
+    add('Penerimaan',pen.map(function(r){ return {Tanggal:r.TANGGAL,Shift:r.SHIFT,Transportir:r.TRANSPORTIR||'',NoPolisi:r.NOPOL||'',NoDokumen:r.NO_DOKUMEN||'',NoPO:r.NO_PO||'',Jalur:r.JALUR||'',Storage:r.STORAGE||'',FlowAwal:(r.START_FLOW==null?'':r.START_FLOW),FlowAkhir:(r.END_FLOW==null?'':r.END_FLOW),QtyFlow:(r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:(r.START_FLOW!==''&&r.START_FLOW!=null&&r.END_FLOW!==''&&r.END_FLOW!=null?Number(r.END_FLOW)-Number(r.START_FLOW):''))}; }));
     add('Transfer',trf.map(function(r){ return {Tanggal:r.TANGGAL,Shift:r.SHIFT,Pengisian:r.PENGISIAN,Dari:r.DARI,Ke:r.KE,Jalur:r.JALUR||'',StartFlow:r.START_FLOW,EndFlow:r.END_FLOW,Qty:trfQty(r)}; }));
     add('Deviasi',pen.map(function(r){ return {Jenis:'Penerimaan',Tanggal:r.TANGGAL,QtyFlow:r.QTY_FLOW,DeviasiActual:r.DEV_ACT,DeviasiDO:r.DEV_DO}; }));
     var rk=[]; (Array.isArray(rkb)?rkb:[]).filter(function(y){return (y.tgl||'').slice(0,7)===m;}).forEach(function(y){
@@ -5859,11 +5859,11 @@ function pgMonitoringPo(){
       modal('PO '+r.no_po,'<div class="tbl-wrap" id="mpoDet"><div class="empty">Memuat…</div></div>','<button class="btn ghost" data-close>Tutup</button>');
       runC('apiMonitoringPoDetail',S.token,r.no_po).then(function(d){ var det=(d&&d.rows)||[], tot=det.reduce(function(a,x){return a+fn(x.qty_flow);},0);
         var el=$('#mpoDet'); if(!el) return;
-        el.innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>No Lambung</th><th class="r">Qty Flow</th></tr></thead><tbody>'+
-        (det.map(function(x){ return '<tr><td>'+fdate(x.tanggal)+'</td><td class="c">'+esc(x.shift)+'</td><td>'+esc(x.transportir||'-')+'</td><td>'+esc(x.no_lambung||'-')+'</td><td class="r num">'+n0(x.qty_flow)+'</td></tr>'; }).join('')
-          ||'<tr><td colspan="5" class="empty">Belum ada penerimaan memakai PO ini.</td></tr>')+
-        '</tbody><tfoot><tr><td colspan="4"><b>Total penerimaan</b></td><td class="r num"><b>'+n0(tot)+'</b></td></tr>'+
-        '<tr><td colspan="4">Qty PO '+n0(q)+' · Terpakai '+n0(q-sisa)+' · Sisa '+n0(sisa)+'</td><td></td></tr></tfoot></table>';
+        el.innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>No Lambung</th><th class="r">Flow Awal</th><th class="r">Flow Akhir</th><th class="r">Qty Flow</th></tr></thead><tbody>'+
+        (det.map(function(x){ return '<tr><td>'+fdate(x.tanggal)+'</td><td class="c">'+esc(x.shift)+'</td><td>'+esc(x.transportir||'-')+'</td><td>'+esc(x.no_lambung||'-')+'</td><td class="r num">'+(x.flow_awal==null?'':n0(x.flow_awal))+'</td><td class="r num">'+(x.flow_akhir==null?'':n0(x.flow_akhir))+'</td><td class="r num">'+n0(x.qty_flow)+'</td></tr>'; }).join('')
+          ||'<tr><td colspan="7" class="empty">Belum ada penerimaan memakai PO ini.</td></tr>')+
+        '</tbody><tfoot><tr><td colspan="6"><b>Total penerimaan</b></td><td class="r num"><b>'+n0(tot)+'</b></td></tr>'+
+        '<tr><td colspan="6">Qty PO '+n0(q)+' · Terpakai '+n0(q-sisa)+' · Sisa '+n0(sisa)+'</td><td></td></tr></tfoot></table>';
       }).catch(fail); }; });
   }).catch(function(e){ if(S.page!=='fu-monpo') return; var el=$('#mpoTbl'); if(el){ el.innerHTML='<div class="empty">Gagal memuat Monitoring PO. '+(e&&e.message?esc(e.message):'')+' <button class="btn" id="mpoRetry">Coba lagi</button></div>'; var b=$('#mpoRetry'); if(b) b.onclick=pgMonitoringPo; } });
 }
@@ -5890,12 +5890,13 @@ function pgPresisiRecv(){
     else if(F.prQty==='selisih') rows.sort(function(a,b){return Math.abs(b.sap-b.web)-Math.abs(a.sap-a.web);});
     else rows.sort(function(a,b){return String(b.tanggal).localeCompare(String(a.tanggal))||String(a.po).localeCompare(String(b.po));});
     var chip=function(st){ return '<span class="chip '+(st==='Cocok'?'ok':st==='Belum GR'?'warn':'bad')+'">'+(st==='Cocok'?'✓ ':'')+st+'</span>'; };
+    var flowTxt=function(g,k){ var v=(g.flows||[]).map(function(x){return x[k];}).filter(function(x){return x!==''&&x!=null;}); return v.length?v.map(function(x){return n0(x);}).join(' / '):'-'; };
     var tSap=0,tWeb=0;
-    $('#prTbl').innerHTML=sapErrHtml('Data SAP / Monitoring PO gagal dimuat',prErr)+'<table class="dense"><thead><tr><th>Tanggal</th><th>PO</th><th>Vendor</th><th class="r">Qty SAP</th><th class="r">Qty Penerimaan (Web)</th><th>Status</th></tr></thead><tbody>'+
+    $('#prTbl').innerHTML=sapErrHtml('Data SAP / Monitoring PO gagal dimuat',prErr)+'<table class="dense"><thead><tr><th>Tanggal</th><th>PO</th><th>Vendor</th><th class="r">Qty SAP</th><th class="r">Qty Penerimaan (Web)</th><th class="r">Flow Awal</th><th class="r">Flow Akhir</th><th class="r">Qty Flow</th><th>Status</th></tr></thead><tbody>'+
       (rows.map(function(g,i){ tSap+=g.sap; tWeb+=g.web;
-        return '<tr class="click" data-pr="'+i+'"><td>'+fdate(g.tanggal)+'</td><td class="mono"><b>'+esc(g.po||'-')+'</b></td><td>'+esc(g.vendor||'-')+'</td><td class="r num">'+n0(g.sap)+'</td><td class="r num">'+n0(g.web)+'</td><td>'+chip(g.status)+'</td></tr>'; }).join('')
-        ||'<tr><td colspan="6" class="empty">Belum ada data pada rentang ini.</td></tr>')+
-      '</tbody><tfoot><tr><td colspan="3"><b>TOTAL ('+rows.length+' grup)</b></td><td class="r num"><b>'+n0(tSap)+'</b></td><td class="r num"><b>'+n0(tWeb)+'</b></td><td></td></tr></tfoot></table>';
+        return '<tr class="click" data-pr="'+i+'"><td>'+fdate(g.tanggal)+'</td><td class="mono"><b>'+esc(g.po||'-')+'</b></td><td>'+esc(g.vendor||'-')+'</td><td class="r num">'+n0(g.sap)+'</td><td class="r num">'+n0(g.web)+'</td><td class="r num">'+flowTxt(g,'awal')+'</td><td class="r num">'+flowTxt(g,'akhir')+'</td><td class="r num">'+((g.flows||[]).length?n0(g.web):'-')+'</td><td>'+chip(g.status)+'</td></tr>'; }).join('')
+        ||'<tr><td colspan="9" class="empty">Belum ada data pada rentang ini.</td></tr>')+
+      '</tbody><tfoot><tr><td colspan="3"><b>TOTAL ('+rows.length+' grup)</b></td><td class="r num"><b>'+n0(tSap)+'</b></td><td class="r num"><b>'+n0(tWeb)+'</b></td><td colspan="2"></td><td class="r num"><b>'+n0(tWeb)+'</b></td><td></td></tr></tfoot></table>';
     $('#prTbl').querySelectorAll('[data-pr]').forEach(function(tr){ tr.onclick=function(){ var g=rows[+tr.dataset.pr];
       var tbl=function(list){ return '<table class="dense"><thead><tr><th>No Material Document</th><th>Tanggal GR</th><th>Storage</th><th class="r">Qty</th><th class="r">Amount in LC</th><th>Status</th></tr></thead><tbody>'+
         list.map(function(x){ return '<tr><td class="mono"><b>'+esc(x[0].md)+'</b></td><td>'+fdate(x[0].tanggal)+'</td><td>'+esc(x[0].storage||'-')+'</td><td class="r num">'+n0(x[0].qty)+'</td><td class="r num">'+rpTxt(x[0].amount)+'</td><td>'+x[1]+'</td></tr>'; }).join('')+'</tbody></table>'; };
@@ -5912,10 +5913,12 @@ function pgPresisiRecv(){
     var poVendor={}; ((x[2]&&x[2].rows)||[]).forEach(function(r){ poVendor[String(r.no_po||'').trim()]=poSupplierCode(r.supplier,r.material); });
     (F.init&&F.init.po||[]).forEach(function(r){ var po=String(r[0]||'').trim(); if(po&&!poVendor[po]) poVendor[po]=poSupplierCode(r[1],r[2]); });   // F.init.po = baris [no_po, supplier, keterangan]
     var m={}, get=function(tgl,po){ var k=String(tgl||'').slice(0,10)+'|'+String(po||'').trim();
-      return m[k]=m[k]||{tanggal:String(tgl||'').slice(0,10),po:String(po||'').trim(),vendor:'',sap:0,web:0,aktif:[],hist:[]}; };
+      return m[k]=m[k]||{tanggal:String(tgl||'').slice(0,10),po:String(po||'').trim(),vendor:'',sap:0,web:0,aktif:[],hist:[],flows:[]}; };
     (x[0]||[]).forEach(function(r){ var g=get(r.TANGGAL,r.NO_PO);
       var q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?fn(r.QTY_FLOW):fn(r.END_FLOW)-fn(r.START_FLOW);
-      g.web+=q; if(!g.vendor) g.vendor=poSupplierCode(r.TRANSPORTIR,'')||poVendor[g.po]||''; });
+      g.web+=q; g.flows.push({awal:r.START_FLOW,akhir:r.END_FLOW,jam:String(r.JAM_START||'')});
+      if(!g.vendor) g.vendor=poSupplierCode(r.TRANSPORTIR,'')||poVendor[g.po]||''; });
+    Object.keys(m).forEach(function(k){ m[k].flows.sort(function(a,b){return a.jam.localeCompare(b.jam);}); });
     var gr=((x[1]&&x[1].rows)||[]).slice().sort(function(a,b){return String(a.md).localeCompare(String(b.md));});
     gr.forEach(function(g0){ var g=get(g0.tanggal,g0.no_po); if(!g.vendor) g.vendor=poVendor[g.po]||'';
       if(fn(g0.qty)<0){ var idx=-1; for(var i=0;i<g.aktif.length;i++) if(Math.round(Math.abs(fn(g.aktif[i].qty)))===Math.round(Math.abs(fn(g0.qty)))){ idx=i; break; }

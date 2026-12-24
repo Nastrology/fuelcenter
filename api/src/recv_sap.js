@@ -5,7 +5,7 @@
 
 export const GR_HEAD = ["Posting Date", "Document Date", "Delivery Note", "Bill of Lading", "Header Text", "PO Number",
   "Material", "Quantity", "UoM", "Plant", "SLoc", "Mvt Type"];
-export const INFO_HEAD = ["Tanggal", "Shift", "Transportir", "Jalur", "Jam", "Qty DO (L)", "Driver", "Approval GL"];
+export const INFO_HEAD = ["Tanggal", "Shift", "Transportir", "Jalur", "Jam", "Qty DO (L)", "Driver", "Approval GL", "Flow Awal", "Flow Akhir", "Qty Flow"];
 
 /** 'YYYY-MM-DD' -> 'DD.MM.YYYY' (format tanggal SAP). */
 export const sapDate = (k) => (/^\d{4}-\d{2}-\d{2}/.test(String(k || "")) ? `${k.slice(8, 10)}.${k.slice(5, 7)}.${k.slice(0, 4)}` : "");
@@ -42,7 +42,7 @@ export function sapGrSheet(rows, mm = { bySloc: {}, umum: { material: "", plant:
     out.push([sapDate(r.tanggal), sapDate(r.tanggal), s(r.no_dokumen), s(r.nopol), s(r.transportir).toUpperCase(), s(r.no_po),
       mp.material, r2(qty), "L", mp.plant, sl, "101",
       "", s(r.tanggal).slice(0, 10), r.shift === null || r.shift === undefined ? "" : Number(r.shift), s(r.transportir).toUpperCase(), s(r.jalur), jam,
-      r2(r.kapasitas), s(r.driver), s(r.approval_gl)]);
+      r2(r.kapasitas), s(r.driver), s(r.approval_gl), r2(r.flow_awal), r2(r.flow_akhir), r2(qty)]);
   }
   return out;
 }

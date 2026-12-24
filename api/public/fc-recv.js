@@ -95,17 +95,27 @@ function FCrecvNew() {
 /* ---------- setting tandon aktif per jalur (penerima lapangan): Jalur 5/6/7 -> FS11–FS15, tersimpan di server ---------- */
 var FCTANDON_JALUR = ['Jalur 5', 'Jalur 6', 'Jalur 7'];
 var FCTANDON_FS = ['FS11', 'FS12', 'FS13', 'FS14', 'FS15'];
-function FCtandonAktifHtml() {
-  if (!FCfieldRecv()) return '';
+var FCTANDON_TRF_JALUR = ['Jalur 1', 'Jalur 2', 'Jalur 3'];
+function FCtandonCardHtml(title, jalurList, offered) {
   var fs = FCTANDON_FS.filter(function (c) { return mtCodes().indexOf(c) >= 0; });
   if (!fs.length) fs = FCTANDON_FS;
-  var rows = FCTANDON_JALUR.filter(function (j) { return JALUR_RCV.indexOf(j) >= 0; }).map(function (j) {
+  var rows = jalurList.filter(function (j) { return offered.indexOf(j) >= 0; }).map(function (j) {
     var cur = typeof jalurTandonOf === 'function' ? jalurTandonOf(j) : '';
     return '<div class="field"><label>' + esc(j) + '</label><select data-tandon-jalur="' + esc(j) + '" aria-label="Tandon aktif ' + esc(j) + '">' +
       '<option value="">— pilih tandon —</option>' + opt(fs, cur) + '</select></div>';
   }).join('');
   if (!rows) return '';
-  return '<div class="card"><h3><span>TANDON AKTIF PENERIMAAN</span></h3><div class="tf-g3">' + rows + '</div></div>';
+  return '<div class="card"><h3><span>' + title + '</span></h3><div class="tf-g3">' + rows + '</div></div>';
+}
+function FCtandonAktifHtml() {
+  if (!FCfieldRecv()) return '';
+  return FCtandonCardHtml('TANDON AKTIF PENERIMAAN', FCTANDON_JALUR, JALUR_RCV);
+}
+/** tandon aktif pengeluaran/transfer Jalur 1/2/3: fuelman Mode Transfer dan admin Mode General */
+function FCtandonTransferHtml() {
+  if (!(window.S && S.user && ((S.user.role === 'FUELMAN' && S.mode === 'TRANSFER') ||
+    (['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL')))) return '';
+  return FCtandonCardHtml('TANDON AKTIF TRANSFER', FCTANDON_TRF_JALUR, JALUR_TRF);
 }
 function FCtandonAktifBind() {
   document.querySelectorAll('[data-tandon-jalur]').forEach(function (sel) {

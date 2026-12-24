@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { canSetJalurTandon, TANDON_AKTIF_JALUR, TANDON_AKTIF_FS } from "../src/setting.js";
+import { canSetJalurTandon, TANDON_AKTIF_JALUR, TANDON_TRANSFER_JALUR, TANDON_AKTIF_FS } from "../src/setting.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
@@ -13,7 +13,11 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 test("canSetJalurTandon: penerima lapangan dan admin General saja", () => {
   assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "RECEIVING" }), true);
   assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: false, mode: "RECEIVING" }), false);
-  assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "TRANSFER" }), false);
+  assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "TRANSFER" }, "Jalur 5"), false);
+  assert.equal(canSetJalurTandon({ role: "FUELMAN", mode: "TRANSFER" }, "Jalur 1"), true);
+  assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "RECEIVING" }, "Jalur 2"), false);
+  assert.equal(canSetJalurTandon({ role: "ADMIN", mode: "GENERAL" }, "Jalur 3"), true);
+  assert.deepEqual(TANDON_TRANSFER_JALUR, ["Jalur 1", "Jalur 2", "Jalur 3"]);
   assert.equal(canSetJalurTandon({ role: "ADMIN", mode: "GENERAL" }), true);
   assert.equal(canSetJalurTandon({ role: "GL", mode: "RECEIVING" }), false);
   assert.equal(canSetJalurTandon({ role: "VIEWER", mode: "GENERAL" }), false);
@@ -27,8 +31,8 @@ test("endpoint jalur-tandon hanya mengubah tandon_default jalur bongkar aktif", 
   const i = s.indexOf('r.post("/jalur-tandon"');
   assert.ok(i > 0, "endpoint exists");
   const body = s.slice(i, s.indexOf('r.post("/jalur"', i));
-  assert.match(body, /canSetJalurTandon\(req\.user\)/);
-  assert.match(body, /aktif AND bongkar/);
+  assert.match(body, /canSetJalurTandon\(req\.user, jalur\)/);
+  assert.match(body, /aktif AND \$\{untukTransfer \? "transfer" : "bongkar"\}/);
   assert.match(body, /jenis='MAINTANK' AND aktif/);
   assert.match(body, /UPDATE jalur SET tandon_default=\$2 WHERE kode=\$1/);
   assert.match(body, /UBAH_TANDON_JALUR/);
@@ -46,4 +50,9 @@ test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   assert.match(main, /jalurTandonOf\(FCjalurVal\(JALUR_RCV,r\.JALUR,F\.lastJalurR\)\)/);  // form baru default tandon aktif
   assert.match(main, /stTouched/);                                  // pilihan manual penerima tidak ditimpa
   assert.match(read("api/src/rpc.js"), /apiSettingJalurTandon/);
+  assert.match(recv, /TANDON AKTIF TRANSFER/);
+  assert.match(recv, /FCTANDON_TRF_JALUR = \['Jalur 1', 'Jalur 2', 'Jalur 3'\]/);
+  assert.match(main, /FCtandonTransferHtml\(\)\+'<button class="mt-new"/);   // akun fuelman
+  assert.match(main, /FCtandonTransferHtml\(\)\+\s*uiFilter/);              // halaman Transfer stock
+  assert.match(read("api/public/fc-admin.js"), /FCjalurTandon/);              // form transfer mengikuti setting
 });

@@ -10,13 +10,20 @@ import { fmAwalFor } from "./jalur.js";   // understands 545.000 / 545,000 (Indo
 
 const flag = (v, def) => (v === undefined || v === null || v === "" ? def : !["0", "false", "tidak", "no", "n", "off"].includes(String(v).toLowerCase()));
 
-// Tandon aktif penerimaan: penerima lapangan boleh mengubah tandon default Jalur 5/6/7 saja
-// (FS11–FS15); pengaturan jalur/tandon lain tetap khusus admin.
+// Tandon aktif: penerima lapangan mengubah Jalur 5/6/7 (bongkar), fuelman Mode Transfer
+// mengubah Jalur 1/2/3 (pengeluaran/transfer), admin Mode General keduanya (FS11–FS15).
 export const TANDON_AKTIF_JALUR = ["Jalur 5", "Jalur 6", "Jalur 7"];
+export const TANDON_TRANSFER_JALUR = ["Jalur 1", "Jalur 2", "Jalur 3"];
 export const TANDON_AKTIF_FS = ["FS11", "FS12", "FS13", "FS14", "FS15"];
-export const canSetJalurTandon = (u) => !!u && (
-  (u.role === "FUELMAN" && u.boleh_terima === true && u.mode === "RECEIVING") ||
-  (["ADMIN", "SCM", "GL"].includes(u.role) && u.mode === "GENERAL"));
+export const canSetJalurTandon = (u, jalur) => {
+  if (!u) return false;
+  if (["ADMIN", "SCM", "GL"].includes(u.role) && u.mode === "GENERAL") return true;
+  if (!jalur) return (u.role === "FUELMAN" && u.boleh_terima === true && u.mode === "RECEIVING") ||
+    (u.role === "FUELMAN" && u.mode === "TRANSFER");
+  if (TANDON_AKTIF_JALUR.includes(jalur)) return u.role === "FUELMAN" && u.boleh_terima === true && u.mode === "RECEIVING";
+  if (TANDON_TRANSFER_JALUR.includes(jalur)) return u.role === "FUELMAN" && u.mode === "TRANSFER";
+  return false;
+};
 
 export async function loadSetting(q) {
   const jalur = (await q.query(`SELECT j.kode, j.nama, j.tandon_default AS tandon, j.aktif, j.transfer, j.bongkar, j.urut, j.keterangan, j.fm_awal,
@@ -45,22 +52,25 @@ export function settingRouter({ pool, auth, wrap }) {
 
   r.get("/", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await loadSetting(pool)); }));
 
-  // penerima lapangan: setting tandon aktif per jalur bongkar (Jalur 5/6/7 -> FS11–FS15).
-  // Hanya kolom tandon_default jalur itu yang berubah; tersimpan di server dan dipakai form penerimaan.
+  // setting tandon aktif: Jalur 5/6/7 bongkar (penerima), Jalur 1/2/3 transfer (fuelman).
+  // Hanya kolom tandon_default jalur itu yang berubah; tersimpan di server, dipakai form penerimaan/transfer.
   r.post("/jalur-tandon", auth(), wrap(async (req, res) => {
-    if (!canSetJalurTandon(req.user)) return bad(res, "Hanya penerima lapangan (Mode Receiving) yang bisa mengubah tandon aktif jalur.", 403);
     const b = req.body || {};
     const jalurIn = String(b.jalur || "").replace(/\s+/g, " ").trim();
     const tandonIn = String(b.tandon || "").trim().toUpperCase();
-    const jalur = TANDON_AKTIF_JALUR.find((j) => j.toLowerCase() === jalurIn.toLowerCase());
-    if (!jalur) return bad(res, "Jalur harus Jalur 5, Jalur 6, atau Jalur 7.");
+    const jalur = [...TANDON_TRANSFER_JALUR, ...TANDON_AKTIF_JALUR].find((j) => j.toLowerCase() === jalurIn.toLowerCase());
+    if (!jalur) return bad(res, "Jalur harus Jalur 1, 2, 3, 5, 6, atau 7.");
+    if (!canSetJalurTandon(req.user, jalur)) return bad(res, TANDON_TRANSFER_JALUR.includes(jalur)
+      ? "Hanya fuelman (Mode Transfer) yang bisa mengubah tandon aktif Jalur 1/2/3."
+      : "Hanya penerima lapangan (Mode Receiving) yang bisa mengubah tandon aktif Jalur 5/6/7.", 403);
     if (!TANDON_AKTIF_FS.includes(tandonIn)) return bad(res, "Tandon harus FS11, FS12, FS13, FS14, atau FS15.");
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('setting_jalur'))");
-      const j = (await client.query("SELECT kode, tandon_default FROM jalur WHERE lower(kode) = lower($1) AND aktif AND bongkar", [jalur])).rows[0];
-      if (!j) throw new Bad(`${jalur} tidak aktif untuk bongkar. Minta admin mengaktifkannya di Jalur & Tandon.`);
+      const untukTransfer = TANDON_TRANSFER_JALUR.includes(jalur);
+      const j = (await client.query(`SELECT kode, tandon_default FROM jalur WHERE lower(kode) = lower($1) AND aktif AND ${untukTransfer ? "transfer" : "bongkar"}`, [jalur])).rows[0];
+      if (!j) throw new Bad(`${jalur} tidak aktif untuk ${untukTransfer ? "transfer" : "bongkar"}. Minta admin mengaktifkannya di Jalur & Tandon.`);
       const t = (await client.query("SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif AND upper(kode) = $1", [tandonIn])).rows[0];
       if (!t) throw new Bad(`Tandon ${tandonIn} tidak aktif. Pilih tandon lain.`);
       if (j.tandon_default !== t.kode) {

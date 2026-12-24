@@ -2792,10 +2792,11 @@ function pgTrfM(){
   var d=F.mtDay||fuToday(), all=!!F.mtAll, me=String(S.user.name);
   $('#crumb').innerHTML='<b>TRANSFER STOCK</b>';
   $('#page').innerHTML='<div class="mt-bar"><input type="date" id="mtD" value="'+d+'"><div class="mt-tg" id="mtTg"><button data-v="0"'+(all?'':' class="on"')+'>Punya saya</button><button data-v="1"'+(all?' class="on"':'')+'>Semua</button></div></div>'+
-    '<button class="mt-new" id="mtNew"><i>+</i>TRANSFER BARU</button><button class="btn ghost" id="mtRekap" style="width:100%;margin-top:8px">Print Rekapan</button><div id="mtSum"></div><div id="mtList"><div class="empty">Memuat…</div></div>';
+    FCtandonTransferHtml()+'<button class="mt-new" id="mtNew"><i>+</i>TRANSFER BARU</button><button class="btn ghost" id="mtRekap" style="width:100%;margin-top:8px">Print Rekapan</button><div id="mtSum"></div><div id="mtList"><div class="empty">Memuat…</div></div>';
   $('#mtD').onchange=function(){ if(this.value){F.mtDay=this.value; pgTrfM();} };
   $('#mtTg').onclick=function(e){var b=e.target.closest('button'); if(!b) return; F.mtAll=b.dataset.v==='1'; pgTrfM();};
-  $('#mtNew').onclick=function(){ trfForm({TANGGAL:d,SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1,DARI:F.trfFrom||''}); };
+  FCtandonAktifBind();
+  $('#mtNew').onclick=function(){ trfForm({TANGGAL:d,SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1}); };
   $('#mtRekap').onclick=rekapanDialog;
   runC('apiFuelList',S.token,'TRANSFER',d,d).then(function(rows){ if(S.page!=='fu-trf') return;
     rows=rows.filter(function(r){return all||String(r.CREATED_BY)===me;})
@@ -2830,7 +2831,7 @@ function trfSortJalur(a,b){
 function pgTrf(){
   if(S.mode==='TRANSFER'){ pgTrfM(); return; }
   var r0=F.trfRng||[fuToday(),fuToday()];
-  $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
+  $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+FCtandonTransferHtml()+
     uiFilter({aria:'Filter transfer',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="tfA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="tfB" value="'+r0[1]+'">'),
       uiFld('Shift','<select id="tfShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Dari','<select id="tfFs"><option value="">Semua Dari</option></select>'),
@@ -2844,7 +2845,8 @@ function pgTrf(){
   $('#tfA').onchange=ch; $('#tfB').onchange=ch;
   $('#tfRekap').onclick=rekapanDialog;
   $('#tfJalurXls').onclick=function(){ trfJalurExport($('#tfA').value,F.trfFJalur||''); };
-  $('#tfNew').onclick=function(){ trfForm({TANGGAL:F.trfLastDay||fuToday(),SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1,DARI:F.trfFrom||''}); };
+  FCtandonAktifBind();
+  $('#tfNew').onclick=function(){ trfForm({TANGGAL:F.trfLastDay||fuToday(),SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1}); };
   var draw=function(){
     var q=(F.trfQ||'').trim().toUpperCase();
     var rows=(F.trfRows||[]).filter(function(r){

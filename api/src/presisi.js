@@ -11,6 +11,8 @@ import { ledger, keyAdd } from "./ledger.js";
 import { flowReport } from "./report_routes.js";
 import { listReceivings, STAFF } from "./receiving.js";
 import { toSheet } from "./rpc.js";
+import { photoStore, cleanRel } from "./filestore.js";
+const rkbFotoStore = photoStore();
 
 const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const makassarStamp = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`; };
@@ -1225,7 +1227,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       hist: (Array.isArray(x.hist) ? x.hist : []).slice(-200).map((h) => ({ t: String(h.t || ""), aksi: String(h.aksi || ""), oleh: String(h.oleh || ""), ke: String(h.ke || "") })), ss6: !!x.ss6, eta: String(x.eta || ""), tglDatang: String(x.tglDatang || ""), gl: String(x.gl || ""),
       items: (Array.isArray(x.items) ? x.items : []).slice(0, 200).map((it) => ({
         dept: String(it.dept || ""), unit: String(it.unit || "-"), barang: String(it.barang || ""),
-        qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""), link: String(it.link || ""), ukuran: String(it.ukuran || ""), part: String(it.part || ""), harga: String(it.harga || ""), idss6: String(it.idss6 || ""), eta: String(it.eta || ""), tglDatang: String(it.tglDatang || ""),
+        qty: Number(it.qty) || 0, satuan: String(it.satuan || ""), ket: String(it.ket || ""), link: String(it.link || ""), foto: /^rkb\/[A-Za-z0-9_\/.-]+$/.test(String(it.foto || "")) ? String(it.foto) : "", ukuran: String(it.ukuran || ""), part: String(it.part || ""), harga: String(it.harga || ""), idss6: String(it.idss6 || ""), eta: String(it.eta || ""), tglDatang: String(it.tglDatang || ""),
         terima: Number(it.terima) || 0, qtyAwal: Number(it.qtyAwal) || 0, synced: !!it.synced }))
     })).filter((x) => x.id && x.items.length);
     // RKB baru dari web diteruskan ke spreadsheet RKB (Apps Script).
@@ -1247,6 +1249,23 @@ export function presisiRouter({ pool, auth, wrap }) {
     await putSetting(pool, "RKB_FUEL", clean);
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { RKB_FUEL: clean.length }]);
     res.json(clean);
+  }));
+
+  /* Lampiran foto barang RKB (opsional, pengganti/pelengkap link referensi):
+     file di photo store server pola foto penerimaan, path-nya disimpan di item.foto
+     dalam settings RKB_FUEL. Tanpa tabel/migrasi baru. */
+  r.post("/rkb-foto", ...admin, wrap(async (req, res) => {
+    const img = String((req.body || {}).image || "").replace(/^data:image\/[a-z]+;base64,/, "");
+    if (!img || img.length > 12 * 1024 * 1024) return bad(res, "Foto tidak valid atau terlalu besar (maks ±8 MB).");
+    const d = new Date(Date.now() + 8 * 3600e3);
+    const rel = `rkb/${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    await rkbFotoStore.put(rel, Buffer.from(img, "base64"), { contentType: "image/jpeg" });
+    res.json({ foto: rel });
+  }));
+  r.get("/rkb-foto", auth(), wrap(async (req, res, next) => {
+    const rel = cleanRel(String(req.query.f || ""));
+    if (!rel || !rel.startsWith("rkb/")) return res.status(404).json({ error: "Foto tidak ada." });
+    rkbFotoStore.send(res, rel, () => res.status(404).json({ error: "Foto tidak ada." }), next);
   }));
   r.get("/dashboard", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;

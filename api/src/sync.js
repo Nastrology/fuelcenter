@@ -153,7 +153,25 @@ async function userFor(client, nrp) {
 }
 /** Existing row is the very same transfer the app sent (same FT + flow akhir at stored 2-decimal precision). */
 const bareFt = (v) => str(v).toUpperCase().replace(/\s+/g, "").replace(/^FT(?=\d)/, "");
-export const sameTransferReading = (row, ke, fk) => !!row && bareFt(row.ke) === bareFt(ke) &&
+/**
+ * Alias kode unit APK -> kode master/closing (keputusan Joseph 2026-12-25, ke depan saja):
+ * teman tetap pilih FT52xxAMM di APK, server mencatatnya sebagai kode master yang sama
+ * dengan closing (A5xx / 5601 / 5602). Data lama tidak disentuh/digabung.
+ */
+export const FT_ALIAS = {
+  "52505AMM": "5601", "2538": "5602",
+  "52502AMM": "A502", "52520AMM": "A520", "52528AMM": "A528", "52531AMM": "A531",
+  "52533AMM": "A533", "52534AMM": "A534", "52541AMM": "A541",
+};
+/** Kode master dari kode apa pun yang dikirim APK: FT52528AMM / 52528AMM / A528 -> A528. */
+export const masterFtCode = (v) => { const b = bareFt(v); return FT_ALIAS[b] || b; };
+/** Semua ejaan kode satu unit (untuk cek duplikat baris manual lama): A528, FTA528, 52528AMM, FT52528AMM. */
+const ftVariants = (ke) => {
+  const m = masterFtCode(ke), out = new Set([m, "FT" + m]);
+  for (const [alias, master] of Object.entries(FT_ALIAS)) if (master === m) { out.add(alias); out.add("FT" + alias); }
+  return [...out];
+};
+export const sameTransferReading = (row, ke, fk) => !!row && masterFtCode(row.ke) === masterFtCode(ke) &&
   Math.round(Number(row.flow_akhir) * 100) === Math.round(Number(fk) * 100);
 async function deviceFor(client, kode) {
   const k = str(kode).slice(0, 60); if (!k) return null;
@@ -171,9 +189,10 @@ export async function ensureFtStorage(client, raw) {
   const sent = str(raw).toUpperCase().replace(/\s+/g, "");
   if (!sent) throw new Bad("FT kosong");
   const bare = sent.replace(/^FT(?=\d)/, "");
-  const candidates = [...new Set([sent, bare])];
+  const master = FT_ALIAS[bare] || null;   // FT52528AMM -> A528: input baru langsung kode master, duplikat lama tidak dipakai lagi
+  const candidates = master ? [master] : [...new Set([sent, bare])];
   const rows = (await client.query("SELECT kode, jenis, aktif FROM storages WHERE kode = ANY($1)", [candidates])).rows;
-  const hit = rows.find((r) => r.kode === bare) || rows[0];
+  const hit = rows.find((r) => r.kode === (master || bare)) || rows[0];
   if (hit) {
     if (hit.jenis === "FT" && !hit.aktif) {
       await client.query("UPDATE storages SET aktif=true WHERE kode=$1", [hit.kode]);
@@ -181,13 +200,14 @@ export async function ensureFtStorage(client, raw) {
     }
     return { kode: hit.kode, note: hit.kode !== sent ? `FT ${sent} dicatat sebagai ${hit.kode} (kode master)` : null };
   }
-  if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(bare)) throw new Bad(`Kode FT tidak wajar: ${sent.slice(0, 40)}`);
+  const daftar = master || bare;   // A541 belum ada di master: terdaftar otomatis di sini, tanpa migrasi
+  if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(daftar)) throw new Bad(`Kode FT tidak wajar: ${sent.slice(0, 40)}`);
   const ins = (await client.query(
     `INSERT INTO storages (kode, jenis, keterangan, aktif, urut)
      VALUES ($1,'FT','Fuel Truck (otomatis dari aplikasi)',true,(SELECT coalesce(max(urut),0)+1 FROM storages WHERE jenis='FT'))
-     ON CONFLICT (kode) DO UPDATE SET aktif=true WHERE storages.jenis='FT' RETURNING kode`, [bare])).rows[0];
+     ON CONFLICT (kode) DO UPDATE SET aktif=true WHERE storages.jenis='FT' RETURNING kode`, [daftar])).rows[0];
   if (!ins) throw new Bad(`FT ${sent} bentrok dengan master storage bukan FT`);
-  return { kode: ins.kode, note: `FT ${ins.kode} didaftarkan otomatis di master storage` };
+  return { kode: ins.kode, note: master ? `FT ${sent} dicatat sebagai ${ins.kode} (kode master, didaftarkan otomatis)` : `FT ${ins.kode} didaftarkan otomatis di master storage` };
 }
 
 /**
@@ -201,7 +221,7 @@ export function transferSounding(rec, ke) {
   const tera = str(rec.tangkiTera).toUpperCase();
   const sa = numOrNull(rec.teraAwal, "Sounding awal", R.SND), sb = numOrNull(rec.teraAkhir, "Sounding akhir", R.SND);
   if (sa === null && sb === null) return { a: null, qa: null, b: null, qb: null, note: null };
-  if (tera && bareFt(tera) !== bareFt(ke))
+  if (tera && masterFtCode(tera) !== masterFtCode(ke))   // FT52528AMM = A528: sounding FT tujuan, bukan tangki lain
     return { a: null, qa: null, b: null, qb: null, note: `sounding tangki ${tera}: ${sa ?? "-"} -> ${sb ?? "-"} cm` };
   return { a: sa, qa: numOrNull(rec.teraAwalL, "Liter awal", R.LITER), b: sb, qb: numOrNull(rec.teraAkhirL, "Liter akhir", R.LITER), note: null };
 }
@@ -274,8 +294,8 @@ async function applyTransfer(client, rec, ctx) {
   // field sync keeps the old duplicate rule here, under the same transfers advisory lock.
   const manual = (await client.query(
     `SELECT * FROM transfers WHERE tanggal=$1 AND dari=$2 AND round(flow_awal,2)=$3::numeric AND round(flow_akhir,2)=$4::numeric
-       AND upper(regexp_replace(ke,'\\s+','','g')) IN ($5,$6) AND deleted_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 1`,
-    [when.tanggal, dari, Math.round(fa * 100) / 100, Math.round(fk * 100) / 100, ke, "FT" + ke])).rows[0];
+       AND upper(regexp_replace(ke,'\\s+','','g')) = ANY($5) AND deleted_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 1`,
+    [when.tanggal, dari, Math.round(fa * 100) / 100, Math.round(fk * 100) / 100, ftVariants(ke)])).rows[0];
   if (manual) {
     await completeSounding(client, manual.id, snd);
     const photo2 = checkPhoto(ctx.photoB64);
@@ -642,7 +662,7 @@ export async function buildConfig(pool, ft) {
   const jalur = [];
   for (const j of jl) jalur.push({ jalur: j.kode, aktif: true, tandon: j.tandon, tangkiTera: j.tandon, fmAwal: (await fmAwalFor(pool, j.kode)).awal });   // admin setting or last flow akhir
   // tera tables for the tanks the app can calibrate: its own FT and the tandon of the listed jalur
-  const codes = new Set(jalur.map((j) => j.tandon)); const f = str(ft).toUpperCase().replace(/\s+/g, ""); if (f) { codes.add(f); codes.add(f.replace(/^FT(?=\d)/, "")); }
+  const codes = new Set(jalur.map((j) => j.tandon)); const f = str(ft).toUpperCase().replace(/\s+/g, ""); if (f) { codes.add(f); codes.add(f.replace(/^FT(?=\d)/, "")); codes.add(masterFtCode(f)); }
   const teraWide = {};
   for (const kode of codes) {
     if (!(await storageExists(pool, kode))) continue;
@@ -655,6 +675,8 @@ export async function buildConfig(pool, ft) {
     teraWide[kode.toUpperCase()] = { s: -(koef ? koef.k : 0), d: 0.1, v };       // liters at cm = s + i*d  (our table adds the coefficient to the sounding)
     // APK mencari tabel dengan kode FT login berawalan FT (FT2545), master tanpa awalan (2545): beri aliasnya
     if (!/^FS\d/i.test(kode) && !/^FT(?=\d)/i.test(kode)) teraWide["FT" + kode.toUpperCase()] = teraWide[kode.toUpperCase()];
+    // APK login FT52528AMM mencari tabel dengan kode itu, master A528: beri kunci aliasnya juga
+    for (const [alias, master] of Object.entries(FT_ALIAS)) if (master === kode.toUpperCase()) { teraWide[alias] = teraWide[kode.toUpperCase()]; teraWide["FT" + alias] = teraWide[kode.toUpperCase()]; }
   }
   return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, tahanBBM: !!cfg.tahanBBM, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
 }

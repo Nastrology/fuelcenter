@@ -261,9 +261,27 @@ test("FT aplikasi belum terdaftar: daftar otomatis aktif, transfer masuk; FT2545
   } };
   assert.equal((await ensureFtStorage(client, "FT2545")).kode, "2545");
   assert.deepEqual(inserted, []);
+  // alias ke depan saja: FT52505AMM dicatat sebagai kode master 5601, bukan storage baru 52505AMM
   const baru = await ensureFtStorage(client, "FT52505AMM");
-  assert.equal(baru.kode, "52505AMM"); assert.deepEqual(inserted, ["52505AMM"]);
-  assert.match(baru.note, /didaftarkan otomatis/);
+  assert.equal(baru.kode, "5601"); assert.deepEqual(inserted, ["5601"]);
+  assert.match(baru.note, /dicatat sebagai 5601/);
+});
+test("alias kode unit APK ke master: FT52xxAMM -> A5xx/5601/5602, A541 daftar otomatis", async () => {
+  const { ensureFtStorage, masterFtCode } = await import("../src/sync.js");
+  assert.equal(masterFtCode("FT52528AMM"), "A528");
+  assert.equal(masterFtCode("A528"), "A528");          // teman pilih A528 langsung: unit yang sama
+  assert.equal(masterFtCode("FT2538"), "5602");
+  assert.equal(masterFtCode("FT2545"), "2545");        // tanpa alias: tetap seperti dulu
+  const inserted = [];
+  const client = { query: async (q, p) => {
+    if (/FROM storages WHERE kode = ANY/.test(q)) return { rows: p[0].includes("A528") ? [{ kode: "A528", jenis: "FT", aktif: true }] : [] };
+    if (/INSERT INTO storages/.test(q)) { inserted.push(p[0]); return { rows: [{ kode: p[0] }] }; }
+    return { rows: [], rowCount: 0 };
+  } };
+  assert.equal((await ensureFtStorage(client, "FT52528AMM")).kode, "A528");
+  assert.deepEqual(inserted, []);                      // master ada: tidak daftar duplikat 52528AMM
+  assert.equal((await ensureFtStorage(client, "FT52541AMM")).kode, "A541");
+  assert.deepEqual(inserted, ["A541"]);                // A541 belum di master: daftar otomatis, tanpa migrasi
 });
 test("transfer FT baru masuk; yang sudah diinput manual tidak dobel saat proses ulang", async () => {
   const mk = (manualRow) => {
@@ -298,6 +316,9 @@ test("sounding transfer APK: tangkiTera berawalan FT cocok dengan kode master ta
     transferSounding({ tangkiTera: "FT2545", teraAwal: 90, teraAkhir: 120, teraAwalL: "", teraAkhirL: "" }, "2545"),
     { a: 90, qa: null, b: 120, qb: null, note: null });
   assert.equal(transferSounding({ tangkiTera: "FT52528AMM", teraAwal: 10, teraAkhir: 20 }, "52528AMM").a, 10);
+  // alias: tangkiTera FT52528AMM adalah FT tujuan A528, sounding masuk kolom FT
+  assert.equal(transferSounding({ tangkiTera: "FT52528AMM", teraAwal: 10, teraAkhir: 20 }, "A528").a, 10);
+  assert.equal(transferSounding({ tangkiTera: "FT52541AMM", teraAwal: 10, teraAkhir: 20 }, "A541").b, 20);
   assert.equal(transferSounding({ tangkiTera: "2545", teraAwal: 10, teraAkhir: 20, teraAwalL: "100", teraAkhirL: "200" }, "2545").qb, 200);
   // sounding tangki lain (tandon) tidak masuk kolom FT, hanya catatan
   const lain = transferSounding({ tangkiTera: "FS13", teraAwal: 100.5, teraAkhir: 98 }, "2545");

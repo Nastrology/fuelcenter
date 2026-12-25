@@ -52,6 +52,7 @@ test("number and time parsing", () => {
 test("tera code mapping", () => {
   assert.equal(teraCode("fs11"), "FS11"); assert.equal(teraCode("FS10"), "FS10"); assert.equal(teraCode("5601"), "52505");
   assert.equal(teraCode("5602"), "2538"); assert.equal(teraCode("A502"), "52502"); assert.equal(teraCode("2505"), "2505");
+  assert.equal(teraCode("FT52528AMM"), "52528"); assert.equal(teraCode("A528"), "52528"); assert.equal(teraCode("FT52505AMM"), "52505");
 });
 
 const fake = (koef, table, keraOf) => ({ query: async (sql, p) => {

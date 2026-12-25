@@ -8,8 +8,10 @@
 export function teraCode(c) {
   c = String(c === null || c === undefined ? "" : c).trim().toUpperCase();
   let m;
-  if (c === "5601") return "52505";
+  c = c.replace(/^FT(?=\d)/, "");   // kode APK FT52528AMM sama tabelnya dengan master A528
+  if (c === "5601" || c === "52505AMM") return "52505";
   if (c === "5602") return "2538";
+  m = c.match(/^525(\d\d)AMM$/); if (m) return "525" + m[1];
   m = c.match(/^A(5\d\d)$/); if (m) return "52" + m[1];
   return c;
 }

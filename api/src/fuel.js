@@ -251,8 +251,14 @@ const SAP_TABLES = {
   trf_sap: ["md text", "item text", "tanggal date", "storage text", "qty numeric",
     "movement text", "material text", "fm text", "shift text", "teks text"],
 };
-const sapReady = {};
+const sapReady = {}, sapCheckedAt = {};
 function ensureSapTable(pool, table) {
+  // Gagal DDL (izin ditolak) dicek ulang tiap menit: migrasi yang dijalankan
+  // belakangan langsung kepakai tanpa restart, seperti chat db/034.
+  if (sapReady[table] === false) {
+    if (Date.now() - (sapCheckedAt[table] || 0) <= 60_000) return false;
+    sapReady[table] = null;
+  }
   if (!sapReady[table]) sapReady[table] = (async () => {
     const cols = SAP_TABLES[table];
     await pool.query(`CREATE TABLE IF NOT EXISTS ${table} (${cols.join(", ")}, PRIMARY KEY (md, item))`);
@@ -260,32 +266,85 @@ function ensureSapTable(pool, table) {
     await pool.query(`DELETE FROM ${table} a USING ${table} b WHERE a.md = b.md AND a.item = b.item AND a.ctid < b.ctid`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${table}_md_item_key ON ${table} (md, item)`);
     return true;
-  })().catch((e) => { sapReady[table] = null; console.error("ensureSapTable", table, e.message); return false; });
+  })().catch((e) => { sapReady[table] = false; sapCheckedAt[table] = Date.now(); console.error("ensureSapTable", table, e.message); return false; });
   return sapReady[table];
 }
+export const _sapResetForTest = () => { for (const k of Object.keys(sapReady)) { sapReady[k] = null; sapCheckedAt[k] = 0; } };
 const ensureGrSap = (pool) => ensureSapTable(pool, "gr_sap");
 const ensureTrfSap = (pool) => ensureSapTable(pool, "trf_sap");
-async function sapSave(pool, res, table, cols, rows) {
-  if (!(await ensureSapTable(pool, table))) {
-    return res.status(503).json({ error: `Tabel ${table} belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/${table === "gr_sap" ? "024_gr_sap" : "025_trf_sap"}.sql lalu coba lagi.` });
-  }
+// Tabel gr_sap/trf_sap belum ada dan DDL ditolak server: data SAP disimpan di
+// settings (tabel lama sejak 001) supaya upload/validasi/presisi tetap jalan
+// tanpa migrasi, Nanas cukup deploy biasa. Kalau tabel asli nanti dibuat,
+// baca menggabung keduanya (tabel asli menang untuk md|item yang sama) dan
+// upload baru masuk tabel asli; data fallback lama tidak hilang.
+export const SAP_FALLBACK_KEYS = { gr_sap: "GR_SAP_ROWS", trf_sap: "TRF_SAP_ROWS" };
+const sapCols = (table) => SAP_TABLES[table].map((c) => c.split(" ")[0]);
+const sapRowObj = (table, r) => Object.fromEntries(sapCols(table).map((c, i) => [c, r[i] ?? null]));
+async function sapFallbackList(pool, table) {
+  const row = (await pool.query("SELECT value FROM settings WHERE key=$1", [SAP_FALLBACK_KEYS[table]])).rows[0];
+  return row && Array.isArray(row.value) ? row.value.filter((x) => x && x.md) : [];
+}
+async function sapFallbackSave(pool, table, cols, rows) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [SAP_FALLBACK_KEYS[table]]);
+    const map = new Map((await sapFallbackList(client, table)).map((x) => [`${x.md}|${x.item}`, x]));
+    for (const r of rows) { const o = sapRowObj(table, r); map.set(`${o.md}|${o.item}`, o); }   // md|item sama: replace
+    await client.query(
+      "INSERT INTO settings (key, value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+      [SAP_FALLBACK_KEYS[table], JSON.stringify([...map.values()])]);
+    await client.query("COMMIT");
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+  finally { client.release(); }
+}
+export async function sapSave(pool, res, table, cols, rows) {
   if (!rows.length) return res.json({ saved: 0 });
   const dedup = new Map();
   for (const r of rows) { const k = `${r[0]}|${r[1]}`; dedup.delete(k); dedup.set(k, r); }   // md|item sama: terakhir menang
   rows = [...dedup.values()];
-  const vals = [], ph = rows.map((r, i) => `(${cols.map((_, j) => `$${i * cols.length + j + 1}`).join(",")})`);
-  rows.forEach((r) => vals.push(...r));
-  const upd = cols.filter((c) => c !== "md" && c !== "item").map((c) => `${c}=EXCLUDED.${c}`).join(",");
-  try {
-    await pool.query(`INSERT INTO ${table} (${cols.join(",")}) VALUES ${ph.join(",")}
-      ON CONFLICT (md,item) DO UPDATE SET ${upd}`, vals);
-  } catch (e) {
-    if (e.code === "42P01" || e.code === "42703" || e.code === "42501") {
-      return res.status(503).json({ error: `Tabel ${table} belum siap di server (${e.code}). Minta Nanas jalankan migrasi db/${table === "gr_sap" ? "024_gr_sap" : "025_trf_sap"}.sql lalu coba lagi.` });
+  if (await ensureSapTable(pool, table)) {
+    const vals = [], ph = rows.map((r, i) => `(${cols.map((_, j) => `$${i * cols.length + j + 1}`).join(",")})`);
+    rows.forEach((r) => vals.push(...r));
+    const upd = cols.filter((c) => c !== "md" && c !== "item").map((c) => `${c}=EXCLUDED.${c}`).join(",");
+    try {
+      await pool.query(`INSERT INTO ${table} (${cols.join(",")}) VALUES ${ph.join(",")}
+        ON CONFLICT (md,item) DO UPDATE SET ${upd}`, vals);
+      return res.json({ saved: rows.length });
+    } catch (e) {
+      if (!(e.code === "42P01" || e.code === "42703" || e.code === "42501")) throw e;
+      sapReady[table] = false; sapCheckedAt[table] = Date.now();
     }
-    throw e;
   }
+  await sapFallbackSave(pool, table, cols, rows);
   res.json({ saved: rows.length });
+}
+/** Semua baris SAP: tabel asli (bila ada) digabung fallback settings. */
+export async function sapList(pool, table, from, to) {
+  const cols = sapCols(table);
+  const map = new Map();
+  for (const x of await sapFallbackList(pool, table)) map.set(`${x.md}|${x.item}`, x);
+  if (await ensureSapTable(pool, table)) {
+    try {
+      const sel = cols.map((c) => c === "tanggal" ? "to_char(tanggal,'YYYY-MM-DD') AS tanggal"
+        : (c === "qty" || c === "amount") ? `${c}::float AS ${c}` : c).join(",");
+      const { rows } = await pool.query(`SELECT ${sel} FROM ${table}`);
+      for (const x of rows) map.set(`${x.md}|${x.item}`, x);   // tabel asli menang
+    } catch (e) {
+      if (!(e.code === "42P01" || e.code === "42703" || e.code === "42501")) throw e;
+      sapReady[table] = false; sapCheckedAt[table] = Date.now();
+    }
+  }
+  let rows = [...map.values()].map((x) => {
+    const o = {};
+    for (const c of cols) o[c] = (c === "qty" || c === "amount") && x[c] != null ? Number(x[c]) : (x[c] ?? null);
+    return o;
+  });
+  if (from && isDate(from)) rows = rows.filter((x) => x.tanggal && x.tanggal >= from);
+  if (to && isDate(to)) rows = rows.filter((x) => x.tanggal && x.tanggal <= to);
+  rows.sort((a, b) => String(a.md).localeCompare(String(b.md)) ||
+    ((parseInt(a.item, 10) || 0) - (parseInt(b.item, 10) || 0)) || String(a.item).localeCompare(String(b.item)));
+  return rows;
 }
 let poColsReady = null;
 function ensurePoCols(pool) {
@@ -397,16 +456,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     await sapSave(pool, res, "gr_sap", ["md", "item", "tanggal", "no_po", "storage", "qty", "amount", "movement", "material", "teks"], rows);
   }));
   r.get("/gr-sap", auth(), wrap(async (req, res) => {
-    await ensureGrSap(pool);
-    const { from, to } = req.query, w = [], p = [];
-    if (from && isDate(from)) { p.push(from); w.push(`tanggal >= $${p.length}`); }
-    if (to && isDate(to)) { p.push(to); w.push(`tanggal <= $${p.length}`); }
-    try {
-      const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,no_po,storage,
-        qty::float AS qty,amount::float AS amount,movement,material,teks FROM gr_sap
-        ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md`, p);
-      res.json({ rows });
-    } catch (e) { if (missingRel(e)) return res.json({ rows: [] }); throw e; }
+    res.json({ rows: await sapList(pool, "gr_sap", req.query.from, req.query.to) });
   }));
   r.post("/trf-sap", auth(), wrap(async (req, res) => {
     if (!ADMIN_ROLES.includes(req.user.role)) return res.status(403).json({ error: "Khusus ADMIN / SCM / GL." });
@@ -420,16 +470,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     await sapSave(pool, res, "trf_sap", ["md", "item", "tanggal", "storage", "qty", "movement", "material", "fm", "shift", "teks"], rows);
   }));
   r.get("/trf-sap", auth(), wrap(async (req, res) => {
-    await ensureTrfSap(pool);
-    const { from, to } = req.query, w = [], p = [];
-    if (from && isDate(from)) { p.push(from); w.push(`tanggal >= $${p.length}`); }
-    if (to && isDate(to)) { p.push(to); w.push(`tanggal <= $${p.length}`); }
-    try {
-      const { rows } = await pool.query(`SELECT md,item,to_char(tanggal,'YYYY-MM-DD') AS tanggal,storage,
-        qty::float AS qty,movement,material,fm,shift,teks FROM trf_sap
-        ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY md, item::int NULLS LAST, item`, p);
-      res.json({ rows });
-    } catch (e) { if (missingRel(e)) return res.json({ rows: [] }); throw e; }
+    res.json({ rows: await sapList(pool, "trf_sap", req.query.from, req.query.to) });
   }));
   r.get("/monitoring-po", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;

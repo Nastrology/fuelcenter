@@ -82,3 +82,12 @@ test("asset handler sends file with page CSP + no-cache, 404 otherwise", () => {
     assert.equal(r.status, 404, bad); assert.equal(r.file, undefined, bad);
   }
 });
+
+test("transfer Input oleh stays the first inputter after an edit", () => {
+  const main = fs.readFileSync(path.join(PUBLIC, "js/main.js"), "utf8");
+  const detail = main.slice(main.indexOf("function trfDetail"), main.indexOf("/* ================== NON-PO"));
+  assert.ok(detail.includes("['Input oleh',esc(r.CREATED_BY||r.UPDATED_BY||'-')]"), "detail shows creator first");
+  assert.ok(detail.includes("kv.push(['Diedit oleh',esc(r.UPDATED_BY)])"), "editor shown separately");
+  assert.equal(detail.includes("r.UPDATED_BY||r.CREATED_BY"), false, "editor never wins Input oleh");
+  assert.ok(main.includes("esc(r.CREATED_BY||r.UPDATED_BY||'')+'</td>'+tvCell"), "list shows creator first");
+});

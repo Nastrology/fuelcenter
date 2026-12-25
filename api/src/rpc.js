@@ -179,6 +179,7 @@ const H = {
   async apiRekapanFt([t, ft, tanggal, shift]) { return api("GET", `/api/presisi/rekapan-ft${qs({ ft, tanggal, shift })}`, t); },
   async apiRekapanFormCreate([t, d]) { return api("POST", "/api/presisi/rekapan-form", t, d || {}); },
   async apiRekapanForms([t]) { return api("GET", "/api/presisi/rekapan-forms", t); },
+  async apiRekapanTransfer([t, tanggal, shift]) { return api("GET", `/api/presisi/rekapan-transfer${qs({ tanggal, shift })}`, t); },
   async apiRekapanCheck([t, id, gl]) { return api("POST", `/api/presisi/rekapan-form/${encodeURIComponent(id)}/check`, t, { gl: gl || "" }); },
   async apiRekapanApprove([t, id]) { return api("POST", `/api/presisi/rekapan-form/${encodeURIComponent(id)}/approve`, t, {}); },
   async apiRekapanPrint([t, id]) { return api("POST", `/api/presisi/rekapan-form/${encodeURIComponent(id)}/print`, t, {}); },

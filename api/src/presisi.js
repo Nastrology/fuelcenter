@@ -381,7 +381,12 @@ export function presisiRouter({ pool, auth, wrap }) {
      Fuelman buat & pilih GL -> MENUNGGU CHECK -> Admin Fuel DONE CHECK -> GL APPROVE -> print.
      Nomor 0001/FORM/FUEL/PPA/<romawi>/<tahun> jalan terus urutan tanggal+shift+FT sejak 1 Des 2026 shift 1, satu FT+tanggal+shift satu form. */
   const REK_ROM = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
-  const rekNo = (f) => `${String(f.no).padStart(4, "0")}/FORM/FUEL/PPA/${REK_ROM[+String(f.tanggal).slice(5, 7) - 1]}/${String(f.tanggal).slice(0, 4)}`;
+  // Rekapan Transfer memakai tabel yang sama, ft='TRANSFER' (satu dokumen per tanggal+shift),
+  // nomor urut sendiri format 0001/FUEL/TRANSFER/XII/2026. Tanpa migrasi baru.
+  const isTrfRek = (f) => String((f && f.ft) || "").toUpperCase() === "TRANSFER";
+  const rekNo = (f) => isTrfRek(f)
+    ? `${String(f.no).padStart(4, "0")}/FUEL/TRANSFER/${REK_ROM[+String(f.tanggal).slice(5, 7) - 1]}/${String(f.tanggal).slice(0, 4)}`
+    : `${String(f.no).padStart(4, "0")}/FORM/FUEL/PPA/${REK_ROM[+String(f.tanggal).slice(5, 7) - 1]}/${String(f.tanggal).slice(0, 4)}`;
   let rekReady = null;
   const rekEnsure = () => {
     if (!rekReady) rekReady = (async () => {
@@ -411,6 +416,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   // Lengkap = flow akhir FT shift itu sudah masuk di ft_reports (upload sore). Belum lengkap:
   // status tampil "Belum lengkap", DONE CHECK terkunci; begitu masuk otomatis MENUNGGU CHECK.
   const rekLengkap = async (f) => {
+    if (isTrfRek(f)) return true;   // rekapan transfer tidak menunggu flow akhir FT
     try {
       return (await pool.query(
         `SELECT EXISTS (SELECT 1 FROM ft_reports WHERE deleted_at IS NULL AND upper(ft)=upper($1)
@@ -419,8 +425,8 @@ export function presisiRouter({ pool, auth, wrap }) {
     } catch (e) { if (tableNotReady(e)) return false; throw e; }
   };
   const rekOut = (f, lengkap) => f && ({ ...f, tanggal: String(f.tanggal).slice(0, 10), nomor: rekNo(f),
-    lengkap: lengkap !== undefined ? !!lengkap : f.lengkap !== undefined ? !!f.lengkap : true,
-    status_tampil: f.status === "MENUNGGU CHECK" && !(lengkap !== undefined ? lengkap : f.lengkap !== undefined ? f.lengkap : true)
+    lengkap: isTrfRek(f) ? true : lengkap !== undefined ? !!lengkap : f.lengkap !== undefined ? !!f.lengkap : true,
+    status_tampil: f.status === "MENUNGGU CHECK" && !isTrfRek(f) && !(lengkap !== undefined ? lengkap : f.lengkap !== undefined ? f.lengkap : true)
       ? "Belum lengkap" : f.status,
     print_count: (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length });
   const rekHist = (f, aksi, oleh) => [...(f.hist || []), { t: new Date().toISOString(), aksi, oleh }];
@@ -437,6 +443,35 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!(await rekEnsure())) return rekNotReady(res);
     const id = `${ft}|${tanggal}|${shift}`;
     let f = await rekGet(id);
+    if (ft === "TRANSFER") {
+      // GL wajib dipilih saat buat; nomor urut dokumen transfer saja, dikunci advisory
+      // supaya dua admin bersamaan tidak dapat nomor sama. Dokumen yang sudah ada
+      // dikembalikan apa adanya (GL hanya bisa diganti sebelum DONE CHECK).
+      if (!gl && !f) return bad(res, "Pilih GL approval dulu.");
+      if (!f) {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("SELECT pg_advisory_xact_lock(hashtext('rekapan_transfer_no'))");
+          f = (await client.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
+          if (!f) {
+            const no = Number((await client.query(
+              "SELECT coalesce(max(no),0)+1 n FROM rekapan_forms WHERE upper(ft)='TRANSFER'")).rows[0].n) || 1;
+            f = (await client.query(
+              `INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,hist)
+               VALUES ($1,$2,'TRANSFER',$3,$4,$5,$6,$7::jsonb) RETURNING *`,
+              [id, no, tanggal, shift, gl, req.user.nama,
+               JSON.stringify([{ t: new Date().toISOString(), aksi: "Rekapan Transfer dibuat, GL " + gl, oleh: req.user.nama }])])).rows[0];
+          }
+          await client.query("COMMIT");
+        } catch (e) { await client.query("ROLLBACK"); throw e; }
+        finally { client.release(); }
+      } else if (f.status === "MENUNGGU CHECK" && gl && gl !== f.gl) {
+        f = (await pool.query("UPDATE rekapan_forms SET gl=$2, hist=$3::jsonb WHERE id=$1 RETURNING *",
+          [id, gl, JSON.stringify(rekHist(f, "GL diganti ke " + gl, req.user.nama))])).rows[0];
+      }
+      return res.json(rekOut(f, true));
+    }
     // Master FT semua (termasuk nonaktif) + FT dari form tersimpan: urutan nomor
     // dibekukan dari daftar ini, jadi FT yang dinonaktifkan/diaktifkan tidak
     // menggeser nomor form berikutnya. Master tak terbaca/kosong: validasi
@@ -491,6 +526,29 @@ export function presisiRouter({ pool, auth, wrap }) {
          JSON.stringify(rekHist(f, gl && f.gl !== gl ? "GL diganti ke " + gl : "Form diperbarui", req.user.nama))])).rows[0];
     }
     res.json(rekOut(f, await rekLengkap(f)));
+  }));
+
+  // Baris transfer satu tanggal+shift untuk BA Rekapan Transfer (tabel per jalur +
+  // ringkasan dihitung tampilan dari baris ini). qty manual dipakai bila flow kosong.
+  r.get("/rekapan-transfer", auth(), wrap(async (req, res) => {
+    const tanggal = String(req.query.tanggal || "");
+    const shift = Number(req.query.shift) === 2 ? 2 : 1;
+    if (!isDate(tanggal)) return bad(res, "Tanggal wajib diisi.");
+    const q = (hasQty) => pool.query(
+      `SELECT dari, ke, jalur, pengisian, flow_awal::float fa, flow_akhir::float fb,
+              ${hasQty ? "qty::float" : "NULL::float"} q
+         FROM transfers WHERE deleted_at IS NULL AND tanggal=$1 AND shift=$2
+        ORDER BY jalur NULLS LAST, flow_awal NULLS LAST, pengisian, created_at`, [tanggal, shift]);
+    let rows;
+    try { rows = (await q(true)).rows; }
+    catch (e) {
+      if (!tableNotReady(e)) throw e;
+      try { rows = (await q(false)).rows; }
+      catch (e2) { if (!tableNotReady(e2)) throw e2; console.error("rekapan-transfer degrade", e2.message); rows = []; }
+    }
+    res.json({ tanggal, shift, rows: rows.map((r) => ({ dari: r.dari, ke: r.ke, jalur: r.jalur || "",
+      pengisian: r.pengisian, flow_awal: r.fa, flow_akhir: r.fb,
+      qty: r.fa !== null && r.fb !== null ? r.fb - r.fa : Number(r.q) || 0 })) });
   }));
 
   r.get("/rekapan-forms", auth(), wrap(async (req, res) => {
@@ -600,6 +658,27 @@ export function presisiRouter({ pool, auth, wrap }) {
       if (!nama) return ttdDitolak(404, "GL penanda tangan RKB tidak ditemukan.");
       const histApprove = [...(x.hist || [])].reverse().find((h) => /APPROVE/i.test(String(h.aksi || "")));
       return { no, perihal, nama, jabatan: "GL Fuel", waktu: x.approvedAt || (histApprove && histApprove.t) || x.tgl };
+    }
+    if ((m = kunci.match(/^REK\|TRANSFER\|(\d{4}-\d{2}-\d{2})\|([12])\|(dibuat|admin|gl)$/))) {
+      const [, tanggal, shift, peran] = m;
+      let f = null;
+      try { f = await rekGet(`TRANSFER|${tanggal}|${shift}`); }
+      catch (e) { if (!tableNotReady(e)) throw e; }
+      if (!f) return ttdDitolak(404, "Rekapan Transfer tidak ditemukan.");
+      if (f.status !== "APPROVE") return ttdDitolak(403, "Rekapan Transfer belum di-approve GL.");
+      const no = rekNo(f);
+      const perihal = `Berita Acara Transfer Stock Shift ${f.shift}`;
+      if (peran === "dibuat") {
+        if (!String(f.created_by || "").trim()) return ttdDitolak(404, "Pembuat Rekapan Transfer tidak ditemukan.");
+        return { no, perihal, nama: String(f.created_by).trim(), jabatan: "Admin Fuel", waktu: f.created_at };
+      }
+      if (peran === "admin") {
+        if (!String(f.checked_by || "").trim()) return ttdDitolak(404, "Admin penanda tangan tidak ditemukan.");
+        return { no, perihal, nama: String(f.checked_by).trim(), jabatan: "Admin Fuel", waktu: f.checked_at || f.created_at };
+      }
+      const nama = String(f.approved_by || f.gl || "").trim();
+      if (!nama) return ttdDitolak(404, "GL penanda tangan tidak ditemukan.");
+      return { no, perihal, nama, jabatan: "GL Fuel", waktu: f.approved_at || f.created_at };
     }
     if ((m = kunci.match(/^REK\|([^|]+)\|(\d{4}-\d{2}-\d{2})\|([12])\|(admin|gl)$/)) ||
         (m = kunci.match(/^REK\|([^|]+)\|(\d{4}-\d{2}-\d{2})\|([12])\|(fuelman)\|(.+)$/))) {

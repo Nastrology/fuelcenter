@@ -27,3 +27,30 @@ test("admin hanya report teman lapangan di Approval Dokumen", () => {
   assert.match(app, /function apDokDownloadReport\(\)/);
   assert.match(recv, /Admin\/SCM: report teman lapangan saja/);
 });
+
+const presisi = fs.readFileSync(new URL("../src/presisi.js", import.meta.url), "utf8");
+const rpc = fs.readFileSync(new URL("../src/rpc.js", import.meta.url), "utf8");
+
+test("Print Rekapan Transfer: dialog tanggal+shift+GL, BA nomor otomatis, print terkunci sebelum GL approve", () => {
+  assert.match(app, /\$\('#tfRekap'\)\.onclick=trfRekapDialog/);
+  assert.match(app, /function trfRekapDialog\(\)/);
+  assert.match(app, /GL approval/);
+  assert.match(app, /ft:'TRANSFER'/);
+  assert.match(app, /BERITA ACARA TRANSFER STOCK/);
+  assert.match(app, /telah dilakukan transfer stock antar tangki/);
+  assert.match(app, /Total keluar dari tandon/);
+  assert.match(app, /Flow Akhir Jalur/);
+  assert.match(app, /f\.status==='APPROVE'\?'<button class="btn" id="trPrint">/);
+  assert.match(presisi, /\/FUEL\/TRANSFER\//);
+  assert.match(presisi, /rekapan_transfer_no/);
+  assert.match(presisi, /r\.get\("\/rekapan-transfer"/);
+  assert.match(rpc, /apiRekapanTransfer/);
+});
+
+test("Rekapan Transfer masuk Approval Dokumen dan tetap tampil setelah approve", () => {
+  assert.match(app, /jenis:'Rekapan Transfer'/);
+  assert.match(app, /isTrfRekF\(f\)&&\(admin\|\|rkbMine\(f\)\)/);
+  assert.match(app, /buka:function\(\)\{ trfRekapDetail\(f\); \}/);
+  // bukan form refueling: disaring dari halaman Form Refueling
+  assert.match(app, /filter\(function\(f\)\{ return !isTrfRekF\(f\); \}\)/);
+});

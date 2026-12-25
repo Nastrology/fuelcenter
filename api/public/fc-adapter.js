@@ -15,7 +15,7 @@
   ('apiCheck apiTransferPrep apiFuelInit apiFuelList apiFuelTera apiGrSapList apiTrfSapList apiMonitoringPo apiMonitoringPoDetail ' +
    'apiJalurLast apiGlList apiUnitList apiFuelDaily apiFuelClosing apiFuelStock apiFuelMonthly apiFuelFtRange apiFuelFlowRange ' +
    'apiBelumTerdaftar apiSlaMeta apiSlaRange apiSlaUnit apiSlaUnitTx apiDailyMirror apiRecvDash apiTangkiDash apiRecvRingkas ' +
-   'apiRecvDraftList apiRecvSap apiRecvApprovalList apiClosingInfo apiMonthData apiRekapanFt apiRekapanForms apiTransactions apiTransactionsExport ' +
+   'apiRecvDraftList apiRecvSap apiRecvApprovalList apiClosingInfo apiMonthData apiRekapanFt apiRekapanForms apiRekapanTransfer apiTransactions apiTransactionsExport ' +
    'apiTransactionsExportUnits apiMaster apiRecommend apiUploadConfig apiDashboard apiLaporanFuel apiSimulasi apiRkb apiRkbEmail ' +
    'apiBast apiBastFeedback apiSettingGet apiSettingOverview apiUsersList apiSettingSyncGet apiBaUnits apiBaUnitsCheck apiBaData apiBaDocs')
     .split(' ').forEach(function (f) { FC_READ[f] = 1; });

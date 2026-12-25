@@ -53,7 +53,9 @@
       ".fcChatFoot input{flex:1;border:1px solid var(--border,#ccc);border-radius:20px;padding:9px 14px;font-size:13px;" +
       "background:var(--surface,#fff);color:inherit;min-width:0}" +
       ".fcChatFoot button{background:#E3141B;color:#fff;border:0;border-radius:20px;padding:9px 16px;font-weight:700;cursor:pointer}" +
-      ".fcChatFoot button:disabled{opacity:.5}";
+      ".fcChatFoot button:disabled{opacity:.5}" +
+      "@media (max-width:900px){#fcChatFab{bottom:calc(var(--tabbar-h,60px) + 14px)}#fcChatPanel{bottom:calc(var(--tabbar-h,60px) + 82px)}}" +
+      "body.md-field #fcChatFab{bottom:86px}body.md-field #fcChatPanel{bottom:154px}";
     document.head.appendChild(st);
 
     root = document.createElement("div"); root.id = "fcChatRoot";
@@ -84,11 +86,17 @@
     });
   }
 
-  function draw() {
+  /* icon tampil hanya dari status login, tidak menunggu poll API sukses:
+   * di web penerimaan poll bisa gagal (migrasi/sesi) dan icon ikut hilang */
+  function syncFab() {
     if (!root) return;
     var show = loggedIn();
     fab.style.display = show ? "flex" : "none";
     panel.style.display = show && open ? "flex" : "none";
+  }
+  function draw() {
+    if (!root) return;
+    syncFab();
     panel.classList.toggle("mini", mini);
     var total = contacts.reduce(function (a, c) { return a + (c.unread || 0); }, 0);
     badge.textContent = total > 99 ? "99+" : total;
@@ -114,18 +122,19 @@
   }
 
   function poll() {
-    if (busy || !loggedIn()) { if (root) draw(); return; }
+    syncFab();
+    if (busy || !loggedIn()) return;
     busy = true;
     var q = "/api/chat/state?source=web" + (sel ? "&with=" + encodeURIComponent(sel) : "");
     api(q).then(function (j) {
       var sig = JSON.stringify([j.contacts || [], sel ? (j.messages || []) : null, sel]);
-      if (sig === lastSig) return; // data sama: jangan gambar ulang (layar gerak)
+      if (sig === lastSig) { syncFab(); return; } // data sama: jangan gambar ulang (layar gerak)
       lastSig = sig;
       contacts = j.contacts || [];
       if (sel && !contacts.some(function (c) { return c.id === sel; })) { sel = null; messages = []; }
       else if (sel) messages = j.messages || [];
       draw();
-    }).catch(function () { /* server lama / migrasi belum: icon tetap, coba lagi poll berikut */ })
+    }).catch(function () { syncFab(); /* server lama / migrasi belum: icon tetap tampil, coba lagi poll berikut */ })
       .then(function () { busy = false; });
   }
 

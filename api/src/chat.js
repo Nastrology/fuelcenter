@@ -2,7 +2,7 @@
 // teman APK -> admin. Pesan tersimpan di chat_messages bila tabelnya ada (db/034);
 // bila belum ada, fallback ke settings key CHAT_MESSAGES (tabel lama sejak 001)
 // supaya chat jalan tanpa migrasi. Retensi (keputusan Joseph 2026-12-25):
-// pesan tanggal D tampil sampai jam 12.00 WITA tanggal D+3, setelah itu
+// pesan tanggal D tampil sampai jam 05.00 WITA tanggal D+3 (hari ke-4 pagi), setelah itu
 // dihapus otomatis saat baca/tulis, termasuk yang belum dibaca. Online = heartbeat
 // polling terakhir < 3 menit (presence di memori proses api, satu instance di VPS).
 // 45 detik terlalu pendek: tab background di-throttle browser ~1 menit dan HP
@@ -67,17 +67,18 @@ export const CHAT_FALLBACK_MAX = 2000; // riwayat fallback dibatasi; pesan tertu
 
 const WITA_MS = 8 * 60 * 60 * 1000; // Asia/Makassar, tanpa DST
 /**
- * Batas hapus retensi: pesan tanggal D (WITA) tampil sampai 12.00 WITA
- * tanggal D+3, setelah itu dihapus. Jadi sebelum/sama dengan jam 12.00,
- * yang dihapus tanggal <= hari ini-4; lewat jam 12.00, tanggal <= hari ini-3.
+ * Batas hapus retensi: pesan tanggal D (WITA) tampil sampai 05.00 WITA
+ * tanggal D+3 (hari ke-4 pagi), setelah itu dihapus. Jadi sebelum/sama
+ * dengan jam 05.00, yang dihapus tanggal <= hari ini-4; lewat jam 05.00,
+ * tanggal <= hari ini-3.
  * Return epoch ms awal tanggal WITA pertama yang masih tampil.
  */
 export function chatRetentionCutoff(now = Date.now()) {
   const wita = new Date(now + WITA_MS);
-  const afterNoon = (wita.getUTCHours() * 3600 + wita.getUTCMinutes() * 60 +
-    wita.getUTCSeconds()) * 1000 + wita.getUTCMilliseconds() > 12 * 3600 * 1000;
+  const afterFive = (wita.getUTCHours() * 3600 + wita.getUTCMinutes() * 60 +
+    wita.getUTCSeconds()) * 1000 + wita.getUTCMilliseconds() > 5 * 3600 * 1000;
   return Date.UTC(wita.getUTCFullYear(), wita.getUTCMonth(),
-    wita.getUTCDate() - (afterNoon ? 2 : 3)) - WITA_MS;
+    wita.getUTCDate() - (afterFive ? 2 : 3)) - WITA_MS;
 }
 
 /** Buang pesan lewat batas retensi, termasuk yang belum dibaca. Tanggal rusak dipertahankan. */
@@ -124,7 +125,7 @@ export function chatRouter({ pool, auth, wrap }) {
     const row = (await q.query("SELECT value FROM settings WHERE key=$1", [CHAT_FALLBACK_KEY])).rows[0];
     return row && Array.isArray(row.value) ? row.value.map(normMsg) : [];
   }
-  // Hapus fisik pesan lewat retensi (D+3 jam 12.00 WITA) dari tabel + fallback, maksimal 1x/menit per
+  // Hapus fisik pesan lewat retensi (D+3 jam 05.00 WITA) dari tabel + fallback, maksimal 1x/menit per
   // proses (poll chat tiap 4 detik). Tampilan tetap benar di antaranya karena
   // myMessages menyaring yang kedaluwarsa. Gagal purge tidak menggagalkan baca.
   let lastPurgeAt = 0;

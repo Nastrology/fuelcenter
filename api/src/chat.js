@@ -1,11 +1,13 @@
 // Chat FuelCenter: admin/GL <-> FT login + penerimaan, bongkaran -> admin/GL,
 // teman APK -> admin. Pesan tersimpan di chat_messages (db/034); online = heartbeat
-// polling terakhir < 45 detik (presence di memori proses api, satu instance di VPS).
+// polling terakhir < 3 menit (presence di memori proses api, satu instance di VPS).
+// 45 detik terlalu pendek: tab background di-throttle browser ~1 menit dan HP
+// sinyal goyang telat poll, jadi orang yang sebenarnya aktif hilang dari daftar.
 import { Router } from "express";
 import { isGlUser } from "./receiving.js";
 import { uuidRe } from "./util.js";
 
-export const ONLINE_MS = 45_000;
+export const ONLINE_MS = 180_000;
 const presence = new Map(); // userId -> { at, source, ft, mode }
 
 export const isAdminUser = (u) => !!u && !isGlUser(u) && ["ADMIN", "SCM"].includes(String(u.role || "").trim().toUpperCase());

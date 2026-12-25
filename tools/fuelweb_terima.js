@@ -941,6 +941,7 @@ function fcChat(props){
   var sS = _u(null), sel = sS[0], setSel = sS[1];
   var gS = _u([]), msgs = gS[0], setMsgs = gS[1];
   var iS = _u(""), input = iS[0], setInput = iS[1];
+  var eS = _u(""), err = eS[0], setErr = eS[1];
   var selRef = _r2(null); selRef.current = sel;
   var busyRef = _r2(false);
   var lastRef = _r2("");
@@ -949,12 +950,14 @@ function fcChat(props){
     var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
       (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
     fcFetch(q).then(function(j){
+      if(err) setErr("");
       var sig = JSON.stringify([j.contacts || [], selRef.current ? (j.messages || []) : null]);
       if(sig === lastRef.current) return; // data sama: jangan render ulang (layar gerak)
       lastRef.current = sig;
       setContacts(j.contacts || []);
       if(selRef.current) setMsgs(j.messages || []);
-    }).catch(function(){}).then(function(){ busyRef.current = false; });
+    }).catch(function(e){ setErr((e && e.message) || "tidak bisa hubungi server"); })
+      .then(function(){ busyRef.current = false; });
   };
   _e(function(){ poll(); var t = setInterval(poll, 4000); return function(){ clearInterval(t); }; }, []);
   var unread = contacts.reduce(function(a, c){ return a + (c.unread || 0); }, 0);
@@ -995,7 +998,8 @@ function fcChat(props){
               c.unread ? ce(E, {style: {backgroundColor: "#E3141B", borderRadius: 9, minWidth: 18, height: 18,
                   alignItems: "center", justifyContent: "center", paddingHorizontal: 5}},
                 ce(P, {style: {color: "#fff", fontSize: 11, fontWeight: "bold"}}, String(c.unread))) : null);
-          }) : ce(P, {style: {padding: 12, color: "#777", fontSize: 12, textAlign: "center"}}, "Belum ada yang online.")),
+          }) : ce(P, {style: {padding: 12, color: "#777", fontSize: 12, textAlign: "center"}},
+            err ? "Chat belum jalan: " + err : "Belum ada yang online.")),
         ce(Ye, {style: {flex: 1, backgroundColor: "#f4f4f2", padding: 10}},
           !sel ? ce(P, {style: {color: "#777", fontSize: 12, textAlign: "center", padding: 12}},
               "Pilih nama online untuk mulai chat.")

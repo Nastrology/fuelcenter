@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chatKind, canChat, contactLabel } from "../src/chat.js";
+import { chatKind, canChat, contactLabel, ONLINE_MS } from "../src/chat.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const admin = { id: "a", nama: "Admin", role: "ADMIN", aktif: true };
@@ -63,7 +63,7 @@ test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
   assert.match(web, /fcChatClose/);
   assert.match(web, /function syncFab\(\)/); // icon web penerimaan tampil dari status login, tidak menunggu poll sukses
   assert.match(web, /body\.md-field #fcChatFab/);
-  assert.match(idx, /fc-chat\.js\?v=20261225e/);
+  assert.match(idx, /fc-chat\.js\?v=20261225f/);
   assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
   assert.match(terima, /function fcChat\(/);
   assert.match(apk, /function FCChat\(/);
@@ -83,4 +83,13 @@ test("anti-flicker: poll chat data sama tidak render ulang, NetInfo debounce", (
   assert.match(patchWeb, /fcOff=setTimeout/);
   assert.match(patchApk, /fcOff=setTimeout/);
   assert.match(patchApk, /c\.syncing=!!/);
+});
+
+test("online kosong vs chat gagal harus beda; jendela online tahan throttle", () => {
+  assert.equal(ONLINE_MS, 180_000); // tab background/HP sinyal goyang tidak langsung hilang
+  for (const p of ["../public/fc-chat.js", "../../tools/fuelweb_terima.js", "../../tools/fuel_chat_apk.js"]) {
+    const src = read(p);
+    assert.match(src, /Chat belum jalan: /); // error poll ditampilkan, bukan "Belum ada yang online"
+    assert.doesNotMatch(src, /catch\(function ?\(\) ?\{ ?\}\)\.then/); // poll tidak menelan error diam-diam
+  }
 });

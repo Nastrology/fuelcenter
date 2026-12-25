@@ -11,6 +11,7 @@ function FCChat(props) {
   var sS = r.useState(null), sel = sS[0], setSel = sS[1];
   var gS = r.useState([]), msgs = gS[0], setMsgs = gS[1];
   var iS = r.useState(""), input = iS[0], setInput = iS[1];
+  var eS = r.useState(""), err = eS[0], setErr = eS[1];
   var selRef = r.useRef(null); selRef.current = sel;
   var busyRef = r.useRef(false);
   var lastRef = r.useRef("");
@@ -68,12 +69,14 @@ function FCChat(props) {
     var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
       (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
     api(q).then(function (j) {
+      if (err) setErr("");
       var sig = JSON.stringify([j.contacts || [], selRef.current ? (j.messages || []) : null]);
       if (sig === lastRef.current) return; // data sama: jangan render ulang (layar gerak)
       lastRef.current = sig;
       setContacts(j.contacts || []);
       if (selRef.current) setMsgs(j.messages || []);
-    }).catch(function () {}).then(function () { busyRef.current = false; });
+    }).catch(function (e) { setErr((e && e.message) || "tidak bisa hubungi server"); })
+      .then(function () { busyRef.current = false; });
   }
   r.useEffect(function () {
     poll();
@@ -123,7 +126,7 @@ function FCChat(props) {
                   alignItems: "center", justifyContent: "center", paddingHorizontal: 5 } },
                 ce(l.Text, { style: { color: "#fff", fontSize: 11, fontWeight: "bold" } }, String(c.unread))) : null);
           }) : ce(l.Text, { style: { padding: 12, color: "#777", fontSize: 12, textAlign: "center" } },
-            "Belum ada yang online.")),
+            err ? "Chat belum jalan: " + err : "Belum ada yang online.")),
         ce(l.ScrollView, { style: { flex: 1, backgroundColor: "#f4f4f2", padding: 10 } },
           !sel ? ce(l.Text, { style: { color: "#777", fontSize: 12, textAlign: "center", padding: 12 } },
               "Pilih nama online untuk mulai chat.")

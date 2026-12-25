@@ -2,7 +2,7 @@
  * (tidak kebuka terus). Polling /api/chat/state = heartbeat online + pesan baru.
  * Admin/GL: semua FT login + penerimaan. Bongkaran: pilih admin/GL online. */
 (function () {
-  var open = false, mini = false, sel = null, contacts = [], messages = [], timer = null, busy = false, lastSig = "";
+  var open = false, mini = false, sel = null, contacts = [], messages = [], timer = null, busy = false, lastSig = "", lastErr = "";
   var root, fab, badge, panel, listEl, msgEl, inputEl, titleEl;
 
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -112,7 +112,7 @@
         ' <small style="display:inline">' + esc(c.label) + (c.online ? " · online" : " · offline") + "</small></b>" +
         "<small>" + esc(c.last || "Belum ada pesan") + "</small></span>" +
         (c.unread ? '<span class="fcChatUn">' + c.unread + "</span>" : "") + "</button>";
-    }).join("") : '<div class="fcChatEmpty">Belum ada yang online.</div>';
+    }).join("") : '<div class="fcChatEmpty">' + (lastErr ? "Chat belum jalan: " + esc(lastErr) : "Belum ada yang online.") + "</div>";
     msgEl.innerHTML = !sel ? '<div class="fcChatEmpty">Pilih nama online untuk mulai chat.</div>'
       : messages.length ? messages.map(function (m) {
           return '<div class="fcChatM ' + (m.mine ? "me" : "them") + '">' + esc(m.body) +
@@ -127,6 +127,7 @@
     busy = true;
     var q = "/api/chat/state?source=web" + (sel ? "&with=" + encodeURIComponent(sel) : "");
     api(q).then(function (j) {
+      if (lastErr) { lastErr = ""; lastSig = ""; }
       var sig = JSON.stringify([j.contacts || [], sel ? (j.messages || []) : null, sel]);
       if (sig === lastSig) { syncFab(); return; } // data sama: jangan gambar ulang (layar gerak)
       lastSig = sig;
@@ -134,7 +135,12 @@
       if (sel && !contacts.some(function (c) { return c.id === sel; })) { sel = null; messages = []; }
       else if (sel) messages = j.messages || [];
       draw();
-    }).catch(function () { syncFab(); /* server lama / migrasi belum: icon tetap tampil, coba lagi poll berikut */ })
+    }).catch(function (e) { syncFab();
+      /* gagal poll (migrasi belum / sesi ditolak) harus kelihatan beda dari daftar kosong,
+       * kalau tidak orang mengira tidak ada yang online padahal chat-nya yang belum jalan */
+      var m = (e && e.message) || "tidak bisa hubungi server";
+      if (m !== lastErr) { lastErr = m; draw(); }
+    })
       .then(function () { busy = false; });
   }
 
@@ -152,6 +158,8 @@
     build(); draw();
     timer = setInterval(poll, 4000);
     setTimeout(poll, 800);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+    window.addEventListener("focus", poll);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();

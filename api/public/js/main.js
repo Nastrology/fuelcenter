@@ -2124,7 +2124,7 @@ function pgRecv(){
   if(FCfieldRecv()&&FCterimaUrl()){ FCpgRecvField(); return; }   // pintu lama ?terima=1 tetap ringkas; web utama penerima dapat daftar lengkap
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'<button type="button" class="btn ghost" id="rvRefresh" title="Muat ulang data penerimaan terbaru"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> Refresh</button> ')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
@@ -2177,8 +2177,11 @@ function pgRecv(){
   $('#rvQ').oninput=function(){F.recvQ=this.value; draw();};
   RECV_F.forEach(function(x){ $('#'+x[0]).onchange=function(){ recvF()[x[1]]=this.value; draw(); }; });
   FCdraftLoad();
-  Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),loadUnits().catch(function(){return [];}),runC('apiGrSapList',S.token,r0[0],r0[1]).catch(function(e){return {rows:[],_err:(e&&e.message)||String(e)};})]).then(function(x){ var rows=x[0]; F.grErr=(x[2]&&x[2]._err)||''; F.grIdx=grIndex((x[2]&&x[2].rows)||[]);
-    rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.JAM_START).localeCompare(String(a.JAM_START));}); F.recvRows=rows; draw(); }).catch(fail);
+  var load=function(force){ return Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),loadUnits(force).catch(function(){return [];}),runC('apiGrSapList',S.token,r0[0],r0[1]).catch(function(e){return {rows:[],_err:(e&&e.message)||String(e)};})]).then(function(x){ var rows=x[0]; F.grErr=(x[2]&&x[2]._err)||''; F.grIdx=grIndex((x[2]&&x[2].rows)||[]);
+    rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.JAM_START).localeCompare(String(a.JAM_START));}); F.recvRows=rows; draw(); }); };
+  if($('#rvRefresh')) $('#rvRefresh').onclick=function(){ var b=this; b.disabled=true; rcClear(); FCdraftLoad();   // cache baca dikosongkan: input teman langsung kelihatan tanpa reload halaman
+    load(true).then(function(){ toast('Data penerimaan diperbarui'); }).catch(fail).then(function(){ b.disabled=false; }); };
+  load().catch(fail);
 }
 /* ---- filter daftar penerimaan: jalur, transportir, tandon, PO (pilihan dari data rentang yang dimuat) ---- */
 var RECV_F=[['rvFjl','JALUR'],['rvFtr','TRANSPORTIR'],['rvFst','STORAGE'],['rvFpo','NO_PO']];

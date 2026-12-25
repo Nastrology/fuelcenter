@@ -136,6 +136,8 @@ test("halaman: tombol rekap, closing, bukti BA, dan rekap SAP terpasang", () => 
   assert.match(main, /function recvBukti\(/);
   assert.match(main, /BERITA ACARA PENERIMAAN BBM/);
   assert.match(main, /id="rvSap"/);
+  assert.match(main, /id="rvRefresh"/);   // refresh bongkaran web general tanpa reload halaman
+  assert.match(main, /\$\('#rvRefresh'\)\.onclick=function\(\)\{ var b=this; b\.disabled=true; rcClear\(\); FCdraftLoad\(\);/);
   assert.match(main, /run\('apiRecvSap'/);
   assert.doesNotMatch(recv, /id="rvClose"/); // tombol closing lama diganti halaman Sounding Akhir
   assert.match(recv, /id="snSave"/);

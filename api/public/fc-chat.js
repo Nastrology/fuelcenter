@@ -2,7 +2,7 @@
  * (tidak kebuka terus). Polling /api/chat/state = heartbeat online + pesan baru.
  * Admin/GL: semua FT login + penerimaan. Bongkaran: pilih admin/GL online. */
 (function () {
-  var open = false, mini = false, sel = null, contacts = [], messages = [], timer = null, busy = false;
+  var open = false, mini = false, sel = null, contacts = [], messages = [], timer = null, busy = false, lastSig = "";
   var root, fab, badge, panel, listEl, msgEl, inputEl, titleEl;
 
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -118,6 +118,9 @@
     busy = true;
     var q = "/api/chat/state?source=web" + (sel ? "&with=" + encodeURIComponent(sel) : "");
     api(q).then(function (j) {
+      var sig = JSON.stringify([j.contacts || [], sel ? (j.messages || []) : null, sel]);
+      if (sig === lastSig) return; // data sama: jangan gambar ulang (layar gerak)
+      lastSig = sig;
       contacts = j.contacts || [];
       if (sel && !contacts.some(function (c) { return c.id === sel; })) { sel = null; messages = []; }
       else if (sel) messages = j.messages || [];

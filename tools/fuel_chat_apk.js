@@ -13,6 +13,7 @@ function FCChat(props) {
   var iS = r.useState(""), input = iS[0], setInput = iS[1];
   var selRef = r.useRef(null); selRef.current = sel;
   var busyRef = r.useRef(false);
+  var lastRef = r.useRef("");
   var jwtRef = r.useRef(null);
 
   function jwtExp(t) {
@@ -67,6 +68,9 @@ function FCChat(props) {
     var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
       (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
     api(q).then(function (j) {
+      var sig = JSON.stringify([j.contacts || [], selRef.current ? (j.messages || []) : null]);
+      if (sig === lastRef.current) return; // data sama: jangan render ulang (layar gerak)
+      lastRef.current = sig;
       setContacts(j.contacts || []);
       if (selRef.current) setMsgs(j.messages || []);
     }).catch(function () {}).then(function () { busyRef.current = false; });

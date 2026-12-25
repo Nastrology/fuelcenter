@@ -61,11 +61,24 @@ test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
   assert.match(web, /fcChatBadge/);
   assert.match(web, /fcChatMini/);
   assert.match(web, /fcChatClose/);
-  assert.match(idx, /fc-chat\.js\?v=20261225c/);
+  assert.match(idx, /fc-chat\.js\?v=20261225d/);
   assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
   assert.match(terima, /function fcChat\(/);
   assert.match(apk, /function FCChat\(/);
   assert.match(patchWeb, /patch #28/);
   assert.match(patchApk, /9\.10/);
   assert.match(mig, /CREATE TABLE IF NOT EXISTS chat_messages/);
+});
+
+test("anti-flicker: poll chat data sama tidak render ulang, NetInfo debounce", () => {
+  const web = read("../public/fc-chat.js");
+  const terima = read("../../tools/fuelweb_terima.js");
+  const apk = read("../../tools/fuel_chat_apk.js");
+  const patchWeb = read("../../tools/patch_fuelweb.py");
+  const patchApk = read("../../tools/patch_fuelapk_chat.py");
+  for (const src of [web, terima, apk]) assert.match(src, /lastSig|lastRef/);
+  assert.match(patchWeb, /patch #29/);
+  assert.match(patchWeb, /fcOff=setTimeout/);
+  assert.match(patchApk, /fcOff=setTimeout/);
+  assert.match(patchApk, /c\.syncing=!!/);
 });

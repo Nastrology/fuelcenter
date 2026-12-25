@@ -943,11 +943,15 @@ function fcChat(props){
   var iS = _u(""), input = iS[0], setInput = iS[1];
   var selRef = _r2(null); selRef.current = sel;
   var busyRef = _r2(false);
+  var lastRef = _r2("");
   var poll = function(){
     if(busyRef.current) return; busyRef.current = true;
     var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
       (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
     fcFetch(q).then(function(j){
+      var sig = JSON.stringify([j.contacts || [], selRef.current ? (j.messages || []) : null]);
+      if(sig === lastRef.current) return; // data sama: jangan render ulang (layar gerak)
+      lastRef.current = sig;
       setContacts(j.contacts || []);
       if(selRef.current) setMsgs(j.messages || []);
     }).catch(function(){}).then(function(){ busyRef.current = false; });

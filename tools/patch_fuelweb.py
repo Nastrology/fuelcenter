@@ -20,7 +20,8 @@ THREE sources are supported, detected from app.js / index.html:
   the session then has no SS6 token, transfer/FM/penerimaan run on the FuelCenter JWT).
 - V6EAD: a live Kn="9.6" build with fcTerima+fcFieldLogin (6eadfcc997d4, later re-served as
   4b7465e6f858, same content). Applies patch #27 + #28 (Chat Fuel Center: icon logo TTD + badge,
-  panel dikecilin/ditutup; teman pilih admin, bongkaran admin/GL, admin/GL semua).
+  panel dikecilin/ditutup; teman pilih admin, bongkaran admin/GL, admin/GL semua) + #29 anti-flicker
+  (NetInfo debounce 3 dtk, resync event jaringan maks 1x/15 dtk, Sinkron hanya bila ada antrean).
   (9.9 parity with the APK: Kn="9.9", FM Akhir button BUAT FORM + sounding closing + operator/fuelman
   pendamping on the fm record, Transfer FM awal editable, Spreadsheet box hidden in Data).
   Deploy with tools/deploy_fuelweb.sh; phones reload to the new build (update check + SW above).
@@ -432,6 +433,14 @@ elif V6EAD:
         r'". Form masuk FuelCenter: admin cek + pilih GL, lalu GL approve. Form yang sudah approve bisa di-download."')
     rep('c(""),f(""),y(null),setFA(""),setPA(null),v(!1)};',
         'c(""),f(""),y(null),setFA(""),setPA(null),setSC(""),setOP(""),setPD(""),v(!1)};')
+    # ---- patch #29: anti-flicker layar/pill Online ----
+    # Event online/offline beruntun (sinyal goyang) dulu langsung u(isConnected)+resync:
+    # pill Online/Offline kedip dan layar render ulang terus. Offline ditahan 3 dtk,
+    # resync dari event maks 1x/15 dtk, Sinkron hanya bila ada antrean.
+    rep('w=Zi.addEventListener(v=>{_c(v.type),ua(),u(!!v.isConnected),v.isConnected&&p()}),k=Gi.addEventListener("change",v=>v==="active"&&p());return()=>{clearInterval(m),clearInterval(g),clearInterval(h),w&&w(),k&&k.remove&&k.remove()}',
+        'fcNet=!0,fcOff=null,fcSync=0,w=Zi.addEventListener(v=>{_c(v.type),ua();let fcOn=!!v.isConnected;if(fcOn){if(fcOff){clearTimeout(fcOff),fcOff=null}fcNet||(fcNet=!0,u(!0)),Date.now()-fcSync>15e3&&(fcSync=Date.now(),p())}else fcNet&&!fcOff&&(fcOff=setTimeout(()=>{fcOff=null,fcNet=!1,u(!1)},3e3))}),k=Gi.addEventListener("change",v=>v==="active"&&p());return()=>{fcOff&&clearTimeout(fcOff),clearInterval(m),clearInterval(g),clearInterval(h),w&&w(),k&&k.remove&&k.remove()}')
+    rep('function Ko(e={}){return Op(async()=>{O.syncing=!0,Jl();',
+        'function Ko(e={}){return Op(async()=>{O.syncing=!!(e.onlyId||e.includeRejected||O.sheetbox.length||O.queue.some(i=>i.status==="pending"||i.status==="held")),Jl();')
     BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
     irep(f'app.js?v={SRC_BUILD}', f'app.js?v={BUILD}')
     irep(f'sw.js?v={SRC_BUILD}', f'sw.js?v={BUILD}')

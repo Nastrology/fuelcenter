@@ -25,6 +25,10 @@ THREE sources are supported, detected from app.js / index.html:
   (9.9 parity with the APK: Kn="9.9", FM Akhir button BUAT FORM + sounding closing + operator/fuelman
   pendamping on the fm record, Transfer FM awal editable, Spreadsheet box hidden in Data).
   Deploy with tools/deploy_fuelweb.sh; phones reload to the new build (update check + SW above).
+- VCHAT: the live Kn="9.9" build already containing fcChat two-pane (list maxHeight 150).
+  Applies ONLY patch #30 (chat satu kolom gaya WhatsApp: daftar online full -> klik nama ->
+  percakapan full + tombol kembali), replacing the fcChat block verbatim from
+  tools/fuelweb_terima.js. Deploy sama seperti di atas; HP reload sendiri.
 Every replacement must match exactly once, else nothing is written. The input dir is never modified.
 
 Cache / update design (Cloudflare forces "max-age=14400" on .js, so app.js and sw.js may sit in the browser cache for 4 h;
@@ -85,7 +89,8 @@ V20261224 = 'Kn="9.6"' in s and 'fc-build" content="202612241040"' in idx
 _m = re.search(r'fc-build" content="([0-9a-z]+)"', idx)
 SRC_BUILD = _m.group(1) if _m else ""
 V6EAD = 'Kn="9.6"' in s and 'function fcTerima(' in s and 'function fcHold(' in s and 'function fcChat(' not in s
-assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224 or V6EAD, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor a live Kn=9.6 build with fcTerima+fcFieldLogin (patch #27+#28 source)"
+VCHAT = 'Kn="9.9"' in s and 'function fcChat(' in s and 'maxHeight: 150' in s and 'viewRef' not in s
+assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224 or V6EAD or VCHAT, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor a live Kn=9.6 build with fcTerima+fcFieldLogin (patch #27+#28 source) nor a live Kn=9.9 build with two-pane fcChat (patch #30 source)"
 def rep(old, new):
     global s
     assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:80]}"
@@ -441,6 +446,23 @@ elif V6EAD:
         'fcNet=!0,fcOff=null,fcSync=0,w=Zi.addEventListener(v=>{_c(v.type),ua();let fcOn=!!v.isConnected;if(fcOn){if(fcOff){clearTimeout(fcOff),fcOff=null}fcNet||(fcNet=!0,u(!0)),Date.now()-fcSync>15e3&&(fcSync=Date.now(),p())}else fcNet&&!fcOff&&(fcOff=setTimeout(()=>{fcOff=null,fcNet=!1,u(!1)},3e3))}),k=Gi.addEventListener("change",v=>v==="active"&&p());return()=>{fcOff&&clearTimeout(fcOff),clearInterval(m),clearInterval(g),clearInterval(h),w&&w(),k&&k.remove&&k.remove()}')
     rep('function Ko(e={}){return Op(async()=>{O.syncing=!0,Jl();',
         'function Ko(e={}){return Op(async()=>{O.syncing=!!(e.onlyId||e.includeRejected||O.sheetbox.length||O.queue.some(i=>i.status==="pending"||i.status==="held")),Jl();')
+    BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
+    irep(f'app.js?v={SRC_BUILD}', f'app.js?v={BUILD}')
+    irep(f'sw.js?v={SRC_BUILD}', f'sw.js?v={BUILD}')
+    irep(f'fc-build" content="{SRC_BUILD}"', f'fc-build" content="{BUILD}"')
+    irep(f"var B='{SRC_BUILD}'", f"var B='{BUILD}'")
+elif VCHAT:
+    # ---- patch #30: chat satu kolom gaya WhatsApp ----
+    # Panel lama kebagi dua (daftar online maxHeight 150 di atas percakapan). Ganti blok
+    # fcChat utuh dengan versi tools/fuelweb_terima.js: daftar online full, klik nama
+    # masuk percakapan full, tombol kembali. Fungsi lain (badge, kirim, \u2713\u2713,
+    # minimize/close, polling anti-flicker, error panel) tetap.
+    _terima = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fuelweb_terima.js"), encoding="utf8").read()
+    _chat = _terima[_terima.index("/* ---------- Chat Fuel Center"):].replace("__FC_LOGO_URI__", logo_uri())
+    _a = s.index("/* ---------- Chat Fuel Center")
+    _b = s.index("async function eC(){", _a)
+    assert s.count("/* ---------- Chat Fuel Center") == 1 and "maxHeight: 150" in s[_a:_b]
+    s = s[:_a] + _chat.rstrip("\n") + "\n" + s[_b:]
     BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
     irep(f'app.js?v={SRC_BUILD}', f'app.js?v={BUILD}')
     irep(f'sw.js?v={SRC_BUILD}', f'sw.js?v={BUILD}')

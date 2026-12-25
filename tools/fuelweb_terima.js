@@ -928,7 +928,8 @@ function fcRecvQueue(props){
     }));
 }
 
-/* ---------- Chat Fuel Center (icon logo TTD, panel bisa dikecilin/ditutup) ----------
+/* ---------- Chat Fuel Center (icon logo TTD, panel satu kolom gaya WhatsApp: daftar
+ * online full -> klik nama -> percakapan full, tombol kembali; bisa dikecilin/ditutup) ----------
  * Teman APK/fuel-web pilih admin; bongkaran (boleh terima) pilih admin/GL;
  * admin/GL bisa semua FT login + penerimaan. Polling = online + pesan baru. */
 function fcChat(props){
@@ -942,20 +943,22 @@ function fcChat(props){
   var gS = _u([]), msgs = gS[0], setMsgs = gS[1];
   var iS = _u(""), input = iS[0], setInput = iS[1];
   var eS = _u(""), err = eS[0], setErr = eS[1];
+  var vS = _u("list"), view = vS[0], setView = vS[1];
   var selRef = _r2(null); selRef.current = sel;
+  var viewRef = _r2("list"); viewRef.current = view;
   var busyRef = _r2(false);
   var lastRef = _r2("");
   var poll = function(){
     if(busyRef.current) return; busyRef.current = true;
     var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
-      (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
+      (selRef.current && viewRef.current === "chat" ? "&with=" + encodeURIComponent(selRef.current) : "");
     fcFetch(q).then(function(j){
       if(err) setErr("");
-      var sig = JSON.stringify([j.contacts || [], selRef.current ? (j.messages || []) : null]);
+      var sig = JSON.stringify([j.contacts || [], selRef.current && viewRef.current === "chat" ? (j.messages || []) : null, viewRef.current]);
       if(sig === lastRef.current) return; // data sama: jangan render ulang (layar gerak)
       lastRef.current = sig;
       setContacts(j.contacts || []);
-      if(selRef.current) setMsgs(j.messages || []);
+      if(selRef.current && viewRef.current === "chat") setMsgs(j.messages || []);
     }).catch(function(e){ setErr((e && e.message) || "tidak bisa hubungi server"); })
       .then(function(){ busyRef.current = false; });
   };
@@ -976,17 +979,19 @@ function fcChat(props){
         borderRadius: 14, overflow: "hidden", marginBottom: 10, borderWidth: 1, borderColor: "#ddd",
         shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, elevation: 12}},
       ce(E, {style: {backgroundColor: "#13235B", flexDirection: "row", alignItems: "center", padding: 10}},
+        view === "chat" && sel ? ce(Ne, {onPress: function(){ setView("list"); viewRef.current = "list"; lastRef.current = ""; poll(); },
+            accessibilityLabel: "Kembali", style: {paddingHorizontal: 6}},
+          ce(P, {style: {color: "#fff", fontSize: 20}}, "←")) : null,
         ce(A9, {source: {uri: "__FC_LOGO_URI__"}, style: {width: 30, height: 27, borderRadius: 15, backgroundColor: "#fff"}, resizeMode: "contain"}),
         ce(P, {style: {color: "#fff", fontWeight: "bold", fontSize: 15, flex: 1, marginLeft: 8}, numberOfLines: 1},
-          cur ? cur.nama : "Fuel Center"),
+          view === "chat" && cur ? cur.nama : "Fuel Center"),
         ce(Ne, {onPress: function(){ setMini(!mini); }, style: {paddingHorizontal: 8}},
           ce(P, {style: {color: "#fff", fontSize: 20}}, "–")),
         ce(Ne, {onPress: function(){ setOpen(false); }, style: {paddingHorizontal: 8}},
           ce(P, {style: {color: "#fff", fontSize: 20}}, "×"))),
-      mini ? null : ce(E, {style: {flex: 1}},
-        ce(Ye, {style: {maxHeight: 150, borderBottomWidth: 1, borderBottomColor: "#eee"}},
+      mini ? null : view !== "chat" || !sel ? ce(Ye, {style: {flex: 1}},
           contacts.length ? contacts.map(function(c){
-            return ce(Ne, {key: c.id, onPress: function(){ setSel(c.id); selRef.current = c.id; poll(); },
+            return ce(Ne, {key: c.id, onPress: function(){ setSel(c.id); selRef.current = c.id; setView("chat"); viewRef.current = "chat"; lastRef.current = ""; poll(); },
                 style: {flexDirection: "row", alignItems: "center", padding: 9,
                   backgroundColor: c.id === sel ? "rgba(227,20,27,0.08)" : "#fff"}},
               ce(E, {style: {width: 10, height: 10, borderRadius: 5, marginRight: 8,
@@ -999,11 +1004,10 @@ function fcChat(props){
                   alignItems: "center", justifyContent: "center", paddingHorizontal: 5}},
                 ce(P, {style: {color: "#fff", fontSize: 11, fontWeight: "bold"}}, String(c.unread))) : null);
           }) : ce(P, {style: {padding: 12, color: "#777", fontSize: 12, textAlign: "center"}},
-            err ? "Chat belum jalan: " + err : "Belum ada yang online.")),
+            err ? "Chat belum jalan: " + err : "Belum ada yang online."))
+      : ce(E, {style: {flex: 1}},
         ce(Ye, {style: {flex: 1, backgroundColor: "#f4f4f2", padding: 10}},
-          !sel ? ce(P, {style: {color: "#777", fontSize: 12, textAlign: "center", padding: 12}},
-              "Pilih nama online untuk mulai chat.")
-            : msgs.length ? msgs.map(function(m){
+          msgs.length ? msgs.map(function(m){
                 return ce(E, {key: m.id, style: {alignSelf: m.mine ? "flex-end" : "flex-start", maxWidth: "82%",
                     backgroundColor: m.mine ? "#E3141B" : "#fff", borderRadius: 12, padding: 8, marginBottom: 6,
                     borderWidth: m.mine ? 0 : 1, borderColor: "#ddd"}},

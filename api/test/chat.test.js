@@ -63,7 +63,7 @@ test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
   assert.match(web, /fcChatClose/);
   assert.match(web, /function syncFab\(\)/); // icon web penerimaan tampil dari status login, tidak menunggu poll sukses
   assert.match(web, /body\.md-field #fcChatFab/);
-  assert.match(idx, /fc-chat\.js\?v=20261225j/);
+  assert.match(idx, /fc-chat\.js\?v=20261225k/);
   assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
   assert.match(terima, /function fcChat\(/);
   assert.match(apk, /function FCChat\(/);
@@ -108,4 +108,22 @@ test("chat tanpa migrasi: fallback settings, tidak error 503, riwayat dibatasi",
   ];
   assert.deepEqual(pruneChatMessages(list, 2).map((m) => m.id), ["2", "3"]); // yang sudah dibaca dibuang dulu
   assert.deepEqual(pruneChatMessages(list.slice(1), 1).map((m) => m.id), ["3"]);
+});
+
+test("chat satu kolom: daftar full -> klik nama -> percakapan full + kembali", () => {
+  const web = read("../public/fc-chat.js");
+  const terima = read("../../tools/fuelweb_terima.js");
+  const apk = read("../../tools/fuel_chat_apk.js");
+  const patchWeb = read("../../tools/patch_fuelweb.py");
+  const patchApk = read("../../tools/patch_fuelapk_chat.py");
+  for (const src of [web, terima, apk]) {
+    assert.match(src, /view = "list"|useState\("list"\)|_u\("list"\)/); // awal daftar online full
+    assert.match(src, /"chat"/); // klik nama masuk percakapan
+    assert.match(src, /←/); // tombol kembali
+    assert.doesNotMatch(src, /maxHeight: 150|max-height:38%/); // tidak kebagi dua lagi
+    assert.match(src, /✓✓/); // tanda dibaca tetap
+  }
+  assert.match(web, /fcChatBack/);
+  assert.match(patchWeb, /patch #30/); // fuel-web live dua-pane bisa di-update
+  assert.match(patchApk, /chat satu kolom/); // bundle APK lama bisa di-update/OTA
 });

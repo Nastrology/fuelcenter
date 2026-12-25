@@ -8,6 +8,10 @@ supaya chat bisa auth; login SS6 menukar token via /api/auth/exchange.
 Update APK sekali ini; sesudahnya JS bisa reload OTA (loader 9.9+).
 Usage: FUEL_APK_VERSION=9.10 patch_fuelapk_chat.py <in-9.9.apk> <out-unsigned.apk>
        patch_fuelapk_chat.py --bundle <in.bundle> <out.bundle>
+Bundle/APK yang sudah ada chat dua-pane (9.10/9.11): blok FCChat diganti versi
+satu kolom tools/fuel_chat_apk.js saja (patch chat satu kolom), versi dinaikkan
+ke FUEL_APK_VERSION; hasil bundle bisa dipublish OTA (publish_fuelbundle.py)
+atau dibungkus APK baru.
 Every replacement must match exactly once. Sign with the 9.8/9.9 key (update in place);
 official release: Nanas rebuild/sign with the server key."""
 import os, re, sys, zipfile, importlib.util
@@ -28,7 +32,20 @@ def patch_bundle(s, VER):
         nonlocal s
         assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:90]}"
         s = s.replace(old, new, 1)
-    assert "function FCChat(" not in s, "bundle sudah ada chat"
+    if "function FCChat(" in s:
+        # chat satu kolom: ganti blok FCChat lama (dua-pane, daftar maxHeight 150)
+        assert "maxHeight: 150" in s and "viewRef" not in s, "bundle chat bukan dua-pane lama"
+        chat = open(os.path.join(HERE, "fuel_chat_apk.js"), encoding="utf8").read()
+        chat = chat.replace("__FC_LOGO_URI__", logo_uri())
+        a = s.index("/* Chat Fuel Center di APK")
+        b = s.index("var h=[['isi','Isi BBM','gas-station']", a)
+        s = s[:a] + chat.rstrip("\n") + "\n" + s[b:]
+        s2, n = re.subn(r"e\.APP_VERSION='[^']+'", "e.APP_VERSION='" + VER + "'", s, count=1)
+        assert n == 1, "APP_VERSION tidak ketemu"
+        s = s2
+        s2, n = re.subn(r"(?<![A-Za-z0-9_])V='9\.[^']+'", "V='" + VER + "'", s, count=1)
+        assert n == 1, "V versi tidak ketemu"
+        return s2
     rep("e.APP_VERSION='9.9'", "e.APP_VERSION='" + VER + "'")
     rep("V='9.9'", "V='" + VER + "'")
     # field-login: simpan JWT FuelCenter untuk chat (sebelumnya dibuang)

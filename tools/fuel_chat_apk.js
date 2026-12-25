@@ -1,6 +1,7 @@
 /* Chat Fuel Center di APK FUEL (disuntik tools/patch_fuelapk_chat.py ke modul root):
  * r=React, l=react-native, u.default=AsyncStorage. Icon logo TTD + badge,
- * panel bisa dikecilin/ditutup. Teman APK pilih admin, bongkaran admin/GL,
+ * panel satu kolom gaya WhatsApp (daftar online full -> klik nama -> percakapan full,
+ * tombol kembali), bisa dikecilin/ditutup. Teman APK pilih admin, bongkaran admin/GL,
  * admin/GL semua FT login + penerimaan. Polling = online + pesan baru. */
 function FCChat(props) {
   var session = props.session;
@@ -12,7 +13,9 @@ function FCChat(props) {
   var gS = r.useState([]), msgs = gS[0], setMsgs = gS[1];
   var iS = r.useState(""), input = iS[0], setInput = iS[1];
   var eS = r.useState(""), err = eS[0], setErr = eS[1];
+  var vS = r.useState("list"), view = vS[0], setView = vS[1];
   var selRef = r.useRef(null); selRef.current = sel;
+  var viewRef = r.useRef("list"); viewRef.current = view;
   var busyRef = r.useRef(false);
   var lastRef = r.useRef("");
   var jwtRef = r.useRef(null);
@@ -67,14 +70,14 @@ function FCChat(props) {
   function poll() {
     if (busyRef.current) return; busyRef.current = true;
     var q = "/chat/state?source=apk&ft=" + encodeURIComponent(ft) +
-      (selRef.current ? "&with=" + encodeURIComponent(selRef.current) : "");
+      (selRef.current && viewRef.current === "chat" ? "&with=" + encodeURIComponent(selRef.current) : "");
     api(q).then(function (j) {
       if (err) setErr("");
-      var sig = JSON.stringify([j.contacts || [], selRef.current ? (j.messages || []) : null]);
+      var sig = JSON.stringify([j.contacts || [], selRef.current && viewRef.current === "chat" ? (j.messages || []) : null, viewRef.current]);
       if (sig === lastRef.current) return; // data sama: jangan render ulang (layar gerak)
       lastRef.current = sig;
       setContacts(j.contacts || []);
-      if (selRef.current) setMsgs(j.messages || []);
+      if (selRef.current && viewRef.current === "chat") setMsgs(j.messages || []);
     }).catch(function (e) { setErr((e && e.message) || "tidak bisa hubungi server"); })
       .then(function () { busyRef.current = false; });
   }
@@ -101,19 +104,21 @@ function FCChat(props) {
     open ? ce(l.View, { style: { width: 330, maxWidth: "92%", height: mini ? undefined : 470, backgroundColor: "#fff",
         borderRadius: 14, overflow: "hidden", marginBottom: 10, borderWidth: 1, borderColor: "#ddd", elevation: 12 } },
       ce(l.View, { style: { backgroundColor: "#13235B", flexDirection: "row", alignItems: "center", padding: 10 } },
+        view === "chat" && sel ? ce(l.Pressable, { onPress: function () { setView("list"); viewRef.current = "list"; lastRef.current = ""; poll(); },
+            accessibilityLabel: "Kembali", style: { paddingHorizontal: 6 } },
+          ce(l.Text, { style: { color: "#fff", fontSize: 20 } }, "←")) : null,
         ce(l.Image, { source: { uri: "__FC_LOGO_URI__" },
           style: { width: 30, height: 27, borderRadius: 15, backgroundColor: "#fff" }, resizeMode: "contain" }),
         ce(l.Text, { style: { color: "#fff", fontWeight: "bold", fontSize: 15, flex: 1, marginLeft: 8 }, numberOfLines: 1 },
-          cur ? cur.nama : "Fuel Center"),
+          view === "chat" && cur ? cur.nama : "Fuel Center"),
         ce(l.Pressable, { onPress: function () { setMini(!mini); }, style: { paddingHorizontal: 8 } },
           ce(l.Text, { style: { color: "#fff", fontSize: 20 } }, "–")),
         ce(l.Pressable, { onPress: function () { setOpen(false); }, style: { paddingHorizontal: 8 } },
           ce(l.Text, { style: { color: "#fff", fontSize: 20 } }, "×"))),
-      mini ? null : ce(l.View, { style: { flex: 1 } },
-        ce(l.ScrollView, { style: { maxHeight: 150, borderBottomWidth: 1, borderBottomColor: "#eee" } },
+      mini ? null : view !== "chat" || !sel ? ce(l.ScrollView, { style: { flex: 1 } },
           contacts.length ? contacts.map(function (c) {
             return ce(l.Pressable, { key: c.id,
-                onPress: function () { setSel(c.id); selRef.current = c.id; poll(); },
+                onPress: function () { setSel(c.id); selRef.current = c.id; setView("chat"); viewRef.current = "chat"; lastRef.current = ""; poll(); },
                 style: { flexDirection: "row", alignItems: "center", padding: 9,
                   backgroundColor: c.id === sel ? "rgba(227,20,27,0.08)" : "#fff" } },
               ce(l.View, { style: { width: 10, height: 10, borderRadius: 5, marginRight: 8,
@@ -126,11 +131,10 @@ function FCChat(props) {
                   alignItems: "center", justifyContent: "center", paddingHorizontal: 5 } },
                 ce(l.Text, { style: { color: "#fff", fontSize: 11, fontWeight: "bold" } }, String(c.unread))) : null);
           }) : ce(l.Text, { style: { padding: 12, color: "#777", fontSize: 12, textAlign: "center" } },
-            err ? "Chat belum jalan: " + err : "Belum ada yang online.")),
+            err ? "Chat belum jalan: " + err : "Belum ada yang online."))
+      : ce(l.View, { style: { flex: 1 } },
         ce(l.ScrollView, { style: { flex: 1, backgroundColor: "#f4f4f2", padding: 10 } },
-          !sel ? ce(l.Text, { style: { color: "#777", fontSize: 12, textAlign: "center", padding: 12 } },
-              "Pilih nama online untuk mulai chat.")
-            : msgs.length ? msgs.map(function (m) {
+          msgs.length ? msgs.map(function (m) {
                 return ce(l.View, { key: m.id, style: { alignSelf: m.mine ? "flex-end" : "flex-start", maxWidth: "82%",
                     backgroundColor: m.mine ? "#E3141B" : "#fff", borderRadius: 12, padding: 8, marginBottom: 6,
                     borderWidth: m.mine ? 0 : 1, borderColor: "#ddd" } },

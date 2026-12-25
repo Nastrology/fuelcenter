@@ -1,9 +1,10 @@
-/* Chat FuelCenter (web): icon logo TTD kanan bawah + badge, panel bisa dikecilin/ditutup
+/* Chat FuelCenter (web): satu kolom gaya WhatsApp (daftar online full -> klik nama ->
+ * percakapan full, tombol kembali), icon logo TTD kanan bawah + badge, panel dikecilin/ditutup
  * (tidak kebuka terus). Polling /api/chat/state = heartbeat online + pesan baru.
  * Admin/GL: semua FT login + penerimaan. Bongkaran: pilih admin/GL online. */
 (function () {
-  var open = false, mini = false, sel = null, contacts = [], messages = [], timer = null, busy = false, lastSig = "", lastErr = "";
-  var root, fab, badge, panel, listEl, msgEl, inputEl, titleEl;
+  var open = false, mini = false, sel = null, view = "list", contacts = [], messages = [], timer = null, busy = false, lastSig = "", lastErr = "";
+  var root, fab, badge, panel, listEl, msgEl, inputEl, titleEl, backEl, footEl;
 
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -35,7 +36,7 @@
       ".fcChatHead{background:#13235B;color:#fff;padding:10px 12px;display:flex;align-items:center;gap:8px}" +
       ".fcChatHead img{width:30px;height:27px;object-fit:contain;background:#fff;border-radius:50%;padding:1px}" +
       ".fcChatHead b{flex:1;font-size:15px}.fcChatHead button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;padding:2px 6px}" +
-      "#fcChatList{overflow-y:auto;border-bottom:1px solid var(--border,#ddd);max-height:38%}" +
+      "#fcChatList{flex:1;overflow-y:auto}" +
       ".fcChatC{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border,#eee);" +
       "padding:9px 12px;cursor:pointer;color:inherit}.fcChatC.sel{background:rgba(227,20,27,.08)}" +
       ".fcChatDot{width:10px;height:10px;border-radius:50%;background:#bbb;flex:none}.fcChatDot.on{background:#22c55e}" +
@@ -63,7 +64,7 @@
       '<button type="button" id="fcChatFab" title="Chat Fuel Center" aria-label="Chat Fuel Center">' +
       '<img src="/img/qr-logo.svg" alt="Fuel Center"><span id="fcChatBadge"></span></button>' +
       '<div id="fcChatPanel" role="dialog" aria-label="Chat Fuel Center">' +
-      '<div class="fcChatHead"><img src="/img/qr-logo.svg" alt=""><b id="fcChatTitle">Fuel Center</b>' +
+      '<div class="fcChatHead"><button type="button" id="fcChatBack" title="Kembali" aria-label="Kembali">←</button><img src="/img/qr-logo.svg" alt=""><b id="fcChatTitle">Fuel Center</b>' +
       '<button type="button" id="fcChatMini" title="Kecilin" aria-label="Kecilin">–</button>' +
       '<button type="button" id="fcChatClose" title="Tutup" aria-label="Tutup">×</button></div>' +
       '<div id="fcChatList"></div><div id="fcChatMsgs"></div>' +
@@ -73,16 +74,18 @@
     fab = root.querySelector("#fcChatFab"); badge = root.querySelector("#fcChatBadge");
     panel = root.querySelector("#fcChatPanel"); listEl = root.querySelector("#fcChatList");
     msgEl = root.querySelector("#fcChatMsgs"); inputEl = root.querySelector("#fcChatInput");
-    titleEl = root.querySelector("#fcChatTitle");
+    titleEl = root.querySelector("#fcChatTitle"); backEl = root.querySelector("#fcChatBack");
+    footEl = root.querySelector(".fcChatFoot");
 
     fab.onclick = function () { open = !open; mini = false; draw(); if (open) poll(); };
     root.querySelector("#fcChatClose").onclick = function () { open = false; draw(); };
     root.querySelector("#fcChatMini").onclick = function () { mini = !mini; draw(); };
+    backEl.onclick = function () { view = "list"; lastSig = ""; draw(); poll(); };
     root.querySelector("#fcChatSend").onclick = send;
     inputEl.addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
     listEl.addEventListener("click", function (e) {
       var b = e.target.closest("[data-chat-id]"); if (!b) return;
-      sel = b.getAttribute("data-chat-id"); mini = false; draw(); poll();
+      sel = b.getAttribute("data-chat-id"); view = "chat"; mini = false; lastSig = ""; draw(); poll();
     });
   }
 
@@ -102,10 +105,12 @@
     badge.textContent = total > 99 ? "99+" : total;
     badge.style.display = total ? "flex" : "none";
     var cur = contacts.filter(function (c) { return c.id === sel; })[0];
-    titleEl.textContent = cur ? cur.nama : "Fuel Center";
-    listEl.style.display = mini ? "none" : "";
-    msgEl.style.display = mini ? "none" : "";
-    root.querySelector(".fcChatFoot").style.display = mini ? "none" : "";
+    var inChat = view === "chat" && !!sel;
+    titleEl.textContent = inChat && cur ? cur.nama : "Fuel Center";
+    backEl.style.display = inChat && !mini ? "" : "none";
+    listEl.style.display = mini || inChat ? "none" : "";
+    msgEl.style.display = mini || !inChat ? "none" : "";
+    footEl.style.display = mini || !inChat ? "none" : "";
     listEl.innerHTML = contacts.length ? contacts.map(function (c) {
       return '<button type="button" class="fcChatC' + (c.id === sel ? " sel" : "") + '" data-chat-id="' + esc(c.id) + '">' +
         '<span class="fcChatDot' + (c.online ? " on" : "") + '"></span><span class="nm"><b>' + esc(c.nama) +
@@ -113,8 +118,7 @@
         "<small>" + esc(c.last || "Belum ada pesan") + "</small></span>" +
         (c.unread ? '<span class="fcChatUn">' + c.unread + "</span>" : "") + "</button>";
     }).join("") : '<div class="fcChatEmpty">' + (lastErr ? "Chat belum jalan: " + esc(lastErr) : "Belum ada yang online.") + "</div>";
-    msgEl.innerHTML = !sel ? '<div class="fcChatEmpty">Pilih nama online untuk mulai chat.</div>'
-      : messages.length ? messages.map(function (m) {
+    msgEl.innerHTML = messages.length ? messages.map(function (m) {
           return '<div class="fcChatM ' + (m.mine ? "me" : "them") + '">' + esc(m.body) +
             "<small>" + jam(m.at) + (m.mine && m.read ? " ✓✓" : "") + "</small></div>";
         }).join("") : '<div class="fcChatEmpty">Belum ada pesan. Tulis di bawah.</div>';
@@ -125,15 +129,15 @@
     syncFab();
     if (busy || !loggedIn()) return;
     busy = true;
-    var q = "/api/chat/state?source=web" + (sel ? "&with=" + encodeURIComponent(sel) : "");
+    var q = "/api/chat/state?source=web" + (sel && view === "chat" ? "&with=" + encodeURIComponent(sel) : "");
     api(q).then(function (j) {
       if (lastErr) { lastErr = ""; lastSig = ""; }
-      var sig = JSON.stringify([j.contacts || [], sel ? (j.messages || []) : null, sel]);
+      var sig = JSON.stringify([j.contacts || [], sel && view === "chat" ? (j.messages || []) : null, sel, view]);
       if (sig === lastSig) { syncFab(); return; } // data sama: jangan gambar ulang (layar gerak)
       lastSig = sig;
       contacts = j.contacts || [];
-      if (sel && !contacts.some(function (c) { return c.id === sel; })) { sel = null; messages = []; }
-      else if (sel) messages = j.messages || [];
+      if (sel && !contacts.some(function (c) { return c.id === sel; })) { sel = null; view = "list"; messages = []; }
+      else if (sel && view === "chat") messages = j.messages || [];
       draw();
     }).catch(function (e) { syncFab();
       /* gagal poll (migrasi belum / sesi ditolak) harus kelihatan beda dari daftar kosong,

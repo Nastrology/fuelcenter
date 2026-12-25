@@ -3580,17 +3580,61 @@ function trfForm(r){
   $('#tSave').onclick=function(){save(false);}; var s2=$('#tSave2'); if(s2) s2.onclick=function(){save(true);};
 }
 
-/* ================== LAPORAN FT (GRID) ================== */
+/* ================== REKAP FUEL TRANSAKSI (GRID FT) ================== */
+/* Export All: satu sheet per FT, kolom sama persis tabel Rekap Fuel Transaksi */
+function ftRekapAoa(code,rg,sl){
+  var byDay={}, days=[];
+  sl.forEach(function(o){ if(!byDay[o.d]){byDay[o.d]=[];days.push(o.d);} byDay[o.d].push(o); });
+  var T={fs:0,tin:0,flow:0,tout:0};
+  var aoa=[['FT '+code+' \u00b7 '+fdate(rg[0])+' \u2013 '+fdate(rg[1])],[],
+    ['Tanggal','Shift','Pengisian','Stock awal','Terima dari FS','Transfer in','Total IN','Flow awal','Flow akhir','Groundtest','Qty flow','Total pengeluaran','Transfer out','Stock akhir','Sounding','Qty sounding','Deviasi','Keterangan']];
+  var blank=function(v){ return v===''||v==null?'':v; };
+  days.forEach(function(d){ var L=byDay[d];
+    L.forEach(function(o){ var sh=L.filter(function(x){return x.s===o.s;});
+      var inS=sh.reduce(function(a,x){return a+x.terimaFS+x.transferIn;},0), outS=sh.reduce(function(a,x){return a+x.qtyFlow;},0);
+      T.fs+=o.terimaFS; T.tin+=o.transferIn; T.flow+=o.qtyFlow; T.tout+=fn(o.transferOut);
+      aoa.push([fdate(d),o.s,o.p===1?'Pertama':'Kedua',o.awal,o.terimaFS||'',o.transferIn||'',inS,
+        blank(o.flowAwal),blank(o.flowAkhir),blank(o.ground),o.qtyFlow,outS,o.transferOut||'',o.akhir,
+        (o.sounding===''||o.sounding==null?'':Number(o.sounding)),blank(o.qty),blank(o.dev),o.ket||'']);
+    });
+  });
+  if(sl.length) aoa.push(['','','','TOTAL',T.fs,T.tin,T.fs+T.tin,'','','',T.flow,T.flow,T.tout,'','','','','']);
+  return aoa;
+}
+function ftRekapExportAll(list,rg){
+  if(!list.length){ toast('Belum ada FT untuk di-export'); return; }
+  var wb=XLSX.utils.book_new(), gagal=[], i=0;
+  var next=function(){
+    if(i>=list.length){ loading(false);
+      if(!wb.SheetNames.length){ toast('Export semua FT gagal, coba lagi',5000); return; }
+      var nm='Rekap-Fuel-Transaksi-All-FT_'+rg[0]+'_sd_'+rg[1]+'.xlsx';
+      XLSX.writeFile(wb,nm);
+      toast('Export '+nm+': '+wb.SheetNames.length+' sheet FT'+(gagal.length?' \u00b7 gagal: '+gagal.join(', '):''),6000);
+      return; }
+    var code=list[i++]; loading(true,'Export FT '+code+' ('+i+'/'+list.length+')\u2026');
+    runC('apiFuelFtRange',S.token,code,rg[0],rg[1]).then(function(R){
+      var ws=XLSX.utils.aoa_to_sheet(ftRekapAoa(code,rg,R.slots||[]));
+      ws['!cols']=[{wch:16},{wch:7},{wch:11},{wch:12},{wch:13},{wch:11},{wch:11},{wch:13},{wch:13},{wch:11},{wch:11},{wch:16},{wch:12},{wch:12},{wch:10},{wch:13},{wch:10},{wch:18}];
+      ws['!views']=[{state:'frozen',ySplit:3}];
+      var nm=String(code).replace(/[\\\/:*?"<>|]/g,' ').slice(0,31)||'FT', base=nm, k=2;
+      while(wb.SheetNames.indexOf(nm)>=0) nm=base.slice(0,28)+' '+(k++);
+      XLSX.utils.book_append_sheet(wb,ws,nm);
+    }).catch(function(){ gagal.push(code); }).then(next);
+  };
+  next();
+}
 function pgFtGrid(){
   var list=(F.init.storages||[]).filter(function(x){return x.jenis!=='MAINTANK'&&(x.aktif||F.ftOff);}).map(function(x){return x.kode;});
   var code=F.ftCode&&list.indexOf(F.ftCode)>=0?F.ftCode:list[0];
   var rg=F.ftRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=pageH('Input fuel truck','Per FT per shift. Klik baris untuk isi / ubah.','')+
+  $('#page').innerHTML=pageH('Rekap Fuel Transaksi','Per FT per shift. Klik baris untuk isi / ubah.','')+
     uiFilter({aria:'Filter fuel truck',cls:'rp-fb',fields:[uiFld('Fuel truck','<select id="gF" class="ft-sel">'+opt(list,code)+'</select>'),uiFld('Dari','<input type="date" id="gA" value="'+rg[0]+'">'),uiFld('Sampai','<input type="date" id="gB" value="'+rg[1]+'">'),
       '<label class="rd-fld chk-fld"><span>&nbsp;</span><span class="chk"><input type="checkbox" id="gOff"'+(F.ftOff?' checked':'')+'> FT non-aktif</span></label>'],
       meta:list.length+' FT'+(F.ftOff?' (termasuk non-aktif)':' aktif')+' · rentang '+sdate(rg[0])+' – '+sdate(rg[1])})+
     '<div class="kpis k3" id="gKpi"></div>'+
-    '<div class="card tc'+tcCls('ft')+'"><h3><span>FT '+esc(code||'-')+' · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools">'+tcBtn('ft')+'</span></h3><div class="tbl-wrap u-hnone" id="gTbl"><div class="empty">Memuat…</div></div></div>';
+    '<div class="card tc'+tcCls('ft')+'"><h3><span>FT '+esc(code||'-')+' · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools">'+tcBtn('ft')+'<button type="button" class="btn ghost sm xp" id="gXls" title="Export FT ini saja">⬇ Export</button><button type="button" class="btn ghost sm" id="gXlsAll" title="Satu file: satu sheet per FT">⬇ Export All</button></span></h3><div class="tbl-wrap u-hnone" id="gTbl"><div class="empty">Memuat…</div></div></div>';
+  $('#gXls').onclick=function(){ exportCard(this.closest('.card')); };
+  $('#gXlsAll').onclick=function(){ ftRekapExportAll(list,rg); };
   $('#gF').onchange=function(){F.ftCode=this.value;pgFtGrid();};
   var ch=function(){var a=$('#gA').value,b=$('#gB').value||a; if(!a) return; if(b<a) b=a; F.ftRng=[a,b]; pgFtGrid();};
   $('#gA').onchange=ch; $('#gB').onchange=ch; $('#gOff').onchange=function(){F.ftOff=this.checked;pgFtGrid();};

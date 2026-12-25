@@ -5738,6 +5738,11 @@ function rkbFotoPasang(root){
     img.onclick=function(e){ e.stopPropagation(); rkbFotoAmbil(img.dataset.rkbFoto).then(function(u){ if(u&&window.FCftPhotoShow) FCftPhotoShow(u); }).catch(function(er){ toast(er.message); }); };
   });
 }
+
+/* Kisaran harga RKB: ketik 10000 langsung tampil 10.000, tampil Rp. 10.000,- ; simpan angka bersih. */
+function rkbHargaBersih(v){ return String(v==null?'':v).replace(/[^0-9]/g,'').replace(/^0+(?=\d)/,''); }
+function rkbHargaTitik(v){ var d=rkbHargaBersih(v); return d?d.replace(/\B(?=(\d{3})+(?!\d))/g,'.'):''; }
+function rkbHargaRp(v){ var t=rkbHargaTitik(v); return t?'Rp. '+t+',-':''; }
 var RKB_XLS_COLS=['NAMA BARANG','UKURAN','KUANTITAS','SATUAN','PART NUMBER','KETERANGAN','KISARAN HARGA','LINK REFERENSI'];
 function rkbTemplateXls(){
   var aoa=[RKB_XLS_COLS,['Camlock Type C','3 inch',2,'PCS','XXX-000-XXX','Maintenance control box',245000,'https://www.tokopedia.com/...']];
@@ -5770,7 +5775,7 @@ function rkbParseXls(aoa){
     if(!barang){ rusak.push('Baris '+(r+1)+': nama barang kosong'); continue; }
     if(!(qty>0)){ rusak.push('Baris '+(r+1)+' ('+barang+'): kuantitas tidak valid'); continue; }
     items.push({dept:'SCM-FUEL',unit:'-',barang:barang,ukuran:get('ukuran'),qty:qty,
-      satuan:get('satuan')||'PCS',part:get('part'),ket:get('ket'),harga:get('harga'),link:get('link'),
+      satuan:get('satuan')||'PCS',part:get('part'),ket:get('ket'),harga:rkbHargaBersih(get('harga')),link:get('link'),
       foto:'',idss6:'',eta:'',tglDatang:'',synced:false,terima:0});
   }
   return {items:items,rusak:rusak};
@@ -5785,7 +5790,7 @@ function rkbDetail(x,sel){
       '<span style="position:absolute;top:0;right:0">'+rkbChip(ist)+'</span><b>'+esc(it.barang)+'</b>'+
       '<div style="color:var(--muted);font-size:13px;margin-top:3px">'+(it.ukuran?'Ukuran '+esc(it.ukuran)+' · ':'')+
       'Qty '+n0(it.qty)+' '+esc(it.satuan)+' · Diterima '+n0(it.terima||0)+'</div>'+
-      '<div style="color:var(--muted);font-size:13px">'+(it.harga?'Kisaran Rp '+esc(it.harga)+' · ':'')+'ETA '+(it.eta?fdate(it.eta):'-')+'</div>'+
+      '<div style="color:var(--muted);font-size:13px">'+(it.harga?'Kisaran '+rkbHargaRp(it.harga)+' · ':'')+'ETA '+(it.eta?fdate(it.eta):'-')+'</div>'+
       '<div style="margin-top:4px">'+(it.link?(/^https?:\/\//.test(it.link)?'<a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a>'
         :'<span style="color:var(--muted);font-size:13px">'+esc(it.link)+'</span>'):'')+rkbFotoThumbHtml(it,56)+'</div></div>';
   }).join('');
@@ -5847,7 +5852,7 @@ function rkbForm(x){
     '<div class="tf-g3">'+fld('riUkuran','Ukuran / Dimensi','e.g. 3 inch')+fld('riQty','Jumlah','min 1')+fld('riSatuan','Satuan','PCS')+'</div>'+
     fld('riKet','Keterangan Tambahan','e.g. Maintenance control box')+
     fld('riPart','Nomor Komponen * Optional','e.g. XXX-000-XXX')+
-    fld('riHarga','Estimasi Harga','e.g. 245000')+
+    fld('riHarga','Estimasi Harga','e.g. 245.000')+
     fld('riLink','Link Referensi * Optional','e.g. https://www.tokopedia.com/...')+
     '<div class="field"><label for="riFoto">Lampiran Foto * Optional</label><input type="file" id="riFoto" accept="image/*">'+
     '<div id="riFotoPrev" style="margin-top:6px"></div></div>'+
@@ -5869,7 +5874,7 @@ function rkbForm(x){
       return '<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--surface,#fff);position:relative">'+
       '<button type="button" data-rk-del="'+i+'" title="Hapus barang" style="position:absolute;top:8px;right:10px;border:0;background:none;cursor:pointer;font-size:16px">×</button>'+
       '<b>'+esc(it.barang)+'</b><div style="color:var(--muted);font-size:13px;margin-top:3px">Qty '+n0(it.qty)+' '+esc(it.satuan||'PCS')+
-      (it.harga?' · Kisaran Rp '+esc(it.harga):'')+'</div>'+
+      (it.harga?' · Kisaran '+rkbHargaRp(it.harga):'')+'</div>'+
       (it.link?'<div style="font-size:13px;margin-top:3px"><a href="'+esc(it.link)+'" target="_blank" rel="noopener">Link Referensi</a></div>':'')+rkbFotoThumbHtml(it,48)+
       '<button type="button" class="btn sm ghost" data-rk-edit="'+i+'" style="margin-top:8px">Edit</button></div>'; }).join('')||'<div class="empty">Belum ada barang</div>';
     rkbFotoPasang($('#rkList'));
@@ -5877,7 +5882,7 @@ function rkbForm(x){
     document.querySelectorAll('[data-rk-edit]').forEach(function(b){ b.onclick=function(){ var it=items[+b.dataset.rkEdit]; editI=+b.dataset.rkEdit;
       $('#riBarang').value=it.barang||''; $('#riUkuran').value=it.ukuran||''; $('#riQty').value=it.qty==null?'':it.qty;
       $('#riSatuan').value=it.satuan||'PCS'; $('#riKet').value=it.ket||''; $('#riPart').value=it.part||'';
-      $('#riHarga').value=it.harga||''; $('#riLink').value=it.link||''; curFoto=it.foto||''; $('#riFoto').value=''; fotoPrev(); $('#rkAdd').textContent='Simpan Barang'; }; });
+      $('#riHarga').value=rkbHargaTitik(it.harga); $('#riLink').value=it.link||''; curFoto=it.foto||''; $('#riFoto').value=''; fotoPrev(); $('#rkAdd').textContent='Simpan Barang'; }; });
   };
 
   var fotoPrev=function(){
@@ -5898,6 +5903,7 @@ function rkbForm(x){
     };
     rd.readAsDataURL(f);
   };
+  $('#riHarga').oninput=function(){ var t=rkbHargaTitik(this.value); if(this.value!==t) this.value=t; };
   $('#rkTpl').onclick=function(){ rkbTemplateXls(); };
   $('#rkUpl').onclick=function(){ $('#rkUplFile').click(); };
   $('#rkUplFile').onchange=function(){
@@ -5921,7 +5927,7 @@ function rkbForm(x){
     var old=editI>=0?items[editI]:{};
     var it={dept:'SCM-FUEL',unit:'-',barang:barang,ukuran:$('#riUkuran').value.trim(),
       qty:simNum($('#riQty').value)||1,satuan:$('#riSatuan').value.trim()||'PCS',
-      part:$('#riPart').value.trim(),ket:$('#riKet').value.trim(),harga:$('#riHarga').value.trim(),
+      part:$('#riPart').value.trim(),ket:$('#riKet').value.trim(),harga:rkbHargaBersih($('#riHarga').value),
       link:$('#riLink').value.trim(),foto:curFoto||'',idss6:old.idss6||'',eta:old.eta||'',tglDatang:old.tglDatang||'',synced:!!old.synced,terima:old.terima||0};
     if(editI>=0) items[editI]=it; else items.push(it);
     editI=-1; ['riBarang','riUkuran','riQty','riKet','riPart','riHarga','riLink'].forEach(function(id){ $('#'+id).value=''; });

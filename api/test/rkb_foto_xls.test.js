@@ -29,3 +29,11 @@ test("form RKB ada Download Template + Upload Excel, parse baris rusak dilaporka
   for (const c of ["NAMA BARANG","UKURAN","KUANTITAS","SATUAN","PART NUMBER","KETERANGAN","KISARAN HARGA","LINK REFERENSI"])
     assert.ok(app.includes("'"+c+"'"), c);
 });
+
+test("kisaran harga RKB format titik saat mengetik, simpan angka bersih", () => {
+  assert.match(app, /function rkbHargaTitik\(v\)/);
+  assert.match(app, /'Rp\. '\+t\+',-'/);
+  assert.match(app, /\$\('#riHarga'\)\.oninput/);
+  assert.match(app, /harga:rkbHargaBersih\(\$\('#riHarga'\)\.value\)/);
+  assert.match(app, /harga:rkbHargaBersih\(get\('harga'\)\)/);
+});

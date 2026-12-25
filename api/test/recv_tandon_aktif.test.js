@@ -61,6 +61,6 @@ test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   assert.match(recv, /FCtandonGearOpen/);
   assert.match(recv, /FCTANDON_TRF_JALUR = \['Jalur 1', 'Jalur 2', 'Jalur 3'\]/);
   assert.match(main, /FCtandonTransferHtml\(\)\+'<button class="mt-new"/);   // akun fuelman
-  assert.match(main, /FCtandonTransferHtml\(\)\+\s*uiFilter/);              // halaman Transfer stock
+  assert.doesNotMatch(main, /FCtandonTransferHtml\(\)\+\s*uiFilter/);      // gear disembunyikan di halaman Transfer stock, setting dari dashboard bongkaran
   assert.match(read("api/public/fc-admin.js"), /FCjalurTandon/);              // form transfer mengikuti setting
 });

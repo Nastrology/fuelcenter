@@ -2967,7 +2967,7 @@ function trfSortJalur(a,b){
 function pgTrf(){
   if(S.mode==='TRANSFER'){ pgTrfM(); return; }
   var r0=F.trfRng||[fuToday(),fuToday()];
-  $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+FCtandonTransferHtml()+
+  $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
     uiFilter({aria:'Filter transfer',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="tfA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="tfB" value="'+r0[1]+'">'),
       uiFld('Shift','<select id="tfShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Dari','<select id="tfFs"><option value="">Semua Dari</option></select>'),

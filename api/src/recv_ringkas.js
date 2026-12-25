@@ -37,7 +37,7 @@ function blank() {
   return { ritase: 0, volume: 0, qtyDo: 0, volTera: 0, devDo: 0, devDoVol: 0, devDoN: 0, devTera: 0, devTeraVol: 0, devTeraN: 0, lewatBatas: 0 };
 }
 function addRow(o, r) {
-  const q = n(r.qty_flow), kap = n(r.kapasitas), vt = n(r.vol_tera), dd = n(r.dev_do), da = n(r.dev_actual);
+  const q = n(r.qty_flow), kap = n(r.kapasitas), vt = n(r.vol_tera), dd = n(r.dev_do), da = q === null || vt === null ? null : q - vt;
   o.ritase += 1;
   o.volume += q || 0;
   o.qtyDo += kap || 0;

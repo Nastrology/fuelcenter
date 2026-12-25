@@ -95,7 +95,7 @@ const AGG = `
   coalesce(sum(r.qty_flow),0)::float AS volume,
   coalesce(sum(r.kapasitas),0)::float AS kapasitas,
   coalesce(sum(r.vol_tera),0)::float AS vol_tera,
-  coalesce(sum(r.dev_actual),0)::float AS dev_actual,
+  coalesce(sum(r.qty_flow-r.vol_tera),0)::float AS dev_actual,
   coalesce(sum(r.dev_do),0)::float AS dev_do,
   count(*) FILTER (WHERE r.qty_flow <> 0 AND abs(r.dev_actual / r.qty_flow) > ${FAME.dev})::int AS merah_actual,
   count(*) FILTER (WHERE r.qty_flow <> 0 AND abs(r.dev_do / r.qty_flow) > ${FAME.dev})::int AS merah_do`;
@@ -426,7 +426,7 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
   const metricRows = (await pool.query(
     `SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, count(*)::int AS ritase,
        coalesce(sum(r.qty_flow),0)::float AS qty_flow,
-       sum(r.dev_actual)::float AS dev_actual, count(r.dev_actual)::int AS dev_actual_ritase,
+       sum(r.qty_flow-r.vol_tera)::float AS dev_actual, count(r.dev_actual)::int AS dev_actual_ritase,
        sum(r.dev_do)::float AS dev_do, count(r.dev_do)::int AS dev_do_ritase,
        count(*) FILTER (WHERE r.qty_flow <> 0 AND abs(r.dev_actual / r.qty_flow) > ${FAME.dev})::int AS merah_actual,
        count(*) FILTER (WHERE r.qty_flow <> 0 AND abs(r.dev_do / r.qty_flow) > ${FAME.dev})::int AS merah_do
@@ -463,7 +463,7 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
   const raw = (await pool.query(
     `SELECT r.id, to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir, r.jalur, r.storage,
        r.no_po, r.truck_id, r.kapasitas::float AS kapasitas, r.qty_flow::float AS qty_flow,
-       r.vol_tera::float AS vol_tera, r.dev_actual::float AS dev_actual, r.dev_do::float AS dev_do,
+       r.vol_tera::float AS vol_tera, (r.qty_flow-r.vol_tera)::float AS dev_actual, r.dev_do::float AS dev_do,
        r.density::float AS density, r.temp::float AS temp, r.visual, r.approval_gl, r.source,
        r.rev_alasan, to_char(r.jam_start,'HH24:MI:SS') AS jam_start, to_char(r.jam_stop,'HH24:MI:SS') AS jam_stop,
        r.created_at, coalesce(fc.foto_count,0)::int AS foto_count,
@@ -682,7 +682,7 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
     },
     rekonsiliasi: {
       diterimaVsDo: { diterima: range.volume, do: range.kapasitas, selisih: range.devDo, selisihPct: range.devDoPct },
-      diterimaVsTera: { diterima: range.volume, volTera: range.volTera, selisih: -range.devActual, selisihPct: range.devActualPct === null ? null : -range.devActualPct },
+      diterimaVsTera: { diterima: range.volume, volTera: range.volTera, selisih: range.devActual, selisihPct: range.devActualPct },
       nonPo,
       tidakLayak: [
         { metrik: "Kuota PO / % terpenuhi", alasan: "Kuota PO belum ada di sistem." },

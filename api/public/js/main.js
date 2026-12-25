@@ -2089,7 +2089,7 @@ function recvCalc(r,u){ var n=function(v){var x=num(v);return x===''?null:x;};
   var o={}; o.selD=td!=null&&t2d!=null?td-t2d:null; o.selB=tb!=null&&t2b!=null?tb-t2b:null; o.sel=o.selD!=null||o.selB!=null?(o.selD||0)+(o.selB||0):null;
   if(kap!=null){ o.vol=(kd&&kb&&o.selD!=null&&o.selB!=null)?kap+(o.selD/kd)*10+(o.selB/kb)*10:kap; }
   o.qty=sf!=null&&ef!=null?ef-sf:null;
-  o.devAct=o.vol!=null&&o.qty!=null?o.vol-o.qty:null; o.devDo=o.qty!=null&&kap!=null?o.qty-kap:null;
+  o.devAct=o.vol!=null&&o.qty!=null?o.qty-o.vol:null; o.devDo=o.qty!=null&&kap!=null?o.qty-kap:null;
   o.lost=o.devAct!=null&&o.qty?o.devAct/o.qty:null; o.devDoP=o.devDo!=null&&o.qty?o.devDo/o.qty:null;
   var d=n(r.DENSITY), t=n(r.TEMP);
   if(d!=null&&t!=null){ var g=d<2; o.d15=g?(d+0.00072*(t-15))*1000:d+0.72*(t-15); o.b=Math.round((o.d15-FAME.b0)/(FAME.b100-FAME.b0)*100); }

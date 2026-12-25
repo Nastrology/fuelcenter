@@ -12,8 +12,8 @@ test("receiving formulas match the UNLOADING sheet", () => {
   near(c.selisih_depan, 0.2); near(c.selisih_belakang, -0.1); near(c.selisih, 0.1);
   near(c.vol_tera, 32006);                    // 32000 + (0.2/0.2)*10 + (-0.1/0.25)*10
   assert.equal(c.qty_flow, 32000);
-  near(c.dev_actual, 6); assert.equal(c.dev_do, 0);
-  near(c.lost_pct, 6 / 32000); assert.equal(c.dev_do_pct, 0);
+  near(c.dev_actual, -6); // flow 32.000 - tera 32.006 assert.equal(c.dev_do, 0);
+  near(c.lost_pct, -6 / 32000); assert.equal(c.dev_do_pct, 0);
 });
 
 test("zero/missing sensitivity falls back to capacity (sheet IFERROR); missing flow gives null", () => {

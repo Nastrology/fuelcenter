@@ -63,7 +63,7 @@ test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
   assert.match(web, /fcChatClose/);
   assert.match(web, /function syncFab\(\)/); // icon web penerimaan tampil dari status login, tidak menunggu poll sukses
   assert.match(web, /body\.md-field #fcChatFab/);
-  assert.match(idx, /fc-chat\.js\?v=20261225r/);
+  assert.match(idx, /fc-chat\.js\?v=20261225s/);
   assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
   assert.match(terima, /function fcChat\(/);
   assert.match(apk, /function FCChat\(/);
@@ -126,4 +126,13 @@ test("chat satu kolom: daftar full -> klik nama -> percakapan full + kembali", (
   assert.match(web, /fcChatBack/);
   assert.match(patchWeb, /patch #30/); // fuel-web live dua-pane bisa di-update
   assert.match(patchApk, /chat satu kolom/); // bundle APK lama bisa di-update/OTA
+});
+
+test("daftar chat hanya yang online, offline tidak tampil, riwayat tidak dihapus", () => {
+  const web = read("../public/fc-chat.js");
+  const terima = read("../../tools/fuelweb_terima.js");
+  const apk = read("../../tools/fuel_chat_apk.js");
+  const patchWeb = read("../../tools/patch_fuelweb.py");
+  for (const src of [web, terima, apk]) assert.match(src, /filter\(function ?\(c\) ?\{ return c\.online; \}\)/);
+  assert.match(patchWeb, /patch #30\/#31/); // fuel-web satu kolom bisa di-refresh juga
 });

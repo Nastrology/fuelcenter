@@ -111,7 +111,8 @@
     listEl.style.display = mini || inChat ? "none" : "";
     msgEl.style.display = mini || !inChat ? "none" : "";
     footEl.style.display = mini || !inChat ? "none" : "";
-    listEl.innerHTML = contacts.length ? contacts.map(function (c) {
+    var shown = contacts.filter(function (c) { return c.online; }); // offline tidak tampil, riwayat tetap tersimpan
+    listEl.innerHTML = shown.length ? shown.map(function (c) {
       return '<button type="button" class="fcChatC' + (c.id === sel ? " sel" : "") + '" data-chat-id="' + esc(c.id) + '">' +
         '<span class="fcChatDot' + (c.online ? " on" : "") + '"></span><span class="nm"><b>' + esc(c.nama) +
         ' <small style="display:inline">' + esc(c.label) + (c.online ? " · online" : " · offline") + "</small></b>" +

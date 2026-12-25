@@ -33,8 +33,7 @@ def patch_bundle(s, VER):
         assert s.count(old) == 1, f"patch does not match exactly once ({s.count(old)}): {old[:90]}"
         s = s.replace(old, new, 1)
     if "function FCChat(" in s:
-        # chat satu kolom: ganti blok FCChat lama (dua-pane, daftar maxHeight 150)
-        assert "maxHeight: 150" in s and "viewRef" not in s, "bundle chat bukan dua-pane lama"
+        # chat satu kolom/online saja: ganti blok FCChat lama (dua-pane atau satu kolom)
         chat = open(os.path.join(HERE, "fuel_chat_apk.js"), encoding="utf8").read()
         chat = chat.replace("__FC_LOGO_URI__", logo_uri())
         a = s.index("/* Chat Fuel Center di APK")

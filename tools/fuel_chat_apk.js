@@ -116,7 +116,7 @@ function FCChat(props) {
         ce(l.Pressable, { onPress: function () { setOpen(false); }, style: { paddingHorizontal: 8 } },
           ce(l.Text, { style: { color: "#fff", fontSize: 20 } }, "×"))),
       mini ? null : view !== "chat" || !sel ? ce(l.ScrollView, { style: { flex: 1 } },
-          contacts.length ? contacts.map(function (c) {
+          contacts.filter(function (c) { return c.online; }).length ? contacts.filter(function (c) { return c.online; }).map(function (c) {
             return ce(l.Pressable, { key: c.id,
                 onPress: function () { setSel(c.id); selRef.current = c.id; setView("chat"); viewRef.current = "chat"; lastRef.current = ""; poll(); },
                 style: { flexDirection: "row", alignItems: "center", padding: 9,

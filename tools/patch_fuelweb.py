@@ -89,7 +89,7 @@ V20261224 = 'Kn="9.6"' in s and 'fc-build" content="202612241040"' in idx
 _m = re.search(r'fc-build" content="([0-9a-z]+)"', idx)
 SRC_BUILD = _m.group(1) if _m else ""
 V6EAD = 'Kn="9.6"' in s and 'function fcTerima(' in s and 'function fcHold(' in s and 'function fcChat(' not in s
-VCHAT = 'Kn="9.9"' in s and 'function fcChat(' in s and 'maxHeight: 150' in s and 'viewRef' not in s
+VCHAT = 'Kn="9.9"' in s and 'function fcChat(' in s and ('maxHeight: 150' in s or 'viewRef' in s)
 assert VENDOR or V96 or V3A72 or VDC83 or V92B2 or V9EA14 or V20261224 or V6EAD or VCHAT, "source is neither the vendor original (9.5, no fc-build) nor v9.6 (build e84b7d635e37) nor a live Kn=9.6 build with fcTerima+fcFieldLogin (patch #27+#28 source) nor a live Kn=9.9 build with two-pane fcChat (patch #30 source)"
 def rep(old, new):
     global s
@@ -452,7 +452,7 @@ elif V6EAD:
     irep(f'fc-build" content="{SRC_BUILD}"', f'fc-build" content="{BUILD}"')
     irep(f"var B='{SRC_BUILD}'", f"var B='{BUILD}'")
 elif VCHAT:
-    # ---- patch #30: chat satu kolom gaya WhatsApp ----
+    # ---- patch #30/#31: chat satu kolom gaya WhatsApp, daftar hanya yang online ----
     # Panel lama kebagi dua (daftar online maxHeight 150 di atas percakapan). Ganti blok
     # fcChat utuh dengan versi tools/fuelweb_terima.js: daftar online full, klik nama
     # masuk percakapan full, tombol kembali. Fungsi lain (badge, kirim, \u2713\u2713,
@@ -461,7 +461,7 @@ elif VCHAT:
     _chat = _terima[_terima.index("/* ---------- Chat Fuel Center"):].replace("__FC_LOGO_URI__", logo_uri())
     _a = s.index("/* ---------- Chat Fuel Center")
     _b = s.index("async function eC(){", _a)
-    assert s.count("/* ---------- Chat Fuel Center") == 1 and "maxHeight: 150" in s[_a:_b]
+    assert s.count("/* ---------- Chat Fuel Center") == 1
     s = s[:_a] + _chat.rstrip("\n") + "\n" + s[_b:]
     BUILD = hashlib.sha256(s.encode("utf8")).hexdigest()[:12]
     irep(f'app.js?v={SRC_BUILD}', f'app.js?v={BUILD}')

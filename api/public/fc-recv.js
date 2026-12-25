@@ -96,12 +96,12 @@ function FCrecvNew() {
 var FCTANDON_JALUR = ['Jalur 5', 'Jalur 6', 'Jalur 7'];
 var FCTANDON_FS = ['FS11', 'FS12', 'FS13', 'FS14', 'FS15'];
 var FCTANDON_TRF_JALUR = ['Jalur 1', 'Jalur 2', 'Jalur 3'];
-function FCtandonSectionHtml(title, jalurList, offered) {
+function FCtandonSectionHtml(title, jalurList, offered, editable) {
   var fs = FCTANDON_FS.filter(function (c) { return mtCodes().indexOf(c) >= 0; });
   if (!fs.length) fs = FCTANDON_FS;
   var rows = jalurList.filter(function (j) { return offered.indexOf(j) >= 0; }).map(function (j) {
     var cur = typeof jalurTandonOf === 'function' ? jalurTandonOf(j) : '';
-    return '<div class="field"><label>' + esc(j) + ' — maintank</label><select data-tandon-jalur="' + esc(j) + '" aria-label="Tandon aktif ' + esc(j) + '">' +
+    return '<div class="field"><label>' + esc(j) + ' — maintank</label><select data-tandon-jalur="' + esc(j) + '" aria-label="Tandon aktif ' + esc(j) + '"' + (editable ? '' : ' disabled') + '>' +
       '<option value="">— pilih tandon —</option>' + opt(fs, cur) + '</select></div>';
   }).join('');
   if (!rows) return '';
@@ -115,6 +115,12 @@ function FCtandonAktifHtml() {
   if (!FCfieldRecv()) return '';
   return FCtandonGearHtml('penerimaan');
 }
+/** gear di dashboard bongkaran: penerima lapangan dan admin Mode General */
+function FCtandonDashboardHtml() {
+  var admin = !!(window.S && S.user && ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL');
+  if (!FCfieldRecv() && !admin) return '';
+  return FCtandonGearHtml('dashboard');
+}
 /** tandon aktif pengeluaran/transfer Jalur 1/2/3: fuelman Mode Transfer dan admin Mode General */
 function FCtandonTransferHtml() {
   if (!(window.S && S.user && ((S.user.role === 'FUELMAN' && S.mode === 'TRANSFER') ||
@@ -123,9 +129,10 @@ function FCtandonTransferHtml() {
 }
 function FCtandonGearOpen(kind) {
   var admin = ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL';
-  var body = '';
-  if (kind === 'transfer' || admin) body += FCtandonSectionHtml('Jalur Transfer', FCTANDON_TRF_JALUR, JALUR_TRF);
-  if (kind === 'penerimaan' || admin) body += FCtandonSectionHtml('Jalur Penerimaan', FCTANDON_JALUR, JALUR_RCV);
+  var canTrf = admin || (S.user.role === 'FUELMAN' && S.mode === 'TRANSFER');
+  var canRcv = admin || FCfieldRecv();
+  var body = FCtandonSectionHtml('Jalur Transfer', FCTANDON_TRF_JALUR, JALUR_TRF, canTrf) +
+    FCtandonSectionHtml('Jalur Penerimaan', FCTANDON_JALUR, JALUR_RCV, canRcv);
   modal('Setting tandon aktif', '<div class="tf">' + body + '</div>', '<span class="sp"></span><button class="btn" data-close>Selesai</button>');
   FCtandonAktifBind();
 }

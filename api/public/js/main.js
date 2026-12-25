@@ -3938,9 +3938,9 @@ function pgTangki(){
         uiFld('Shift','<select id="tgShift"><option value="">Semua shift</option>'+
           '<option value="1"'+(st.shift==='1'?' selected':'')+'>Shift 1</option>'+
           '<option value="2"'+(st.shift==='2'?' selected':'')+'>Shift 2</option></select>')],
-      metaId:'tgMeta'})+(field&&typeof FCtandonAktifHtml==='function'?FCtandonAktifHtml():'')+
+      metaId:'tgMeta'})+(typeof FCtandonDashboardHtml==='function'?FCtandonDashboardHtml():'')+
     '<div id="tgBody"></div>'+(field?'<div class="sec-l">Ringkasan penerimaan</div><div id="rsBody"><div class="empty">Memuat…</div></div>':'');
-  if(field&&typeof FCtandonAktifBind==='function') FCtandonAktifBind();
+  if(typeof FCtandonAktifBind==='function') FCtandonAktifBind();
   $('#tgReload').onclick=function(){ tgLoad(true); };
   var lp=$('#tgLaporan'); if(lp) lp.onclick=function(){ if(typeof FCrcvLaporan==='function') FCrcvLaporan(); };
   if($('#tgClose')) $('#tgClose').onclick=function(){ tgClosingForm(function(){ tgLoad(true); }); };

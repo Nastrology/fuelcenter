@@ -46,7 +46,11 @@ test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   assert.match(recv, /apiSettingJalurTandon/);
   assert.match(recv, /FCtandonAktifHtml\(\) \+ FCdraftCard\(\)/);   // tab Penerimaan Solar
   const main = read("api/public/js/main.js");
-  assert.match(main, /FCtandonAktifHtml\(\)/);                      // tab Dashboard penerima
+  assert.match(main, /FCtandonDashboardHtml\(\)/);                 // dashboard bongkaran: penerima + admin General
+  assert.match(recv, /function FCtandonDashboardHtml/);
+  assert.match(recv, /FCtandonSectionHtml\('Jalur Transfer', FCTANDON_TRF_JALUR, JALUR_TRF, canTrf\)/);
+  assert.match(recv, /FCtandonSectionHtml\('Jalur Penerimaan', FCTANDON_JALUR, JALUR_RCV, canRcv\)/);
+  assert.match(recv, /editable \? '' : ' disabled'/);             // grup di luar izin tampil sebagai info terkunci
   assert.match(main, /jalurTandonOf\(FCjalurVal\(JALUR_RCV,r\.JALUR,F\.lastJalurR\)\)/);  // form baru default tandon aktif
   assert.match(main, /stTouched/);                                  // pilihan manual penerima tidak ditimpa
   assert.match(read("api/src/rpc.js"), /apiSettingJalurTandon/);

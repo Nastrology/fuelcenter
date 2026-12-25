@@ -1,9 +1,12 @@
 // Chat FuelCenter: admin/GL <-> FT login + penerimaan, bongkaran -> admin/GL,
-// teman APK -> admin. Pesan tersimpan di chat_messages (db/034); online = heartbeat
+// teman APK -> admin. Pesan tersimpan di chat_messages bila tabelnya ada (db/034);
+// bila belum ada, fallback ke settings key CHAT_MESSAGES (tabel lama sejak 001)
+// supaya chat jalan tanpa migrasi. Online = heartbeat
 // polling terakhir < 3 menit (presence di memori proses api, satu instance di VPS).
 // 45 detik terlalu pendek: tab background di-throttle browser ~1 menit dan HP
 // sinyal goyang telat poll, jadi orang yang sebenarnya aktif hilang dari daftar.
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { isGlUser } from "./receiving.js";
 import { uuidRe } from "./util.js";
 
@@ -56,11 +59,87 @@ const presOf = (id) => {
   return p && Date.now() - p.at < ONLINE_MS ? p : null;
 };
 
-const MIGRATION_MSG = "Chat belum aktif: migrasi db/034_chat_fuelcenter.sql belum dijalankan di server.";
 const isMissingTable = (e) => e && (e.code === "42P01" || e.code === "42501");
+export const CHAT_FALLBACK_KEY = "CHAT_MESSAGES";
+export const CHAT_FALLBACK_MAX = 2000; // riwayat fallback dibatasi; pesan tertua dibuang
+
+/** Potong riwayat fallback: buang yang sudah dibaca tertua dulu, lalu tertua. */
+export function pruneChatMessages(list, max = CHAT_FALLBACK_MAX) {
+  const arr = Array.isArray(list) ? list.slice() : [];
+  while (arr.length > max) {
+    const i = arr.findIndex((m) => m && m.read_at);
+    arr.splice(i >= 0 ? i : 0, 1);
+  }
+  return arr;
+}
+const normMsg = (m) => ({
+  id: String(m.id), sender_id: m.sender_id, recipient_id: m.recipient_id,
+  body: String(m.body || ""), created_at: m.created_at, read_at: m.read_at || null,
+});
 
 export function chatRouter({ pool, auth, wrap }) {
   const r = Router();
+
+  // Tabel chat_messages ada? Dicek berkala supaya migrasi db/034 yang dijalankan
+  // belakangan langsung kepakai tanpa restart. Pesan fallback lama tetap dibaca
+  // (digabung), jadi riwayat tidak hilang saat pindah ke tabel.
+  let tableOk = null, tableCheckedAt = 0;
+  async function hasTable() {
+    if (tableOk && Date.now() - tableCheckedAt < 300_000) return true;
+    if (tableOk === false && Date.now() - tableCheckedAt < 60_000) return false;
+    try {
+      const row = (await pool.query("SELECT to_regclass('public.chat_messages') AS t")).rows[0];
+      tableOk = !!(row && row.t);
+    } catch { tableOk = false; }
+    tableCheckedAt = Date.now();
+    return tableOk;
+  }
+  async function fallbackList(q = pool) {
+    const row = (await q.query("SELECT value FROM settings WHERE key=$1", [CHAT_FALLBACK_KEY])).rows[0];
+    return row && Array.isArray(row.value) ? row.value.map(normMsg) : [];
+  }
+  /** Semua pesan yang melibatkan user ini, dari tabel (bila ada) + fallback. */
+  async function myMessages(meId) {
+    const out = new Map();
+    if (await hasTable()) {
+      try {
+        const rows = (await pool.query(
+          `SELECT id, sender_id, recipient_id, body, created_at, read_at FROM chat_messages
+           WHERE sender_id=$1 OR recipient_id=$1 ORDER BY created_at DESC LIMIT 2000`, [meId])).rows;
+        for (const m of rows) out.set(String(m.id), normMsg(m));
+      } catch (e) { if (!isMissingTable(e)) throw e; tableOk = false; tableCheckedAt = Date.now(); }
+    }
+    for (const m of await fallbackList())
+      if ((m.sender_id === meId || m.recipient_id === meId) && !out.has(m.id)) out.set(m.id, m);
+    return [...out.values()].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  }
+  /** Ubah daftar fallback dalam transaksi + advisory lock (anti tabrakan antar kiriman). */
+  async function fallbackUpdate(fn) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('chat_messages_fallback'))");
+      const list = pruneChatMessages(fn(await fallbackList(client)));
+      await client.query(
+        "INSERT INTO settings (key, value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+        [CHAT_FALLBACK_KEY, JSON.stringify(list)]);
+      await client.query("COMMIT");
+      return list;
+    } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
+    finally { client.release(); }
+  }
+  async function markRead(withId, meId) {
+    if (await hasTable()) {
+      try {
+        await pool.query(
+          "UPDATE chat_messages SET read_at=now() WHERE sender_id=$1 AND recipient_id=$2 AND read_at IS NULL",
+          [withId, meId]);
+      } catch (e) { if (!isMissingTable(e)) throw e; tableOk = false; tableCheckedAt = Date.now(); }
+    }
+    await fallbackUpdate((list) => list.map((m) =>
+      m.sender_id === withId && m.recipient_id === meId && !m.read_at
+        ? { ...m, read_at: new Date().toISOString() } : m));
+  }
 
   async function state(req, res) {
     const source = cleanSource(req.query.source || (req.body || {}).source);
@@ -69,24 +148,15 @@ export function chatRouter({ pool, auth, wrap }) {
     const me = req.user, kind = chatKind(me, source);
     const withId = uuidRe.test(String(req.query.with || "")) ? String(req.query.with) : null;
 
-    let users, unread, partners, lastMsg;
-    try {
-      users = (await pool.query(
-        "SELECT id, nama, jabatan, role, mode, boleh_terima, aktif FROM users WHERE aktif AND id <> $1 ORDER BY nama", [me.id])).rows;
-      unread = new Map((await pool.query(
-        "SELECT sender_id, count(*)::int n FROM chat_messages WHERE recipient_id=$1 AND read_at IS NULL GROUP BY sender_id", [me.id]))
-        .rows.map((x) => [x.sender_id, x.n]));
-      partners = new Set((await pool.query(
-        "SELECT DISTINCT CASE WHEN sender_id=$1 THEN recipient_id ELSE sender_id END pid FROM chat_messages WHERE sender_id=$1 OR recipient_id=$1", [me.id]))
-        .rows.map((x) => x.pid));
-      lastMsg = new Map((await pool.query(
-        `SELECT DISTINCT ON (pid) pid, body, created_at, sender_id FROM (
-           SELECT CASE WHEN sender_id=$1 THEN recipient_id ELSE sender_id END pid, body, created_at, sender_id
-           FROM chat_messages WHERE sender_id=$1 OR recipient_id=$1) t ORDER BY pid, created_at DESC`, [me.id]))
-        .rows.map((x) => [x.pid, x]));
-    } catch (e) {
-      if (isMissingTable(e)) return res.status(503).json({ error: MIGRATION_MSG });
-      throw e;
+    const users = (await pool.query(
+      "SELECT id, nama, jabatan, role, mode, boleh_terima, aktif FROM users WHERE aktif AND id <> $1 ORDER BY nama", [me.id])).rows;
+    const mine = await myMessages(me.id);
+    const unread = new Map(), partners = new Set(), lastMsg = new Map();
+    for (const m of mine) {
+      const pid = m.sender_id === me.id ? m.recipient_id : m.sender_id;
+      partners.add(pid);
+      lastMsg.set(pid, m); // mine urut naik, yang terakhir menang
+      if (m.recipient_id === me.id && !m.read_at) unread.set(m.sender_id, (unread.get(m.sender_id) || 0) + 1);
     }
 
     const contacts = [];
@@ -110,13 +180,12 @@ export function chatRouter({ pool, auth, wrap }) {
       const target = users.find((u) => u.id === withId);
       if (!target || !canChat(me, kind, target, partners.has(withId)))
         return res.status(403).json({ error: "Tidak bisa chat ke pengguna ini." });
-      messages = (await pool.query(
-        `SELECT id, sender_id, body, created_at, read_at FROM chat_messages
-         WHERE (sender_id=$1 AND recipient_id=$2) OR (sender_id=$2 AND recipient_id=$1)
-         ORDER BY created_at DESC LIMIT 100`, [me.id, withId])).rows.reverse()
+      messages = mine
+        .filter((m) => (m.sender_id === me.id && m.recipient_id === withId) ||
+                       (m.sender_id === withId && m.recipient_id === me.id))
+        .slice(-100)
         .map((m) => ({ id: m.id, mine: m.sender_id === me.id, body: m.body, at: m.created_at, read: !!m.read_at }));
-      await pool.query(
-        "UPDATE chat_messages SET read_at=now() WHERE sender_id=$1 AND recipient_id=$2 AND read_at IS NULL", [withId, me.id]);
+      await markRead(withId, me.id);
       const c = contacts.find((x) => x.id === withId);
       if (c) c.unread = 0;
     }
@@ -139,35 +208,32 @@ export function chatRouter({ pool, auth, wrap }) {
     const target = (await pool.query(
       "SELECT id, nama, jabatan, role, mode, boleh_terima, aktif FROM users WHERE id=$1", [to])).rows[0];
     if (!target || !target.aktif) return res.status(404).json({ error: "Pengguna tidak ditemukan / tidak aktif." });
-    let partner = false;
-    try {
-      partner = (await pool.query(
-        "SELECT 1 FROM chat_messages WHERE (sender_id=$1 AND recipient_id=$2) OR (sender_id=$2 AND recipient_id=$1) LIMIT 1",
-        [req.user.id, to])).rows.length > 0;
-    } catch (e) {
-      if (isMissingTable(e)) return res.status(503).json({ error: MIGRATION_MSG });
-      throw e;
-    }
+    const partner = (await myMessages(req.user.id)).some((m) =>
+      (m.sender_id === req.user.id && m.recipient_id === to) ||
+      (m.sender_id === to && m.recipient_id === req.user.id));
     if (!canChat(req.user, chatKind(req.user, source), target, partner))
       return res.status(403).json({ error: "Tidak bisa chat ke pengguna ini." });
-    const row = (await pool.query(
-      `INSERT INTO chat_messages (sender_id, recipient_id, body, sender_ft, source)
-       VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at`,
-      [req.user.id, to, body, ft || null, source])).rows[0];
+    let row = null;
+    if (await hasTable()) {
+      try {
+        row = (await pool.query(
+          `INSERT INTO chat_messages (sender_id, recipient_id, body, sender_ft, source)
+           VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at`,
+          [req.user.id, to, body, ft || null, source])).rows[0];
+      } catch (e) { if (!isMissingTable(e)) throw e; tableOk = false; tableCheckedAt = Date.now(); }
+    }
+    if (!row) {
+      row = { id: randomUUID(), created_at: new Date().toISOString() };
+      const msg = { ...row, sender_id: req.user.id, recipient_id: to, body, read_at: null };
+      await fallbackUpdate((list) => [...list, msg]);
+    }
     res.json({ ok: true, message: { id: row.id, mine: true, body, at: row.created_at, read: false } });
   }));
 
   r.post("/read", auth(), wrap(async (req, res) => {
     const withId = String((req.body || {}).with || "");
     if (!uuidRe.test(withId)) return res.status(400).json({ error: "with wajib diisi." });
-    try {
-      await pool.query(
-        "UPDATE chat_messages SET read_at=now() WHERE sender_id=$1 AND recipient_id=$2 AND read_at IS NULL",
-        [withId, req.user.id]);
-    } catch (e) {
-      if (isMissingTable(e)) return res.status(503).json({ error: MIGRATION_MSG });
-      throw e;
-    }
+    await markRead(withId, req.user.id);
     res.json({ ok: true });
   }));
 

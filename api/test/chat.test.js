@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chatKind, canChat, contactLabel, ONLINE_MS } from "../src/chat.js";
+import { chatKind, canChat, contactLabel, ONLINE_MS, pruneChatMessages, CHAT_FALLBACK_KEY } from "../src/chat.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const admin = { id: "a", nama: "Admin", role: "ADMIN", aktif: true };
@@ -63,7 +63,7 @@ test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
   assert.match(web, /fcChatClose/);
   assert.match(web, /function syncFab\(\)/); // icon web penerimaan tampil dari status login, tidak menunggu poll sukses
   assert.match(web, /body\.md-field #fcChatFab/);
-  assert.match(idx, /fc-chat\.js\?v=20261225g/);
+  assert.match(idx, /fc-chat\.js\?v=20261225h/);
   assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
   assert.match(terima, /function fcChat\(/);
   assert.match(apk, /function FCChat\(/);
@@ -92,4 +92,20 @@ test("online kosong vs chat gagal harus beda; jendela online tahan throttle", ()
     assert.match(src, /Chat belum jalan: /); // error poll ditampilkan, bukan "Belum ada yang online"
     assert.doesNotMatch(src, /catch\(function ?\(\) ?\{ ?\}\)\.then/); // poll tidak menelan error diam-diam
   }
+});
+
+test("chat tanpa migrasi: fallback settings, tidak error 503, riwayat dibatasi", () => {
+  const src = read("../src/chat.js");
+  assert.equal(CHAT_FALLBACK_KEY, "CHAT_MESSAGES");
+  assert.match(src, /FROM settings WHERE key=\$1/); // tabel lama sejak 001
+  assert.match(src, /to_regclass\('public\.chat_messages'\)/); // tabel db/034 dipakai bila ada
+  assert.doesNotMatch(src, /503|belum dijalankan/); // tidak ada lagi error migrasi
+  assert.match(src, /pg_advisory_xact_lock/); // kiriman bersamaan tidak saling timpa
+  const list = [
+    { id: "1", read_at: "2026-12-25T00:00:00Z" },
+    { id: "2", read_at: null },
+    { id: "3", read_at: null },
+  ];
+  assert.deepEqual(pruneChatMessages(list, 2).map((m) => m.id), ["2", "3"]); // yang sudah dibaca dibuang dulu
+  assert.deepEqual(pruneChatMessages(list.slice(1), 1).map((m) => m.id), ["3"]);
 });

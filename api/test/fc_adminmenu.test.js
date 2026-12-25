@@ -64,3 +64,10 @@ test("build wires menu into page", () => {
   assert.doesNotMatch(page, /id="dsAdmin"/);
   assert.doesNotMatch(page, /'<div class="qk">'\+\[\['fu-recv'/);
 });
+
+test("Tambah Pengguna opens add form with editable NRP, Edit keeps NRP locked", () => {
+  assert.doesNotMatch(src, /\$\('#usAdd'\)\.onclick = userForm;/);   // click event must not become the user arg
+  assert.match(src, /\$\('#usAdd'\)\.onclick = function \(\) \{ userForm\(\); \};/);
+  assert.match(src, /var ed = !!\(u && u\.nrp\);/);                    // only a real user (with NRP) is edit mode
+  assert.match(src, /if \(ed\) \{ \$\('#uNrp'\)\.disabled = true; \}/);   // NRP locked on edit only
+});

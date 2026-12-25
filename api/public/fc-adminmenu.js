@@ -115,7 +115,7 @@ function pgUsers() {
     });
   };
   var userForm = function (u) {
-    var ed = !!u; u = u || {};
+    var ed = !!(u && u.nrp); u = ed ? u : {};   // klik Tambah tidak boleh terbaca sebagai edit (event klik bukan pengguna)
     modal(ed ? 'EDIT PENGGUNA' : 'TAMBAH PENGGUNA',
       '<div class="tf"><div class="tf-sec"><div class="tf-g2">' +
         fldH('uNrp', 'NRP', u.nrp || '', { ph: 'contoh 00000000' }) + fldH('uNama', 'Nama', u.nama || '', { ph: 'nama lengkap' }) + '</div>' +
@@ -171,7 +171,7 @@ function pgUsers() {
   var load = function () { return run('apiUsersList', S.token).then(function (r) { all = r; draw(); }).catch(fail); };
   $('#usQ').oninput = draw;
   $('#usSeg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; mode = F.usMode = b.dataset.v; $('#usSeg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-  $('#usAdd').onclick = userForm;
+  $('#usAdd').onclick = function () { userForm(); };   // jangan oper event klik sebagai argumen pengguna
   load();
 }
 

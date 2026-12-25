@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chatKind, canChat, contactLabel, ONLINE_MS, pruneChatMessages, CHAT_FALLBACK_KEY } from "../src/chat.js";
+import { chatKind, canChat, contactLabel, ONLINE_MS, pruneChatMessages, pruneExpiredChatMessages, chatRetentionCutoff, CHAT_FALLBACK_KEY } from "../src/chat.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const admin = { id: "a", nama: "Admin", role: "ADMIN", aktif: true };
@@ -63,7 +63,7 @@ test("web/APK/fuel-web: icon logo TTD, badge, panel dikecilin/ditutup", () => {
   assert.match(web, /fcChatClose/);
   assert.match(web, /function syncFab\(\)/); // icon web penerimaan tampil dari status login, tidak menunggu poll sukses
   assert.match(web, /body\.md-field #fcChatFab/);
-  assert.match(idx, /fc-chat\.js\?v=20261225s/);
+  assert.match(idx, /fc-chat\.js\?v=20261225t/);
   assert.match(server, /app\.use\("\/api\/chat", chatRouter/);
   assert.match(terima, /function fcChat\(/);
   assert.match(apk, /function FCChat\(/);
@@ -135,4 +135,23 @@ test("daftar chat hanya yang online, offline tidak tampil, riwayat tidak dihapus
   const patchWeb = read("../../tools/patch_fuelweb.py");
   for (const src of [web, terima, apk]) assert.match(src, /filter\(function ?\(c\) ?\{ return c\.online; \}\)/);
   assert.match(patchWeb, /patch #30\/#31/); // fuel-web satu kolom bisa di-refresh juga
+});
+
+test("retensi chat: pesan tanggal D tampil sampai 12.00 WITA D+3, lalu dihapus walau belum dibaca", () => {
+  const src = read("../src/chat.js");
+  assert.match(src, /DELETE FROM chat_messages WHERE created_at < \$1/); // tabel db/034 ikut dibersihkan
+  assert.match(src, /chatRetentionCutoff/);
+  // Pesan 22 Des 2026 (WITA), belum dibaca: 25 Des 12.00 WITA masih tampil, lewat itu hilang.
+  const msg = { id: "x", created_at: "2026-12-22T01:00:00.000Z", read_at: null }; // 22 Des 09.00 WITA
+  const noonD3 = Date.parse("2026-12-25T04:00:00.000Z"); // 25 Des 12.00 WITA
+  assert.equal(pruneExpiredChatMessages([msg], noonD3).length, 1);
+  assert.equal(pruneExpiredChatMessages([msg], noonD3 + 1).length, 0);
+  // Bukan 72 jam dari jam kirim: pesan 22 Des 23.00 WITA tetap hilang 25 Des lewat 12.00.
+  const late = { id: "y", created_at: "2026-12-22T15:00:00.000Z", read_at: null };
+  assert.equal(pruneExpiredChatMessages([late], noonD3 + 60_000).length, 0);
+  // Pesan 23 Des masih tampil 25 Des sore; batasnya 26 Des 12.00 WITA.
+  const newer = { id: "z", created_at: "2026-12-23T01:00:00.000Z", read_at: null };
+  assert.equal(pruneExpiredChatMessages([newer], noonD3 + 60_000).length, 1);
+  assert.equal(new Date(chatRetentionCutoff(noonD3)).toISOString(), "2026-12-21T16:00:00.000Z"); // awal 22 Des WITA
+  assert.equal(new Date(chatRetentionCutoff(noonD3 + 1)).toISOString(), "2026-12-22T16:00:00.000Z"); // awal 23 Des WITA
 });

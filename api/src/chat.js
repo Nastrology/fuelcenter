@@ -1,7 +1,9 @@
 // Chat FuelCenter: admin/GL <-> FT login + penerimaan, bongkaran -> admin/GL,
 // teman APK -> admin. Pesan tersimpan di chat_messages bila tabelnya ada (db/034);
 // bila belum ada, fallback ke settings key CHAT_MESSAGES (tabel lama sejak 001)
-// supaya chat jalan tanpa migrasi. Online = heartbeat
+// supaya chat jalan tanpa migrasi. Retensi (keputusan Joseph 2026-12-25):
+// pesan tanggal D tampil sampai jam 12.00 WITA tanggal D+3, setelah itu
+// dihapus otomatis saat baca/tulis, termasuk yang belum dibaca. Online = heartbeat
 // polling terakhir < 3 menit (presence di memori proses api, satu instance di VPS).
 // 45 detik terlalu pendek: tab background di-throttle browser ~1 menit dan HP
 // sinyal goyang telat poll, jadi orang yang sebenarnya aktif hilang dari daftar.
@@ -63,9 +65,33 @@ const isMissingTable = (e) => e && (e.code === "42P01" || e.code === "42501");
 export const CHAT_FALLBACK_KEY = "CHAT_MESSAGES";
 export const CHAT_FALLBACK_MAX = 2000; // riwayat fallback dibatasi; pesan tertua dibuang
 
-/** Potong riwayat fallback: buang yang sudah dibaca tertua dulu, lalu tertua. */
-export function pruneChatMessages(list, max = CHAT_FALLBACK_MAX) {
-  const arr = Array.isArray(list) ? list.slice() : [];
+const WITA_MS = 8 * 60 * 60 * 1000; // Asia/Makassar, tanpa DST
+/**
+ * Batas hapus retensi: pesan tanggal D (WITA) tampil sampai 12.00 WITA
+ * tanggal D+3, setelah itu dihapus. Jadi sebelum/sama dengan jam 12.00,
+ * yang dihapus tanggal <= hari ini-4; lewat jam 12.00, tanggal <= hari ini-3.
+ * Return epoch ms awal tanggal WITA pertama yang masih tampil.
+ */
+export function chatRetentionCutoff(now = Date.now()) {
+  const wita = new Date(now + WITA_MS);
+  const afterNoon = (wita.getUTCHours() * 3600 + wita.getUTCMinutes() * 60 +
+    wita.getUTCSeconds()) * 1000 + wita.getUTCMilliseconds() > 12 * 3600 * 1000;
+  return Date.UTC(wita.getUTCFullYear(), wita.getUTCMonth(),
+    wita.getUTCDate() - (afterNoon ? 2 : 3)) - WITA_MS;
+}
+
+/** Buang pesan lewat batas retensi, termasuk yang belum dibaca. Tanggal rusak dipertahankan. */
+export function pruneExpiredChatMessages(list, now = Date.now()) {
+  const cutoff = chatRetentionCutoff(now);
+  return (Array.isArray(list) ? list : []).filter((m) => {
+    const t = m ? new Date(m.created_at).getTime() : NaN;
+    return !Number.isFinite(t) || t >= cutoff;
+  });
+}
+
+/** Potong riwayat fallback: buang yang kedaluwarsa, lalu yang sudah dibaca tertua, lalu tertua. */
+export function pruneChatMessages(list, max = CHAT_FALLBACK_MAX, now = Date.now()) {
+  const arr = pruneExpiredChatMessages(list, now).slice();
   while (arr.length > max) {
     const i = arr.findIndex((m) => m && m.read_at);
     arr.splice(i >= 0 ? i : 0, 1);
@@ -98,18 +124,44 @@ export function chatRouter({ pool, auth, wrap }) {
     const row = (await q.query("SELECT value FROM settings WHERE key=$1", [CHAT_FALLBACK_KEY])).rows[0];
     return row && Array.isArray(row.value) ? row.value.map(normMsg) : [];
   }
+  // Hapus fisik pesan lewat retensi (D+3 jam 12.00 WITA) dari tabel + fallback, maksimal 1x/menit per
+  // proses (poll chat tiap 4 detik). Tampilan tetap benar di antaranya karena
+  // myMessages menyaring yang kedaluwarsa. Gagal purge tidak menggagalkan baca.
+  let lastPurgeAt = 0;
+  async function purgeExpired() {
+    const now = Date.now();
+    if (now - lastPurgeAt < 60_000) return;
+    lastPurgeAt = now;
+    const cutoff = new Date(chatRetentionCutoff(now)).toISOString();
+    if (await hasTable()) {
+      try {
+        await pool.query("DELETE FROM chat_messages WHERE created_at < $1", [cutoff]);
+      } catch (e) {
+        if (isMissingTable(e)) { tableOk = false; tableCheckedAt = Date.now(); }
+        else console.error("chat purge tabel gagal:", e.message);
+      }
+    }
+    try {
+      const list = await fallbackList();
+      if (pruneExpiredChatMessages(list, now).length !== list.length)
+        await fallbackUpdate((cur) => cur); // prune di dalam transaksi + lock
+    } catch (e) { console.error("chat purge fallback gagal:", e.message); }
+  }
   /** Semua pesan yang melibatkan user ini, dari tabel (bila ada) + fallback. */
   async function myMessages(meId) {
+    await purgeExpired();
     const out = new Map();
     if (await hasTable()) {
       try {
         const rows = (await pool.query(
           `SELECT id, sender_id, recipient_id, body, created_at, read_at FROM chat_messages
-           WHERE sender_id=$1 OR recipient_id=$1 ORDER BY created_at DESC LIMIT 2000`, [meId])).rows;
+           WHERE (sender_id=$1 OR recipient_id=$1) AND created_at >= $2
+           ORDER BY created_at DESC LIMIT 2000`,
+          [meId, new Date(chatRetentionCutoff()).toISOString()])).rows;
         for (const m of rows) out.set(String(m.id), normMsg(m));
       } catch (e) { if (!isMissingTable(e)) throw e; tableOk = false; tableCheckedAt = Date.now(); }
     }
-    for (const m of await fallbackList())
+    for (const m of pruneExpiredChatMessages(await fallbackList()))
       if ((m.sender_id === meId || m.recipient_id === meId) && !out.has(m.id)) out.set(m.id, m);
     return [...out.values()].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   }
@@ -129,6 +181,7 @@ export function chatRouter({ pool, auth, wrap }) {
     finally { client.release(); }
   }
   async function markRead(withId, meId) {
+    await purgeExpired();
     if (await hasTable()) {
       try {
         await pool.query(

@@ -2129,13 +2129,13 @@ function pgRecv(){
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
     FCdraftCard()+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
-    '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Rekap SAP (GR)</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
+    '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvXlsData" title="Export data penerimaan asli, semua kolom">⬇ Export Data</button><button type="button" class="btn ghost sm" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Export GR</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
   $('#rvA').onchange=ch; $('#rvB').onchange=ch; $('#rvShift').value=F.recvShift||''; $('#rvShift').onchange=function(){ F.recvShift=this.value; if(F.recvDraw) F.recvDraw(); if(typeof FCflowEmbed==='function') FCflowEmbed(); };
   if($('#rvSnd')) $('#rvSnd').onclick=FCsoundingModal; if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
   $('#rvAdd').onclick=function(){ if(field) FCrecvNew(); else recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
-  if($('#rvSap')) $('#rvSap').onclick=recvSapXls;
+  if($('#rvSap')) $('#rvSap').onclick=recvSapXls; if($('#rvXlsData')) $('#rvXlsData').onclick=recvDataXls;
   var v=function(x,d){ return x===''||x==null?'<span class="mu">-</span>':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
   var draw=function(){
     var q=(F.recvQ||'').trim().toUpperCase(), fv=recvF();
@@ -2233,6 +2233,43 @@ function recvSapXls(){
     var nm=r.nama+(q?' (hasil cari-filter)':'');
     XLSX.writeFile(wb,nm+'.xlsx'); loading(false); toast('Rekap SAP: '+body.length+' penerimaan · '+nm+'.xlsx',5000);
   }).catch(fail);
+}
+/* Export Data: data penerimaan asli semua kolom, laporan siap pakai berwarna.
+   Baris mengikuti filter/cari yang tampil di Daftar penerimaan. */
+function recvDataAoa(rows,rg){
+  var head=['Tanggal','Shift','Transportir','Driver','No lambung','No polisi','No dokumen','No PO','Kapasitas (DO)','T2 depan','T2 belakang','Tera site depan','Tera site belakang','Selisih (cm)','Visual','Density','Temp','Blend','Jalur','Tandon','Jam start','Jam stop','Flow awal','Flow akhir','Qty flow','Vol. tera','Dev. actual','Lost %','Dev. DO','Dev. DO %','Approval GL','Status approval','Catatan approval','Keterangan','Input oleh','Diedit oleh','Validasi GR'];
+  var aoa=[['Penerimaan \u00b7 '+fdate(rg[0])+' \u2013 '+fdate(rg[1])],[],head];
+  var n=function(v){ var x=num(v); return x===''?'' :x; };
+  var T={k:0,f:0,vt:0,da:0,dd:0};
+  (rows||[]).forEach(function(r){ var c=recvCalc(r);
+    var pick=function(a,b){ return a!==''&&a!=null?a:b; };
+    var qf=pick(r.QTY_FLOW,c.qty), vt=pick(r.VOL_TERA,c.vol), da=pick(r.DEV_ACT,c.devAct), dd=pick(r.DEV_DO,c.devDo),
+        lp=pick(r.LOST_PCT,c.lost), dp=pick(r.DEV_DO_PCT,c.devDoP), sel=pick(r.SELISIH,c.sel);
+    T.k+=Number(r.KAPASITAS)||0; T.f+=Number(qf)||0; T.vt+=Number(vt)||0; T.da+=Number(da)||0; T.dd+=Number(dd)||0;
+    aoa.push([fdate(r.TANGGAL),Number(r.SHIFT)||r.SHIFT||'',r.TRANSPORTIR||'',r.DRIVER||'',r.NO_LAMBUNG||'',r.NOPOL||'',r.NO_DOKUMEN||'',r.NO_PO||'',
+      n(r.KAPASITAS),n(r.T2_DEPAN),n(r.T2_BELAKANG),n(r.TERA_DEPAN),n(r.TERA_BELAKANG),sel==null?'':Number(sel),r.VISUAL||'',n(r.DENSITY),n(r.TEMP),bTxt(c).t,
+      r.JALUR||'',r.STORAGE||'',r.JAM_START||'',r.JAM_STOP||'',n(r.START_FLOW),n(r.END_FLOW),
+      qf==null?'':Number(qf),vt==null?'':Math.round(vt),da==null?'':Math.round(da),lp==null?'':Number(lp),dd==null?'':Number(dd),dp==null?'':Number(dp),
+      r.APPROVAL_GL||'',aprStatus(r),r.CATATAN_APPROVAL||'',r.KETERANGAN||'',r.CREATED_BY||'',r.UPDATED_BY||'',
+      F.grErr?'?':r._gr&&r._gr.aktif.length?'\u2713':'\u2715']);
+  });
+  if(rows&&rows.length){ var tot=new Array(head.length).fill(''); tot[0]='TOTAL';
+    tot[8]=T.k; tot[24]=T.f; tot[25]=Math.round(T.vt); tot[26]=Math.round(T.da); tot[27]=T.f?T.da/T.f:''; tot[28]=T.dd; tot[29]=T.f?T.dd/T.f:'';
+    aoa.push(tot); }
+  return aoa;
+}
+function recvDataXls(){
+  var rows=F.recvView||[], rg=F.recvRng||[fuMonth()+'-01',fuToday()];
+  if(!rows.length){ toast('Belum ada penerimaan untuk di-export'); return; }
+  var aoa=recvDataAoa(rows,rg);
+  var cols=aoa[2].map(function(h,ci){ var m=String(h).length+2;
+    aoa.slice(3).forEach(function(row){ var v=row[ci]; if(v===''||v==null) return;
+      var len=typeof v==='number'?(ci===27||ci===29?8:String(Math.round(Math.abs(v))).length+Math.floor((String(Math.round(Math.abs(v))).length-1)/3)+3):String(v).length+2;
+      m=Math.max(m,len); });
+    return Math.min(32,m); });
+  var nm='Penerimaan_'+rg[0]+'_sd_'+rg[1]+'.xlsx';
+  fcXlsxDownload([{name:'Penerimaan',aoa:aoa,cols:cols,opts:{totalCol:0,ctr:[1,14,17,18,19,20,21,36],dec:[9,10,11,12,13,16],dec4:[15],pct:[27,29]}}],nm);
+  toast('Export '+nm+': '+rows.length+' penerimaan',5000);
 }
 /* ---- ADMIN: bukti penerimaan / berita acara penerimaan BBM per DO, A4 portrait dengan kop BA.
    Nomor cetak dari penghitung cetak BA (apiBaNomor), kunci per penerimaan. */
@@ -3723,7 +3760,7 @@ function fcXlsxStyles(){
   var xf=function(font,fill,fmt,align){ return '<xf numFmtId="'+fmt+'" fontId="'+font+'" fillId="'+fill+'" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment '+align+'/></xf>'; };
   var L='horizontal="left" vertical="center"', C='horizontal="center" vertical="center" wrapText="1"', R='horizontal="right" vertical="center"';
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    +'<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>'
+    +'<numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="0.00%"/><numFmt numFmtId="167" formatCode="#,##0.0000"/></numFmts>'
     +'<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>'
     +'<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
     +'<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/></patternFill></fill>'
@@ -3731,20 +3768,21 @@ function fcXlsxStyles(){
     +'<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills>'
     +'<borders count="2"><border/><border>'+thin.slice(8,-9)+'</border></borders>'
     +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    +'<cellXfs count="12">'
+    +'<cellXfs count="18">'
     +xf(2,0,0,L)+xf(1,2,0,C)
     +xf(0,0,0,L)+xf(0,3,0,L)+xf(0,0,164,R)+xf(0,3,164,R)+xf(0,0,0,C)+xf(0,3,0,C)
-    +xf(1,4,0,R)+xf(1,4,164,R)+xf(0,0,165,R)+xf(0,3,165,R)
+    +xf(1,4,0,R)+xf(1,4,164,R)+xf(0,0,165,R)+xf(0,3,165,R)+xf(0,0,166,R)+xf(0,3,166,R)+xf(0,0,167,R)+xf(0,3,167,R)+xf(1,4,166,R)+xf(1,4,165,R)
     +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
 function fcXlsxSheetXml(sh){
   var aoa=sh.aoa, ncol=aoa[2].length, last=fcXlsxCol(ncol-1), rows='';
   aoa.forEach(function(row,ri){
-    var isTitle=ri===0, isHead=ri===2, isTotal=ri>2&&row[3]==='TOTAL', green=ri>2&&!isTotal&&(ri%2===0);
+    var o=sh.opts||{}, isTitle=ri===0, isHead=ri===2, isTotal=ri>2&&row[o.totalCol==null?3:o.totalCol]==='TOTAL', green=ri>2&&!isTotal&&(ri%2===0);
     rows+='<row r="'+(ri+1)+'"'+(isTitle?' ht="22" customHeight="1"':isHead?' ht="30" customHeight="1"':'')+'>';
     for(var ci=0;ci<ncol;ci++){ var v=row[ci], ref=fcXlsxCol(ci)+(ri+1);
       if(ri===1) continue;
-      var st=isTitle?0:isHead?1:isTotal?(typeof v==='number'?9:8):green?(ci===14?11:typeof v==='number'?5:(ci===1||ci===2)?7:3):(ci===14?10:typeof v==='number'?4:(ci===1||ci===2)?6:2);
+      var dec=o.dec||[14], ctr=o.ctr||[1,2], pct=o.pct||[], dec4=o.dec4||[];
+      var st=isTitle?0:isHead?1:isTotal?(pct.indexOf(ci)>=0?16:dec.indexOf(ci)>=0?17:typeof v==='number'?9:8):green?(pct.indexOf(ci)>=0?13:dec4.indexOf(ci)>=0?15:dec.indexOf(ci)>=0?11:typeof v==='number'?5:ctr.indexOf(ci)>=0?7:3):(pct.indexOf(ci)>=0?12:dec4.indexOf(ci)>=0?14:dec.indexOf(ci)>=0?10:typeof v==='number'?4:ctr.indexOf(ci)>=0?6:2);
       if(v===''||v==null) rows+='<c r="'+ref+'" s="'+st+'"/>';
       else if(typeof v==='number') rows+='<c r="'+ref+'" s="'+st+'"><v>'+v+'</v></c>';
       else rows+='<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+fcXlsxEsc(v)+'</t></is></c>';

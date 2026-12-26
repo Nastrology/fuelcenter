@@ -146,3 +146,23 @@ test("halaman: tombol rekap, closing, bukti BA, dan rekap SAP terpasang", () => 
   const rpc = src("../src/rpc.js");
   for (const f of ["apiRecvSap", "apiClosingInfo", "apiClosingSave"]) assert.match(rpc, new RegExp(f));
 });
+
+test("daftar penerimaan: Export Data original + Export GR", () => {
+  const main = src("../public/js/main.js");
+  assert.match(main, /id="rvXlsData"[^>]*>⬇ Export Data<\/button>/);
+  assert.match(main, /id="rvSap"[^>]*>⬇ Export GR<\/button>/);
+  assert.doesNotMatch(main, /Rekap SAP \(GR\)<\/button>/);
+  assert.match(main, /\$\('#rvXlsData'\)\.onclick=recvDataXls;/);
+  const seg = main.slice(main.indexOf("function recvDataAoa"), main.indexOf("function recvDataXls"));
+  const recvDataAoa = new Function("fdate", "num", "recvCalc", "bTxt", "aprStatus", "F", seg + "; return recvDataAoa;")(
+    (d) => d, (v) => (v === "" || v == null ? "" : Number(v)),
+    () => ({ qty: 10040, vol: 10000, devAct: 40, devDo: 40, lost: 40 / 10040, devDoP: 40 / 10040, sel: 1.5 }),
+    () => ({ t: "B35" }), () => "MENUNGGU", { grErr: "" });
+  const aoa = recvDataAoa([{ TANGGAL: "2026-12-26", SHIFT: 1, TRANSPORTIR: "PPN", DRIVER: "A", NO_DOKUMEN: "56495/PPN/XII/2026",
+    KAPASITAS: 10000, JALUR: "Jalur 7", STORAGE: "FS15", START_FLOW: 100, END_FLOW: 10140, QTY_FLOW: 10040, VOL_TERA: 10000,
+    DEV_ACT: 40, DEV_DO: 40, APPROVAL_GL: "GL", CREATED_BY: "X", _gr: { aktif: [1] } }], ["2026-12-01", "2026-12-26"]);
+  assert.equal(aoa[2].length, 37);
+  assert.equal(aoa[2][0], "Tanggal"); assert.equal(aoa[2][36], "Validasi GR");
+  assert.equal(aoa[3][6], "56495/PPN/XII/2026"); assert.equal(aoa[3][24], 10040); assert.equal(aoa[3][36], "✓");
+  assert.equal(aoa[4][0], "TOTAL"); assert.equal(aoa[4][24], 10040); assert.equal(aoa[4][26], 40);
+});

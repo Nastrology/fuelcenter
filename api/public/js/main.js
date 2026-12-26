@@ -3671,7 +3671,9 @@ function pgRefuelReport(){
 }
 
 /* ================== REKAP FUEL TRANSAKSI (GRID FT) ================== */
-/* Export All: satu sheet per FT, kolom sama persis tabel Rekap Fuel Transaksi */
+/* Export Rekap Fuel Transaksi: laporan siap pakai (judul, header abu-abu, baris
+   selang-seling putih/hijau muda, angka ribuan, total, freeze, print setup).
+   XLSX bawaan tidak menulis style, jadi workbook disusun sendiri (zip store). */
 function ftRekapAoa(code,rg,sl){
   var byDay={}, days=[];
   sl.forEach(function(o){ if(!byDay[o.d]){byDay[o.d]=[];days.push(o.d);} byDay[o.d].push(o); });
@@ -3691,24 +3693,123 @@ function ftRekapAoa(code,rg,sl){
   if(sl.length) aoa.push(['','','','TOTAL',T.fs,T.tin,T.fs+T.tin,'','','',T.flow,T.flow,T.tout,'','','','','']);
   return aoa;
 }
+function fcXlsxEsc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fcXlsxCol(i){ var s=''; i++; while(i>0){ var m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
+function fcXlsxCrc(bytes){ var table=fcXlsxCrc.t; if(!table){ table=fcXlsxCrc.t=[]; for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; table[n]=c>>>0; } }
+  var crc=0xFFFFFFFF; for(var i=0;i<bytes.length;i++) crc=table[(crc^bytes[i])&255]^(crc>>>8); return (crc^0xFFFFFFFF)>>>0; }
+function fcXlsxZip(files){
+  var enc=new TextEncoder(), chunks=[], central=[], offset=0;
+  files.forEach(function(f){ var name=enc.encode(f.name), data=enc.encode(f.text), crc=fcXlsxCrc(data);
+    var h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true);
+    h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true); h.setUint16(26,name.length,true);
+    chunks.push(new Uint8Array(h.buffer),name,data);
+    var c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true);
+    c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true);
+    c.setUint16(28,name.length,true); c.setUint32(42,offset,true);
+    central.push(new Uint8Array(c.buffer),name); offset+=30+name.length+data.length; });
+  var cdSize=central.reduce(function(a,x){return a+x.length;},0);
+  var e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true);
+  e.setUint32(12,cdSize,true); e.setUint32(16,offset,true);
+  var all=chunks.concat(central,[new Uint8Array(e.buffer)]), out=new Uint8Array(all.reduce(function(a,x){return a+x.length;},0)), pos=0;
+  all.forEach(function(x){ out.set(x,pos); pos+=x.length; }); return out;
+}
+/* style: 0 judul, 1 header, 2 putih, 3 hijau, 4 putih angka, 5 hijau angka,
+   6 putih tengah, 7 hijau tengah, 8 total, 9 total angka, 10 sounding putih, 11 sounding hijau */
+function fcXlsxStyles(){
+  var thin='<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom></border>';
+  var xf=function(font,fill,fmt,align){ return '<xf numFmtId="'+fmt+'" fontId="'+font+'" fillId="'+fill+'" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment '+align+'/></xf>'; };
+  var L='horizontal="left" vertical="center"', C='horizontal="center" vertical="center" wrapText="1"', R='horizontal="right" vertical="center"';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    +'<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>'
+    +'<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>'
+    +'<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+    +'<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/></patternFill></fill>'
+    +'<fill><patternFill patternType="solid"><fgColor rgb="FFE2EFDA"/></patternFill></fill>'
+    +'<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills>'
+    +'<borders count="2"><border/><border>'+thin.slice(8,-9)+'</border></borders>'
+    +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    +'<cellXfs count="12">'
+    +xf(2,0,0,L)+xf(1,2,0,C)
+    +xf(0,0,0,L)+xf(0,3,0,L)+xf(0,0,164,R)+xf(0,3,164,R)+xf(0,0,0,C)+xf(0,3,0,C)
+    +xf(1,4,0,R)+xf(1,4,164,R)+xf(0,0,165,R)+xf(0,3,165,R)
+    +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
+function fcXlsxSheetXml(sh){
+  var aoa=sh.aoa, ncol=aoa[2].length, last=fcXlsxCol(ncol-1), rows='';
+  aoa.forEach(function(row,ri){
+    var isTitle=ri===0, isHead=ri===2, isTotal=ri>2&&row[3]==='TOTAL', green=ri>2&&!isTotal&&(ri%2===0);
+    rows+='<row r="'+(ri+1)+'"'+(isTitle?' ht="22" customHeight="1"':isHead?' ht="30" customHeight="1"':'')+'>';
+    for(var ci=0;ci<ncol;ci++){ var v=row[ci], ref=fcXlsxCol(ci)+(ri+1);
+      if(ri===1) continue;
+      var st=isTitle?0:isHead?1:isTotal?(typeof v==='number'?9:8):green?(ci===14?11:typeof v==='number'?5:(ci===1||ci===2)?7:3):(ci===14?10:typeof v==='number'?4:(ci===1||ci===2)?6:2);
+      if(v===''||v==null) rows+='<c r="'+ref+'" s="'+st+'"/>';
+      else if(typeof v==='number') rows+='<c r="'+ref+'" s="'+st+'"><v>'+v+'</v></c>';
+      else rows+='<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+fcXlsxEsc(v)+'</t></is></c>';
+    }
+    rows+='</row>';
+  });
+  var cols=sh.cols.map(function(w,i){ return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'; }).join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    +'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+    +'<sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A4" sqref="A4"/></sheetView></sheetViews>'
+    +'<sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData>'
+    +'<mergeCells count="1"><mergeCell ref="A1:'+last+'1"/></mergeCells>'
+    +'<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
+    +'<pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
+    +'<headerFooter><oddFooter><C>&amp;P / &amp;N</C></oddFooter></headerFooter></worksheet>';
+}
+function fcStyledXlsx(sheets){
+  var files=[{name:'[Content_Types].xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      +sheets.map(function(_,i){return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';}).join('')+'</Types>'},
+    {name:'_rels/.rels',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><definedNames>'
+      +sheets.map(function(sh,i){return '<definedName name="_xlnm.Print_Titles" localSheetId="'+i+'">\''+fcXlsxEsc(sh.name)+'\'!$1:$3</definedName>';}).join('')
+      +'</definedNames><sheets>'+sheets.map(function(sh,i){return '<sheet name="'+fcXlsxEsc(sh.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>';}).join('')+'</sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      +sheets.map(function(_,i){return '<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>';}).join('')
+      +'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',text:fcXlsxStyles()}];
+  sheets.forEach(function(sh,i){ files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',text:fcXlsxSheetXml(sh)}); });
+  return fcXlsxZip(files);
+}
+function fcXlsxDownload(sheets,nm){
+  var blob=new Blob([fcStyledXlsx(sheets)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nm; document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+function ftRekapSheet(code,rg,sl){
+  var aoa=ftRekapAoa(code,rg,sl);
+  var base=[17,7,11,12,14,11,11,14,14,11,11,17,12,12,10,13,10,18];
+  var cols=base.map(function(w,ci){ var m=w;
+    aoa.slice(2).forEach(function(row){ var v=row[ci]; if(v===''||v==null) return;
+      var len=typeof v==='number'?String(Math.round(Math.abs(v))).length+Math.floor((String(Math.round(Math.abs(v))).length-1)/3)+2:String(v).length+2;
+      m=Math.max(m,len); });
+    return Math.min(ci===17?30:19,m); });
+  return {name:String(code).replace(/[\\\/:*?"<>|]/g,' ').slice(0,31)||'FT',aoa:aoa,cols:cols};
+}
+function ftRekapExportOne(code,rg,sl){
+  if(!sl||!sl.length){ toast('Belum ada data untuk di-export'); return; }
+  var nm='Rekap-Fuel-Transaksi-FT-'+code+'_'+rg[0]+'_sd_'+rg[1]+'.xlsx';
+  fcXlsxDownload([ftRekapSheet(code,rg,sl)],nm); toast('Export '+nm,5000);
+}
 function ftRekapExportAll(list,rg){
   if(!list.length){ toast('Belum ada FT untuk di-export'); return; }
-  var wb=XLSX.utils.book_new(), gagal=[], i=0;
+  var sheets=[], gagal=[], i=0, used={};
   var next=function(){
     if(i>=list.length){ loading(false);
-      if(!wb.SheetNames.length){ toast('Export semua FT gagal, coba lagi',5000); return; }
+      if(!sheets.length){ toast('Export semua FT gagal, coba lagi',5000); return; }
       var nm='Rekap-Fuel-Transaksi-All-FT_'+rg[0]+'_sd_'+rg[1]+'.xlsx';
-      XLSX.writeFile(wb,nm);
-      toast('Export '+nm+': '+wb.SheetNames.length+' sheet FT'+(gagal.length?' \u00b7 gagal: '+gagal.join(', '):''),6000);
+      fcXlsxDownload(sheets,nm);
+      toast('Export '+nm+': '+sheets.length+' sheet FT'+(gagal.length?' \u00b7 gagal: '+gagal.join(', '):''),6000);
       return; }
     var code=list[i++]; loading(true,'Export FT '+code+' ('+i+'/'+list.length+')\u2026');
     runC('apiFuelFtRange',S.token,code,rg[0],rg[1]).then(function(R){
-      var ws=XLSX.utils.aoa_to_sheet(ftRekapAoa(code,rg,R.slots||[]));
-      ws['!cols']=[{wch:16},{wch:7},{wch:11},{wch:12},{wch:13},{wch:11},{wch:11},{wch:13},{wch:13},{wch:11},{wch:11},{wch:16},{wch:12},{wch:12},{wch:10},{wch:13},{wch:10},{wch:18}];
-      ws['!views']=[{state:'frozen',ySplit:3}];
-      var nm=String(code).replace(/[\\\/:*?"<>|]/g,' ').slice(0,31)||'FT', base=nm, k=2;
-      while(wb.SheetNames.indexOf(nm)>=0) nm=base.slice(0,28)+' '+(k++);
-      XLSX.utils.book_append_sheet(wb,ws,nm);
+      var sh=ftRekapSheet(code,rg,R.slots||[]), base=sh.name, k=2;
+      while(used[sh.name]) sh.name=base.slice(0,28)+' '+(k++);
+      used[sh.name]=1; sheets.push(sh);
     }).catch(function(){ gagal.push(code); }).then(next);
   };
   next();
@@ -3723,7 +3824,7 @@ function pgFtGrid(){
       meta:list.length+' FT'+(F.ftOff?' (termasuk non-aktif)':' aktif')+' · rentang '+sdate(rg[0])+' – '+sdate(rg[1])})+
     '<div class="kpis k3" id="gKpi"></div>'+
     '<div class="card tc'+tcCls('ft')+'"><h3><span>FT '+esc(code||'-')+' · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools">'+tcBtn('ft')+'<button type="button" class="btn ghost sm xp" id="gXls" title="Export FT ini saja">⬇ Export</button><button type="button" class="btn ghost sm" id="gXlsAll" title="Satu file: satu sheet per FT">⬇ Export All</button></span></h3><div class="tbl-wrap u-hnone" id="gTbl"><div class="empty">Memuat…</div></div></div>';
-  $('#gXls').onclick=function(){ exportCard(this.closest('.card')); };
+  $('#gXls').onclick=function(){ var x=F.ftExport; if(x&&x.code===code&&x.rg[0]===rg[0]&&x.rg[1]===rg[1]) ftRekapExportOne(code,rg,x.slots); else toast('Data masih dimuat, tunggu sebentar'); };
   $('#gXlsAll').onclick=function(){ ftRekapExportAll(list,rg); };
   $('#gF').onchange=function(){F.ftCode=this.value;pgFtGrid();};
   var ch=function(){var a=$('#gA').value,b=$('#gB').value||a; if(!a) return; if(b<a) b=a; F.ftRng=[a,b]; pgFtGrid();};
@@ -3731,7 +3832,7 @@ function pgFtGrid(){
   if(!code){ $('#gTbl').innerHTML='<div class="empty">Belum ada FT aktif. Atur di menu STOCK AWAL.</div>'; return; }
   F.ftCode=code;
   runC('apiFuelFtRange',S.token,code,rg[0],rg[1]).then(function(R){
-    var sl=R.slots, byDay={}, days=[];
+    var sl=R.slots, byDay={}, days=[]; F.ftExport={code:code,rg:rg,slots:sl};
     sl.forEach(function(o){ if(!byDay[o.d]){byDay[o.d]=[];days.push(o.d);} byDay[o.d].push(o); });
     var T={fs:0,tin:0,flow:0,tout:0,gr:0}, rows='';
     days.forEach(function(d){ var L=byDay[d];

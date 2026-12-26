@@ -160,6 +160,7 @@ const H = {
   async apiSlaUnit([t, unit, from, to]) { return api("GET", `/api/reports/sla/unit/${encodeURIComponent(unit)}${qs({ from, to })}`, t); },
   async apiSlaUnitTx([t, unit, from, to, page]) { return api("GET", `/api/reports/sla/unit/${encodeURIComponent(unit)}/transactions${qs({ from, to, page })}`, t); },
   async apiDailyMirror([t, day]) { return api("GET", `/api/reports/daily-mirror${qs({ day })}`, t); },
+  async apiRefuelingTransactions([t, from, to, shift]) { return api("GET", `/api/reports/refueling-transactions${qs({ from, to, shift })}`, t); },
   async apiRecvDash([t, f]) { return api("GET", `/api/reports/penerimaan${qs(f || {})}`, t); },
   async apiTangkiDash([t, f]) { return api("GET", `/api/reports/tangki${qs(f || {})}`, t); },
   async apiRecvRingkas([t, f]) { return api("GET", `/api/reports/penerimaan-ringkas${qs(f || {})}`, t); },

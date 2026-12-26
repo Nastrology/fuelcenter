@@ -2065,7 +2065,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -3578,6 +3578,46 @@ function trfForm(r){
       if(S.mode==='TRANSFER') F.mtDay=rec.TANGGAL;
       pgTrf(); if(again) trfForm({TANGGAL:rec.TANGGAL,SHIFT:rec.SHIFT,PENGISIAN:rec.PENGISIAN,DARI:rec.DARI}); else closeModal(); }).catch(fail); };
   $('#tSave').onclick=function(){save(false);}; var s2=$('#tSave2'); if(s2) s2.onclick=function(){save(true);};
+}
+
+/* ================== REPORT TRANSAKSI REFUELING (INPUT APK) ================== */
+function refuelReportAoa(rows){
+  var aoa=[['Transaction ID','Sumber ID','Unit','Tanggal','Shift','Jam','Volume (L)','HM','FT','Lokasi','Fuelman','Input By','Created','Owner']];
+  (rows||[]).forEach(function(x){ aoa.push([x.transaction_id||'',x.id_sumber==='SS6'?'SS6':'FuelCenter',x.unit||'',x.tanggal||'',x.shift||'',x.jam||'',x.volume==null?'':Number(x.volume),x.hm==null?'':Number(x.hm),x.ft||'',x.lokasi||'',x.fuelman||'',x.input_by||'',x.created||'',x.owner||'']); });
+  return aoa;
+}
+function pgRefuelReport(){
+  var rg=F.refuelRng||[fuToday(),fuToday()], sh=F.refuelShift||'';
+  $('#page').innerHTML=pageH('Report Transaksi Refueling','Transaksi refueling dari input APK. ID SS6 dipakai bila ketemu di upload PENGELUARAN SS6.','')+
+    uiFilter({aria:'Filter report transaksi refueling',cls:'rp-fb',fields:[
+      uiFld('Dari','<input type="date" id="rrA" value="'+rg[0]+'">'),
+      uiFld('Sampai','<input type="date" id="rrB" value="'+rg[1]+'">'),
+      uiFld('Shift','<select id="rrS">'+opt([['','Semua'],['1','Shift 1'],['2','Shift 2']],sh)+'</select>')],
+      meta:'Rentang '+sdate(rg[0])+' – '+sdate(rg[1])+(sh?' · Shift '+sh:' · Semua shift')})+
+    '<div class="kpis k3" id="rrKpi"></div>'+
+    '<div class="card tc'+tcCls('refuel-report')+'"><h3><span>Transaksi Refueling · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools">'+tcBtn('refuel-report')+'<button type="button" class="btn ghost sm" id="rrXls" title="Export semua baris hasil filter">⬇ Export Data</button></span></h3><div class="tbl-wrap u-hnone" id="rrTbl"><div class="empty">Memuat…</div></div></div>';
+  var ch=function(){ var a=$('#rrA').value,b=$('#rrB').value||a; if(!a) return; if(b<a) b=a; F.refuelRng=[a,b]; F.refuelShift=$('#rrS').value; pgRefuelReport(); };
+  $('#rrA').onchange=ch; $('#rrB').onchange=ch; $('#rrS').onchange=ch;
+  runC('apiRefuelingTransactions',S.token,rg[0],rg[1],sh).then(function(R){
+    var rows=R.rows||[], shown=rows.slice(0,1000);
+    $('#rrKpi').innerHTML=kpiU('Transaksi',n0(R.total),'','total '+n0(R.liter)+' L')+
+      kpiU('ID SS6',n0(R.id_ss6),'','ketemu di upload PENGELUARAN SS6')+
+      kpiU('ID FuelCenter',n0(R.id_sendiri),'','belum ketemu pasangan SS6');
+    var body=shown.map(function(x){ return '<tr><td>'+esc(x.transaction_id||'')+'</td><td class="c">'+(x.id_sumber==='SS6'?'SS6':'FuelCenter')+'</td><td><b>'+esc(x.unit||'')+'</b></td><td>'+fdate(x.tanggal)+'</td><td class="c">'+esc(x.shift||'-')+'</td><td class="c">'+esc(x.jam||'-')+'</td><td class="r num">'+fn0(x.volume)+'</td><td class="r num">'+(x.hm==null?'<span class="mu">-</span>':String(x.hm).replace('.',','))+'</td><td>'+esc(x.ft||'')+'</td><td>'+esc(x.lokasi||'-')+'</td><td>'+esc(x.fuelman||'-')+'</td><td>'+esc(x.input_by||'-')+'</td><td>'+esc(x.created||'-')+'</td><td>'+esc(x.owner||'-')+'</td></tr>'; }).join('');
+    $('#rrTbl').innerHTML='<table class="dense"><thead><tr><th>Transaction ID</th><th>Sumber ID</th><th>Unit</th><th>Tanggal</th><th>Shift</th><th>Jam</th><th>Volume (L)</th><th>HM</th><th>FT</th><th>Lokasi</th><th>Fuelman</th><th>Input By</th><th>Created</th><th>Owner</th></tr></thead><tbody>'+
+      (body||'<tr><td colspan="14" class="empty">Belum ada transaksi APK pada rentang ini</td></tr>')+'</tbody></table>'+
+      (rows.length>shown.length?'<div class="empty">Menampilkan 1.000 dari '+n0(rows.length)+' transaksi. Export Data berisi semuanya.</div>':'');
+    tcOpt($('#rrTbl table'),[1,9,11,12,13]);
+    $('#rrXls').onclick=function(){
+      if(!rows.length){ toast('Belum ada data untuk di-export'); return; }
+      var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet(refuelReportAoa(rows));
+      ws['!cols']=[{wch:28},{wch:12},{wch:14},{wch:12},{wch:7},{wch:10},{wch:12},{wch:12},{wch:10},{wch:14},{wch:18},{wch:14},{wch:20},{wch:14}];
+      ws['!views']=[{state:'frozen',ySplit:1}];
+      XLSX.utils.book_append_sheet(wb,ws,'Refueling Transaction');
+      var nm='Report-Transaksi-Refueling_'+rg[0]+'_sd_'+rg[1]+(sh?'_Shift-'+sh:'')+'.xlsx';
+      XLSX.writeFile(wb,nm); toast('Export '+nm+': '+n0(rows.length)+' transaksi',5000);
+    };
+  }).catch(fail);
 }
 
 /* ================== REKAP FUEL TRANSAKSI (GRID FT) ================== */

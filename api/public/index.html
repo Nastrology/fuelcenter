@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<script src="/fc-adapter.js?v=20261226q"></script><script src="/fc-admin.js?v=20261226q"></script><script src="/fc-adminmenu.js?v=20261226q"></script><script src="/fc-ftphoto.js?v=20261226q"></script><script src="/fc-recv.js?v=20261226q"></script>
+<script src="/fc-adapter.js?v=20261226r"></script><script src="/fc-admin.js?v=20261226r"></script><script src="/fc-adminmenu.js?v=20261226r"></script><script src="/fc-ftphoto.js?v=20261226r"></script><script src="/fc-recv.js?v=20261226r"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FuelCenter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="/vendor/xlsx.full.min.js?v=20261226q"></script>
+<script src="/vendor/xlsx.full.min.js?v=20261226r"></script>
 <link rel="preload" as="image" href="/img/ba-header.jpg"><link rel="preload" as="image" href="/img/ba-footer.jpg">
-<link rel="stylesheet" href="/css/main.css?v=20261226q">
+<link rel="stylesheet" href="/css/main.css?v=20261226r">
 <meta name="theme-color" content="#F1F0EE"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="/css/theme.css?v=20261226q">
-<script src="/js/theme.js?v=20261226q"></script>
+<link rel="stylesheet" href="/css/theme.css?v=20261226r">
+<script src="/js/theme.js?v=20261226r"></script>
 </head>
 <body>
 
@@ -72,6 +72,7 @@
 <button class="sb-it gen-only" data-p="fu-nonpo" data-m="fuel" data-l="Penerimaan Non PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Penerimaan Non PO</span></button>
 <button class="sb-it rcv-only" data-p="fu-nonpo" data-m="fuel" data-l="Non-PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Non-PO</span></button>
 <button class="sb-it" data-p="fu-monpo" data-m="fuel" data-l="Monitoring PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Monitoring PO</span></button>
+<button class="sb-it gen-only" data-p="fu-simulasi" data-m="fuel" data-l="Input Simulasi Maintank"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l4-6 4 3 4-7"/><path d="M15 4h5v5"/></svg><span>Input Simulasi Maintank</span></button>
 <button class="sb-it nav-hide hidden" data-p="fu-snd" data-m="fuel" data-l="Input Sounding Maintank"><span>Input Sounding Maintank</span></button>
 </div>
 <div class="ng" data-l="Laporan"><button type="button" class="lb ng-h" aria-expanded="true">Laporan</button>
@@ -79,7 +80,6 @@
 <button class="sb-it" data-p="fu-stock" data-m="fuel" data-l="Stock Tangki"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M6 13h12"/></svg><span>Stock Tangki</span></button>
 <button class="sb-it" data-p="fu-jalur" data-m="fuel" data-l="Jalur"><svg viewBox="0 0 24 24"><path d="M4 19c4 0 4-14 8-14s4 14 8 14"/></svg><span>Jalur</span></button>
 <button class="sb-it" data-p="fu-sla" data-m="fuel" data-l="SLA Unit"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA Unit</span></button>
-<button class="sb-it nav-hide hidden" data-p="fu-simulasi" data-m="fuel" data-l="Simulasi Maintank"><span>Simulasi Maintank</span></button>
 </div>
 <div class="ng" data-l="Pengeluaran"><button type="button" class="lb ng-h" aria-expanded="true">Pengeluaran</button>
 <button class="sb-it" data-p="fu-refuel-report" data-m="fuel" data-l="Report Transaksi"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M8 5v14M16 5v14"/></svg><span>Report Transaksi</span></button>
@@ -123,9 +123,9 @@
 <div id="loading" class="hidden"><div><div class="spin" style="margin:auto"></div><div class="t" id="loadingTxt">Memuat…</div></div></div>
 <div class="bar hidden" id="dirtyBar"><span id="dirtyTxt"></span><button class="btn acc sm" id="rebuildBtn">Hitung Ulang Sekarang</button></div>
 
-<script src="/js/qrcode.js?v=20261226q"></script>
-<script src="/js/main.js?v=20261226q"></script>
-<script src="/fc-kelengkapan.js?v=20261226q"></script>
-<script src="/fc-chat.js?v=20261226q"></script>
+<script src="/js/qrcode.js?v=20261226r"></script>
+<script src="/js/main.js?v=20261226r"></script>
+<script src="/fc-kelengkapan.js?v=20261226r"></script>
+<script src="/fc-chat.js?v=20261226r"></script>
 </body>
 </html>

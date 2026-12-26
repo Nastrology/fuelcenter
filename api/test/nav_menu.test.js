@@ -17,15 +17,22 @@ test("every old page still has a button in the sidebar", () => {
   for (const p of OLD_PAGES) assert.match(nav, new RegExp(`data-p="${p}"`), p);
 });
 
-test("sidebar 2026-12-26: 23 entri web (Dashboard Tangki/Monitoring Jalur/Sounding Akhir/Non-PO khusus penerima, sounding web + Simulasi Maintank disembunyikan)", () => {
+test("sidebar 2026-12-26: 24 entri web (Dashboard Tangki/Monitoring Jalur/Sounding Akhir/Non-PO khusus penerima, sounding web disembunyikan, Input Simulasi Maintank kembali di grup Input)", () => {
   const groups = (nav.match(/<div class="tg[ "]/g) || []).length;
   const inGroups = (nav.match(/<div class="tg-pages">[\s\S]*?<\/div>/g) || []).join("");
   const rcvOnly = (nav.match(/rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
   assert.equal(rcvOnly, 5);
   const navHide = (nav.match(/nav-hide hidden" data-p="/g) || []).length;
-  assert.equal(navHide, 2);
+  assert.equal(navHide, 1);
   const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly - navHide;
-  assert.equal(direct + groups, 23);
+  assert.equal(direct + groups, 24);
+});
+
+test("Input Simulasi Maintank tampil di grup Input dan membuka halaman input lama", () => {
+  const input = nav.slice(nav.indexOf('<div class="ng" data-l="Input">'), nav.indexOf('<div class="ng" data-l="Laporan">'));
+  assert.match(input, /class="sb-it gen-only" data-p="fu-simulasi" data-m="fuel" data-l="Input Simulasi Maintank"/);
+  assert.doesNotMatch(nav, /nav-hide hidden" data-p="fu-simulasi"/);
+  assert.match(app, /'fu-simulasi':pgSimulasi/);
 });
 
 test("kelompok sidebar bisa dibuka tutup dan urutannya Dashboard/Input/Laporan/Pengeluaran/Dokumen/Pengaturan", () => {

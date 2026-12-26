@@ -6,7 +6,7 @@ import { queueBbm, forwardToSheet, REVIEW_SCRIPT_VERSION } from "../src/review.j
 
 const fakeClient = (selectRows) => {
   const calls = [];
-  return { calls, query: async (sql, params) => { calls.push({ sql, params }); return { rows: /SELECT status FROM bbm_review/.test(sql) ? selectRows : [] }; } };
+  return { calls, query: async (sql, params) => { calls.push({ sql, params }); return { rows: /SELECT status.*FROM bbm_review/.test(sql) ? selectRows : [] }; } };
 };
 const rec = (over = {}) => ({ id: "RF-TEST-1", waktuIsi: "2026-12-06 06:30:00", nrp: "00000000", nama: "UJI", ft: "FT2505", cn: "HD78185", lokasi: "BIB", hm: 30000, volume: 120, cara: "Aplikasi", ...over });
 const ctx = { device: "HP-UJI", cfg: { shift: { s1: "05:00", s2: "17:00" } } };

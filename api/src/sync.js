@@ -479,7 +479,7 @@ async function applyFmAwal(client, rec, ctx) {
 
 /* Refuel mirror (L3): the status never goes backwards. The records carry no "status changed at" time (the deletion has none), so the
    app's own life cycle decides: BELUM TERKIRIM / TERTAHAN / DITOLAK SERVER (still in the queue, latest wins) < TERINPUT < DIHAPUS DI HP. */
-const STATUS_RANK_SQL = (col) => `(CASE upper(coalesce(${col},'')) WHEN 'DIHAPUS DI HP' THEN 3 WHEN 'TERINPUT' THEN 2 WHEN '' THEN 0 ELSE 1 END)`;
+const STATUS_RANK_SQL = (col) => `(CASE upper(coalesce(${col},'')) WHEN 'DIHAPUS DI HP' THEN 3 WHEN 'DIHAPUS ADMIN' THEN 3 WHEN 'TERINPUT' THEN 2 WHEN '' THEN 0 ELSE 1 END)`;
 const lenient = (f) => { try { return f(); } catch { return null; } };   // a mirror row is not worth rejecting for a GPS glitch
 
 async function upsertSs6FromApk(client, type, rec, status) {
@@ -508,6 +508,10 @@ async function upsertSs6FromApk(client, type, rec, status) {
 }
 async function applyRefuel(client, type, rec, ctx) {   // mirror only: the official refuel record lives in the company SS6 system
   const id = str(rec.id); if (!id) throw new Bad("Refuel tanpa id");
+  // Kontrol admin Belum Terkirim: hapus/edit admin tidak boleh ditimpa kiriman ulang HP.
+  const lama = (await client.query("SELECT status FROM refuel_mirror WHERE client_id=$1", [id])).rows[0];
+  if (lama && String(lama.status || "").toUpperCase() === "DIHAPUS ADMIN") return "sudah dihapus admin, tidak dimasukkan lagi";
+  if (lama && String(lama.status || "").toUpperCase() === "EDIT ADMIN" && type !== "hapus") return "sudah diedit admin, nilai admin dipertahankan";
   let waktu = null; try { waktu = parseWaktu(rec.waktuIsi).iso + "+08"; } catch { /* keep null */ }
   const status = type === "hapus" ? "DIHAPUS DI HP" : str(rec.status) || null;
   const keep = `${STATUS_RANK_SQL("EXCLUDED.status")} >= ${STATUS_RANK_SQL("refuel_mirror.status")}`;

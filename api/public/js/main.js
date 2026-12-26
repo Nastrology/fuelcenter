@@ -2114,7 +2114,7 @@ function fuRender(p){
   if(p==='fu-kelengkapan'){ pgKelengkapan(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -3736,6 +3736,54 @@ function refuelReportAoa(rows){
   (rows||[]).forEach(function(x){ aoa.push([x.transaction_id||'',x.id_sumber==='SS6'?'SS6':'FuelCenter',x.unit||'',x.tanggal||'',x.shift||'',x.jam||'',x.volume==null?'':Number(x.volume),x.hm==null?'':Number(x.hm),x.ft||'',x.lokasi||'',x.fuelman||'',x.input_by||'',x.created||'',x.owner||'']); });
   return aoa;
 }
+/* ================== BELUM TERKIRIM (kontrol admin) ================== */
+function pgBelumTerkirim(){
+  $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Edit dan hapus lewat web bisa.','')+
+    '<div class="kpis k3" id="btKpi"></div>'+
+    '<div class="card"><h3><span>Rekap per FT</span></h3><div class="tbl-wrap" id="btRekap"><div class="empty">Memuat…</div></div></div>'+
+    '<div class="card tc"><h3><span>Daftar Belum Terkirim</span><span class="tools"><input id="btQ" placeholder="Cari unit / FT / fuelman" style="min-width:200px"></span></h3>'+
+    '<div class="tbl-wrap" id="btTbl"><div class="empty">Memuat…</div></div></div>';
+  run('apiBelumTerkirimList',S.token).then(function(R){
+    var rows=R.rows||[];
+    $('#btKpi').innerHTML=kpiU('Belum terkirim',n0(R.total),'data','semua FT')+
+      kpiU('Total volume',n0(Math.round(R.liter||0)),'L','')+
+      kpiU('FT',n0((R.rekap_ft||[]).length),'','ada data belum terkirim');
+    $('#btRekap').innerHTML='<table class="dense"><thead><tr><th>FT</th><th>Jumlah data</th><th>Volume (L)</th></tr></thead><tbody>'+
+      ((R.rekap_ft||[]).map(function(x){ return '<tr><td><b>'+esc(x.ft)+'</b></td><td class="r num">'+n0(x.jumlah)+'</td><td class="r num">'+n0(Math.round(x.liter))+'</td></tr>'; }).join('')||
+      '<tr><td colspan="3" class="empty">Tidak ada data belum terkirim</td></tr>')+'</tbody></table>';
+    var draw=function(){
+      var q=($('#btQ').value||'').toLowerCase();
+      var shown=rows.filter(function(x){ return !q||[x.cn,x.ft,x.nama,x.nrp,x.lokasi,x.status].join(' ').toLowerCase().indexOf(q)>=0; });
+      $('#btTbl').innerHTML='<table class="dense"><thead><tr><th>Waktu isi</th><th>Unit</th><th>FT</th><th>Volume (L)</th><th>HM</th><th>Lokasi</th><th>Fuelman</th><th>Status</th><th></th></tr></thead><tbody>'+
+        (shown.map(function(x,i){ return '<tr><td>'+esc(String(x.waktu_isi||'-').slice(0,16).replace('T',' '))+'</td><td><b>'+esc(x.cn||'-')+'</b></td><td>'+esc(x.ft||'-')+
+          '</td><td class="r num">'+fn0(x.volume)+'</td><td class="r num">'+(x.hm==null?'-':esc(x.hm))+'</td><td>'+esc(x.lokasi||'-')+'</td><td>'+esc(x.nama||x.nrp||'-')+
+          '</td><td>'+esc(x.status||'')+'</td><td style="white-space:nowrap"><button class="btn ghost sm" data-bt-edit="'+rows.indexOf(x)+'">Edit</button> '+
+          '<button class="btn ghost sm" data-bt-del="'+rows.indexOf(x)+'">Hapus</button></td></tr>'; }).join('')||
+        '<tr><td colspan="9" class="empty">Tidak ada data belum terkirim</td></tr>')+'</tbody></table>';
+      $('#btTbl').querySelectorAll('[data-bt-edit]').forEach(function(b){ b.onclick=function(){ btEdit(rows[Number(b.dataset.btEdit)]); }; });
+      $('#btTbl').querySelectorAll('[data-bt-del]').forEach(function(b){ b.onclick=function(){ btHapus(rows[Number(b.dataset.btDel)]); }; });
+    };
+    $('#btQ').addEventListener('input',draw); draw();
+  }).catch(fail);
+}
+function btEdit(x){
+  var fld=function(l,id,v){ return '<div class="field"><label>'+l+'</label><input id="'+id+'" value="'+esc(v==null?'':v)+'"></div>'; };
+  modal('Edit Belum Terkirim',
+    fld('Unit','btCn',x.cn)+fld('FT','btFt',x.ft)+fld('Volume (L)','btVol',x.volume)+fld('HM','btHm',x.hm)+fld('Lokasi','btLok',x.lokasi),
+    '<button class="btn ghost" data-close>Batal</button><button class="btn" id="btSave">Simpan</button>');
+  $('#btSave').onclick=function(){
+    var d={client_id:x.client_id,cn:$('#btCn').value.trim(),ft:$('#btFt').value.trim(),
+      volume:Number($('#btVol').value),hm:$('#btHm').value===''?null:Number($('#btHm').value),lokasi:$('#btLok').value.trim()};
+    if(!d.cn||!d.ft||!(d.volume>0)){ toast('Unit, FT, dan volume wajib benar'); return; }
+    run('apiBelumTerkirimEdit',S.token,d).then(function(){ closeModal(); toast('Data belum terkirim diubah'); pgBelumTerkirim(); }).catch(fail);
+  };
+}
+function btHapus(x){
+  confirmBox('Hapus Belum Terkirim',
+    'Hapus data '+String(x.cn||'-')+' dari FT '+String(x.ft||'-')+' sebanyak '+n0(Math.round(Number(x.volume)||0))+' L? Data tidak dimasukkan lagi walau HP mengirim ulang.',
+    function(){ run('apiBelumTerkirimHapus',S.token,x.client_id).then(function(){ toast('Data belum terkirim dihapus'); pgBelumTerkirim(); }).catch(fail); });
+}
+
 function pgRefuelReport(){
   var rg=F.refuelRng||[fuToday(),fuToday()], sh=F.refuelShift||'';
   $('#page').innerHTML=pageH('Report Transaksi Refueling','Transaksi refueling dari input APK. ID SS6 dipakai bila ketemu di upload PENGELUARAN SS6.','')+

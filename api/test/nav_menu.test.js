@@ -17,7 +17,7 @@ test("every old page still has a button in the sidebar", () => {
   for (const p of OLD_PAGES) assert.match(nav, new RegExp(`data-p="${p}"`), p);
 });
 
-test("sidebar 2026-12-26: 22 entri web (Dashboard Tangki/Monitoring Jalur/Sounding Akhir/Non-PO khusus penerima, sounding web + Simulasi Maintank disembunyikan)", () => {
+test("sidebar 2026-12-26: 23 entri web (Dashboard Tangki/Monitoring Jalur/Sounding Akhir/Non-PO khusus penerima, sounding web + Simulasi Maintank disembunyikan)", () => {
   const groups = (nav.match(/<div class="tg[ "]/g) || []).length;
   const inGroups = (nav.match(/<div class="tg-pages">[\s\S]*?<\/div>/g) || []).join("");
   const rcvOnly = (nav.match(/rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
@@ -25,7 +25,7 @@ test("sidebar 2026-12-26: 22 entri web (Dashboard Tangki/Monitoring Jalur/Soundi
   const navHide = (nav.match(/nav-hide hidden" data-p="/g) || []).length;
   assert.equal(navHide, 2);
   const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly - navHide;
-  assert.equal(direct + groups, 22);
+  assert.equal(direct + groups, 23);
 });
 
 test("kelompok sidebar bisa dibuka tutup dan urutannya Dashboard/Input/Laporan/Pengeluaran/Dokumen/Pengaturan", () => {

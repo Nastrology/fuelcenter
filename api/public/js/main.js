@@ -44,6 +44,41 @@ function rcClear(){ RC={}; }
 function runC(fn){ var a=[].slice.call(arguments), k=JSON.stringify([fn].concat(a.slice(1))), e=RC[k];
   if(!e||Date.now()-e.t>120000){ var p=run.apply(null,a); e=RC[k]={t:Date.now(),p:p}; p.catch(function(){ if(RC[k]&&RC[k].p===p) delete RC[k]; }); }
   return e.p.then(function(r){ return r==null?r:JSON.parse(JSON.stringify(r)); }); }
+/* live report: Dashboard + Stock Tangki auto-refresh 15 detik (web umum saja).
+   Akun penerimaan/transfer/operator tidak disentuh; berhenti saat tab sembunyi,
+   modal terbuka, atau user sedang isi/pilih filter. */
+var LIVE_MS=15000, liveBusy=false;
+function liveOk(){
+  if(!S.token||S.tv||document.hidden) return false;
+  if(S.mode&&S.mode!=='GENERAL') return false;
+  if(S.page!=='dash'&&S.page!=='fu-stock') return false;
+  if(document.querySelector('#modalRoot .modal')) return false;
+  var a=document.activeElement;
+  if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return false;
+  return true;
+}
+function liveStamp(id){
+  var e=document.getElementById(id); if(!e) return;
+  var d=new Date();
+  e.textContent='Live · '+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds());
+}
+function liveTick(){
+  if(liveBusy||!liveOk()) return;
+  liveBusy=true; rcClear();
+  var done=function(){ liveBusy=false; };
+  if(S.page==='dash'){
+    var rg=F.dsRng; if(!rg){ done(); return; }
+    run('apiDashboard',S.token,rg[0],rg[1]).then(function(R){
+      if(S.page==='dash'&&!S.tv){ F.dsR=R; dashHead(R); dashBody(R); liveStamp('dsLive'); }
+    }).catch(function(){}).then(done,done);
+  }else{
+    var y=window.scrollY, oldB=$('#stBody')?$('#stBody').innerHTML:''; pgFStock();
+    if(oldB&&$('#stBody')) $('#stBody').innerHTML=oldB;   // data lama tetap tampil sampai data baru datang
+    window.scrollTo(0,y);
+    setTimeout(function(){ if(S.page==='fu-stock'){ window.scrollTo(0,y); liveStamp('stLive'); } done(); },600);
+  }
+}
+setInterval(liveTick,LIVE_MS);
 function run(fn){ return FCRPC.call.apply(null,arguments); }
 function run_apps_script_unused(fn){
   var args=[].slice.call(arguments,1);
@@ -1619,7 +1654,8 @@ function dashRender(){
   var rg=F.dsRng;
   var pre=function(id,lab){ return '<button type="button" data-r="'+id+'"'+(F.dsPre===id?' class="on"':'')+' aria-pressed="'+(F.dsPre===id)+'">'+lab+'</button>'; };
   el.innerHTML=pageH('Dashboard','<span id="dsLead">Memuat posisi stock…</span>',
-       '<button type="button" class="btn sm" id="dsLap">Laporan Fuel</button>'+
+       '<span class="chip ok" id="dsLive" title="Auto-refresh 15 detik">Live · 15 dtk</span>'+
+      '<button type="button" class="btn sm" id="dsLap">Laporan Fuel</button>'+
       '<button type="button" class="btn ghost sm tv-btn" id="dsTv" title="Tampilkan di TV (layar penuh)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg> Mode TV</button>'+
       (adm?'<button type="button" class="btn ghost sm" id="dsCfg" title="Pemakaian per hari & kapasitas maintank"><svg class="u-va2" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Setting</button>':''))+
     uiFilter({aria:'Periode dashboard',presets:'<div class="seg rd-presets ds-pre" id="dsPre" role="group" aria-label="Preset periode">'+pre('d','Hari ini')+pre('w','7 hari')+pre('m','Bulan ini')+'</div>',
@@ -1636,7 +1672,7 @@ function dashRender(){
   if($('#dsCfg')) $('#dsCfg').onclick=function(){ if(F.dsR) dashCfg(F.dsR.cfg); };
   $('#dsTv').onclick=tvOpen;
   $('#dsLap').onclick=lapFuel;
-  runC('apiDashboard',S.token,rg[0],rg[1]).then(function(R){ if(S.page!=='dash') return; F.dsR=R; dashHead(R); dashBody(R); })
+  runC('apiDashboard',S.token,rg[0],rg[1]).then(function(R){ if(S.page!=='dash') return; F.dsR=R; dashHead(R); dashBody(R); liveStamp('dsLive'); })
     .catch(function(e){ var x=$('#dsHead'); if(x) x.innerHTML=uiEmpty('Dashboard belum bisa dimuat',esc(e&&e.message||e)); $('#dsBody').innerHTML=''; var l=$('#dsLead'); if(l) l.textContent=''; });
 }
 function fuKeyAddC(k,n){ var d=new Date(k+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
@@ -1689,6 +1725,7 @@ function dashHead(R){
       rows:[['Stock adm.',n0(o.admin)+' L'],['Ruang kosong',capOk?n0(Math.max(0,o.cap-o.admin))+' L':'tidak valid']],
       more:'<details data-keep="dsG-'+esc(o.kode)+'"'+keepOpen('dsG-'+o.kode)+'><summary>Rincian</summary><div class="g-rows">'+
         '<div><span>Sounding</span><b>'+(snd==null?'belum ada':n0(snd)+' L')+'</b></div>'+
+        '<div><span>Selisih sounding − adm.</span><b>'+(snd==null?'belum sounding':dev(Math.round(snd-o.admin))+' L')+'</b></div>'+
         '<div><span>Kapasitas</span><b>'+n0(o.cap)+' L'+(o.capValid?'':' (default)')+'</b></div></div></details>'}); }).join('');
   var covTxt=cov.toFixed(1).replace('.',',');
   var covH='<div class="card cov" style="align-self:start;height:fit-content"><div><small>Coverage stock</small>'+(headValid?'<b class="big '+cc+'">'+covTxt+'<i>hari</i></b>':'<b class="big bad">Tidak valid</b>')+
@@ -6375,10 +6412,10 @@ function pgFStock(){
   /* phase 3: the same storages, grouped (maintank / support / fuel truck) instead of one long list */
   var grp=function(lab,f){ var L=stoList(f).map(function(s){return [s.kode,s.kode];}); return L.length?'<optgroup label="'+lab+'">'+opt(L,c)+'</optgroup>':''; };
   var sel='<select id="stC">'+grp('Maintank',function(s){return s.jenis==='MAINTANK';})+grp('Support',function(s){return s.jenis==='FS10';})+grp('Fuel truck',function(s){return s.jenis!=='MAINTANK'&&s.jenis!=='FS10';})+'</select>';
-  $('#page').innerHTML=pageH('Stock tangki','','<span class="st-tools">'+sel+'<input type="month" id="stM" value="'+m+'" aria-label="Bulan"></span>')+
+  $('#page').innerHTML=pageH('Stock tangki','','<span class="chip ok" id="stLive" title="Auto-refresh 15 detik">Live · 15 dtk</span> <span class="st-tools">'+sel+'<input type="month" id="stM" value="'+m+'" aria-label="Bulan"></span>')+
     '<div id="stBody"><div class="empty">Memuat…</div></div>';
   $('#stC').onchange=function(){F.stC=this.value;pgFStock();}; $('#stM').onchange=function(){F.stM=this.value;pgFStock();};
-  runC('apiFuelStock',S.token,c,m).then(function(r){ var T={t:0,k:0};
+  runC('apiFuelStock',S.token,c,m).then(function(r){ if(S.page!=='fu-stock') return; liveStamp('stLive'); var T={t:0,k:0};
     var h=r.days.map(function(x){T.t+=x.terima;T.k+=x.keluar;return '<tr><td>'+fdate(x.d)+'</td><td class="r num">'+n0(x.awal)+'</td><td class="r num">'+n0(x.terima)+'</td><td class="r num">'+n0(x.keluar)+'</td><td class="r num"><b>'+n0(x.akhir)+'</b></td><td class="r num">'+bfQtyLabel(x.qty,x.qtyDate,x.qtyShift,x.qtyCarried)+'</td><td class="r">'+fdev(x.dev)+'</td><td class="r opt">'+fdev(x.perDay)+'</td></tr>';}).join('');
     var isMT=r.jenis==='MAINTANK';
     var sh=r.slots.filter(function(o){return o.terima||o.keluar||o.qty!==''||o.flowAkhir;}).map(function(o){return '<tr><td>'+fdate(o.d)+'</td><td class="c">'+o.s+(isMT?'':' / '+(o.p===1?'P1':'P2'))+'</td><td class="r num">'+n0(o.awal)+'</td><td class="r num">'+n0(o.terima)+'</td><td class="r num">'+n0(isMT?o.keluar:o.qtyFlow)+'</td><td class="r num opt">'+(isMT?'-':fn0(o.transferOut))+'</td><td class="r num"><b>'+n0(o.akhir)+'</b></td><td class="r num">'+fn0(o.qty)+'</td><td class="r">'+fdev(o.dev)+'</td>'+(isMT?'':'<td class="opt">'+esc(o.lokasi||'')+'</td>')+'</tr>';}).join('');

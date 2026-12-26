@@ -2495,7 +2495,7 @@ function recvForm(r){
     '<div class="tf-sec"><div class="tf-gjl">'+segH('pJL','Jalur',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+segH('pVIS','Visual',['BERSIH','KERUH','BERAIR','LAINNYA'],r.VISUAL||'BERSIH')+fldH('pDEN','Density (kg/m³)',r.DENSITY,{num:1,ph:'845'})+fldH('pTMP','Temp. (°C)',r.TEMP,{num:1,ph:'30'})+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Storage</div><div id="pStoRows"></div>'+
       (r.ID?'':'<button type="button" class="btn ghost" id="pStoAdd">+ Tambah Storage</button>')+'<div id="pFl"></div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g3">'+
+    '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g3 foto-g3">'+
       fotoRowHtml('pFotoFlow','Foto Flow')+fotoRowHtml('pFotoSample','Foto Sample Solar')+fotoRowHtml('pFotoBa','Foto Actual BA')+'</div></div>'+
     '<div class="tf-sec">'+fldH('pKET','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div>'+
     '<div class="ana" id="pAna"></div>'+

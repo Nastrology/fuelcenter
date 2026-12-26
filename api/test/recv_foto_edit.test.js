@@ -53,3 +53,13 @@ test("edit penerimaan terlihat: tombol Edit di daftar, detail, dan kartu penerim
   assert.match(recv, /data-rv-mine-edit/);
   assert.match(recv, /recvForm\(mine\[\+b\.dataset\.rvMineEdit\]\)/);
 });
+
+test("foto bukti: tiga kartu sama lebar tinggi, teks tidak kepotong", () => {
+  const css = src("public/css/theme.css");
+  assert.match(main, /Foto bukti<\/div><div class="tf-g3 foto-g3">/);
+  assert.match(css, /\.foto-g3\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\);align-items:stretch\}/);
+  assert.match(css, /\.foto-row\{[^}]*height:100%/);
+  assert.match(css, /\.foto-lb small\{[^}]*overflow-wrap:anywhere\}/);
+  assert.doesNotMatch(css, /\.foto-lb small\{[^}]*text-overflow:ellipsis/);
+  assert.match(css, /\.foto-row \.btn\{flex:none;white-space:nowrap\}/);
+});

@@ -117,7 +117,7 @@ test("backend: blockReceivingMode hanya menolak mode RECEIVING", () => {
 
 test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki + /terima tetap terbuka", () => {
   const count = (f) => (src(f).match(/blockReceivingMode\(req, res\)/g) || []).length;
-  assert.equal(count("report_routes.js"), 7); // grid, ft, daily, closing, stock, monthly, flow
+  assert.equal(count("report_routes.js"), 8); // grid, ft, daily, closing, stock, monthly, flow, refuel-report
   assert.equal(count("presisi.js"), 13); // endpoint presisi/menu tersembunyi (hitung ulang 2026-12-24)
   assert.equal(count("fuel.js"), 4); // tera + tabel generik + monitoring PO (hitung ulang 2026-12-24)
   assert.equal(count("nonpo.js"), 0); // Non-PO kini terbuka untuk penerima lapangan (guard blockNonPoRead sendiri)

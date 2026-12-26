@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<script src="/fc-adapter.js?v=20261226i"></script><script src="/fc-admin.js?v=20261226i"></script><script src="/fc-adminmenu.js?v=20261226i"></script><script src="/fc-ftphoto.js?v=20261226i"></script><script src="/fc-recv.js?v=20261226i"></script>
+<script src="/fc-adapter.js?v=20261226j"></script><script src="/fc-admin.js?v=20261226j"></script><script src="/fc-adminmenu.js?v=20261226j"></script><script src="/fc-ftphoto.js?v=20261226j"></script><script src="/fc-recv.js?v=20261226j"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FuelCenter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="/vendor/xlsx.full.min.js?v=20261226i"></script>
+<script src="/vendor/xlsx.full.min.js?v=20261226j"></script>
 <link rel="preload" as="image" href="/img/ba-header.jpg"><link rel="preload" as="image" href="/img/ba-footer.jpg">
-<link rel="stylesheet" href="/css/main.css?v=20261226i">
+<link rel="stylesheet" href="/css/main.css?v=20261226j">
 <meta name="theme-color" content="#F1F0EE"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="/css/theme.css?v=20261226i">
-<script src="/js/theme.js?v=20261226i"></script>
+<link rel="stylesheet" href="/css/theme.css?v=20261226j">
+<script src="/js/theme.js?v=20261226j"></script>
 </head>
 <body>
 
@@ -57,48 +57,46 @@
   <aside class="side" id="side">
     <div class="sb-brand"><img id="sbLogo" alt=""><div><b>FuelCenter</b><small>PT PUTRA PERKASA ABADI</small></div></div>
     <nav id="tabs" class="sb-nav" aria-label="Menu utama">
+<div class="ng" data-l="Dashboard"><button type="button" class="lb ng-h" aria-expanded="true">Dashboard</button>
 <button class="sb-top sb-it" data-p="dash" data-m="all" data-l="Dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Dashboard</span></button>
 <button class="sb-it" data-p="fu-recv-dash" data-m="fuel" data-l="Dashboard Penerimaan"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Dashboard Penerimaan</span></button>
 <button class="sb-it" data-p="fu-dash-simulasi" data-m="fuel" data-l="Dashboard Simulasi Maintank"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l4-6 4 3 4-7"/></svg><span>Dashboard Simulasi Maintank</span></button>
-<button class="sb-it" data-p="fu-tangki" data-m="fuel" data-l="Dashboard Tangki"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg><span>Dashboard Tangki</span></button>
-<div class="ng" data-l="Input"><div class="lb">Input</div>
+<button class="sb-it rcv-only" data-p="fu-tangki" data-m="fuel" data-l="Dashboard Tangki"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg><span>Dashboard Tangki</span></button>
+</div>
+<div class="ng" data-l="Input"><button type="button" class="lb ng-h" aria-expanded="true">Input</button>
 <button class="sb-it" data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span>Penerimaan Solar</span></button>
-<button class="sb-it" data-p="fu-monpo" data-m="fuel" data-l="Monitoring PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Monitoring PO</span></button>
-<button class="sb-it" data-p="fu-flow" data-m="fuel" data-l="Monitoring Jalur"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Monitoring Jalur</span></button>
+<button class="sb-it rcv-only" data-p="fu-flow" data-m="fuel" data-l="Monitoring Jalur"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Monitoring Jalur</span></button>
 <button class="sb-it rcv-only" data-p="fu-rcv-sum" data-m="fuel" data-l="Ringkasan Penerimaan"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M11 16V9M15 16v-6M19 16V5"/></svg><span>Ringkasan Penerimaan</span></button>
 <button class="sb-it rcv-only" data-p="fu-rcv-snd" data-m="fuel" data-l="Sounding Akhir"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 14h14M9 9h6"/></svg><span>Sounding Akhir</span></button>
-<button class="sb-it" data-p="fu-trf" data-m="fuel" data-l="Transfer"><svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span>Transfer</span></button>
-<button class="sb-it" data-p="fu-nonpo" data-m="fuel" data-l="Non-PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Non-PO</span></button>
-<button class="sb-it" data-p="fu-ft" data-m="fuel" data-l="Rekap Fuel Transaksi"><svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Rekap Fuel Transaksi</span></button>
-<button class="sb-it" data-p="fu-snd" data-m="fuel" data-l="Input Sounding Maintank"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 14h14M9 9h6"/></svg><span>Input Sounding Maintank</span></button>
+<button class="sb-it" data-p="fu-trf" data-m="fuel" data-l="Transfer Stock"><svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span>Transfer Stock</span></button>
+<button class="sb-it gen-only" data-p="fu-nonpo" data-m="fuel" data-l="Penerimaan Non PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Penerimaan Non PO</span></button>
+<button class="sb-it rcv-only" data-p="fu-nonpo" data-m="fuel" data-l="Non-PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Non-PO</span></button>
+<button class="sb-it" data-p="fu-monpo" data-m="fuel" data-l="Monitoring PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Monitoring PO</span></button>
+<button class="sb-it nav-hide hidden" data-p="fu-snd" data-m="fuel" data-l="Input Sounding Maintank"><span>Input Sounding Maintank</span></button>
 </div>
-<div class="ng" data-l="Laporan Fuel"><div class="lb">Laporan Fuel</div>
-<div class="tg" data-l="Laporan Harian"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><span>Harian</span></button><div class="tg-pages"><button data-p="fu-daily" data-m="fuel" data-t="Daily">DAILY REPORT</button><button data-p="fu-closing" data-m="fuel" data-t="Closing">CLOSING STOCK</button></div></div>
-<button class="sb-it" data-p="fu-monthly" data-m="fuel" data-l="Laporan Bulanan"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M11 16V9M15 16v-6M19 16V5"/></svg><span>Bulanan</span></button>
+<div class="ng" data-l="Laporan"><button type="button" class="lb ng-h" aria-expanded="true">Laporan</button>
+<div class="tg" data-l="Laporan Fuel"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><span>Laporan Fuel</span></button><div class="tg-pages"><button data-p="fu-daily" data-m="fuel" data-t="Harian">DAILY REPORT</button><button data-p="fu-closing" data-m="fuel" data-t="Closing Stock">CLOSING STOCK</button><button data-p="fu-monthly" data-m="fuel" data-t="Bulanan">BULANAN</button></div></div>
 <button class="sb-it" data-p="fu-stock" data-m="fuel" data-l="Stock Tangki"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M6 13h12"/></svg><span>Stock Tangki</span></button>
 <button class="sb-it" data-p="fu-jalur" data-m="fuel" data-l="Jalur"><svg viewBox="0 0 24 24"><path d="M4 19c4 0 4-14 8-14s4 14 8 14"/></svg><span>Jalur</span></button>
-<button class="sb-it" data-p="fu-simulasi" data-m="fuel" data-l="Simulasi Maintank"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l4-6 4 3 4-7"/></svg><span>Simulasi Maintank</span></button>
 <button class="sb-it" data-p="fu-sla" data-m="fuel" data-l="SLA Unit"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA Unit</span></button>
+<button class="sb-it nav-hide hidden" data-p="fu-simulasi" data-m="fuel" data-l="Simulasi Maintank"><span>Simulasi Maintank</span></button>
 </div>
-<div class="ng" data-l="Pengeluaran"><div class="lb">Pengeluaran</div>
-<button class="sb-it" data-p="fu-refuel-report" data-m="fuel" data-l="Report Transaksi Refueling"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M8 5v14M16 5v14"/></svg><span>Report Transaksi Refueling</span></button>
+<div class="ng" data-l="Pengeluaran"><button type="button" class="lb ng-h" aria-expanded="true">Pengeluaran</button>
+<button class="sb-it" data-p="fu-refuel-report" data-m="fuel" data-l="Report Transaksi"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M8 5v14M16 5v14"/></svg><span>Report Transaksi</span></button>
+<div class="tg m-tg" data-l="Presisi Laporan vs SAP"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8"/></svg><span>Presisi Laporan vs SAP</span><span class="badge hidden" id="belumBadgeNav">0</span></button><div class="tg-pages"><button data-p="bulanan" data-m="presisi" data-t="Presisi Pengeluaran · Monthly">MONTHLY REPORT</button><button data-p="daily" data-m="presisi" data-t="Presisi Pengeluaran · Daily">DAILY REPORT</button><button data-p="ft" data-m="presisi" data-t="Presisi Pengeluaran · Per Tanki">REPORT PER TANKI</button><button data-p="unit" data-m="presisi" data-t="Presisi Pengeluaran · Per Unit">REPORT PER UNIT</button><button data-p="belum" data-m="presisi" data-t="Presisi Pengeluaran · Unit Problem">UNIT PROBLEM <span class="badge hidden" id="belumBadge">0</span></button><button data-p="fu-presisi-recv" data-m="fuel" data-t="Presisi Penerimaan">PRESISI PENERIMAAN</button><button data-p="fu-presisi-trf" data-m="fuel" data-t="Presisi Transfer">PRESISI TRANSFER STOCK</button></div></div>
+<button class="sb-it" data-p="fu-ft" data-m="fuel" data-l="Rekap Fuel Transaksi"><svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Rekap Fuel Transaksi</span></button>
 </div>
-<div class="ng" data-l="Presisi SS6 vs SAP"><div class="lb">Presisi SS6 vs SAP</div>
-<div class="tg m-tg" data-l="Presisi"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8"/></svg><span>Presisi</span><span class="badge hidden" id="belumBadgeNav">0</span></button><div class="tg-pages"><button data-p="bulanan" data-m="presisi" data-t="Ringkasan">MONTHLY REPORT</button><button data-p="daily" data-m="presisi" data-t="Harian">DAILY REPORT</button><button data-p="ft" data-m="presisi" data-t="Per Tangki">REPORT PER TANKI</button><button data-p="unit" data-m="presisi" data-t="Per Unit">REPORT PER UNIT</button><button data-p="belum" data-m="presisi" data-t="Unit Bermasalah">UNIT PROBLEM <span class="badge hidden" id="belumBadge">0</span></button><button data-p="fu-presisi-recv" data-m="fuel" data-t="Presisi Penerimaan">PRESISI PENERIMAAN</button><button data-p="fu-presisi-trf" data-m="fuel" data-t="Presisi Transfer Stock">PRESISI TRANSFER STOCK</button></div></div>
-</div>
-<div class="ng" data-l="Berita Acara"><div class="lb">Berita Acara</div>
+<div class="ng" data-l="Dokumen"><button type="button" class="lb ng-h" aria-expanded="true">Dokumen</button>
 <div class="tg" data-l="Berita Acara"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Berita Acara</span></button><div class="tg-pages"><button data-p="tp-1" data-m="tp" data-s="BA DATA PRESISI" data-t="Presisi Unit">PRESISI PENGELUARAN SAP SS6 (UNIT)</button><button data-p="tp-4" data-m="tp" data-s="BA DATA PRESISI" data-t="Presisi Flowmeter">PRESISI FLOWMETER</button><button data-p="tp-8" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Stok Akhir Fuel">MONTHLY STOK AKHIR FUEL BIB</button><button data-p="tp-9" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Unit Backcharger">MONTHLY UNIT BACKCHARGER</button><button data-p="tp-10" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="SES">MONTHLY SES</button><button data-p="tp-11" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Rencana Fuel">MONTHLY RENCANA FUEL</button><button data-p="tp-12" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Realisasi Fuel">MONTHLY REALISASI FUEL</button><button data-p="tp-22" data-m="tp" data-s="BA STOCK" data-t="Stock Akhir ENG">MONTHLY STOCK AKHIR ENG</button><button data-p="tp-23" data-m="tp" data-s="BA STOCK" data-t="Stock Opname">MONTHLY STOCK OPNAME</button><button data-p="tp-24" data-m="tp" data-s="BA STOCK" data-t="Evidence Opname">MONTHLY EVIDENCE STOCK OPNAME</button><button data-p="tp-25" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W1">REKONSIL &amp; SCAN WEEK 1</button><button data-p="tp-26" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W2">REKONSIL &amp; SCAN WEEK 2</button><button data-p="tp-27" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W3">REKONSIL &amp; SCAN WEEK 3</button><button data-p="tp-28" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W4">REKONSIL &amp; SCAN WEEK 4</button><button data-p="tp-29" data-m="tp" data-s="BA MONITORING, SETTING &amp; REPORT" data-t="Monitoring Sarana">MONITORING SARANA</button><button data-p="tp-32" data-m="tp" data-s="BA MONITORING, SETTING &amp; REPORT" data-t="Report AMM">REPORT AMM</button><button data-p="tp-bast" data-m="tp" data-s="BAST" data-t="BAST PO Kapal">BAST PO KAPAL</button><button class="rekApOnly" data-p="tp-rekapan" data-m="tp" data-s="FORM REFUELING" data-t="Form Refueling">FORM REFUELING</button></div></div>
-</div>
-<div class="ng" data-l="RKB Fuel"><div class="lb">RKB Fuel</div>
 <button class="sb-it" data-p="fu-rkb" data-m="fuel" data-l="RKB FUEL"><svg viewBox="0 0 24 24"><path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v6h6M9 13h6M9 17h4"/></svg><span>RKB FUEL</span></button>
-<button class="sb-it" data-p="fu-kelengkapan" data-m="fuel" data-l="Kelengkapan FT"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L20 6"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Kelengkapan FT</span></button>
 <button class="sb-it apDokOnly" data-p="fu-rkb-approval" data-m="fuel" data-l="Approval Dokumen"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Approval Dokumen</span></button>
+<button class="sb-it" data-p="fu-kelengkapan" data-m="fuel" data-l="Kelengkapan FT"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L20 6"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Kelengkapan FT</span></button>
 </div>
-<div class="ng" data-l="Data &amp; Admin"><div class="lb">Data &amp; Admin</div>
+<div class="ng" data-l="Pengaturan"><button type="button" class="lb ng-h" aria-expanded="true">Pengaturan</button>
 <button class="sb-it admU" data-p="upload" data-m="presisi" data-l="Upload Data"><svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg><span>Upload Data</span></button>
 <button class="sb-it" data-p="master" data-m="presisi" data-l="Master Unit"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>Master Unit</span></button>
 <button class="sb-it" data-p="fu-unit" data-m="fuel" data-l="Unit Transportir"><svg viewBox="0 0 24 24"><path d="M1 7h13v9H1zM14 10h4l3 3v3h-7"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Unit Transportir</span></button>
-<div class="tg" data-l="Pengaturan"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Pengaturan</span></button><div class="tg-pages"><button data-p="fu-master" data-m="fuel" class="adm">STOCK AWAL</button><button data-p="fu-setting" data-m="fuel" class="adm">JALUR &amp; TANDON</button><button data-p="fu-users" data-m="fuel" class="adm">PENGGUNA</button><button data-p="fu-db" data-m="fuel" class="adm">DATABASE</button><button data-p="fu-rkb-email" data-m="fuel" class="adm">EMAIL RKB</button></div></div>
+<div class="tg" data-l="Pengaturan Lanjutan"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Pengaturan Lanjutan</span></button><div class="tg-pages"><button data-p="fu-master" data-m="fuel" class="adm">STOCK AWAL</button><button data-p="fu-setting" data-m="fuel" class="adm">JALUR &amp; TANDON</button><button data-p="fu-users" data-m="fuel" class="adm">PENGGUNA</button><button data-p="fu-db" data-m="fuel" class="adm">DATABASE</button><button data-p="fu-rkb-email" data-m="fuel" class="adm">EMAIL RKB</button></div></div>
 </div>
 </nav>
 <div class="sb-foot"><button type="button" class="sb-theme" id="themeBtn" aria-label="Ganti tema terang/gelap"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Mode gelap</span></button><span id="metaInfo"></span></div>
@@ -124,9 +122,9 @@
 <div id="loading" class="hidden"><div><div class="spin" style="margin:auto"></div><div class="t" id="loadingTxt">Memuat…</div></div></div>
 <div class="bar hidden" id="dirtyBar"><span id="dirtyTxt"></span><button class="btn acc sm" id="rebuildBtn">Hitung Ulang Sekarang</button></div>
 
-<script src="/js/qrcode.js?v=20261226i"></script>
-<script src="/js/main.js?v=20261226i"></script>
-<script src="/fc-kelengkapan.js?v=20261226i"></script>
-<script src="/fc-chat.js?v=20261226i"></script>
+<script src="/js/qrcode.js?v=20261226j"></script>
+<script src="/js/main.js?v=20261226j"></script>
+<script src="/fc-kelengkapan.js?v=20261226j"></script>
+<script src="/fc-chat.js?v=20261226j"></script>
 </body>
 </html>

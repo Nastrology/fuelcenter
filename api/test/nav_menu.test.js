@@ -17,17 +17,35 @@ test("every old page still has a button in the sidebar", () => {
   for (const p of OLD_PAGES) assert.match(nav, new RegExp(`data-p="${p}"`), p);
 });
 
-test("the sidebar shows 27 entries (17 from the plan plus the two VPS dashboards plus Monitoring Jalur plus Simulasi Maintank plus Monitoring PO plus Report Transaksi Refueling plus Kelengkapan FT; Form Refueling lives in Berita Acara): direct page buttons plus one header per tab group", () => {
+test("sidebar 2026-12-26: 22 entri web (Dashboard Tangki/Monitoring Jalur/Sounding Akhir/Non-PO khusus penerima, sounding web + Simulasi Maintank disembunyikan)", () => {
   const groups = (nav.match(/<div class="tg[ "]/g) || []).length;
   const inGroups = (nav.match(/<div class="tg-pages">[\s\S]*?<\/div>/g) || []).join("");
-  const rcvOnly = (nav.match(/class="sb-it rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
-  assert.equal(rcvOnly, 2);
-  const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly;
-  assert.equal(direct + groups, 27);
+  const rcvOnly = (nav.match(/rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
+  assert.equal(rcvOnly, 5);
+  const navHide = (nav.match(/nav-hide hidden" data-p="/g) || []).length;
+  assert.equal(navHide, 2);
+  const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly - navHide;
+  assert.equal(direct + groups, 22);
 });
 
-test("tab groups hold Harian, Presisi, Berita Acara and Pengaturan, and all 18 BA pages are tabs (16 kept 14 Dec + BAST PO Kapal 20 Dec + Form Refueling 23 Dec)", () => {
-  for (const l of ["Laporan Harian", "Presisi", "Berita Acara", "Pengaturan"]) assert.match(nav, new RegExp(`class="tg[^"]*" data-l="${l}"`), l);
+test("kelompok sidebar bisa dibuka tutup dan urutannya Dashboard/Input/Laporan/Pengeluaran/Dokumen/Pengaturan", () => {
+  const labels = [...nav.matchAll(/<div class="ng" data-l="([^"]*)"><button type="button" class="lb ng-h" aria-expanded="true">/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Dashboard", "Input", "Laporan", "Pengeluaran", "Dokumen", "Pengaturan"]);
+  assert.match(app, /closest\('\.ng-h'\)[\s\S]*?classList\.toggle\('closed'\)/);
+});
+
+test("akun penerimaan tidak berubah: urutan + label tombol penerima sama seperti sebelum rapikan sidebar", () => {
+  const btns = [...nav.matchAll(/<button class="([^"]*)" data-p="([^"]*)"[^>]*data-l="([^"]*)"/g)]
+    .map((m) => ({ cls: m[1], p: m[2], l: m[3] }));
+  const rcvPages = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd", "fu-nonpo"];
+  const visible = btns.filter((b) => rcvPages.includes(b.p) && !b.cls.includes("gen-only") && !b.cls.includes("nav-hide"));
+  assert.deepEqual(visible.map((b) => b.p), rcvPages);
+  assert.deepEqual(visible.map((b) => b.l), ["Dashboard Tangki", "Penerimaan Solar", "Monitoring Jalur", "Sounding Akhir", "Non-PO"]);
+  assert.match(app, /S\.mode==='RECEIVING'\) nav\.querySelectorAll\('\.gen-only'\)/);
+});
+
+test("tab groups hold Laporan Fuel, Presisi Laporan vs SAP, Berita Acara and Pengaturan Lanjutan, and all 18 BA pages are tabs (16 kept 14 Dec + BAST PO Kapal 20 Dec + Form Refueling 23 Dec)", () => {
+  for (const l of ["Laporan Fuel", "Presisi Laporan vs SAP", "Berita Acara", "Pengaturan Lanjutan"]) assert.match(nav, new RegExp(`class="tg[^"]*" data-l="${l}"`), l);
   assert.equal((nav.match(/data-p="tp-/g) || []).length, 18);
   assert.match(nav, /data-p="tp-rekapan"[^>]*data-t="Form Refueling">FORM REFUELING</);
   assert.doesNotMatch(nav, /Approval Rekapan/);

@@ -159,6 +159,8 @@ function applyMode(){
   nav.querySelectorAll('.md-off').forEach(function(x){x.classList.remove('md-off','hidden');});
   roleHide();   // the reset above also un-hides role buttons a previous session's mode had hidden
   if(S.mode!=='RECEIVING') nav.querySelectorAll('.rcv-only').forEach(function(b){ b.classList.add('md-off','hidden'); });
+  if(S.mode==='RECEIVING') nav.querySelectorAll('.gen-only').forEach(function(b){ b.classList.add('md-off','hidden'); });   // label web baru; penerima tetap label lama
+  if(L) nav.querySelectorAll('.ng.closed').forEach(function(g){ g.classList.remove('closed'); });   // penerima/transfer: kelompok tidak ditutup
   if(!L){ navSync(); return; }
   nav.querySelectorAll('button[data-p]').forEach(function(b){ if(L.indexOf(b.dataset.p)<0&&!b.classList.contains('hidden')) b.classList.add('md-off','hidden'); });
   nav.querySelectorAll('.lb').forEach(function(x){x.classList.add('md-off','hidden');});
@@ -229,6 +231,7 @@ function prepare(){
 
 /* ================== NAV ================== */
 $('#tabs').addEventListener('click',function(e){
+  var gh=e.target.closest('.ng-h'); if(gh){ var ng0=gh.closest('.ng'); ng0.classList.toggle('closed'); gh.setAttribute('aria-expanded',ng0.classList.contains('closed')?'false':'true'); return; }
   var h=e.target.closest('.tg-h'); if(h){ var tg=h.closest('.tg'), cur=tg.querySelector('.tg-pages button.on:not(.hidden)'), first=tg.querySelector('.tg-pages button[data-p]:not(.hidden)');
     var t=cur||first; if(t) goPage(t.dataset.p); return; }
   var b=e.target.closest('button[data-p]'); if(b) goPage(b.dataset.p); });
@@ -241,6 +244,7 @@ function goPage(p){
   document.querySelectorAll('#tabs button[data-p]').forEach(function(x){x.classList.toggle('on',x===b);});
   var ng=b.closest('.ng'), tg=b.closest('.tg');
   document.querySelectorAll('#tabs .ng').forEach(function(x){x.classList.toggle('cur',x===ng);});
+  if(ng&&ng.classList.contains('closed')){ ng.classList.remove('closed'); var gh2=ng.querySelector('.ng-h'); if(gh2) gh2.setAttribute('aria-expanded','true'); }
   document.querySelectorAll('#tabs .tg').forEach(function(x){x.classList.toggle('cur',x===tg);});
   var m=b.dataset.m; S.module=m;
   document.querySelectorAll('.m-presisi').forEach(function(x){x.classList.toggle('hidden',m==='fuel');});
@@ -3534,13 +3538,11 @@ function svgDevLine(labels,series,lim){
 function pgJalur(){
   var J=F.jlSel||FCjalurDefault(), rg=F.jlRng||[fuMonth()+'-01',fuToday()];
   /* phase 3: same controls (jlSeg, jlA, jlB) in the filter bar; 4 KPI; a % deviasi chart; the same table */
-  $('#page').innerHTML=pageH('Jalur report','','')+
-    uiFilter({aria:'Filter jalur report',cls:'rp-fb',
-      presets:'<div class="seg jl-seg rd-presets" id="jlSeg" role="group" aria-label="Pilih jalur">'+FCjalurRep(J).map(function(j){return '<button data-v="'+esc(j)+'"'+(j===J?' class="on"':'')+'>'+esc(j)+FCjalurTag(j)+'</button>';}).join('')+'</div>',
+  $('#page').innerHTML=pageH('Jalur','','')+
+    uiFilter({aria:'Filter jalur',cls:'rp-fb',
       fields:[uiFld('Dari','<input type="date" id="jlA" value="'+rg[0]+'">'),uiFld('Sampai','<input type="date" id="jlB" value="'+rg[1]+'">')],
       }) +
-    '<div id="jlKpi"></div><div id="jlChart"></div><div class="card tc jl-c'+tcCls('jl')+'"><h3><span>'+esc(J)+' · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools"><span class="mu u-plain u-fs12">klik baris untuk rincian</span>'+tcBtn('jl')+'</span></h3><div class="tbl-wrap u-hnone" id="jlTbl"><div class="empty">Memuat…</div></div></div>';
-  $('#jlSeg').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; F.jlSel=b.dataset.v; pgJalur(); };
+    '<div id="jlCards"></div><div id="jlMon"></div><div id="jlKpi"></div><div id="jlChart"></div><div class="card tc jl-c'+tcCls('jl')+'"><h3><span>'+esc(J)+' · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools"><span class="mu u-plain u-fs12">klik baris untuk rincian</span>'+tcBtn('jl')+'</span></h3><div class="tbl-wrap u-hnone" id="jlTbl"><div class="empty">Memuat…</div></div></div>';
   var ch=function(){ var a=$('#jlA').value,b=$('#jlB').value||a; if(!a) return; if(b<a) b=a; F.jlRng=[a,b]; pgJalur(); };
   $('#jlA').onchange=ch; $('#jlB').onchange=ch;
   Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',rg[0],rg[1]),runC('apiFuelList',S.token,'TRANSFER',rg[0],rg[1]),runC('apiFuelList',S.token,'NONPO',rg[0],rg[1])]).then(function(x){ if(S.page!=='fu-jalur') return;
@@ -3564,9 +3566,25 @@ function pgJalur(){
     var hasPts=ser.some(function(s){ return s.vals.some(function(v){return v!=null;}); });
     $('#jlChart').innerHTML=uiCC('% deviasi per hari','per shift · garis putus = batas ±0,30%',hasPts?chLegend(ser.map(function(s){return {name:s.name,cls:s.lg};})):'',
       hasPts?svgDevLine(days.map(function(d){return String(+d.slice(8,10));}),ser,DEV_LIM):uiEmpty('Belum ada flow dengan deviasi','Tidak ada flow bongkar/transfer bersounding lewat '+esc(J)+' pada rentang ini.'));
-    /* meta + jalur buttons: flows over 0,30% per jalur (same rows, all jalur), and since when the selected jalur is unused */
-    var red={}; jalRows(x[0],x[1],null,x[2]).forEach(function(t){ if(t.dev!==''&&t.q&&Math.abs(t.dev/t.q)>DEV_LIM) red[t.j]=(red[t.j]||0)+1; });
-    $('#jlSeg').querySelectorAll('button[data-v]').forEach(function(b){ var n=red[b.dataset.v]; if(n&&!b.querySelector('.chip')) b.insertAdjacentHTML('beforeend',' <span class="chip bad" title="'+n+' flow di atas 0,30%">'+n+'</span>'); });
+    /* kartu jalur 1 2 / 3 5 / 6 7 + Jalur 4 aman; klik kartu = pilih jalur. Bawahnya monitoring flow berurut jalur terpilih. */
+    var stJ={}; jalRows(x[0],x[1],null,x[2]).forEach(function(t){ var s=stJ[t.j]||(stJ[t.j]={n:0,q:0,jmp:0,red:0}); s.n++; s.q+=t.q||0; if(t.jump) s.jmp++; if(t.dev!==''&&t.q&&Math.abs(t.dev/t.q)>DEV_LIM) s.red++; });
+    var cardJ=function(j){ var s=stJ[j]||{n:0,q:0,jmp:0,red:0}, no=j.replace('Jalur ','');
+      return '<button type="button" class="jl-card'+(j===J?' on':'')+'" data-v="'+esc(j)+'"><span class="jl-no">'+esc(no)+'</span><span class="jl-meta"><b>'+esc(j)+FCjalurTag(j)+'</b><small>'+(no<='3'?'Transfer':'Penerimaan')+'</small><span>'+n0(s.q)+' L · '+s.n+' flow</span>'+
+        (s.jmp?'<span class="chip bad">loncat flow '+s.jmp+'</span>':s.n?'<span class="chip ok">flow berurut</span>':'<span class="chip mute">kosong</span>')+
+        (s.red?' <span class="chip bad" title="flow di atas 0,30%">'+s.red+'</span>':'')+'</span></button>'; };
+    var s4=stJ['Jalur 4'];
+    $('#jlCards').innerHTML='<div class="jl-cards">'+['Jalur 1','Jalur 2','Jalur 3','Jalur 5','Jalur 6','Jalur 7'].map(cardJ).join('')+'</div>'+
+      '<div class="jl4'+(s4&&s4.n?' has':'')+'">Jalur 4 · '+(s4&&s4.n?n0(s4.q)+' L · '+s4.n+' flow':'Aman')+'</div>';
+    $('#jlCards').onclick=function(e){ var b=e.target.closest('button[data-v]'); if(!b) return; F.jlSel=b.dataset.v; pgJalur(); };
+    var mon=tx.slice(-300);
+    $('#jlMon').innerHTML='<div class="card tc"><h3><span>Monitoring Jalur · '+esc(J)+'</span><span class="tools"><span class="mu u-plain u-fs12">flow berurut, loncat ditandai merah'+(tx.length>mon.length?' · '+mon.length+' terakhir dari '+tx.length:'')+'</span></span></h3>'+
+      '<div class="tbl-wrap u-h340"><table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Jenis</th><th>Rincian</th><th class="r">Flow awal</th><th class="c">Loncat</th><th class="r">Flow akhir</th><th class="r">Qty (L)</th></tr></thead><tbody>'+
+      (mon.map(function(t){ var r=t.r, sf=r.START_FLOW!==undefined&&r.START_FLOW!==null?r.START_FLOW:r.FLOW_AWAL, ef=r.END_FLOW!==undefined&&r.END_FLOW!==null?r.END_FLOW:r.FLOW_AKHIR,
+          nm=t.k==='R'?(r.NO_LAMBUNG||r.NOPOL||'-'):esc(r.DARI||'-')+' → '+esc(r.KE||'-');
+        return '<tr'+(t.jump?' class="jl-bad"':'')+'><td>'+fdate(t.d)+'</td><td class="c">'+(t.sh||'-')+'</td><td class="c"><span class="bq '+(t.k==='R'?'ok':t.k==='N'?'warn':'')+'">'+(t.k==='R'?'BONGKAR':t.k==='N'?'NON-PO':'TRANSFER')+'</span></td><td>'+(t.k==='R'?esc(nm):nm)+'</td>'+
+          '<td class="r num">'+fn0(sf)+'</td><td class="c">'+(t.jump==null?'<span class="mu">-</span>':t.jump===0?'<span class="bq ok">✓</span>':'<span class="bq bad">'+(t.jump>0?'+':'')+n0(t.jump)+'</span>')+'</td>'+
+          '<td class="r num">'+fn0(ef)+'</td><td class="r num"><b>'+(t.q===''?'-':n0(t.q))+'</b></td></tr>'; }).join('')||'<tr><td colspan="8" class="empty">Belum ada flow lewat '+esc(J)+' di rentang ini</td></tr>')+
+      '</tbody></table></div></div>';
     var lastD=keys.length?G[keys[keys.length-1]].d:'', idleTxt='';
     tx.forEach(function(t){ if(t.d>lastD) lastD=t.d; });
     if(!keys.length) idleTxt=' · <span class="chip mute">tidak ada flow pada rentang ini</span>';

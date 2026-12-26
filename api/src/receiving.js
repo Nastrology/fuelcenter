@@ -330,6 +330,26 @@ export function receivingRouter({ pool, auth, wrap }) {
     res.json({ rows: mine });
   }));
 
+  // Notifikasi web penerimaan: kabar deviasi yang sudah di-approve/ditolak GL (7 hari terakhir).
+  // Hanya penerima lapangan/staff; tanpa migrasi baru, kolom db/030 belum ada = daftar kosong.
+  r.get("/APPROVAL-PENERIMAAN/SELESAI", auth(), wrap(async (req, res) => {
+    if (!fieldReceiver(req.user) && !STAFF.includes(String(req.user.role || "").toUpperCase()))
+      return res.status(403).json({ error: "Hanya akun penerimaan yang bisa membuka notifikasi approval." });
+    try {
+      const { rows } = await pool.query(`SELECT r.id, r.no_dokumen, r.tanggal, r.shift, r.jalur, r.storage,
+          r.approval_status, r.approval_by, r.approval_at, cu.nama AS created_by_name
+        FROM receivings r LEFT JOIN users cu ON cu.id = r.created_by
+        WHERE r.deleted_at IS NULL AND r.approval_status IN ('APPROVED','DITOLAK')
+          AND (r.approval_at >= now() - interval '7 days'
+            OR (r.approval_at IS NULL AND r.tanggal >= current_date - 7))
+        ORDER BY r.approval_at DESC NULLS LAST, r.tanggal DESC, r.shift DESC LIMIT 50`);
+      res.json({ rows });
+    } catch (e) {
+      if (e.code === "42703" || e.code === "42P01") return res.json({ rows: [] });
+      throw e;
+    }
+  }));
+
   r.post("/PENERIMAAN/:id/approval", auth(), wrap(async (req, res) => {
     if (!isGlUser(req.user)) return res.status(403).json({ error: "Hanya GL Fuel yang bisa approve penerimaan ini." });
     if (!uuidRe.test(req.params.id)) return res.status(404).json({ error: "Data tidak ditemukan" });

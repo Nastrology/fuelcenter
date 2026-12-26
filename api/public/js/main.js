@@ -119,7 +119,7 @@ function logout(silent){
 function fcResetSession(){   // forget everything of the previous login: read cache, blocking overlays, modal, pending photos, page state
   try{ rcClear(); }catch(e){} try{ if(window.FCRPC&&FCRPC.closeOverlays) FCRPC.closeOverlays(); }catch(e){} try{ closeModal(); }catch(e){}
   try{ if(typeof FTPH!=='undefined') FTPH={}; }catch(e){}
-  F={init:null}; S.data=null; S.master=null; S.saved={}; S.dirty=0; S.page='dash'; var pg=$('#page'); if(pg) pg.innerHTML='';
+  try{ fcNotifStop(); }catch(e){} F={init:null}; S.data=null; S.master=null; S.saved={}; S.dirty=0; S.page='dash'; var pg=$('#page'); if(pg) pg.innerHTML='';
 }
 $('#logoutBtn').onclick=function(){logout(false);};
 (function boot(){
@@ -136,7 +136,7 @@ function enterApp(){
   var lg=$('#lgLogo'); if(lg&&lg.src) $('#sbLogo').src=lg.src;
   roleHide();
   document.body.classList.toggle('ro-nodel',S.user.role!=='ADMIN'); document.body.classList.toggle('ro-viewer',S.user.role==='VIEWER');
-  applyMode(); FCftHeader();
+  applyMode(); FCftHeader(); fcNotifStart();
   if(String(S.user.role||'').toUpperCase()==='OPERATOR'){ goPage('fu-kelengkapan'); return; }   // operator langsung form Kelengkapan FT
   if(FCrecvEnter()) return;
   if(S.mode==='TRANSFER'){ goPage('fu-trf'); return; }
@@ -6886,6 +6886,128 @@ function pgPresisiTrf(){
       modal('Presisi Transfer · '+c.code+' · '+c.dir+' · '+fdate(c.tanggal),'<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>');
     }; });
   }).catch(fail);
+}
+
+
+/* Notifikasi approval: lonceng di header atas.
+   - GL (GENERAL): RKB yang admin pilih GL-nya + deviasi bongkaran + form DONE CHECK
+     yang ditujukan ke GL itu. Admin/SCM: semua yang menunggu approval GL.
+     Klik notifikasi -> Approval Dokumen.
+   - Web penerimaan (RECEIVING): kabar deviasi sudah di-approve/ditolak GL.
+     Tampilan/isi akun penerimaan tidak berubah selain lonceng ini. */
+var FC_NOTIF={timer:null,busy:false,items:[],ids:null};
+function fcNotifEligible(){
+  if(!S.token||!S.user) return false;
+  if(S.mode==='RECEIVING') return true;
+  return S.mode==='GENERAL'&&isApprovalUser();
+}
+function fcNotifStop(){
+  if(FC_NOTIF.timer) clearInterval(FC_NOTIF.timer);
+  FC_NOTIF={timer:null,busy:false,items:[],ids:null};
+  ['fcNotifBtn','fcNotifPanel','apDokBadge'].forEach(function(id){ var e=document.getElementById(id); if(e) e.remove(); });
+}
+function fcNotifSeen(){
+  try{ return JSON.parse(localStorage.getItem('fcNotifRecvSeen:'+namaNorm(S.user&&S.user.name))||'[]'); }catch(e){ return []; }
+}
+function fcNotifMarkSeen(id){
+  try{
+    var k='fcNotifRecvSeen:'+namaNorm(S.user&&S.user.name), a=fcNotifSeen();
+    if(a.indexOf(id)<0) a.push(id);
+    localStorage.setItem(k,JSON.stringify(a.slice(-200)));
+  }catch(e){}
+  fcNotifDraw();
+}
+function fcNotifStart(){
+  if(!fcNotifEligible()) return;
+  var top=document.querySelector('header.top'); if(!top||document.getElementById('fcNotifBtn')) return;
+  var b=document.createElement('button'); b.type='button'; b.id='fcNotifBtn'; b.className='fc-notif-btn';
+  b.setAttribute('aria-label','Notifikasi approval'); b.title='Notifikasi approval';
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg><span id="fcNotifBadge" class="fc-notif-badge hidden">0</span>';
+  var user=top.querySelector('.user'); top.insertBefore(b,user||null);
+  var panel=document.createElement('div'); panel.id='fcNotifPanel'; panel.className='fc-notif-panel hidden';
+  document.body.appendChild(panel);
+  b.onclick=function(ev){ ev.stopPropagation(); panel.classList.toggle('hidden'); fcNotifDraw(); };
+  document.addEventListener('click',function(ev){
+    if(!panel.classList.contains('hidden')&&!panel.contains(ev.target)&&ev.target!==b&&!b.contains(ev.target)) panel.classList.add('hidden');
+  });
+  fcNotifPoll();
+  FC_NOTIF.timer=setInterval(fcNotifPoll,20000);
+}
+function fcNotifDraw(){
+  var badge=document.getElementById('fcNotifBadge'), panel=document.getElementById('fcNotifPanel');
+  if(!badge||!panel) return;
+  var seen=fcNotifSeen();
+  var n=S.mode==='RECEIVING'?FC_NOTIF.items.filter(function(x){ return seen.indexOf(x.id)<0; }).length:FC_NOTIF.items.length;
+  badge.textContent=n>99?'99+':String(n); badge.classList.toggle('hidden',!n);
+  var sb=document.querySelector('button[data-p="fu-rkb-approval"]');
+  if(sb&&S.mode==='GENERAL'){
+    var bb=document.getElementById('apDokBadge');
+    if(!bb){ bb=document.createElement('span'); bb.id='apDokBadge'; bb.className='badge'; sb.appendChild(bb); }
+    bb.textContent=n>99?'99+':String(n); bb.classList.toggle('hidden',!n);
+  }
+  panel.innerHTML='<div class="fc-notif-h"><b>Notifikasi approval</b><span>'+(S.mode==='RECEIVING'?n+' baru':FC_NOTIF.items.length+' menunggu')+'</span></div>'+
+    (FC_NOTIF.items.length?FC_NOTIF.items.slice(0,20).map(function(x,i){
+      var baru=S.mode==='RECEIVING'&&seen.indexOf(x.id)<0;
+      return '<button type="button" class="fc-notif-it'+(baru?' baru':'')+'" data-fc-notif="'+i+'"><b>'+esc(x.judul)+'</b><span>'+esc(x.ket)+'</span></button>';
+    }).join(''):'<div class="fc-notif-empty">Tidak ada notifikasi approval</div>');
+  panel.querySelectorAll('[data-fc-notif]').forEach(function(el){
+    el.onclick=function(){
+      var x=FC_NOTIF.items[+el.dataset.fcNotif]; panel.classList.add('hidden');
+      if(S.mode==='RECEIVING'){ fcNotifMarkSeen(x.id); goPage('fu-recv'); }
+      else goPage('fu-rkb-approval');
+    };
+  });
+}
+function fcNotifSet(items){
+  var ids=items.map(function(x){ return x.id; });
+  if(FC_NOTIF.ids){
+    var seen=fcNotifSeen();
+    var baru=items.filter(function(x){ return FC_NOTIF.ids.indexOf(x.id)<0&&(S.mode!=='RECEIVING'||seen.indexOf(x.id)<0); });
+    if(baru.length) toast('🔔 '+baru[0].judul+(baru.length>1?' (+'+(baru.length-1)+' lagi)':''),6000);
+  }
+  FC_NOTIF.items=items; FC_NOTIF.ids=ids; fcNotifDraw();
+}
+function fcNotifPoll(){
+  if(FC_NOTIF.busy||!fcNotifEligible()||document.hidden) return;
+  FC_NOTIF.busy=true;
+  var done=function(){ FC_NOTIF.busy=false; };
+  if(S.mode==='RECEIVING'){
+    run('apiRecvApprovalDone',S.token).then(function(rows){
+      fcNotifSet((rows||[]).map(function(r){
+        var ok=r.approval_status==='APPROVED';
+        return {id:'recv-done:'+r.id+':'+r.approval_status,
+          judul:'Deviasi penerimaan '+(ok?'di-approve':'ditolak')+' GL',
+          ket:(r.no_dokumen||'-')+' · '+(r.jalur||'-')+' → '+(r.storage||'-')+' · oleh '+(r.approval_by||'GL')};
+      }));
+    }).catch(function(){}).then(done,done);
+    return;
+  }
+  var admin=isApprovalAdmin(), kosong=function(){ return []; };
+  Promise.all([
+    run('apiRkb',S.token).catch(kosong),
+    run('apiRecvApprovalList',S.token).catch(kosong),
+    run('apiRekapanForms',S.token).catch(kosong),
+    fetch('/api/kelengkapan/forms',{headers:{Authorization:'Bearer '+S.token}}).then(function(r){ return r.json(); }).then(function(j){ return j.forms||[]; }).catch(kosong)
+  ]).then(function(x){
+    if(!fcNotifEligible()||S.mode!=='GENERAL') return;
+    var items=[];
+    (x[0]||[]).filter(function(r){ return rkbPending(r)&&(admin||rkbMine(r)); }).forEach(function(r){
+      items.push({id:'rkb:'+r.id,judul:'RKB menunggu approval GL',ket:rkbNo(r)+' · '+r.items.length+' barang · GL '+(r.gl||'-')});
+    });
+    (x[1]||[]).forEach(function(r){
+      items.push({id:'recv:'+r.ID,judul:'Deviasi bongkaran menunggu approval GL',
+        ket:(r.NO_DOKUMEN||'-')+' · '+(r.JALUR||'-')+' → '+(r.STORAGE||'-')+' · GL '+(r.APPROVAL_GL||'-')});
+    });
+    (x[2]||[]).filter(function(f){ return (admin?['MENUNGGU CHECK','DONE CHECK'].indexOf(f.status)>=0:f.status==='DONE CHECK'&&rkbMine(f)); }).forEach(function(f){
+      items.push({id:'rek:'+f.id+':'+f.status,judul:(isTrfRekF(f)?'Rekapan Transfer':'Form Refueling')+' menunggu approval',
+        ket:f.nomor+' · '+f.status+' · GL '+(f.gl||'-')});
+    });
+    (x[3]||[]).filter(function(f){ return f.jenis!=='INSPEKSI'&&(admin?['MENUNGGU CHECK','DONE CHECK'].indexOf(f.status)>=0:f.status==='DONE CHECK'&&rkbMine(f)); }).forEach(function(f){
+      items.push({id:'kel:'+f.id+':'+f.status,judul:'Kelengkapan FT menunggu approval',
+        ket:f.nomor+' · FT '+f.ft+' · '+f.status+' · GL '+(f.gl||'-')});
+    });
+    fcNotifSet(items);
+  }).catch(function(){}).then(done,done);
 }
 
 /* Pengingat update APK FUEL 9.11 (chat tampilan baru) untuk web GENERAL saja.

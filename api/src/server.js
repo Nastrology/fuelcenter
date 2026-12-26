@@ -452,10 +452,32 @@ app.get("/vendor/xlsx.full.min.js", sendPage("vendor/xlsx.full.min.js"));
 // field-app update check (APK 9.4.2+): { version, url, notes } written by tools/build_fuelapk.sh (VPS: /data/app-version.json)
 // or tools/publish_apk_supabase.sh (Vercel: app-version.json in the Supabase Storage bucket)
 const releases = releaseStore();
-app.get("/app/version.json", (_req, res, next) => {
+// APK 9.11 (chat tampilan baru): semua HP di bawah 9.11 dikasih pesan + link update oleh
+// update checker bawaan APK, asal file-nya sudah ada di folder unduh. Manifest di bawah hanya
+// diumumkan kalau file itu benar-benar bisa diunduh (dicek HEAD, cache 5 menit), jadi tidak
+// ada prompt yang link-nya 404. Sekali file fuel-v9.11-fuelcenter.apk ditaruh di folder unduh
+// (dl.../fuel-web/), prompt aktif sendiri tanpa deploy lagi. Manifest tersimpan yang lebih
+// baru dari 9.11 tetap menang.
+const APK_911 = { version: "9.11", url: "https://dl.fuelppabib.web.id/fuel-web/fuel-v9.11-fuelcenter.apk",
+  notes: "Chat tampilan baru. Update biar semua sama 9.11." };
+const apkNewer = (a, b) => { a = String(a).split(".").map(Number); b = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) return x > y; } return false; };
+let apk911Probe = { at: 0, ok: false };
+async function apk911Ready() {
+  if (Date.now() - apk911Probe.at < 300000) return apk911Probe.ok;
+  let ok = false;
+  try { const r = await fetch(APK_911.url, { method: "HEAD", signal: AbortSignal.timeout(5000) }); ok = r.ok; } catch { ok = false; }
+  apk911Probe = { at: Date.now(), ok };
+  return ok;
+}
+app.get("/app/version.json", wrap(async (_req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" }).type("application/json");
-  releases.send(res, "app-version.json", () => res.status(404).json({ error: "belum ada rilis" }), next);
-});
+  let stored = null;
+  try { const buf = await releases.get("app-version.json"); if (buf) stored = JSON.parse(buf.toString("utf8")); } catch { stored = null; }
+  if ((!stored || apkNewer(APK_911.version, stored.version || "0")) && await apk911Ready()) return res.json(APK_911);
+  if (stored) return res.json(stored);
+  return res.status(404).json({ error: "belum ada rilis" });
+}));
 // APK download when releases live in Supabase Storage (private bucket): a short-lived link, so the file never passes through
 // the function (Vercel caps a response at 4.5 MB). Only names the publish script makes; on the VPS the web server serves the APK.
 // OTA JS bundle for the field app (APK 9.9+ with tools/fuel_ota_loader.js): manifest + bundle file written by

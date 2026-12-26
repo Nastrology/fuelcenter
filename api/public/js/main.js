@@ -142,6 +142,7 @@ function enterApp(){
   if(S.mode==='TRANSFER'){ goPage('fu-trf'); return; }
   if(S.mode==='RECEIVING'){ goPage('fu-tangki'); return; }   // bukan penerima lapangan: halaman tangki menampilkan pemberitahuan, tanpa memanggil endpoint
   goPage('dash');
+  fcApkUpdateBanner();   // GENERAL saja: pengingat update APK 9.11 (penerima/transfer tidak diubah)
   setTimeout(function(){ fuInit().then(function(){ return S.mode==='GENERAL'?runC('apiUnitList',S.token):null; }).catch(function(){}); },400);   // siapkan data di belakang
   loadMonth('').then(function(){ if(S.page.indexOf('fu-')!==0) render(); });
 }
@@ -6786,4 +6787,26 @@ function pgPresisiTrf(){
       modal('Presisi Transfer · '+c.code+' · '+c.dir+' · '+fdate(c.tanggal),'<div class="tbl-wrap">'+h+'</div>','<button class="btn ghost" data-close>Tutup</button>');
     }; });
   }).catch(fail);
+}
+
+/* Pengingat update APK FUEL 9.11 (chat tampilan baru) untuk web GENERAL saja.
+   Akun penerimaan/transfer tidak disentuh. Banner hilang sendiri kalau file APK
+   belum ada di folder unduh, dan bisa ditutup (ingat 7 hari). */
+function fcApkUpdateBanner(){
+  try{
+    if(S.mode!=='GENERAL'||document.getElementById('fcApkUpd')) return;
+    var hide=0; try{ hide=+localStorage.getItem('fcApkUpd911')||0; }catch(e){}
+    if(Date.now()-hide<7*864e5) return;
+    fetch('/app/version.json?t='+Date.now(),{headers:{'cache-control':'no-cache'}}).then(function(r){return r.json();}).then(function(j){
+      if(!j||j.version!=='9.11'||!/^https:\/\/(dl\.fuelppabib\.web\.id|dl\.nastrology\.my\.id)\/fuel-web\/[A-Za-z0-9._-]+\.apk$/.test(String(j.url||''))) return;
+      if(S.mode!=='GENERAL'||document.getElementById('fcApkUpd')) return;
+      var d=document.createElement('div'); d.id='fcApkUpd';
+      d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9999;background:#111827;color:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;gap:12px;align-items:center;max-width:min(92vw,560px);font-size:14px';
+      d.innerHTML='<span><b>APK FUEL 9.11</b> — chat tampilan baru. HP di bawah 9.11 update ya, biar semua sama.</span>'
+        +'<a href="'+j.url+'" style="background:#f97316;color:#fff;font-weight:700;padding:8px 14px;border-radius:8px;text-decoration:none;white-space:nowrap">UPDATE</a>'
+        +'<button type="button" aria-label="Tutup" style="background:none;border:0;color:#cbd5e1;font-size:18px;cursor:pointer;line-height:1">\u00d7</button>';
+      d.querySelector('button').onclick=function(){ try{localStorage.setItem('fcApkUpd911',String(Date.now()));}catch(e){} d.remove(); };
+      document.body.appendChild(d);
+    }).catch(function(){});
+  }catch(e){}
 }

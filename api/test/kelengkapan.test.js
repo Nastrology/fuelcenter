@@ -49,7 +49,7 @@ test("OPERATOR dibatasi server, login langsung form, menu Kelengkapan FT", () =>
   assert.match(server, /\/api\/kelengkapan/);
   assert.match(main, /OPERATOR'\)\{ goPage\('fu-kelengkapan'\)/);
   assert.match(html, /data-p="fu-kelengkapan"/);
-  assert.match(html, /fc-kelengkapan\.js\?v=20261226k/);
+  assert.match(html, /fc-kelengkapan\.js\?v=20261226l/);
 });
 
 test("inspeksi tanpa approval, workshop DONE CHECK pilih GL lalu APPROVE, print terkunci", () => {

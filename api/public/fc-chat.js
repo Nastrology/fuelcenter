@@ -10,7 +10,7 @@
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function jam(at) { try { return new Date(at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
   function loggedIn() {
-    return typeof S !== "undefined" && S.token && !document.getElementById("app").classList.contains("hidden");
+    return typeof S !== "undefined" && S.token && !(S.user && String(S.user.role || "").toUpperCase() === "OPERATOR") && !document.getElementById("app").classList.contains("hidden");
   }
   function api(path, opt) {
     opt = opt || {};

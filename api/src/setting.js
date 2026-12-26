@@ -6,7 +6,8 @@ import { Bad, toNum, blockReceivingMode } from "./util.js";
 import { putSetting, dashCfg, dashCfgForSave } from "./presisi.js";
 import { toNum as toNumId } from "./presisi_core.js";
 import { appCfg, syncKeys, validHm, reprocessSyncEvent } from "./sync.js";
-import { fmAwalFor } from "./jalur.js";   // understands 545.000 / 545,000 (Indonesian thousands), as the old dashboard did
+import { fmAwalFor } from "./jalur.js";
+import { ensureOperatorRole } from "./kelengkapan.js";   // understands 545.000 / 545,000 (Indonesian thousands), as the old dashboard did
 
 const flag = (v, def) => (v === undefined || v === null || v === "" ? def : !["0", "false", "tidak", "no", "n", "off"].includes(String(v).toLowerCase()));
 
@@ -293,6 +294,7 @@ export function settingRouter({ pool, auth, wrap }) {
 
   // Create a new user account (PENGGUNA screen, "Tambah Pengguna"). The initial password is random, shown once, and must be changed at first login.
   r.post("/users/create", ...admin, wrap(async (req, res) => {
+    const opRoleOk = await ensureOperatorRole(pool); // DDL di luar transaksi (hindari deadlock lock users)
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -304,14 +306,16 @@ export function settingRouter({ pool, auth, wrap }) {
       const nama = String(b.nama || "").trim();
       if (!nama) throw new Bad("Nama tidak boleh kosong.");
       const role = String(b.role || "").trim().toUpperCase();
-      if (!["ADMIN", "SCM", "GL", "FUELMAN", "VIEWER"].includes(role)) throw new Bad("Role harus ADMIN, SCM, GL, FUELMAN, atau VIEWER.");
-      const mode = String(b.mode || "").trim().toUpperCase();
+      if (!["ADMIN", "SCM", "GL", "FUELMAN", "VIEWER", "OPERATOR"].includes(role)) throw new Bad("Role harus ADMIN, SCM, GL, FUELMAN, VIEWER, atau OPERATOR.");
+      const mode = role === "OPERATOR" ? "GENERAL" : String(b.mode || "").trim().toUpperCase();
       if (!["GENERAL", "TRANSFER", "RECEIVING"].includes(mode)) throw new Bad("Mode harus GENERAL, TRANSFER, atau RECEIVING.");
-      const boleh = flag(b.boleh_terima, false);
+      const boleh = role === "OPERATOR" ? false : flag(b.boleh_terima, false);
       if (boleh && role !== "FUELMAN") {
         if (["ADMIN", "SCM", "GL"].includes(role)) throw new Bad("Akun ADMIN/SCM/GL selalu boleh input penerimaan, tidak perlu dicentang.");
-        throw new Bad("Akun VIEWER hanya bisa melihat data; izin penerimaan hanya untuk akun FUELMAN.");
+        throw new Bad("Akun VIEWER/OPERATOR tidak bisa izin penerimaan; izin penerimaan hanya untuk akun FUELMAN.");
       }
+      if (role === "OPERATOR" && !opRoleOk)
+        throw new Bad("Server belum bisa menambah role OPERATOR. Coba lagi setelah deploy ulang.");
       if (!mayManage(req.user, { role })) { await client.query("ROLLBACK"); return bad(res, MANAGE_DENIED, 403); }
       if ((await client.query("SELECT id FROM users WHERE lower(nrp) = lower($1)", [nrp])).rows[0]) throw new Bad("NRP sudah dipakai.");
       const pw = crypto.randomBytes(6).toString("base64url");
@@ -329,6 +333,7 @@ export function settingRouter({ pool, auth, wrap }) {
   // Edit an existing account (PENGGUNA screen, "Edit"): nama, jabatan, role, mode, boleh penerimaan, aktif.
   // NRP never changes (records reference it). Role/mode/deactivation end old sessions (token_version+1).
   r.post("/users/update", ...admin, wrap(async (req, res) => {
+    const opRoleOk = await ensureOperatorRole(pool);
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -338,9 +343,11 @@ export function settingRouter({ pool, auth, wrap }) {
       if (!nama) throw new Bad("Nama tidak boleh kosong.");
       const jabatan = String(b.jabatan || "").trim() || null;
       const role = String(b.role || "").trim().toUpperCase();
-      if (!["ADMIN", "SCM", "GL", "FUELMAN", "VIEWER"].includes(role)) throw new Bad("Role harus ADMIN, SCM, GL, FUELMAN, atau VIEWER.");
-      const mode = String(b.mode || "").trim().toUpperCase();
+      if (!["ADMIN", "SCM", "GL", "FUELMAN", "VIEWER", "OPERATOR"].includes(role)) throw new Bad("Role harus ADMIN, SCM, GL, FUELMAN, VIEWER, atau OPERATOR.");
+      const mode = role === "OPERATOR" ? "GENERAL" : String(b.mode || "").trim().toUpperCase();
       if (!["GENERAL", "TRANSFER", "RECEIVING"].includes(mode)) throw new Bad("Mode harus GENERAL, TRANSFER, atau RECEIVING.");
+      if (role === "OPERATOR" && !opRoleOk)
+        throw new Bad("Server belum bisa menambah role OPERATOR. Coba lagi setelah deploy ulang.");
       const aktif = flag(b.aktif, u.aktif);
       const boleh = role === "FUELMAN" ? flag(b.boleh_terima, false) : false;
       // Admin may set a new password for any account he may manage (incl. FUELMAN).

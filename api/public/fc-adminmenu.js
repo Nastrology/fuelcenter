@@ -120,7 +120,7 @@ function pgUsers() {
       '<div class="tf"><div class="tf-sec"><div class="tf-g2">' +
         fldH('uNrp', 'NRP', u.nrp || '', { ph: 'contoh 00000000' }) + fldH('uNama', 'Nama', u.nama || '', { ph: 'nama lengkap' }) + '</div>' +
       '<div class="tf-g2 mt">' + fldH('uJab', 'Jabatan', u.jabatan || '', { ph: 'kosong bila tidak ada' }) +
-        '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], u.role || 'FUELMAN') + '</select></div></div>' +
+        '<div class="field"><label for="uRole">Role</label><select id="uRole">' + opt([['FUELMAN', 'FUELMAN'], ['OPERATOR', 'OPERATOR'], ['ADMIN', 'ADMIN'], ['SCM', 'SCM'], ['GL', 'GL'], ['VIEWER', 'VIEWER']], u.role || 'FUELMAN') + '</select></div></div>' +
       '<div class="tf-g2 mt"><div class="field"><label for="uMode">Mode</label><select id="uMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], u.mode || 'GENERAL') + '</select></div>' +
         '<div class="field"><label>Penerimaan</label><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="uTerima"> Boleh input penerimaan</label><p class="mu" id="uTerimaNote">Hanya untuk akun FUELMAN.</p></div></div>' +
       (ed ? '<div class="tf-g2 mt"><div class="field"><label for="uPw">Password baru</label><div style="display:flex;gap:8px"><input id="uPw" type="text" autocomplete="new-password" placeholder="kosong = tidak diubah" style="flex:1;min-width:0"><button type="button" class="btn ghost sm" id="uPwGen">Buat acak</button></div><p class="mu">Minimal 8 karakter. Isi bila pemilik lupa password; password baru tampil ke admin setelah simpan.</p></div>' +
@@ -135,7 +135,7 @@ function pgUsers() {
       var fm = $('#uRole').value === 'FUELMAN';
       $('#uTerima').disabled = !fm;
       if (!fm) $('#uTerima').checked = false;
-      $('#uTerimaNote').textContent = fm ? 'Fuelman ini boleh input penerimaan dari HP (Mode Receiving).' : 'Hanya untuk FUELMAN. ADMIN/SCM/GL selalu boleh, VIEWER hanya lihat.';
+      $('#uTerimaNote').textContent = fm ? 'Fuelman ini boleh input penerimaan dari HP (Mode Receiving).' : 'Hanya untuk FUELMAN. ADMIN/SCM/GL selalu boleh, VIEWER hanya lihat, OPERATOR hanya Kelengkapan FT.';
     };
     $('#uRole').onchange = syncTerima; syncTerima();
     if (ed) $('#uPwGen').onclick = function () {

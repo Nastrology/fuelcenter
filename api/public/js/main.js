@@ -102,6 +102,7 @@ function enterApp(){
   roleHide();
   document.body.classList.toggle('ro-nodel',S.user.role!=='ADMIN'); document.body.classList.toggle('ro-viewer',S.user.role==='VIEWER');
   applyMode(); FCftHeader();
+  if(String(S.user.role||'').toUpperCase()==='OPERATOR'){ goPage('fu-kelengkapan'); return; }   // operator langsung form Kelengkapan FT
   if(FCrecvEnter()) return;
   if(S.mode==='TRANSFER'){ goPage('fu-trf'); return; }
   if(S.mode==='RECEIVING'){ goPage('fu-tangki'); return; }   // bukan penerima lapangan: halaman tangki menampilkan pemberitahuan, tanpa memanggil endpoint
@@ -131,7 +132,7 @@ function tgModePages(){
   if(!L) return null;   // GENERAL: semua menu, termasuk fu-tangki
   return L.slice();
 }
-function modeOk(p){ var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.indexOf(p)<0; }
+function modeOk(p){ if(S.user&&String(S.user.role||'').toUpperCase()==='OPERATOR') return p==='fu-kelengkapan'; var L=tgModePages(); return L?L.indexOf(p)>=0:RCV_ONLY.indexOf(p)<0; }
 /* role: .adm buttons are ADMIN only, .admU (UPLOAD DATA BASE) ADMIN/SCM/GL (kartu MASTER UNIT ikut endpoint POST /unit) */
 function roleAsli(){ return (typeof F!=='undefined'&&F&&F.init&&F.init.roleAsli)||(S.user&&S.user.role)||''; }   // role asli dari backend (F.init.roleAsli); fallback role login lama
 function isGlUser(){ if(String(roleAsli()||'').trim().toUpperCase()==='GL') return true; var j=String((S.user&&S.user.jabatan)||(typeof F!=='undefined'&&F&&F.init&&F.init.jabatan)||''); return /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(j); }   // GL bisa role ADMIN dengan jabatan GL FUEL (akun Toha): menu Approval Dokumen tetap muncul
@@ -150,6 +151,11 @@ function applyMode(){
   S.mode=(S.user&&S.user.mode)||'GENERAL';
   document.body.classList.toggle('md-trf',S.mode==='TRANSFER'); document.body.classList.toggle('md-rcv',S.mode==='RECEIVING'); FCbodyClasses();
   var nav=$('#tabs'), L=tgModePages();
+  if(S.user&&String(S.user.role||'').toUpperCase()==='OPERATOR'){
+    nav.querySelectorAll('button[data-p]').forEach(function(b){ b.classList.toggle('hidden',b.dataset.p!=='fu-kelengkapan'); });
+    nav.querySelectorAll('.lb').forEach(function(x){x.classList.add('hidden');});
+    navSync(); return;
+  }
   nav.querySelectorAll('.md-off').forEach(function(x){x.classList.remove('md-off','hidden');});
   roleHide();   // the reset above also un-hides role buttons a previous session's mode had hidden
   if(S.mode!=='RECEIVING') nav.querySelectorAll('.rcv-only').forEach(function(b){ b.classList.add('md-off','hidden'); });
@@ -2063,6 +2069,7 @@ function mtCodes(){ return F.init.maintank; }
 function pageH(t,sub,tools){ return '<div class="page-h"><div><h2>'+t+'</h2>'+(sub?'<p>'+sub+'</p>':'')+'</div><div class="tools">'+(tools||'')+'</div></div>'; }
 function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
+  if(p==='fu-kelengkapan'){ pgKelengkapan(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
     ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
@@ -5907,7 +5914,7 @@ function pgApprovalDokumen(){
   if($('#apDokAll')) $('#apDokAll').onclick=apDokApproveSemua;
   if($('#apDokReport')) $('#apDokReport').onclick=apDokDownloadReport;
   var kosong=function(){ return []; };
-  Promise.all([runC('apiRekapanForms',S.token).catch(kosong),runC('apiRkb',S.token).catch(kosong),runC('apiRecvApprovalList',S.token).catch(kosong)])
+  Promise.all([runC('apiRekapanForms',S.token).catch(kosong),runC('apiRkb',S.token).catch(kosong),runC('apiRecvApprovalList',S.token).catch(kosong),kelApi('/api/kelengkapan/forms').then(function(j){return j.forms||[];}).catch(kosong)])
   .then(function(x){
     var body=$('#apDokBody'); if(!body||S.page!=='fu-rkb-approval') return;
     F.rekForms=x[0]||[]; F.rkb=x[1]||[]; F.recvApRows=x[2]||[];
@@ -5927,11 +5934,15 @@ function pgApprovalDokumen(){
       rows.push({jenis:'Deviasi Penerimaan',tgl:r.TANGGAL,no:r.NO_DOKUMEN||'-',dari:r.CREATED_BY||'-',gl:r.APPROVAL_GL||'-',
         ket:(r.JALUR||'-')+' → '+(r.STORAGE||'-'),status:'MENUNGGU',chip:'<span class="bq warn">MENUNGGU</span>',
         buka:function(){ recvApprovalDetail(r); }}); });
+    (x[3]||[]).filter(function(f){ return f.jenis!=='INSPEKSI'&&(admin||rkbMine(f)); }).forEach(function(f){
+      rows.push({jenis:'Kelengkapan FT',tgl:String(f.tanggal).slice(0,10),no:f.nomor,dari:f.created_by||'-',gl:f.gl||'-',
+        ket:'FT '+f.ft+' · '+kelJenisLb(f.jenis)+((f.selisih||[]).length?' · beda '+f.selisih.length+' item':''),
+        status:f.status,chip:kelChip(f),buka:function(){ KEL.forms=x[3]||[]; kelDetail(f); }}); });
     rows.sort(function(a,b){ return String(a.tgl).localeCompare(String(b.tgl))||String(a.jenis).localeCompare(String(b.jenis)); });
     F.apDokRows=rows;
     var cnt=function(j){ return rows.filter(function(r){ return r.jenis===j&&r.status!=='APPROVE'; }).length; };
     body.innerHTML='<div class="kpis k3">'+kpiU('Form Refueling',String(cnt('Form Refueling')),'menunggu','')+
-      kpiU('RKB',String(cnt('RKB')),'menunggu','')+kpiU('Deviasi Penerimaan',String(cnt('Deviasi Penerimaan')),'menunggu','')+kpiU('Rekapan Transfer',String(cnt('Rekapan Transfer')),'menunggu','')+'</div>'+
+      kpiU('RKB',String(cnt('RKB')),'menunggu','')+kpiU('Deviasi Penerimaan',String(cnt('Deviasi Penerimaan')),'menunggu','')+kpiU('Rekapan Transfer',String(cnt('Rekapan Transfer')),'menunggu','')+kpiU('Kelengkapan FT',String(cnt('Kelengkapan FT')),'menunggu','')+'</div>'+
       '<div class="card tc">'+tcHead('Approval Dokumen','','','apDokN')+'<div class="tbl-wrap"><table class="dense"><thead><tr><th>Dokumen</th><th>Tanggal</th><th>Nomor</th><th>Dari</th><th>GL</th><th>Keterangan</th><th>Status</th></tr></thead><tbody>'+
       (rows.length?rows.map(function(r,i){ return '<tr data-ap-dok="'+i+'" style="cursor:pointer"><td><b>'+esc(r.jenis)+'</b></td><td class="nowrap">'+fdate(r.tgl)+'</td><td class="nowrap mono"><b>'+esc(r.no)+'</b></td><td>'+esc(r.dari)+'</td><td>'+esc(r.gl)+'</td><td>'+esc(r.ket)+'</td><td>'+r.chip+'</td></tr>'; }).join('')
       :'<tr><td class="empty" colspan="7">Tidak ada dokumen menunggu approval</td></tr>')+'</tbody></table></div></div>';

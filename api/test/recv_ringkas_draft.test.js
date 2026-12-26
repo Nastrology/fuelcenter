@@ -74,7 +74,7 @@ test("draft: hanya kolom form, draft kosong ditolak, hak ubah", () => {
   assert.deepEqual(d, { TANGGAL: "2026-12-18", SHIFT: "1", NOPOL: "KT 1" });
   assert.throws(() => cleanDraft({ TANGGAL: "2026-12-18", SHIFT: 1, VISUAL: "BERSIH" }), /kosong/);
   assert.throws(() => cleanDraft(null), /kosong/);
-  assert.equal(DRAFT_KEYS.length, 20);
+  assert.equal(DRAFT_KEYS.length, 21); // + STO_ROWS baris storage pecahan
   const own = { created_by: "u1" };
   assert.equal(bolehUbahDraft({ id: "u1", role: "FUELMAN", mode: "RECEIVING" }, own), true);
   assert.equal(bolehUbahDraft({ id: "u2", role: "FUELMAN", mode: "RECEIVING" }, own), false);

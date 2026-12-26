@@ -195,10 +195,19 @@ export async function saveReceiving(client, rec, user, { field = false, cek = fa
     o.no_dokumen = noBaAuto(o.no_dokumen, vendor, o.tanggal || (old && String(old.tanggal).slice(0, 10)));
   }
   const docKey = o.no_dokumen ? o.no_dokumen.toLowerCase() : null;
-  const byDoc = docKey ? (await client.query("SELECT * FROM receivings WHERE lower(no_dokumen)=$1 AND deleted_at IS NULL", [docKey])).rows[0] : null;
-  if (field && byDoc && !(rec && rec.id && byDoc.id === rec.id)) throw new Forbidden(`No dokumen ${o.no_dokumen} sudah ada (diinput ${byDoc.tanggal}). Edit baris itu dari daftar penerimaan.`);
-  if (old && byDoc && byDoc.id !== old.id) throw new Bad(`No dokumen ${o.no_dokumen} sudah dipakai penerimaan lain.`);
-  if (!old && byDoc) old = byDoc;
+  const docRows = docKey ? (await client.query("SELECT * FROM receivings WHERE lower(no_dokumen)=$1 AND deleted_at IS NULL ORDER BY created_at", [docKey])).rows : [];
+  const byDoc = docRows[0] || null;
+  /* Pecah storage: satu dokumen boleh jadi beberapa baris (storage beda, flow nyambung), ditandai pecah=1 dari form.
+     Baris pecahan harus tanggal & shift yang sama dengan baris dokumen yang sudah ada. Tanpa tanda pecah,
+     dokumen yang sama tetap berarti baris yang sama (update), seperti upload. */
+  const pecah = !!(rec && (rec.pecah === 1 || rec.pecah === true || rec.pecah === "1"));
+  const sibling = byDoc && String(byDoc.tanggal).slice(0, 10) === String(o.tanggal || (old && String(old.tanggal).slice(0, 10)) || "").slice(0, 10)
+    && Number(byDoc.shift) === Number(o.shift ?? (old && old.shift));
+  if (field && byDoc && !(rec && rec.id && docRows.some((x) => x.id === rec.id)) && !(pecah && sibling))
+    throw new Forbidden(`No dokumen ${o.no_dokumen} sudah ada (diinput ${byDoc.tanggal}). Edit baris itu dari daftar penerimaan.`);
+  if (old && byDoc && !docRows.some((x) => x.id === old.id)) throw new Bad(`No dokumen ${o.no_dokumen} sudah dipakai penerimaan lain.`);
+  if (old && byDoc && docRows.length > 1 && !sibling) throw new Bad(`No dokumen ${o.no_dokumen} sudah dipakai penerimaan lain.`);
+  if (!old && byDoc && !(pecah && sibling)) old = byDoc;
   // Tahan penerimaan (admin, APP_CFG.tahanPenerimaan): input BARU ditolak dari web dan aplikasi (/sync);
   // edit data lama tetap bisa (review admin). Cek (?cek=1) ikut ditolak — form memang tidak bisa lanjut.
   if (!old && (await appCfg(client)).tahanPenerimaan) throw new Forbidden("Penerimaan sedang ditahan oleh admin. Input penerimaan baru tidak bisa disimpan sekarang.");
@@ -284,7 +293,9 @@ export function receivingRouter({ pool, auth, wrap }) {
     const field = fieldReceiver(req.user);            // ticked fuelman: new rows only, stricter checks below
     const cek = req.query.cek === "1";                // dry run: validate + compute, nothing is stored (the mobile form's "Cek hasil")
     const recs = Array.isArray(req.body) ? req.body : [req.body];
-    if (!recs.length || recs.length > (field ? 1 : 200)) return res.status(400).json({ error: field ? "Kirim satu penerimaan per simpan." : "1-200 record per kiriman" });
+    const pecahGroup = recs.length > 1 && recs.every((x) => x && (x.pecah === 1 || x.pecah === true || x.pecah === "1")
+      && String(x.no_dokumen || "").trim().toLowerCase() === String(recs[0].no_dokumen || "").trim().toLowerCase());
+    if (!recs.length || recs.length > (field && !pecahGroup ? 1 : 200)) return res.status(400).json({ error: field ? "Kirim satu penerimaan per simpan." : "1-200 record per kiriman" });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -293,7 +304,7 @@ export function receivingRouter({ pool, auth, wrap }) {
       for (const rec of recs) saved.push(await saveReceiving(client, rec, req.user, { field, cek }));
       if (cek) { await client.query("ROLLBACK"); return res.json({ cek: true, saved }); }   // nothing stored
       // draft yang baru diselesaikan: hapus dalam transaksi yang sama (draft tidak pernah ikut total)
-      if (recs.length === 1 && recs[0] && recs[0].draft_id) await dropDraftAfterSave(client, recs[0].draft_id, req.user, saved[0] && (saved[0].ID || saved[0].id));
+      if (recs[0] && recs[0].draft_id) await dropDraftAfterSave(client, recs[0].draft_id, req.user, saved[0] && (saved[0].ID || saved[0].id));
       await client.query("COMMIT");
       res.json({ saved });
     } catch (e) {

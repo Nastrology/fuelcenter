@@ -71,7 +71,7 @@ function FCrecvEnter() {
 
 /* ---------- last jalur/tandon (phone convenience) and drafts ---------- */
 function FClastGet() { try { return JSON.parse(localStorage.getItem('fcrecv_last:' + S.user.nrp) || '{}') || {}; } catch (e) { return {}; } }
-var FCDRAFT_IDS = ['pTGL', 'pSH', 'pTR', 'pDO', 'pDOC', 'pPO', 'pNP', 'pDRV', 'pTD', 'pTB', 'pVIS', 'pDEN', 'pTMP', 'pJL', 'pST', 'pJ1', 'pJ2', 'pKET', 'pSF', 'pEF'];
+var FCDRAFT_IDS = ['pTGL', 'pSH', 'pTR', 'pDO', 'pDOC', 'pPO', 'pNP', 'pDRV', 'pTD', 'pTB', 'pVIS', 'pDEN', 'pTMP', 'pJL', 'pST', 'pJ1', 'pJ2', 'pKET', 'pSF', 'pEF', 'pQF'];
 function FCdraftKey() { return 'fcrecv_draft:' + (S.user ? S.user.nrp : ''); }
 function FCdraftRead() { try { return JSON.parse(localStorage.getItem(FCdraftKey()) || 'null'); } catch (e) { return null; } }
 function FCdraftDrop() { try { localStorage.removeItem(FCdraftKey()); } catch (e) { /* ignore */ } }
@@ -441,7 +441,7 @@ function FCsndDraw(I, si) {
 
 /* ---------- Draft penerimaan di server (POST/GET/DELETE /api/recv-draft): form boleh disimpan walau belum lengkap.
  * Draft tidak masuk total, laporan, stok atau sync; hilang otomatis saat penerimaan disimpan final. ---------- */
-var FCDRAFT_KEYS = ['TANGGAL', 'SHIFT', 'TRANSPORTIR', 'DRIVER', 'NOPOL', 'NO_DOKUMEN', 'NO_PO', 'KAPASITAS', 'TERA_DEPAN', 'TERA_BELAKANG', 'VISUAL', 'DENSITY', 'TEMP', 'JALUR', 'STORAGE', 'JAM_START', 'JAM_STOP', 'START_FLOW', 'END_FLOW', 'KETERANGAN'];
+var FCDRAFT_KEYS = ['TANGGAL', 'SHIFT', 'TRANSPORTIR', 'DRIVER', 'NOPOL', 'NO_DOKUMEN', 'NO_PO', 'KAPASITAS', 'TERA_DEPAN', 'TERA_BELAKANG', 'VISUAL', 'DENSITY', 'TEMP', 'JALUR', 'STORAGE', 'JAM_START', 'JAM_STOP', 'START_FLOW', 'END_FLOW', 'KETERANGAN', 'STO_ROWS'];
 function FCdraftPick(d) { var o = {}; FCDRAFT_KEYS.forEach(function (k) { if (d[k] != null && String(d[k]).trim() !== '') o[k] = String(d[k]).trim(); }); return o; }
 /** tombol "Simpan draft" di form penerimaan baru: id draft lama ikut agar draft yang sama diperbarui */
 function FCdraftSave(r, d, btn) {
@@ -703,8 +703,9 @@ function FCrecvFotoUpload(rec, saved) {
       });
     }));
   };
-  var id = idDari(saved) || idDari(rec.ID) || idDari(rec.id);
-  if (id) return unggah(id);
+  var ids = (Array.isArray(saved) ? saved.map(idDari) : [idDari(saved)]).filter(Boolean);
+  if (!ids.length && (idDari(rec.ID) || idDari(rec.id))) ids = [idDari(rec.ID) || idDari(rec.id)];
+  if (ids.length) return Promise.all(ids.map(unggah)).then(function () {});
   return run('apiFuelList', S.token, 'PENERIMAAN', rec.TANGGAL, rec.TANGGAL).then(function (rows) {
     var cocok = (rows || []).filter(function (r) { return String(r.NO_DOKUMEN || '') === String(rec.NO_DOKUMEN || ''); });
     ['NOPOL', 'SHIFT', 'JALUR', 'STORAGE'].forEach(function (k) {

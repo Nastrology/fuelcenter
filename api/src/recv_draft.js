@@ -12,7 +12,7 @@ const fotoStore = photoStore();
 /** Kunci form yang boleh disimpan di draft (gaya sheet, sama dengan rec di recvForm). */
 export const DRAFT_KEYS = ["TANGGAL", "SHIFT", "TRANSPORTIR", "DRIVER", "NOPOL", "NO_DOKUMEN", "NO_PO", "KAPASITAS",
   "TERA_DEPAN", "TERA_BELAKANG", "VISUAL", "DENSITY", "TEMP", "JALUR", "STORAGE", "JAM_START", "JAM_STOP",
-  "START_FLOW", "END_FLOW", "KETERANGAN"];
+  "START_FLOW", "END_FLOW", "KETERANGAN", "STO_ROWS"];
 export const MAX_DRAFTS_PER_USER = 30;
 
 /** Ambil kunci yang dikenal saja, nilai jadi teks pendek. Draft kosong ditolak. */
@@ -21,7 +21,7 @@ export function cleanDraft(data, { allowEmpty = false } = {}) {
   for (const k of DRAFT_KEYS) {
     const v = data && data[k];
     if (v === null || v === undefined) continue;
-    const s = String(v).replace(/\s+/g, " ").trim().slice(0, 200);
+    const s = String(v).replace(/\s+/g, " ").trim().slice(0, k === "STO_ROWS" ? 2000 : 200);
     if (s) o[k] = s;
   }
   // tanggal/shift/visual selalu terisi bawaan di form; draft baru berarti ada isian lain

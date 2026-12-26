@@ -2492,11 +2492,9 @@ function recvForm(r){
       '<div class="u-info" id="pUi"></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Sounding tera site</div>'+
       '<div class="tf-g3w">'+pairH('Tera site (cm)','pTD','pTB',r.TERA_DEPAN,r.TERA_BELAKANG)+'<div class="tf-qty"><small>Selisih depan / belakang</small><b id="pcSel">-</b></div><div class="tf-qty"><small>Selisih total</small><b id="pcSelT">-</b><span>cm</span></div></div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Quality</div>'+
-      '<div class="tf-g3w">'+segH('pVIS','Visual',['BERSIH','KERUH','BERAIR','LAINNYA'],r.VISUAL||'BERSIH')+fldH('pDEN','Density (kg/m³)',r.DENSITY,{num:1,ph:'845'})+fldH('pTMP','Temp. (°C)',r.TEMP,{num:1,ph:'30'})+'</div></div>'+
-    '<div class="tf-sec"><div class="tf-lb">Bongkar</div>'+
-      '<div class="tf-g4">'+segH('pJL','Jalur bongkar',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+'<div class="field u-span3">'+segH('pST','Tandon',mtCodes(),r.STORAGE||(!r.ID&&typeof jalurTandonOf==='function'?jalurTandonOf(FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR)):r.STORAGE)).replace('<div class="field">','<div>')+'</div></div>'+
-      '<div class="tf-g4 mt">'+fldH('pSF','Flowmeter awal',r.START_FLOW,{num:1,ph:'0'})+'<div class="field"><label>Flowmeter akhir (otomatis)</label><input id="pEF" readonly value="'+esc(r.END_FLOW||'')+'"></div>'+fldH('pJ1','Jam start',r.JAM_START,{type:'time'})+fldH('pJ2','Jam stop',r.JAM_STOP,{type:'time'})+'</div><div id="pFl"></div></div>'+
+    '<div class="tf-sec"><div class="tf-gjl">'+segH('pJL','Jalur',FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR))+segH('pVIS','Visual',['BERSIH','KERUH','BERAIR','LAINNYA'],r.VISUAL||'BERSIH')+fldH('pDEN','Density (kg/m³)',r.DENSITY,{num:1,ph:'845'})+fldH('pTMP','Temp. (°C)',r.TEMP,{num:1,ph:'30'})+'</div></div>'+
+    '<div class="tf-sec"><div class="tf-lb">Storage</div><div id="pStoRows"></div>'+
+      (r.ID?'':'<button type="button" class="btn ghost" id="pStoAdd">+ Tambah Storage</button>')+'<div id="pFl"></div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Foto bukti</div><div class="tf-g3">'+
       fotoRowHtml('pFotoFlow','Foto Flow')+fotoRowHtml('pFotoSample','Foto Sample Solar')+fotoRowHtml('pFotoBa','Foto Actual BA')+'</div></div>'+
     '<div class="tf-sec">'+fldH('pKET','Keterangan',r.KETERANGAN,{ph:'opsional'})+'</div>'+
@@ -2508,9 +2506,43 @@ function recvForm(r){
     '</div>',
     '<button class="btn ghost" data-close>Batal</button>'+(r.ID?'':'<button class="btn ghost" id="pDraft" title="Simpan dulu walau belum lengkap. Draft tidak masuk total &amp; laporan.">Simpan draft</button>')+'<span class="sp"></span><button class="btn" id="pSave">Simpan</button>');
   $('#modalRoot .modal').classList.add('m-lg');
-  var cur=function(){ return {KAPASITAS:$('#pDO').value,TERA_DEPAN:$('#pTD').value,TERA_BELAKANG:$('#pTB').value,START_FLOW:$('#pSF').value,END_FLOW:(function(){ var q=$('#pQF'); return ($('#pSF').value!==''&&q&&q.value!=='')?String(Number($('#pSF').value)+Number(q.value)):($('#pEF')?$('#pEF').value:''); })(),DENSITY:$('#pDEN').value,TEMP:$('#pTMP').value}; };
-  var draft=function(){ return Object.assign({},r,{TANGGAL:$('#pTGL').value,SHIFT:$('#pSH').value,TRANSPORTIR:$('#pTR').value,NOPOL:$('#pNP').value,DRIVER:$('#pDRV').value,NO_DOKUMEN:$('#pDOC').value,NO_PO:$('#pPO').value,
-      VISUAL:$('#pVIS').value,JALUR:$('#pJL').value,STORAGE:$('#pST').value,JAM_START:$('#pJ1').value,JAM_STOP:$('#pJ2').value,KETERANGAN:$('#pKET').value},cur()); };
+  /* Baris Storage: Storage | Flow awal | Flow akhir | Qty | Jam input awal | Jam input akhir.
+     Qty diinput, flow akhir = flow awal + qty, flow awal baris berikut nyambung flow akhir sebelumnya. */
+  var stoOpt=function(sel){ return '<option value="">— pilih —</option>'+opt(mtCodes().concat(sel&&mtCodes().indexOf(sel)<0?[sel]:[]),sel); };
+  var stoRowHtml=function(x,first){
+    var id=function(n){ return first?' id="'+n+'"':''; };
+    return '<div class="sto-row">'+
+      '<div class="field"><label>Storage</label><select class="sto-sel"'+id('pST')+'>'+stoOpt(x.STORAGE)+'</select></div>'+
+      '<div class="field"><label>Flow awal</label><input class="sto-fa"'+id('pSF')+' inputmode="decimal" placeholder="0" value="'+esc(fv(x.START_FLOW))+'"'+(first?'':' readonly')+'></div>'+
+      '<div class="field"><label>Flow akhir</label><input class="sto-fe"'+id('pEF')+' readonly value="'+esc(fv(x.END_FLOW))+'"></div>'+
+      '<div class="field"><label>Qty (L)</label><input class="sto-q"'+id('pQF')+' inputmode="decimal" placeholder="0" value="'+esc(fv(x.QTY))+'"></div>'+
+      '<div class="field"><label>Jam input awal</label><input class="sto-j1"'+id('pJ1')+' type="time" value="'+esc(fv(x.JAM_START))+'"></div>'+
+      '<div class="field"><label>Jam input akhir</label><input class="sto-j2"'+id('pJ2')+' type="time" value="'+esc(fv(x.JAM_STOP))+'"></div>'+
+      (first?'':'<button type="button" class="btn ghost sm sto-del" title="Hapus baris">×</button>')+'</div>'; };
+  var stoExtra=[]; try{ stoExtra=JSON.parse(r.STO_ROWS||'[]')||[]; }catch(e){ stoExtra=[]; }
+  var q0=(num(r.START_FLOW)!==''&&num(r.END_FLOW)!=='')?num(r.END_FLOW)-num(r.START_FLOW):'';
+  $('#pStoRows').innerHTML=stoRowHtml({STORAGE:r.STORAGE||(!r.ID&&typeof jalurTandonOf==='function'?jalurTandonOf(FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR)):r.STORAGE),START_FLOW:r.START_FLOW,END_FLOW:r.END_FLOW,QTY:q0,JAM_START:r.JAM_START,JAM_STOP:r.JAM_STOP},true)+
+    (r.ID?'':stoExtra.map(function(x){ return stoRowHtml(x,false); }).join(''));
+  var stoEls=function(){ return Array.prototype.slice.call(document.querySelectorAll('#pStoRows .sto-row')); };
+  var stoData=function(){ return stoEls().map(function(el){ return {STORAGE:el.querySelector('.sto-sel').value,START_FLOW:el.querySelector('.sto-fa').value,END_FLOW:el.querySelector('.sto-fe').value,QTY:el.querySelector('.sto-q').value,JAM_START:el.querySelector('.sto-j1').value,JAM_STOP:el.querySelector('.sto-j2').value}; }); };
+  var stoCalc=function(){ var rows=stoEls(), fa=num($('#pSF').value), tot=0, lastFe='';
+    rows.forEach(function(el,i){ var q=num(el.querySelector('.sto-q').value), fe='';
+      if(i>0) el.querySelector('.sto-fa').value=fa===''?'':fa;
+      if(fa!==''&&q!==''){ fe=fa+q; tot+=q; }
+      el.querySelector('.sto-fe').value=fe===''?'':fe; lastFe=fe; fa=fe; });
+    return {n:rows.length,tot:tot,lastFe:lastFe}; };
+  if($('#pStoAdd')) $('#pStoAdd').onclick=function(){ var rows=stoData(), used=rows.map(function(x){return x.STORAGE;});
+    var nx=mtCodes().filter(function(c){ return used.indexOf(c)<0; })[0]||'';
+    var div=document.createElement('div'); div.innerHTML=stoRowHtml({STORAGE:nx,JAM_START:rows.length?rows[rows.length-1].JAM_STOP:''},false);
+    var row=div.firstChild; $('#pStoRows').appendChild(row);
+    row.querySelectorAll('input,select').forEach(function(x){ x.addEventListener('input',function(){ calc(); }); });
+    row.querySelector('.sto-del').onclick=function(){ row.remove(); calc(); };
+    calc(); row.querySelector('.sto-q').focus(); };
+  stoEls().slice(1).forEach(function(row){ var b=row.querySelector('.sto-del'); if(b) b.onclick=function(){ row.remove(); calc(); }; });
+  var cur=function(){ var st=stoCalc(); return {KAPASITAS:$('#pDO').value,TERA_DEPAN:$('#pTD').value,TERA_BELAKANG:$('#pTB').value,START_FLOW:$('#pSF').value,END_FLOW:st.lastFe===''?'':String(st.lastFe),DENSITY:$('#pDEN').value,TEMP:$('#pTMP').value}; };
+  var draft=function(){ var rows=stoData(); return Object.assign({},r,{TANGGAL:$('#pTGL').value,SHIFT:$('#pSH').value,TRANSPORTIR:$('#pTR').value,NOPOL:$('#pNP').value,DRIVER:$('#pDRV').value,NO_DOKUMEN:$('#pDOC').value,NO_PO:$('#pPO').value,
+      VISUAL:$('#pVIS').value,JALUR:$('#pJL').value,STORAGE:$('#pST').value,JAM_START:$('#pJ1').value,JAM_STOP:$('#pJ2').value,KETERANGAN:$('#pKET').value,
+      STO_ROWS:rows.length>1?JSON.stringify(rows.slice(1)):''},cur()); };
   var fx=function(x,d){ return x==null?'-':String(+x.toFixed(d)).replace('.',','); };
   var uiDraw=function(){ var np=$('#pNP').value.trim(), u=unitFind(np), el=$('#pUi');
     if(!np){ el.innerHTML='<span class="mu">Pilih no polisi, data tera terisi otomatis</span>'; el.className='u-info'; return u; }
@@ -2520,30 +2552,28 @@ function recvForm(r){
     el.className='u-info'+(kur?' bad':exp?' warn':'');
     el.innerHTML='<div class="ui-g"><div><small>No lambung</small><b>'+esc(u.NO_LAMBUNG||'-')+'</b></div><div><small>T2 depan / belakang</small><b>'+fx(num(u.T2_DEPAN)===''?null:num(u.T2_DEPAN),1)+' / '+fx(num(u.T2_BELAKANG)===''?null:num(u.T2_BELAKANG),1)+'</b></div><div><small>Kepekaan depan / belakang</small><b>'+esc(String(u.KEP_DEPAN).replace('.',','))+' / '+esc(String(u.KEP_BELAKANG).replace('.',','))+'</b></div><div><small>Kalibrasi</small><b class="'+(exp?'neg':'')+'">'+(u.MASA_VALID?'s/d '+fdate(u.MASA_VALID):'-')+(exp?' · EXPIRED':'')+'</b></div>'+(kur?'<div class="u-full"><b class="neg u-ffi">Data tera unit belum lengkap, lengkapi unit dulu</b></div>':'')+'</div><button type="button" class="btn '+(kur?'':'ghost ')+'sm" id="pUed">'+(kur?'Lengkapi unit':'Edit unit')+'</button>';
     $('#pUed').onclick=function(){ var d=draft(); FCunitForm(u,function(){ recvForm(d); }); }; return u; };
-  var calc=function(){ $('#pEF').value=cur().END_FLOW; var u=uiDraw(), c=recvCalc(cur(),u||{});
+  var calc=function(){ var st=stoCalc(), u=uiDraw(), c=recvCalc(cur(),u||{});
     $('#pcSel').textContent=(c.selD==null?'-':fx(c.selD,1))+' / '+(c.selB==null?'-':fx(c.selB,1)); $('#pcSelT').textContent=c.sel==null?'-':fx(c.sel,1);
     var bad=function(p){ return p!=null&&Math.abs(p)>FAME.dev; }, B=bTxt(c);
     var box=function(lab,val,p){ return '<div class="an'+(bad(p)?' bad':'')+'"><small>'+lab+'</small><b>'+val+'</b>'+(p==null?'':'<i>'+fpct(p)+'</i>')+'</div>'; };
     $('#pAna').innerHTML='<div class="an-h">ANALISA PENERIMAAN</div><div class="an-g">'+
-      box('Volume sounding tera',c.vol==null?'-':n0(Math.round(c.vol))+' L')+'<div class="an"><small>Qty flow (L) — input liter di sini</small><input id="pQF" inputmode="decimal" placeholder="0" value="'+(c.qty==null?'':Math.round(c.qty))+'"></div>'+
+      box('Volume sounding tera',c.vol==null?'-':n0(Math.round(c.vol))+' L')+box('Total qty flow',c.qty==null?'-':n0(Math.round(c.qty))+' L')+
       box('Deviasi actual (tera − flow)',c.devAct==null?'-':dev(Math.round(c.devAct))+' L',c.lost)+box('Deviasi DO (flow − DO)',c.devDo==null?'-':dev(c.devDo)+' L',c.devDoP)+'</div>'+
       '<div class="an-b '+B.c+'"><div><small>Densitas @15°C</small><b>'+(c.d15==null?'-':fx(c.d15,1)+' kg/m³')+'</b></div><div class="an-s">'+esc(B.s)+'</div></div>'+
       ((bad(c.lost)||bad(c.devDoP))?'<div class="an-w">⚠ Deviasi di atas '+fpct(FAME.dev)+', cek sounding, flowmeter & dokumen</div>':'');
     var red=bad(c.lost)||bad(c.devDoP)||B.c==='bad'; $('#pApr').classList.toggle('hidden',!red); $('#pAna').dataset.red=red?'1':'';
-    $('#pSave').textContent=red?'Simpan dengan approval':'Simpan'; };
-  $('#modalRoot').querySelectorAll('input').forEach(function(x){x.addEventListener('input',function(e){ if(e.target.id!=='pQF') calc(); });});
-  $('#modalRoot').onchange=function(e){ if(e.target.id==='pQF') calc(); };   // onchange menimpa handler lama: listener tidak menumpuk tiap recvForm dibuka
+    $('#pSave').textContent=red?'Simpan dengan approval':(st.n>1?'Simpan '+st.n+' baris':'Simpan'); };
+  $('#modalRoot').querySelectorAll('input,select').forEach(function(x){x.addEventListener('input',function(){ calc(); });});
   var fl=flowLink({box:$('#pFl'),st:$('#pSF'),jl:function(){return $('#pJL').value;},d:function(){return $('#pTGL').value;},sh:function(){return $('#pSH').value;},id:r.ID&&String(r.ID).indexOf('ROW-')!==0?r.ID:'',isNew:!r.ID,rev:r});
   ['pJL','pSH'].forEach(function(id){ $('#'+id).addEventListener('input',fl.load); }); $('#pTGL').addEventListener('change',fl.load);
   /* tandon mengikuti setting tandon aktif jalur (server) pada form baru, sampai penerima memilih tandon sendiri */
   if(!r.ID&&typeof jalurTandonOf==='function'){
-    var stTouched=false, stSeg=document.querySelector('#modalRoot .seg[data-for="pST"]');
-    if(stSeg) stSeg.addEventListener('click',function(){ stTouched=true; });
+    var stTouched=false;
+    $('#pST').addEventListener('input',function(){ stTouched=true; });
     $('#pJL').addEventListener('input',function(){
       if(stTouched) return;
       var t=jalurTandonOf($('#pJL').value);
-      if(t&&mtCodes().indexOf(t)>=0){ $('#pST').value=t;
-        if(stSeg) stSeg.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on',b.dataset.v===t); }); }
+      if(t&&mtCodes().indexOf(t)>=0) $('#pST').value=t;
     });
   }
   calc(); bindFotoRows(); FCfotoIsiForm(r); FCrecvForm(r);
@@ -2565,24 +2595,44 @@ function recvForm(r){
       TERA_DEPAN:d.TERA_DEPAN,TERA_BELAKANG:d.TERA_BELAKANG,VISUAL:d.VISUAL,DENSITY:d.DENSITY,TEMP:d.TEMP,JALUR:d.JALUR,STORAGE:d.STORAGE,JAM_START:d.JAM_START,JAM_STOP:d.JAM_STOP,START_FLOW:d.START_FLOW,END_FLOW:d.END_FLOW,KETERANGAN:d.KETERANGAN};
     if(!rec.TANGGAL){toast('Tanggal wajib diisi');$('#pTGL').focus();return;}
     if(!rec.JALUR){toast('Jalur bongkar wajib diisi');var jb=document.querySelector('.seg[data-for="pJL"] button'); if(jb) jb.focus(); return;}
-    if(!rec.STORAGE){toast('Tandon wajib diisi');var sb=document.querySelector('.seg[data-for="pST"] button'); if(sb) sb.focus(); return;}
+    var rows=stoData();
+    for(var i=0;i<rows.length;i++){ if(!rows[i].STORAGE){toast('Storage wajib diisi');stoEls()[i].querySelector('.sto-sel').focus();return;} }
     var fa=num(rec.START_FLOW), fe=num(rec.END_FLOW);
-    if((fa==='')!==(fe==='')){toast('Flowmeter awal dan akhir diisi dua-duanya, atau kosongkan dua-duanya');$('#pSF').focus();return;}
-    if(fa!==''&&fe<fa){toast('Flowmeter akhir lebih kecil dari awal');$('#pSF').focus();return;}
+    if(rows.length>1||rows.some(function(x){return num(x.QTY)!=='';})){
+      if(fa===''){toast('Flow awal wajib diisi');$('#pSF').focus();return;}
+      for(var j=0;j<rows.length;j++){ if(!(num(rows[j].QTY)>0)){toast('Qty tiap storage wajib diisi');stoEls()[j].querySelector('.sto-q').focus();return;} }
+    }
+    if((fa==='')!==(fe==='')){toast('Flow awal dan qty diisi dua-duanya, atau kosongkan dua-duanya');$('#pSF').focus();return;}
+    if(fa!==''&&fe<fa){toast('Flow akhir lebih kecil dari awal');$('#pSF').focus();return;}
     if(!rec.NOPOL){toast('No polisi wajib diisi');$('#pNP').focus();return;}
     if(fl.editing()){ toast('Selesaikan revisi flow awal dulu'); return; }
     if(fl.blocked()){ toast('Flow awal beda dengan flow akhir sebelumnya. Klik Revisi flow awal',4000); return; }
     Object.assign(rec,fl.get());
     if(r._DRAFT_ID) rec.DRAFT_ID=r._DRAFT_ID;   // server menghapus draft ini setelah penerimaan tersimpan
+    /* Pecah storage: satu dokumen jadi sebanyak baris storage. Kapasitas DO dan selisih tera dibagi
+       sebanding qty tiap baris, supaya total DO, vol tera, dan deviasi tetap sama dengan total form. */
+    var recs=[rec];
+    if(rows.length>1){
+      var totQ=rows.reduce(function(a,x){return a+num(x.QTY);},0), kap=num(rec.KAPASITAS), kapSisa=kap;
+      var td=num(rec.TERA_DEPAN), tb=num(rec.TERA_BELAKANG), t2d=num(u&&u.T2_DEPAN), t2b=num(u&&u.T2_BELAKANG);
+      recs=rows.map(function(x,i){ var sh=num(x.QTY)/totQ, k='';
+        if(kap!==''){ k=i===rows.length-1?kapSisa:Math.round(kap*sh); kapSisa-=k; }
+        var sc=function(v,t2){ return v===''?v:(t2===''?v:Math.round((t2+(v-t2)*sh)*100)/100); };
+        return Object.assign({},rec,{ID:'',PECAH:1,STORAGE:x.STORAGE,START_FLOW:x.START_FLOW,END_FLOW:x.END_FLOW,
+          JAM_START:x.JAM_START,JAM_STOP:x.JAM_STOP,KAPASITAS:k,
+          TERA_DEPAN:td===''?rec.TERA_DEPAN:sc(td,t2d),TERA_BELAKANG:tb===''?rec.TERA_BELAKANG:sc(tb,t2b),
+          FLOW_PREV:i===0?rec.FLOW_PREV:rows[i-1].END_FLOW,REV_ALASAN:i===0?rec.REV_ALASAN:'',REV_GL:i===0?rec.REV_GL:'',
+          DRAFT_ID:i===0?rec.DRAFT_ID:''}); });
+    }
     if(!u){ toast('Unit belum terdaftar, isi data unit dulu',3500); FCunitForm({NOPOL:rec.NOPOL},function(){ recvForm(d); }); return; }
     baExpand(); rec.NO_DOKUMEN=$('#pDOC').value.trim();
     var red=!!$('#pAna').dataset.red, gv=$('#pGL').value.trim();
     if(red&&!gv){ toast('Analisa merah: pilih GL yang approve dulu',3500); $('#pGL').focus(); return; }
-    rec.APPROVAL_GL=red?gv:''; rec.CATATAN_APPROVAL=red?$('#pAN').value:'';
+    rec.APPROVAL_GL=red?gv:''; rec.CATATAN_APPROVAL=red?$('#pAN').value:''; recs.forEach(function(x){x.APPROVAL_GL=rec.APPROVAL_GL;x.CATATAN_APPROVAL=rec.CATATAN_APPROVAL;x.NO_DOKUMEN=rec.NO_DOKUMEN;});
     if(unitKurang(u)){ toast('Data tera unit '+u.NOPOL+' belum lengkap, lengkapi dulu',3500); FCunitForm(u,function(){ recvForm(d); }); return; }
     this.disabled=true;
     F.lastJalurR=rec.JALUR;
-    run('apiFuelSave',S.token,'PENERIMAAN',rec).then(function(saved){return FCrecvFotoUpload(rec,saved);}).then(function(){closeModal();toast('Penerimaan tersimpan');FCrecvSaved(rec);pgRecv();}).catch(function(e){toast('⚠ '+e.message,5000);}).finally(function(){var b=$('#pSave');if(b)b.disabled=false;});
+    run('apiFuelSave',S.token,'PENERIMAAN',recs).then(function(saved){return FCrecvFotoUpload(rec,saved);}).then(function(){closeModal();toast(recs.length>1?'Penerimaan tersimpan '+recs.length+' baris':'Penerimaan tersimpan');FCrecvSaved(rec);pgRecv();}).catch(function(e){toast('⚠ '+e.message,5000);}).finally(function(){var b=$('#pSave');if(b)b.disabled=false;});
   };
 }
 /* ---- DATA UNIT (sheet DATA UNIT di spreadsheet DATABASE UNLOADING) ---- */

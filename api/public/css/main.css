@@ -544,3 +544,7 @@ body.tv-on{overflow:hidden}
 .tv-btn svg{vertical-align:-3px}
 
 .tg-rk{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.tg-rk>.card{margin:0}@media (max-width:760px){.tg-rk{grid-template-columns:1fr}}
+.tf-gjl{display:grid;grid-template-columns:1fr 1.7fr .8fr .8fr;gap:12px;align-items:end}
+.sto-row{display:grid;grid-template-columns:1fr 1.2fr 1.2fr .9fr .9fr .9fr auto;gap:10px;align-items:end;margin-bottom:10px}
+.sto-row .sto-fe,.sto-row .sto-fa[readonly]{background:var(--soft)}
+@media (max-width:760px){.tf-gjl{grid-template-columns:1fr 1fr}.sto-row{grid-template-columns:1fr 1fr 1fr}}

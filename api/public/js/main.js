@@ -5840,9 +5840,18 @@ function lapNorm(man){ if(!man||!man.kapal) return man; var seed=lapSeed().kapal
   if(man.planOrder) Object.keys(man.planOrder).forEach(function(v){ var n=simNum(man.planOrder[v]);
     if(n>=10000) man.planOrder[v]=String(n/1000); });
   return man; }
-function lapFuel(){
-  runC('apiLaporanFuel',S.token).then(function(R){
-    var man=lapNorm(R.manual||lapSeed());
+function lapFuel(sel){
+  sel=sel||{}; sel={tanggal:sel.tanggal||fuToday(),shift:sel.shift===2?2:1,
+    jenis:sel.jenis==='CLOSING'?'CLOSING':'OPENING'};
+  run('apiLaporanFuel',S.token,sel).then(function(R){
+    var base=lapNorm(R.manual||lapSeed());
+    var snapKey=R.tanggal+'|'+R.shift+'|'+R.jenis;
+    var snap=base.snapshots&&base.snapshots[snapKey];
+    var man=lapNorm(snap?{kapal:JSON.parse(JSON.stringify(snap.kapal||base.kapal)),
+      planOrder:JSON.parse(JSON.stringify(snap.planOrder||base.planOrder||{})),
+      snapshots:base.snapshots||{}}:base);
+    if(snap&&snap.stock) R.stock={mt:+snap.stock.mt||0,fs10:+snap.stock.fs10||0,ft:+snap.stock.ft||0};
+    var jenisLab=R.jenis==='CLOSING'?'Closing':'Opening';
     var pen={}; R.pen.forEach(function(r){ var v=/PPN|PERTAMINA/.test(r.v||'')?'PPN':/SADP/.test(r.v||'')?'SADP':/PPI/.test(r.v||'')?'PPI':(r.v||'LAINNYA');
       pen[v]=pen[v]||{1:0,2:0}; pen[v][r.shift]=(pen[v][r.shift]||0)+r.q; });
     var fld=function(i,k,lab){ return '<div class="field"><label>'+lab+'</label><input data-lap="'+i+':'+k+'" value="'+esc(man.kapal[i][k]||'')+'"></div>'; };
@@ -5854,10 +5863,17 @@ function lapFuel(){
       '<button type="button" class="btn sm ghost" data-lap-del="'+i+'">Hapus kapal</button></div>'; }).join('');
     var po=['PPN','SADP','PPI','PWP','BIB'].map(function(v){
       return '<div class="field"><label>Plan order '+v+' (KL, tampil L)</label><input data-lap-po="'+v+'" value="'+esc((man.planOrder||{})[v]||'')+'"></div>'; }).join('');
-    modal('LAPORAN FUEL · OPENING STOCK',
-      '<div class="tf"><div class="tf-lb">Kapal (stock port & plan kapal)</div>'+cards+
+    var stockFld=function(k,lab){ return '<div class="field"><label>'+lab+'</label><input data-lap-stock="'+k+'" type="number" value="'+Math.round(R.stock[k]||0)+'"></div>'; };
+    modal('LAPORAN FUEL · '+jenisLab.toUpperCase()+' STOCK SHIFT '+R.shift,
+      '<div class="tf"><div class="tf-g3">'+
+      '<div class="field"><label>Tanggal</label><input id="lapTanggal" type="date" value="'+R.tanggal+'"></div>'+
+      '<div class="field"><label>Shift</label><select id="lapShift"><option value="1"'+(R.shift===1?' selected':'')+'>Shift 1</option><option value="2"'+(R.shift===2?' selected':'')+'>Shift 2</option></select></div>'+
+      '<div class="field"><label>Jenis laporan</label><select id="lapJenis"><option value="OPENING"'+(R.jenis==='OPENING'?' selected':'')+'>Opening</option><option value="CLOSING"'+(R.jenis==='CLOSING'?' selected':'')+'>Closing</option></select></div></div>'+
+      '<div class="tf-lb" style="margin-top:14px">Stock '+jenisLab+' Shift '+R.shift+' (L)</div><div class="tf-g3">'+
+      stockFld('fs10','FS 10')+stockFld('mt','Maintank')+stockFld('ft','Fuel Truck')+'</div>'+
+      '<div class="tf-lb" style="margin-top:14px">Kapal (stock port & plan kapal)</div>'+cards+
       '<button type="button" class="btn ghost" id="lapAdd">+ Tambah kapal</button>'+
-      '<div class="tf-lb" style="margin-top:14px">Plan order hari ini</div><div class="tf-g3">'+po+'</div>'+
+      '<div class="tf-lb" style="margin-top:14px">Plan order '+fdate(R.tanggal)+'</div><div class="tf-g3">'+po+'</div>'+
       '<div class="tf-lb" style="margin-top:14px">Fuel Supply Achievement</div><div id="lapAch"></div>'+
       '<div class="tf-lb" style="margin-top:14px">Pratinjau teks WA</div><textarea id="lapTxt" rows="16" style="width:100%;font-family:monospace;font-size:12px"></textarea></div>',
       '<span class="sp"></span><button class="btn ghost" id="lapSave">Simpan</button><button class="btn ghost" id="lapCopy">Salin Teks</button><button class="btn" id="lapFoto">Unduh Foto</button>');
@@ -5866,19 +5882,29 @@ function lapFuel(){
       document.querySelectorAll('[data-lap]').forEach(function(inp){ var a=inp.dataset.lap.split(':'); man.kapal[+a[0]][a[1]]=inp.value; });
       man.planOrder=man.planOrder||{};
       document.querySelectorAll('[data-lap-po]').forEach(function(inp){ man.planOrder[inp.dataset.lapPo]=inp.value; });
+      document.querySelectorAll('[data-lap-stock]').forEach(function(inp){ R.stock[inp.dataset.lapStock]=+inp.value||0; });
+      man.snapshots=man.snapshots||{};
+      man.snapshots[snapKey]={kapal:JSON.parse(JSON.stringify(man.kapal)),
+        planOrder:JSON.parse(JSON.stringify(man.planOrder)),
+        stock:{mt:R.stock.mt,fs10:R.stock.fs10,ft:R.stock.ft}};
       return man; };
+    var gantiSlot=function(){ read();
+      run('apiLaporanFuelSave',S.token,man).catch(function(){}).then(function(){
+        closeModal(); lapFuel({tanggal:$('#lapTanggal').value||R.tanggal,
+          shift:+$('#lapShift').value,jenis:$('#lapJenis').value}); }); };
+    ['lapTanggal','lapShift','lapJenis'].forEach(function(id){ $('#'+id).onchange=gantiSlot; });
     var draw=function(){ $('#lapTxt').value=lapText(R,read(),pen);
       var ach=['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var ord=lapL((man.planOrder||{})[v]);
         var act=pen[v]?(pen[v][1]||0)+(pen[v][2]||0):0;
         return '<tr><td><b>'+v+'</b></td><td class="r num">'+(ord?n0(ord):'-')+'</td><td class="r num">'+n0(act)+'</td><td class="r num">'+(ord?Math.round(act/ord*100)+'%':'-')+'</td></tr>'; }).join('');
       var anyOrd=['PPN','SADP','PPI','PWP','BIB'].some(function(v){return simNum((man.planOrder||{})[v]);});
-      $('#lapAch').innerHTML=anyOrd?'<div class="tbl-wrap"><table class="dense"><thead><tr><th>Vendor</th><th>Plan order (L)</th><th>Aktual kemarin (L)</th><th>Achievement</th></tr></thead><tbody>'+ach+'</tbody></table></div>':'<div class="empty">Plan order belum diisi</div>'; };
-    document.querySelectorAll('[data-lap],[data-lap-po]').forEach(function(inp){ inp.oninput=draw; });
+      $('#lapAch').innerHTML=anyOrd?'<div class="tbl-wrap"><table class="dense"><thead><tr><th>Vendor</th><th>Plan order (L)</th><th>Aktual penerimaan (L)</th><th>Achievement</th></tr></thead><tbody>'+ach+'</tbody></table></div>':'<div class="empty">Plan order belum diisi</div>'; };
+    document.querySelectorAll('[data-lap],[data-lap-po],[data-lap-stock]').forEach(function(inp){ inp.oninput=draw; });
     document.querySelectorAll('[data-lap-del]').forEach(function(b){ b.onclick=function(){ read(); man.kapal.splice(+b.dataset.lapDel,1);
-      run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(); }).catch(fail); }; });
+      run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(sel); }).catch(fail); }; });
     $('#lapAdd').onclick=function(){ read(); man.kapal.push({supplier:'PPN',nama:'Kapal baru',warna:'🔴',kap:'',normal:'',start:'-',plan:'-',cargo:'-',sisa:'-',port:'-'});
-      run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(); }).catch(fail); };
-    $('#lapSave').onclick=function(){ run('apiLaporanFuelSave',S.token,read()).then(function(){ toast('Laporan Fuel tersimpan'); draw(); }).catch(fail); };
+      run('apiLaporanFuelSave',S.token,man).then(function(){ closeModal(); lapFuel(sel); }).catch(fail); };
+    $('#lapSave').onclick=function(){ run('apiLaporanFuelSave',S.token,read()).then(function(){ toast('Laporan '+jenisLab+' Shift '+R.shift+' tersimpan'); draw(); }).catch(fail); };
     $('#lapCopy').onclick=function(){ read(); var t=lapText(R,man,pen);
       run('apiLaporanFuelSave',S.token,man).catch(function(){});
       if(navigator.clipboard) navigator.clipboard.writeText(t).then(function(){ toast('Laporan tersalin, tinggal paste ke WA'); });
@@ -5911,16 +5937,21 @@ function lapText(R,man,pen){
       return k.warna+' '+k.nama+' (Kap. '+L(k.kap)+(k.normal?' | Normal '+L(k.normal):'')+')\n'+
       '   📍 Start Penyaluran : '+k.start+'\n   📍 Plan Loading : '+k.plan+'\n'+
       '   📍 Stock Cargo PPA : '+L(k.cargo)+(String(k.cargo).indexOf('(B0)')>=0?' (B0)':'')+'\n   📍 Sisa Stock : '+L(k.sisa); }).join('\n\n')+'\n'; };
-  return 'OPENING STOCK FUEL PPA - BIB\n📅 '+dstr(R.today)+' | Shift 1\n━━━━━━━━━━━━━━━━━\n'+
-  '📦 OPENING STOCK PPA SHIFT 1\n⛽ FS 10 = '+n0(R.stock.fs10)+' L\n🛢️ MAINTANK = '+n0(R.stock.mt)+' L\n🚛 FUEL TRUCK = '+n0(R.stock.ft)+' L\n'+
+  var jenisLab=R.jenis==='CLOSING'?'Closing':'Opening', JENIS=jenisLab.toUpperCase();
+  var penLab=R.penDate===R.yest&&R.jenis==='OPENING'&&R.shift===1?'PENERIMAAN KEMARIN':'PENERIMAAN';
+  var penBagian=(R.penShifts||[1,2]).map(function(sh){
+    return (sh===1?'☀️ Shift 1':'🌙 Shift 2')+'\n'+
+      ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[sh]||0)+' L'; }).join('\n')+
+      '\n🧮 Subtotal : '+n0(sub(sh))+' L'; }).join('\n\n');
+  var penTot=(R.penShifts||[1,2]).reduce(function(a,sh){ return a+sub(sh); },0);
+  return JENIS+' STOCK FUEL PPA - BIB\n📅 '+dstr(R.tanggal||R.today)+' | Shift '+R.shift+'\n━━━━━━━━━━━━━━━━━\n'+
+  '📦 '+JENIS+' STOCK PPA SHIFT '+R.shift+'\n⛽ FS 10 = '+n0(R.stock.fs10)+' L\n🛢️ MAINTANK = '+n0(R.stock.mt)+' L\n🚛 FUEL TRUCK = '+n0(R.stock.ft)+' L\n'+
   '🛢️ Total Stock PPA : '+n0(c.tot)+' L\n⏱️ Cover Day PPA : ± '+c.covP+' Hari\n━━━━━━━━━━━━━━━━━━\n🏭 STOCK PORT\n\n'+
   portSup('PPN')+'\n'+portSup('PPI')+'\n📍 Total Stock Port : '+n0(c.port)+' L\n⏱️ Cover Day Port : ± '+c.covPort+' Hari\n━━━━━━━━━━━━━━━━━━\n'+
   '🧮 TOTAL GABUNGAN (TOTAL PPA + PORT)\n🛢️ Total Stock : '+n0(c.gab)+' L\n⏱️ Cover Day : ± '+c.covGab+' Hari\n━━━━━━━━━━━━━━━━━\n'+
   '🚢 PLAN KAPAL\nℹ️ Alokasi cargo normal PPA = 60% kapasitas\n\n'+planSup('PPN')+'\n'+planSup('PPI')+
-  '━━━━━━━━━━━━━━━━━━\n📊 PENERIMAAN KEMARIN\n📆 '+dstr(R.yest)+'\n\n☀️ Shift 1\n'+
-  ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[1]||0)+' L'; }).join('\n')+'\n🧮 Subtotal : '+n0(sub(1))+' L\n\n🌙 Shift 2\n'+
-  ['SADP','PPN','PPI'].map(function(v){ return '* '+v+' : '+n0(sup(v)[2]||0)+' L'; }).join('\n')+'\n🧮 Subtotal : '+n0(sub(2))+' L\n'+
-  '✅ TOTAL PENERIMAAN : '+n0(sub(1)+sub(2))+' L\n━━━━━━━━━━━━━━━━\n📝 PLAN ORDER HARI INI\n📆 '+dstr(R.today)+'\n'+
+  '━━━━━━━━━━━━━━━━━━\n📊 '+penLab+'\n📆 '+dstr(R.penDate||R.yest)+'\n\n'+penBagian+'\n'+
+  '✅ TOTAL PENERIMAAN : '+n0(penTot)+' L\n━━━━━━━━━━━━━━━━\n📝 PLAN ORDER\n📆 '+dstr(R.tanggal||R.today)+'\n'+
   ['PPN','SADP','PPI','PWP','BIB'].map(function(v){ return '* '+v+' : '+kl((man.planOrder||{})[v]); }).join('\n')+
   '\n📌 Total Plan Order : '+n0(poTot)+' L\n━━━━━━━━━━━━━━━━\n\n🙏🏻 Terima kasih 🙏🏻\n🔥 Synergy To Be Number One 🔥';
 }
@@ -5931,10 +5962,12 @@ function lapFoto(R,man,pen){
     return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+esc(k.warna+' '+k.nama)+' ('+esc(k.supplier)+')<br><span style="color:#555">Kap. '+(lapL(k.kap)?n0(lapL(k.kap))+' L':'-')+(k.normal?' · Normal '+n0(lapL(k.normal))+' L':'')+'</span></td>'+
     '<td style="padding:6px">'+esc(k.start)+'</td><td style="padding:6px">'+esc(k.plan)+'</td><td style="padding:6px;text-align:right">'+(lapL(k.cargo)?n0(lapL(k.cargo))+' L'+(String(k.cargo).indexOf('(B0)')>=0?' (B0)':''):'- L')+'</td><td style="padding:6px;text-align:right">'+(lapL(k.sisa)?n0(lapL(k.sisa))+' L':'- L')+'</td></tr>'; }).join('');
   var sup=function(v){ return pen[v]||{1:0,2:0}; };
+  var jenisLab=R.jenis==='CLOSING'?'Closing':'Opening', JENIS=jenisLab.toUpperCase();
+  var penLab=R.penDate===R.yest&&R.jenis==='OPENING'&&R.shift===1?'PENERIMAAN KEMARIN':'PENERIMAAN';
   var html='<div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Calibri,Arial,sans-serif;background:#fff;color:#111;width:860px;font-size:15px">'+
   '<img src="/img/ba-header.jpg" style="width:860px;display:block"/><div style="padding:18px 26px">'+
-  '<div style="display:flex;justify-content:space-between;border-bottom:3px solid #123a5f;padding-bottom:8px"><div style="font-size:24px;font-weight:800">OPENING STOCK FUEL PPA - BIB</div><div style="text-align:right">'+esc(fdate(R.today))+'<br/><b>Shift 1</b></div></div>'+
-  '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">OPENING STOCK PPA SHIFT 1</div><table style="width:100%;border-collapse:collapse">'+
+  '<div style="display:flex;justify-content:space-between;border-bottom:3px solid #123a5f;padding-bottom:8px"><div style="font-size:24px;font-weight:800">'+JENIS+' STOCK FUEL PPA - BIB</div><div style="text-align:right">'+esc(fdate(R.tanggal||R.today))+'<br/><b>Shift '+R.shift+'</b></div></div>'+
+  '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">'+JENIS+' STOCK PPA SHIFT '+R.shift+'</div><table style="width:100%;border-collapse:collapse">'+
   row('FS 10',n0(R.stock.fs10)+' L')+row('Maintank',n0(R.stock.mt)+' L')+row('Fuel Truck',n0(R.stock.ft)+' L')+
   row('Total Stock PPA · Cover Day ±'+c.covP+' Hari',n0(c.tot)+' L',1)+'</table>'+
   '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">STOCK PORT</div><table style="width:100%;border-collapse:collapse">'+
@@ -5943,14 +5976,14 @@ function lapFoto(R,man,pen){
   '<div style="background:#123a5f;color:#fff;font-weight:800;padding:10px;margin-top:12px;display:flex;justify-content:space-between"><span>TOTAL GABUNGAN (PPA + PORT) · Cover ±'+c.covGab+' Hari</span><span>'+n0(c.gab)+' L</span></div>'+
   '<div style="font-weight:800;color:#123a5f;margin:16px 0 6px">PLAN KAPAL · Alokasi cargo normal PPA = 60% kapasitas</div>'+
   '<table style="width:100%;border-collapse:collapse"><tr style="background:#eef2f7;text-align:left"><th style="padding:6px">Kapal</th><th style="padding:6px">Start Penyaluran</th><th style="padding:6px">Plan Loading</th><th style="padding:6px;text-align:right">Stock Cargo</th><th style="padding:6px;text-align:right">Sisa</th></tr>'+kapal+'</table>'+
-  '<div style="display:flex;gap:18px;margin-top:16px"><div style="flex:1.2"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">PENERIMAAN KEMARIN · '+esc(fdate(R.yest))+'</div>'+
+  '<div style="display:flex;gap:18px;margin-top:16px"><div style="flex:1.2"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">'+penLab+' · '+esc(fdate(R.penDate||R.yest))+'</div>'+
   '<table style="width:100%;border-collapse:collapse"><tr style="background:#eef2f7"><th style="padding:6px;text-align:left">Supplier</th><th style="padding:6px;text-align:right">Shift 1</th><th style="padding:6px;text-align:right">Shift 2</th></tr>'+
-  ['SADP','PPN','PPI'].map(function(v){ return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+v+'</td><td style="padding:6px;text-align:right">'+n0(sup(v)[1]||0)+' L</td><td style="padding:6px;text-align:right">'+n0(sup(v)[2]||0)+' L</td></tr>'; }).join('')+'<tr style="background:#eef2f7;font-weight:800"><td style="padding:6px">Total Penerimaan</td><td style="padding:6px;text-align:right" colspan="2">'+n0(['SADP','PPN','PPI'].reduce(function(a,v){return a+(sup(v)[1]||0)+(sup(v)[2]||0);},0))+' L</td></tr></table></div>'+
-  '<div style="flex:1"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">PLAN ORDER HARI INI · '+esc(fdate(R.today))+'</div>'+
+  ['SADP','PPN','PPI'].map(function(v){ return '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px">'+v+'</td><td style="padding:6px;text-align:right">'+n0(sup(v)[1]||0)+' L</td><td style="padding:6px;text-align:right">'+n0(sup(v)[2]||0)+' L</td></tr>'; }).join('')+'<tr style="background:#eef2f7;font-weight:800"><td style="padding:6px">Total Penerimaan</td><td style="padding:6px;text-align:right" colspan="2">'+n0(['SADP','PPN','PPI'].reduce(function(a,v){return a+(R.penShifts||[1,2]).reduce(function(x,sh){return x+(sup(v)[sh]||0);},0);},0))+' L</td></tr></table></div>'+
+  '<div style="flex:1"><div style="font-weight:800;color:#123a5f;margin-bottom:6px">PLAN ORDER · '+esc(fdate(R.tanggal||R.today))+'</div>'+
   '<table style="width:100%;border-collapse:collapse">'+['PPN','SADP','PPI','PWP','BIB'].map(function(v){ var x=(man.planOrder||{})[v]; return row(v,lapFmt(x)); }).join('')+row('Total Plan Order',n0(['PPN','SADP','PPI','PWP','BIB'].reduce(function(a,v){return a+lapL((man.planOrder||{})[v]);},0))+' L',1)+'</table></div></div>'+
   '</div><img src="/img/ba-footer.jpg" style="width:860px;display:block"/></div>';
   var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser'); return; }
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Opening Stock '+R.today+'</title></head><body style="margin:0;background:#7d8590">'+html+
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+jenisLab+' Stock Shift '+R.shift+' '+(R.tanggal||R.today)+'</title></head><body style="margin:0;background:#7d8590">'+html+
     '<script>setTimeout(function(){window.print()},600)<\/script></body></html>'); w.document.close();
   toast('Foto laporan terbuka, simpan sebagai PDF/gambar dari menu cetak');
 }

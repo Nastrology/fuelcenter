@@ -28,7 +28,7 @@ test("draft bersama: daftar server tidak difilter pemilik dan tombol Hapus tampi
   assert.doesNotMatch(recv, /x\.milik_saya \|\| FCdraftStaff/);
 });
 
-test("cache draft bersama 20261226t", () => {
-  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261226t/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261226t/);
+test("cache draft bersama 20261226u", () => {
+  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261226u/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261226u/);
 });

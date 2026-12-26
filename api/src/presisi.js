@@ -1116,36 +1116,58 @@ export function presisiRouter({ pool, auth, wrap }) {
     await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { SIMULASI_MAINTANK: "update" }]);
     res.json(clean);
   }));
+  // Laporan WA dashboard: Opening/Closing Shift 1 dan Shift 2 bisa diupdate
+  // per tanggal+shift+jenis (Joseph 2026-12-26). Opening = stock awal slot,
+  // Closing = stock akhir slot; GL shift 2 memakai slot shift 2 yang sama.
   r.get("/laporan-fuel", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
-    const today = makassarToday(), yest = keyAdd(today, -1);
+    const tanggal = isDate(req.query.tanggal) ? req.query.tanggal : makassarToday();
+    const shift = req.query.shift === "2" ? 2 : 1;
+    const jenis = String(req.query.jenis || "OPENING").toUpperCase() === "CLOSING" ? "CLOSING" : "OPENING";
+    const yest = keyAdd(tanggal, -1);
     const cfg = await dashCfg(pool);
     const D = await toLedgerInput(pool);
-    const L = ledger(D, keyAdd(today, -45), today);
+    const L = ledger(D, keyAdd(tanggal, -45), tanggal);
     const stock = { mt: 0, fs10: 0, ft: 0 };
     D.sto.forEach((st) => {
-      const sl = (L[st.kode] || { slots: [] }).slots.filter((o) => o.d < today || (o.d === today && o.s === 1));
+      const sl = (L[st.kode] || { slots: [] }).slots.filter((o) => o.d === tanggal && o.s === shift);
       if (!sl.length) return;
-      const akhir = sl[sl.length - 1].akhir || 0;
-      if (st.jenis === "MAINTANK") stock.mt += akhir;
-      else if (st.jenis === "FS10") stock.fs10 += akhir;
-      else stock.ft += akhir;
+      const val = (jenis === "OPENING" ? sl[0].awal : sl[sl.length - 1].akhir) || 0;
+      if (st.jenis === "MAINTANK") stock.mt += val;
+      else if (st.jenis === "FS10") stock.fs10 += val;
+      else stock.ft += val;
     });
+    // Penerimaan yang sudah terjadi sampai titik laporan.
+    const penDate = jenis === "OPENING" && shift === 1 ? yest : tanggal;
+    const penShifts = jenis === "OPENING" && shift === 1 ? [1, 2]
+      : jenis === "CLOSING" && shift === 2 ? [1, 2] : [1];
     const pen = await safeRows(pool, `SELECT upper(coalesce(nullif(btrim(po.supplier),''), r.transportir)) v, r.shift,
       sum(r.qty_flow)::float q FROM receivings r LEFT JOIN purchase_orders po ON po.no_po=r.no_po
-      WHERE r.deleted_at IS NULL AND r.tanggal=$1::date GROUP BY 1,2`, [yest]);
+      WHERE r.deleted_at IS NULL AND r.tanggal=$1::date AND r.shift = ANY($2::int[]) GROUP BY 1,2`, [penDate, penShifts]);
     const manual = await getSetting(pool, "LAPORAN_FUEL");
-    res.json({ today, yest, basis: cfg.pakai || 680000, stock, pen,
+    res.json({ today: tanggal, tanggal, yest, shift, jenis, penDate, penShifts,
+      basis: cfg.pakai || 680000, stock, pen,
       manual: manual && typeof manual === "object" ? manual : null });
   }));
   r.post("/laporan-fuel", ...admin, wrap(async (req, res) => {
     const v = req.body || {};
-    const clean = { kapal: (Array.isArray(v.kapal) ? v.kapal : []).slice(0, 30).map((k) => ({
+    const cleanKapal = (list) => (Array.isArray(list) ? list : []).slice(0, 30).map((k) => ({
         supplier: String(k.supplier || "PPN"), nama: String(k.nama || ""), warna: String(k.warna || "🔴"),
         kap: String(k.kap || ""), normal: String(k.normal || ""), start: String(k.start || "-"),
         plan: String(k.plan || "-"), cargo: String(k.cargo || "-"), sisa: String(k.sisa || "-"),
-        port: String(k.port || "-") })),
-      planOrder: v.planOrder && typeof v.planOrder === "object" ? v.planOrder : {} };
+        port: String(k.port || "-") }));
+    const cleanStock = (x) => x && typeof x === "object"
+      ? { mt: N(Number(x.mt)), fs10: N(Number(x.fs10)), ft: N(Number(x.ft)) } : null;
+    const snapshots = {};
+    if (v.snapshots && typeof v.snapshots === "object") {
+      Object.keys(v.snapshots).filter((k) => /^\d{4}-\d{2}-\d{2}\|[12]\|(OPENING|CLOSING)$/.test(k))
+        .sort().slice(-120).forEach((k) => { const x = v.snapshots[k] || {};
+          snapshots[k] = { kapal: cleanKapal(x.kapal),
+            planOrder: x.planOrder && typeof x.planOrder === "object" ? x.planOrder : {},
+            stock: cleanStock(x.stock) }; });
+    }
+    const clean = { kapal: cleanKapal(v.kapal),
+      planOrder: v.planOrder && typeof v.planOrder === "object" ? v.planOrder : {}, snapshots };
     await putSetting(pool, "LAPORAN_FUEL", clean);
     res.json(clean);
   }));

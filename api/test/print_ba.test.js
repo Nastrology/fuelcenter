@@ -1,0 +1,71 @@
+// Aturan print BA (Ocep 2026-12-26): header/footer tetap sama tiap lembar,
+// isi lanjut lembar berikutnya, tidak kepotong. Semua template BA/RKB/Form/
+// Rekapan/Kelengkapan memakai lembar .pg (baDoc/baPaginate atau .pg manual).
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const MAIN = fs.readFileSync(path.join(here, "..", "public", "js", "main.js"), "utf8");
+const KEL = fs.readFileSync(path.join(here, "..", "public", "fc-kelengkapan.js"), "utf8");
+const fnBody = (src, name) => {
+  const a = src.indexOf("function " + name + "(");
+  assert.ok(a >= 0, name + " not found");
+  const b = src.indexOf("\nfunction ", a + 1);
+  return src.slice(a, b < 0 ? src.length : b);
+};
+
+test("baPaginate keeps blocks whole and moves overflow to next sheet", () => {
+  const src = fnBody(MAIN, "baPaginate");
+  const baPaginate = eval("(" + src.replace(/^function baPaginate/, "function") + ")");
+  const pages = baPaginate([{ h: 100, html: "A" }, { h: 100, html: "B" }, { h: 60, html: "C" }, { h: 48, html: "D" }], 205);
+  assert.deepEqual(pages, ["AB", "CD"]);           // ringkasan/tanda tangan tidak terbelah
+  assert.deepEqual(baPaginate([], 205), [""]);
+  assert.deepEqual(baPaginate([{ h: 999, html: "X" }], 205), ["X"]);
+});
+
+test("baDoc repeats the same header and footer on every sheet", () => {
+  const paginate = fnBody(MAIN, "baPaginate"), doc = fnBody(MAIN, "baDoc");
+  const run = new Function("BA_LH", paginate + doc + "; return baDoc('T',['satu','dua'],'',function(i,t){return 'Hal '+(i+1)+'/'+t;});");
+  const html = run({ h: "/img/ba-header.jpg", f: "/img/ba-footer.jpg" });
+  assert.equal((html.match(/class="pg"/g) || []).length, 2);
+  assert.equal((html.match(/ba-header\.jpg/g) || []).length, 2);
+  assert.equal((html.match(/ba-footer\.jpg/g) || []).length, 2);
+  assert.match(html, /Hal 1\/2/); assert.match(html, /Hal 2\/2/);
+  assert.match(html, /@page\{size:A4 portrait;margin:0\}/);
+});
+
+test("every BA print template paginates into fixed sheets, none flows free", () => {
+  for (const name of ["trfRekapHtml", "rekapanHtml", "bastPoHtml"]) {
+    const body = fnBody(MAIN, name);
+    assert.match(body, /baDoc\(/, name + " must use baDoc");
+    assert.match(body, /baPaginate\(blocks\)/, name + " must paginate blocks");
+    assert.doesNotMatch(body, /@page\{size:A4 portrait;margin:10mm\}/, name + " still free-flow");
+    assert.doesNotMatch(body, /<img src="\/img\/ba-(header|footer)\.jpg" style="width:100%/, name + " header/footer only once");
+  }
+  // templates that already used .pg sheets keep header+footer per sheet
+  for (const name of ["baHtml", "bauHtml", "recvBuktiHtml", "nonpoLimbahPrint", "rkbPrintHtml"]) {
+    const body = fnBody(MAIN, name);
+    assert.match(body, /class="pg"/, name);
+    assert.match(body, /BA_LH\.h/, name + " header");
+    assert.match(body, /BA_LH\.f/, name + " footer");
+  }
+  const kel = fnBody(KEL, "kelPrint");
+  assert.match(kel, /baDoc\(/); assert.match(kel, /baPaginate\(blocks\)/);
+  assert.doesNotMatch(kel, /@page\{size:A4;margin:12mm\}/);
+});
+
+test("long tables repeat their head on continuation sheets", () => {
+  assert.match(fnBody(MAIN, "trfRekapHtml"), /\(lanjutan\)/);
+  assert.match(fnBody(MAIN, "rekapanHtml"), /Rincian unit \(lanjutan\)/);
+  assert.match(fnBody(MAIN, "bastPoHtml"), /Lanjutan/);
+  assert.match(fnBody(KEL, "kelPrint"), /Lanjutan/);
+  // lampiran foto penerimaan: 2 foto per lembar, tidak kepotong overflow
+  assert.match(fnBody(MAIN, "recvBuktiHtml"), /li\+=2/);
+  // RKB: pecah per tinggi baris, tanda tangan utuh, tanpa lembar kosong terakhir
+  const rkb = fnBody(MAIN, "rkbPrintHtml");
+  assert.match(rkb, /CAPR=150/);
+  assert.match(rkb, /\.pg:last-child\{page-break-after:auto[;}]/);
+});

@@ -267,11 +267,22 @@ function kelPrint(f){
         '<td style="width:33%">Admin DONE CHECK<br><br><br><b>'+esc(v.checked_by||'-')+'</b></td>'+
         '<td>GL APPROVE<br><br><br><b>'+esc(v.approved_by||v.gl||'-')+'</b></td></tr></table>';
       w.document.open();
-      w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kelengkapan FT '+esc(v.ft)+'</title>'+
-        '<style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#111}.hd img,.ft img{width:100%}</style></head><body>'+
-        '<div class="hd"><img src="'+BA_LH.h+'"></div>'+body+
-        '<div class="ft" style="margin-top:24px"><img src="'+BA_LH.f+'"></div>'+
-        '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+      /* header/footer tetap tiap lembar, isi lanjut lembar berikutnya (aturan print BA) */
+      var blocks=[{h:26,html:body.split('<table')[0]}];
+      var itemRows=rows.split('</tr>').filter(Boolean).map(function(r){ return r+'</tr>'; });
+      var thead='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'+
+        ['No','Item','Standar','Qty','Status','Beda dari masuk','Keterangan'].map(function(h){
+          return '<th style="border:1px solid #999;padding:6px;background:#eee;text-align:left">'+h+'</th>'; }).join('')+'</tr></thead><tbody>';
+      for(var ci=0;ci<itemRows.length;ci+=20){
+        var chunk=itemRows.slice(ci,ci+20);
+        blocks.push({h:12+chunk.length*8,html:(ci?'<div style="font-weight:800;margin:8px 0 4px">Lanjutan</div>':'')+thead+chunk.join('')+'</tbody></table>'});
+      }
+      blocks.push({h:36,html:'<table style="width:100%;margin-top:36px;font-size:12px"><tr>'+
+        '<td style="width:33%">Operator<br><br><br><b>'+esc(v.created_by||'-')+'</b></td>'+
+        '<td style="width:33%">Admin DONE CHECK<br><br><br><b>'+esc(v.checked_by||'-')+'</b></td>'+
+        '<td>GL APPROVE<br><br><br><b>'+esc(v.approved_by||v.gl||'-')+'</b></td></tr></table>'});
+      w.document.write(baDoc('Kelengkapan FT '+esc(v.ft),baPaginate(blocks),'body{font-family:Arial,sans-serif}')+
+        '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>');
       w.document.close();
     }).catch(function(e){ w.close(); fail(e); });
 }

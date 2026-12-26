@@ -6,8 +6,8 @@ const app = fs.readFileSync(new URL("../public/js/main.js", import.meta.url), "u
 const recv = fs.readFileSync(new URL("../src/receiving.js", import.meta.url), "utf8");
 const rpc = fs.readFileSync(new URL("../src/rpc.js", import.meta.url), "utf8");
 
-test("notifikasi approval cache 20261226p", () => {
-  assert.match(html, /main\.js\?v=20261226p/);
+test("notifikasi approval cache 20261226q", () => {
+  assert.match(html, /main\.js\?v=20261226q/);
 });
 
 test("GL dapat notif RKB pilihan admin dan deviasi bongkaran, klik Approval Dokumen", () => {

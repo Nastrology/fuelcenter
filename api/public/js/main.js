@@ -3880,7 +3880,7 @@ function ftRekapAoa(code,rg,sl){
   if(sl.length) aoa.push(['','','','TOTAL',T.fs,T.tin,T.fs+T.tin,'','','',T.flow,T.flow,T.tout,'','','','','']);
   return aoa;
 }
-function fcXlsxEsc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fcXlsxEsc(v){ return String(v==null?'':v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function fcXlsxCol(i){ var s=''; i++; while(i>0){ var m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
 function fcXlsxCrc(bytes){ var table=fcXlsxCrc.t; if(!table){ table=fcXlsxCrc.t=[]; for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; table[n]=c>>>0; } }
   var crc=0xFFFFFFFF; for(var i=0;i<bytes.length;i++) crc=table[(crc^bytes[i])&255]^(crc>>>8); return (crc^0xFFFFFFFF)>>>0; }
@@ -3933,7 +3933,7 @@ function fcXlsxSheetXml(sh){
       if(ri===1) continue;
       var dec=o.dec||[14], ctr=o.ctr||[1,2], pct=o.pct||[], dec4=o.dec4||[];
       var st=isTitle?0:isHead?1:isTotal?(pct.indexOf(ci)>=0?16:dec.indexOf(ci)>=0?17:typeof v==='number'?9:8):green?(pct.indexOf(ci)>=0?13:dec4.indexOf(ci)>=0?15:dec.indexOf(ci)>=0?11:typeof v==='number'?5:ctr.indexOf(ci)>=0?7:3):(pct.indexOf(ci)>=0?12:dec4.indexOf(ci)>=0?14:dec.indexOf(ci)>=0?10:typeof v==='number'?4:ctr.indexOf(ci)>=0?6:2);
-      if(v===''||v==null) rows+='<c r="'+ref+'" s="'+st+'"/>';
+      if(v===''||v==null||(typeof v==='number'&&!isFinite(v))) rows+='<c r="'+ref+'" s="'+st+'"/>';
       else if(typeof v==='number') rows+='<c r="'+ref+'" s="'+st+'"><v>'+v+'</v></c>';
       else rows+='<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+fcXlsxEsc(v)+'</t></is></c>';
     }
@@ -3947,15 +3947,15 @@ function fcXlsxSheetXml(sh){
     +'<mergeCells count="1"><mergeCell ref="A1:'+last+'1"/></mergeCells>'
     +'<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
     +'<pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
-    +'<headerFooter><oddFooter><C>&amp;P / &amp;N</C></oddFooter></headerFooter></worksheet>';
+    +'<headerFooter><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter></worksheet>';
 }
 function fcStyledXlsx(sheets){
   var files=[{name:'[Content_Types].xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
       +sheets.map(function(_,i){return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';}).join('')+'</Types>'},
     {name:'_rels/.rels',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
-    {name:'xl/workbook.xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><definedNames>'
-      +sheets.map(function(sh,i){return '<definedName name="_xlnm.Print_Titles" localSheetId="'+i+'">\''+fcXlsxEsc(sh.name)+'\'!$1:$3</definedName>';}).join('')
-      +'</definedNames><sheets>'+sheets.map(function(sh,i){return '<sheet name="'+fcXlsxEsc(sh.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>';}).join('')+'</sheets></workbook>'},
+    {name:'xl/workbook.xml',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+      +sheets.map(function(sh,i){return '<sheet name="'+fcXlsxEsc(sh.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>';}).join('')
+      +'</sheets><definedNames>'+sheets.map(function(sh,i){return '<definedName name="_xlnm.Print_Titles" localSheetId="'+i+'">\''+fcXlsxEsc(String(sh.name).replace(/'/g,"''"))+'\'!$1:$3</definedName>';}).join('')+'</definedNames></workbook>'},
     {name:'xl/_rels/workbook.xml.rels',text:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       +sheets.map(function(_,i){return '<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>';}).join('')
       +'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},

@@ -76,8 +76,11 @@ test("draft: hanya kolom form, draft kosong ditolak, hak ubah", () => {
   assert.throws(() => cleanDraft(null), /kosong/);
   assert.equal(DRAFT_KEYS.length, 21); // + STO_ROWS baris storage pecahan
   const own = { created_by: "u1" };
-  assert.equal(bolehUbahDraft({ id: "u1", role: "FUELMAN", mode: "RECEIVING" }, own), true);
-  assert.equal(bolehUbahDraft({ id: "u2", role: "FUELMAN", mode: "RECEIVING" }, own), false);
+  assert.equal(bolehUbahDraft({ id: "u1", role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }, own), true);
+  // draft bersama: penerima lapangan lain (Alfan) boleh melanjutkan draft Yogi
+  assert.equal(bolehUbahDraft({ id: "u2", role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }, own), true);
+  assert.equal(bolehUbahDraft({ id: "u2", role: "FUELMAN", mode: "RECEIVING", boleh_terima: false }, own), false);
+  assert.equal(bolehUbahDraft({ id: "u2", role: "FUELMAN", mode: "TRANSFER", boleh_terima: true }, own), false);
   assert.equal(bolehUbahDraft({ id: "u3", role: "SCM", mode: "GENERAL" }, own), true);
   assert.equal(bolehUbahDraft({ id: "u3", role: "SCM", mode: "TRANSFER" }, own), false);
   // simpan final dengan draft_id menghapus draft dalam transaksi yang sama

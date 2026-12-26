@@ -459,7 +459,7 @@ function FCdraftSave(r, d, btn) {
     toast('⚠ ' + e.message + (r._DRAFT_ID ? ' Draft data tersimpan; foto lama tetap ada, coba Simpan draft lagi.' : ''), 7000);
   });
 }
-/** kartu daftar draft di halaman Penerimaan (penerima lapangan: draft sendiri; staf: semua) */
+/** kartu daftar draft di halaman Penerimaan (draft bersama antar akun receiving) */
 function FCdraftCard() { return '<div class="card" id="rvDraftCard"><h3><span>DRAFT PENERIMAAN (belum disimpan final)</span></h3><div id="rvDraft"><div class="empty">Memuat…</div></div></div>'; }
 function FCdraftLoad() {
   run('apiRecvDraftList', S.token).then(function (rows) {
@@ -471,7 +471,7 @@ function FCdraftLoad() {
       var d = x.data || {};
       return '<div class="mt-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="overflow-wrap:anywhere">' +
         esc(d.NO_DOKUMEN || 'Tanpa no dokumen') + ' · ' + esc(d.NOPOL || '-') + '</b><span class="nowrap"><button type="button" class="btn sm" data-dro="' + i + '">Lanjutkan</button> ' +
-        (x.milik_saya || FCdraftStaff() ? '<button type="button" class="btn ghost sm" data-drd="' + i + '">Hapus</button>' : '') + '</span></div>' +
+        '<button type="button" class="btn ghost sm" data-drd="' + i + '">Hapus</button>' + '</span></div>' +
         '<div class="mu">' + esc(d.TANGGAL || '-') + (d.SHIFT ? ' · Shift ' + esc(d.SHIFT) : '') + ' · ' + esc(d.TRANSPORTIR || '-') + ' · PO ' + esc(d.NO_PO || '-') + ' · ' + esc(d.JALUR || '-') + ' → ' + esc(d.STORAGE || '-') + '</div>' +
         '<div class="mu">Foto bukti ' + Number(x.foto_count || 0) + '/3 · Disimpan ' + esc(new Date(x.updated_at).toLocaleString('id-ID')) + ' oleh ' + esc(x.updated_by_name || x.created_by_name || '') + '</div></div>';
     }).join('');
@@ -486,7 +486,6 @@ function FCdraftLoad() {
     });
   }).catch(function (e) { var b = $('#rvDraft'); if (b) b.innerHTML = '<div class="empty">Draft tidak bisa dimuat: ' + esc(e.message) + '</div>'; });
 }
-function FCdraftStaff() { return !!(S.user && ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode !== 'TRANSFER'); }
 
 /* ---------- Laporan penerimaan akhir shift (gambar PNG) ---------- */
 function FCrcvLaporan() {

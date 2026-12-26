@@ -79,7 +79,7 @@ test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah"
   assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
   assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
   assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
-  assert.match(html, /fc-slahd\.js\?v=20261226s/);
+  assert.match(html, /fc-slahd\.js\?v=20261226t/);
   assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
   assert.match(server, /app\.get\("\/fc-slahd\.js"/);
 });

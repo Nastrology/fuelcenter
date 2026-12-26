@@ -16,6 +16,7 @@ import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
 import { chatRouter } from "./chat.js";
 import { kelengkapanRouter } from "./kelengkapan.js";
+import { slaHdRouter } from "./sla_hd.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { trfPhotoRouter } from "./trfphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
@@ -125,7 +126,8 @@ const BIG_ROUTES = [
   ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],
   ["/api/recv-draft/:id/foto/:slot", "9mb"],   // foto draft penerimaan (JPEG base64)
   ["/api/presisi/rkb", "2mb"],
-  ["/api/kelengkapan/foto", "9mb"],                                   // Non-PO photos (JPEG base64, pola ft-photo)
+  ["/api/kelengkapan/foto", "9mb"],
+  ["/api/sla-hd/lokasi", "2mb"],                                     // upload lokasi HD per cluster (card Upload)                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));
 // the /rpc adapter carries the token inside the body, so it cannot authenticate first: only the page calls that upload get a large limit
@@ -407,6 +409,7 @@ app.use("/api/transfer-photo", trfPhotoRouter({ pool, auth, wrap }));
 app.use("/api/dbview", dbviewRouter({ pool, auth, wrap }));
 app.use("/api/chat", chatRouter({ pool, auth, wrap }));
 app.use("/api/kelengkapan", kelengkapanRouter({ pool, auth, wrap }));
+app.use("/api/sla-hd", slaHdRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 
@@ -445,6 +448,7 @@ app.get("/fc-ftphoto.js", sendPage("fc-ftphoto.js"));
 app.get("/fc-recv.js", sendPage("fc-recv.js"));
 app.get("/fc-chat.js", sendPage("fc-chat.js"));
 app.get("/fc-kelengkapan.js", sendPage("fc-kelengkapan.js"));
+app.get("/fc-slahd.js", sendPage("fc-slahd.js"));
 // the field app's PENERIMAAN button (APK/web 9.4.3) opens https://<host>/terima: there is ONE receiving input (the main page), /terima only
 // forwards to it ("/?terima=1": login offers Receiving mode, then lands on the receiving page)
 app.get(["/terima", "/terima/"], sendPage("terima.html"));

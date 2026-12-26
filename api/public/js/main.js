@@ -617,7 +617,7 @@ function baNoAuto(no,vendor,tanggal){ var n=String(no==null?'':no).trim();
   return n+'/'+v+'/'+['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][Number(t.slice(5,7))-1]+'/'+t.slice(0,4); }
 function upPick(r,keys){ var o={}; keys.forEach(function(k){ if(r[k]!==undefined&&r[k]!=='') o[k]=r[k]; }); return o; }
 function upIsNum(v){ if(v===''||v==null) return false; if(typeof v==='number') return isFinite(v); var n=Number(String(v).trim().replace(/\./g,'').replace(',','.')); return isFinite(n); }
-var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MPO:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',TRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',GRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
+var UPIC={PEN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',TRF:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',AWL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',FM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',SND:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7l5.6 7.6a7 7 0 1 1-11.2 0z"/><path d="M9 14h6"/></svg>',UNT:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h13v10H1z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>',HM:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.5"/></svg>',MPO:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',TRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4"/><path d="M17 17H4l4 4"/></svg>',GRS:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',SLH:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>',MST:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'};
 var UPF=[
  {id:'PEN',ic:'IN',t:'PENERIMAAN',d:'Ke sheet UNLOADING, per DO',table:'PENERIMAAN',cols:['TANGGAL','SHIFT','TRANSPORTIR','NAMA_DRIVER','NO_LAMBUNG','NO_POLISI','NO_DOKUMEN','NO_PO','KAPASITAS','TERA_SITE_DEPAN','TERA_SITE_BELAKANG','VISUAL','DENSITY','TEMP','JALUR','TANDON','JAM_START','JAM_STOP','FLOWMETER_AWAL','FLOWMETER_AKHIR','KETERANGAN','APPROVAL_GL','CATATAN_APPROVAL'],
   note:['Wajib: TANGGAL, SHIFT, NO_POLISI, TANDON','NO_POLISI harus sudah ada di DATA UNIT','NO_DOKUMEN sama = di-update','Kolom rumus (T2, kepekaan, selisih, volume tera, deviasi) tidak perlu diisi','JAM_START / JAM_STOP format 07:30'],
@@ -709,12 +709,32 @@ var UPF=[
       if(String(r.DELETION||'').trim().toUpperCase()==='L') continue;
       if(!poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)) return 'Baris '+n+': Supplier tidak dikenal (PPN / SADP / PPI)';
     } return ''; }},
+ {id:'SLH',ic:'LH',t:'UPLOAD SLA HD',d:'Lokasi HD/H5/SRT per sheet lokasi buat SLA Pengisian HD',cols:['TANGGAL','SHIFT','UNIT'],
+  note:['Wajib: TANGGAL, SHIFT, CLUSTER, UNIT','Nama sheet = nama lokasi: Camar / Falcon / Elang / Muray / Rajawali / Nuri','Lokasi baru: tambah sheet baru, nama sheet jadi nama lokasi','UNIT: HD / H5 / SRT, contoh HD78228, H57024AMM, SRT123','Upload daftar lengkap tiap awal shift; tanggal + shift yang sama diganti daftar baru','Unit terisi terbaca otomatis dari input teman-teman / SS6'],
+  skipBadRows:true,
+  build:function(R){ var valid=[], skipped=[];
+    R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||'').trim(), cluster=String(r.CLUSTER||r.LOKASI||'').trim();
+      if(!fuRealDate(r.TANGGAL)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (yyyy-mm-dd)'}); return; }
+      if([1,2].indexOf(Number(r.SHIFT))<0){ skipped.push({baris:n,unit:unit,alasan:'SHIFT harus 1 / 2'}); return; }
+      if(!cluster){ skipped.push({baris:n,unit:unit,alasan:'CLUSTER wajib diisi'}); return; }
+      if(!unit){ skipped.push({baris:n,unit:'',alasan:'UNIT wajib diisi'}); return; }
+      valid.push({tanggal:r.TANGGAL,shift:Number(r.SHIFT),cluster:cluster,unit:unit}); });
+    var out=[{t:'LOKASI_HD',rows:valid}]; out.skipped=skipped; return out; },
+  save:function(rows,prog){ return slahdApi('/api/sla-hd/lokasi',{method:'POST',body:{rows:rows}}).then(function(res){ prog(rows.length);
+    return {saved:res.saved||0, errors:(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; })}; }); }},
  // Kartu MASTER UNIT: tidak ikut bindFuelUpload (baca file + dry-run 2 langkah, lihat bindMasterUpload).
  // Template 9 kolom; file lama (header baris 3) tetap bisa dipakai — header dicari di 20 baris pertama.
  {id:'MST',ic:'MU',t:'MASTER UNIT',d:'Unit + alias: tambah / ubah massal (KATEGORI, AKTIF)',cols:['KODE UNIT SS6 & SAP','KODE UNIT STANDAR','JENIS UNIT','OWNER','TYPE/MODEL UNIT','KATEGORI 1','KATEGORI 2','AKTIF','CATATAN'],
   note:['Wajib: KODE UNIT SS6 & SAP, KODE UNIT STANDAR','Satu baris file = satu baris alias; standar sama = satu unit','Sel kosong = nilai lama dipertahankan (tidak dihapus)','AKTIF: Aktif / Tidak Aktif, Ya / Tidak, 1 / 0 (kosong = unit baru Aktif, unit lama dipertahankan)','File lama (header baris 3) tetap bisa dipakai — header dicari di 20 baris pertama','Alias yang sudah menunjuk unit lain akan PINDAH ke unit di file','Ejaan standar yang beda spasi/strip digabung ke unit yang sudah ada']}
 ];
 function upTemplate(d){
+  if(d.id==='SLH'){ var wb2=XLSX.utils.book_new();
+    ['Camar','Falcon','Elang','Muray','Rajawali','Nuri'].forEach(function(nama){
+      var w=XLSX.utils.aoa_to_sheet([d.cols]); w['!cols']=d.cols.map(function(c){return {wch:Math.max(14,c.length+3)};});
+      XLSX.utils.book_append_sheet(wb2,w,nama); });
+    var info2=XLSX.utils.aoa_to_sheet([['TEMPLATE UPLOAD SLA HD'],[]].concat(d.note.map(function(x){return ['• '+x];})));
+    info2['!cols']=[{wch:80}]; XLSX.utils.book_append_sheet(wb2,info2,'PETUNJUK');
+    XLSX.writeFile(wb2,'TEMPLATE_UPLOAD_SLA_HD.xlsx'); return; }
   var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet([d.cols]); ws['!cols']=d.cols.map(function(c){return {wch:Math.max(12,c.length+3)};});
   XLSX.utils.book_append_sheet(wb,ws,d.t.replace(/[^A-Z0-9 ]/g,'').slice(0,30));
   var hasTglNote=d.cols.indexOf('TANGGAL')<0||d.note.some(function(x){ return x.indexOf('TANGGAL format')===0; });   // kartu yang sudah tulis format tanggal sendiri (mis. HM: dd-mm-yyyy) tidak perlu baris generik ini
@@ -771,6 +791,14 @@ function bindFuelUpload(){
         var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
         var sn=wb.SheetNames.filter(function(n){return fuNormKey(n)!=='PETUNJUK';})[0]; if(!sn) throw new Error('Sheet data tidak ada');
         var R=null;
+        if(d.id==='SLH'){ R=[];
+          wb.SheetNames.filter(function(n){return fuNormKey(n)!=='PETUNJUK';}).forEach(function(sn2){
+            XLSX.utils.sheet_to_json(wb.Sheets[sn2],{defval:'',raw:true}).forEach(function(r){
+              var o={CLUSTER:sn2}; Object.keys(r).forEach(function(k){ var nk=fuNormKey(k);
+                if(nk&&!/^__EMPTY/.test(nk)) o[nk]=typeof r[k]==='string'?r[k].trim():r[k]; });
+              if('TANGGAL' in o) o.TANGGAL=fuDateKey(o.TANGGAL);
+              if(o.CLUSTER_SHEET) o.CLUSTER=o.CLUSTER_SHEET;
+              if(Object.keys(o).some(function(k){return k!=='CLUSTER'&&o[k]!=='';})) R.push(o); }); }); }
         if(d.id==='GRS'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
           R=A.filter(function(a){ return /^\d{6,}$/.test(String(a[6]==null?'':a[6]).trim().replace(/\.0$/,''))&&upIsNum(a[9]); })
             .map(function(a){ return {md:String(a[6]).trim().replace(/\.0$/,''),item:String(a[7]==null?'1':a[7]).trim()||'1',
@@ -2146,6 +2174,7 @@ function pageH(t,sub,tools){ return '<div class="page-h"><div><h2>'+t+'</h2>'+(s
 function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   if(p==='fu-kelengkapan'){ pgKelengkapan(); return; }
+  if(p==='fu-sla-hd'){ pgSlaHd(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
     ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();

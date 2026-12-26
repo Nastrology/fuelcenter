@@ -1,0 +1,99 @@
+// SLA Pengisian HD (Joseph 2026-12-26): per shift, per cluster, persen
+// tidak isi, grafik harian, kritis estimasi mati kapasitas 1.130, upload
+// lokasi di card Upload, menu di bawah SLA Unit, penerima tidak berubah.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { slahdCleanRows, slahdCompute, slahdEstimasi, slahdIsUnit } from "../src/sla_hd.js";
+
+const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const app = fs.readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
+const page = fs.readFileSync(new URL("../public/fc-slahd.js", import.meta.url), "utf8");
+const server = fs.readFileSync(new URL("../src/server.js", import.meta.url), "utf8");
+
+test("unit mulai HD/H5/SRT saja", () => {
+  assert.equal(slahdIsUnit("HD78228"), true);
+  assert.equal(slahdIsUnit("H57024AMM"), true);
+  assert.equal(slahdIsUnit("SRT123"), true);
+  assert.equal(slahdIsUnit("PC2000"), false);
+  assert.equal(slahdIsUnit("DZ123"), false);
+});
+
+test("upload lokasi: cluster resmi, unit valid, satu unit satu cluster", () => {
+  const { rows, skipped } = slahdCleanRows([
+    { cluster: "camar", unit: "HD78228" },
+    { cluster: "Falcon", unit: "HD78228" },       // pindah cluster, terakhir menang
+    { cluster: "Elang", unit: "H57024AMM" },
+    { cluster: "Lokasi Baru", unit: "SRT123" },   // lokasi dinamis dari nama sheet
+    { cluster: "", unit: "HD11111" },
+    { cluster: "Nuri", unit: "PC2000" },
+  ]);
+  assert.deepEqual(rows, [
+    { cluster: "Falcon", unit: "HD78228" },
+    { cluster: "Elang", unit: "H57024AMM" },
+    { cluster: "Lokasi Baru", unit: "SRT123" },
+  ]);
+  assert.equal(skipped.length, 2);
+});
+
+test("contoh Joseph: isi 800 full HM 0, isi lagi 560 HM 100 = 5,6 liter/HM", () => {
+  const e = slahdEstimasi([
+    { tanggal: "2026-12-25", shift: 2, jam: "00:00:00", volume: 800, hm: 0 },
+    { tanggal: "2026-12-26", shift: 1, jam: "12:00:00", volume: 560, hm: 100 },
+  ], "2026-12-26");
+  assert.equal(e.literPerHm, 5.6);
+  assert.equal(e.sisa, 1130);                    // baru isi full hari ini
+  assert.equal(e.estimasiMatiHm, 202);           // 1.130 / 5,6
+});
+
+test("dashboard per shift: total, persen tidak isi, cluster, grafik, belum per cluster", () => {
+  const assignments = [
+    { cluster: "Camar", unit: "HD78228" }, { cluster: "Camar", unit: "H57024AMM" },
+    { cluster: "Falcon", unit: "SRT123" }, { cluster: "Nuri", unit: "SRT003" },
+  ];
+  const txns = [
+    { unit_raw: "HD78228", tanggal: "2026-12-26", shift: 1, jam: "08:00:00", volume: 500, hm: 1000 },
+    { unit_raw: "SRT123", tanggal: "2026-12-26", shift: 2, jam: "20:00:00", volume: 300, hm: 500 }, // shift lain, belum shift 1
+    { unit_raw: "SRT003", tanggal: "2026-12-25", shift: 1, jam: "08:00:00", volume: 300, hm: 500 },
+    { unit_raw: "HD78228", tanggal: "2026-12-25", shift: 1, jam: "09:00:00", volume: 560, hm: 900 },
+  ];
+  const d = slahdCompute({ assignments, txns, tanggal: "2026-12-26", shift: 1 });
+  assert.equal(d.total, 4);
+  assert.equal(d.sudah, 1);
+  assert.equal(d.belum, 3);
+  assert.equal(d.persenTidakIsi, 75);
+  assert.equal(d.persenTerisi, 25);
+  const camar = d.clusters.find((c) => c.nama === "Camar");
+  assert.deepEqual([camar.total, camar.sudah, camar.belum, camar.persen], [2, 1, 1, 50]);
+  assert.deepEqual(camar.belumUnits, ["H57024AMM"]);
+  assert.deepEqual(d.clusters.map((c) => c.nama), ["Camar", "Falcon", "Nuri"]);
+  assert.equal(d.grafik.length, 7);
+  assert.deepEqual(d.grafik[6], { tanggal: "2026-12-26", terisi: 2, persen: 50 }); // HD78228 + SRT123 hari itu
+  assert.equal(d.kritis.length, 3);
+  assert.ok(d.kritis.every((k) => ["KRITIS", "WASPADA", "BELUM"].includes(k.status)));
+});
+
+test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah", () => {
+  const nav = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf("</nav>", html.indexOf('<nav id="tabs"')));
+  const iSla = nav.indexOf('data-p="fu-sla"'), iHd = nav.indexOf('data-p="fu-sla-hd"');
+  assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
+  assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
+  assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
+  assert.match(html, /fc-slahd\.js\?v=20261226s/);
+  assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
+  assert.match(server, /app\.get\("\/fc-slahd\.js"/);
+});
+
+test("upload lokasi di card Upload kayak yang lain, bukan di dashboard", () => {
+  assert.match(app, /\{id:'SLH',ic:'LH',t:'UPLOAD SLA HD'/);
+  assert.match(app, /cols:\['TANGGAL','SHIFT','UNIT'\]/);
+  assert.match(app, /\['Camar','Falcon','Elang','Muray','Rajawali','Nuri'\]\.forEach/);
+  assert.match(app, /CLUSTER:sn2/);   // nama sheet = nama lokasi, dinamis
+  assert.match(app, /slahdApi\('\/api\/sla-hd\/lokasi'/);
+  assert.doesNotMatch(page, /type="file"/);
+  assert.match(page, /Laporan HD \/ H5 \/ SRT Belum Terisi per Cluster/);
+  assert.match(page, /Salin Laporan Grup/);
+  assert.match(page, /Grafik Total Pengisian Tiap Hari/);
+  assert.match(page, /Achievement per Cluster/);
+  assert.match(page, /Unit Tidak Isi/);
+});

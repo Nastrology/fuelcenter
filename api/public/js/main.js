@@ -1688,6 +1688,7 @@ function dashRender(){
   var pre=function(id,lab){ return '<button type="button" data-r="'+id+'"'+(F.dsPre===id?' class="on"':'')+' aria-pressed="'+(F.dsPre===id)+'">'+lab+'</button>'; };
   el.innerHTML=pageH('Dashboard','<span id="dsLead">Memuat posisi stock…</span>',
        '<span class="chip ok" id="dsLive" title="Auto-refresh 15 detik">Live · 15 dtk</span>'+
+      (lapBolehGeneral()?'<button type="button" class="btn acc sm" id="dsLapRcv">Laporan</button>':'')+
       '<button type="button" class="btn sm" id="dsLap">Laporan Fuel</button>'+
       '<button type="button" class="btn ghost sm tv-btn" id="dsTv" title="Tampilkan di TV (layar penuh)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg> Mode TV</button>'+
       (adm?'<button type="button" class="btn ghost sm" id="dsCfg" title="Pemakaian per hari & kapasitas maintank"><svg class="u-va2" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Setting</button>':''))+
@@ -1705,6 +1706,7 @@ function dashRender(){
   if($('#dsCfg')) $('#dsCfg').onclick=function(){ if(F.dsR) dashCfg(F.dsR.cfg); };
   $('#dsTv').onclick=tvOpen;
   $('#dsLap').onclick=lapFuel;
+  if($('#dsLapRcv')) $('#dsLapRcv').onclick=function(){ if(typeof FCrcvLaporan==='function') FCrcvLaporan(); };
   runC('apiDashboard',S.token,rg[0],rg[1]).then(function(R){ if(S.page!=='dash') return; F.dsR=R; dashHead(R); dashBody(R); liveStamp('dsLive'); })
     .catch(function(e){ var x=$('#dsHead'); if(x) x.innerHTML=uiEmpty('Dashboard belum bisa dimuat',esc(e&&e.message||e)); $('#dsBody').innerHTML=''; var l=$('#dsLead'); if(l) l.textContent=''; });
 }
@@ -4350,7 +4352,7 @@ function pgTangki(){
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
   $('#page').innerHTML=FCrcvTabs('fu-tangki')+
     pageH(field?'Dashboard':'Dashboard Tangki','',
-      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+(field?'<button type="button" class="btn acc" id="tgLaporan">Laporan</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
+      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+((field||lapBolehGeneral())?'<button type="button" class="btn acc" id="tgLaporan">Laporan</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',
       presets:'<div class="seg rd-presets" role="group" aria-label="Preset rentang tanggal">'+presets.map(function(p){
         return '<button type="button" data-tg-preset="'+p[0]+'" class="'+(st.preset===p[0]?'on':'')+'" aria-pressed="'+(st.preset===p[0])+'">'+p[1]+'</button>';
@@ -4404,6 +4406,8 @@ function tgRecvBlock(P,label){
    POST /api/closing (fs_soundings, sama dengan Input sounding). Liter dihitung server dari tabel tera;
    qty manual hanya dipakai bila tera belum ada. Penerima lapangan: shift sekarang atau shift sebelumnya saja. */
 function tgBolehClosing(){ return tgFieldReceiver()||(S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0); }
+/* Laporan penerimaan (modal penerima) juga untuk admin/SCM/GL mode GENERAL: bisa pilih tanggal/shift lama lalu simpan PNG. Akun penerima tidak berubah. */
+function lapBolehGeneral(){ return S.mode==='GENERAL'&&!!S.user&&(['ADMIN','SCM','GL'].indexOf(String(roleAsli()||S.user.role||'').toUpperCase())>=0||isGlUser()); }
 function tgClosingForm(after){
   loading(true,'Memuat closing maintank…');
   run('apiClosingInfo',S.token).then(function(I){

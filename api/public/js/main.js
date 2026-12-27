@@ -119,7 +119,7 @@ function logout(silent){
 function fcResetSession(){   // forget everything of the previous login: read cache, blocking overlays, modal, pending photos, page state
   try{ rcClear(); }catch(e){} try{ if(window.FCRPC&&FCRPC.closeOverlays) FCRPC.closeOverlays(); }catch(e){} try{ closeModal(); }catch(e){}
   try{ if(typeof FTPH!=='undefined') FTPH={}; }catch(e){}
-  try{ fcNotifStop(); }catch(e){} F={init:null}; S.data=null; S.master=null; S.saved={}; S.dirty=0; S.page='dash'; var pg=$('#page'); if(pg) pg.innerHTML='';
+  try{ fcNotifStop(); }catch(e){} try{ fcRefreshStop(); }catch(e){} F={init:null}; S.data=null; S.master=null; S.saved={}; S.dirty=0; S.page='dash'; var pg=$('#page'); if(pg) pg.innerHTML='';
 }
 $('#logoutBtn').onclick=function(){logout(false);};
 (function boot(){
@@ -136,7 +136,7 @@ function enterApp(){
   var lg=$('#lgLogo'); if(lg&&lg.src) $('#sbLogo').src=lg.src;
   roleHide();
   document.body.classList.toggle('ro-nodel',S.user.role!=='ADMIN'); document.body.classList.toggle('ro-viewer',S.user.role==='VIEWER');
-  applyMode(); FCftHeader(); fcNotifStart();
+  applyMode(); FCftHeader(); fcNotifStart(); fcRefreshStart();
   if(String(S.user.role||'').toUpperCase()==='OPERATOR'){ goPage('fu-kelengkapan'); return; }   // operator langsung form Kelengkapan FT
   if(FCrecvEnter()) return;
   if(S.mode==='TRANSFER'){ goPage('fu-trf'); return; }
@@ -2329,7 +2329,7 @@ function pgRecv(){
   if(FCfieldRecv()&&FCterimaUrl()){ FCpgRecvField(); return; }   // pintu lama ?terima=1 tetap ringkas; web utama penerima dapat daftar lengkap
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?FCrcvBtn4Html():'<button type="button" class="btn ghost" id="rvRefresh" title="Muat ulang data penerimaan terbaru"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> Refresh</button> <button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>'))+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?FCrcvBtn4Html():'<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>'))+
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
@@ -2384,8 +2384,8 @@ function pgRecv(){
   FCdraftLoad(); if(typeof FCnpDraftLoad==='function') FCnpDraftLoad();
   var load=function(force){ return Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),loadUnits(force).catch(function(){return [];}),runC('apiGrSapList',S.token,r0[0],r0[1]).catch(function(e){return {rows:[],_err:(e&&e.message)||String(e)};})]).then(function(x){ var rows=x[0]; F.grErr=(x[2]&&x[2]._err)||''; F.grIdx=grIndex((x[2]&&x[2].rows)||[]);
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.JAM_START).localeCompare(String(a.JAM_START));}); F.recvRows=rows; draw(); }); };
-  if($('#rvRefresh')) $('#rvRefresh').onclick=function(){ var b=this; b.disabled=true; rcClear(); FCdraftLoad();   // cache baca dikosongkan: input teman langsung kelihatan tanpa reload halaman
-    load(true).then(function(){ toast('Data penerimaan diperbarui'); }).catch(fail).then(function(){ b.disabled=false; }); };
+  F.recvRefresh=function(){ rcClear(); FCdraftLoad(); if(typeof FCnpDraftLoad==='function') FCnpDraftLoad();
+    return load(true); };   // tombol Refresh global di header: daftar/KPI/vendor/Validasi GR/draft/unit dimuat ulang, filter aktif tetap
   load().catch(fail);
 }
 /* ---- filter daftar penerimaan: jalur, transportir, tandon, PO (pilihan dari data rentang yang dimuat) ---- */
@@ -7322,6 +7322,135 @@ function fcNotifPoll(){
     });
     fcNotifSet(items);
   }).catch(function(){}).then(done,done);
+}
+
+
+/* Refresh global: satu tombol di header samping notifikasi (web General saja).
+   Klik = muat ulang data halaman aktif saja; tidak reload halaman, tidak balik
+   Dashboard. Filter/isian/scroll dipertahankan. Modal/file belum disimpan:
+   refresh ditunda agar isian tidak hilang. Akun penerimaan/transfer/operator
+   tidak disentuh. */
+var FC_REFRESH={busy:false};
+function fcRefreshEligible(){
+  return !!(S.token&&S.user&&S.mode==='GENERAL'&&String(S.user.role||'').toUpperCase()!=='OPERATOR');
+}
+function fcRefreshStop(){
+  FC_REFRESH.busy=false;
+  var e=document.getElementById('fcRefreshBtn'); if(e) e.remove();
+}
+function fcRefreshStart(){
+  if(!fcRefreshEligible()) return;
+  var top=document.querySelector('header.top'); if(!top||document.getElementById('fcRefreshBtn')) return;
+  var b=document.createElement('button'); b.type='button'; b.id='fcRefreshBtn';
+  b.className='fc-notif-btn fc-refresh-btn'; b.title='Refresh halaman ini'; b.setAttribute('aria-label','Refresh halaman ini');
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+  var notif=document.getElementById('fcNotifBtn'), user=top.querySelector('.user');
+  top.insertBefore(b,notif||user||null);   // tepat di samping ikon notifikasi bila ada
+  b.onclick=function(){ fcRefreshPage(); };
+}
+function fcRefreshKey(el,idx){
+  if(el.id) return '#'+el.id;
+  var d=el.dataset||{}, parts=[el.tagName,el.getAttribute('name')||'',el.className||''];
+  ['p','k','id','code','ft','item','idx','i'].forEach(function(k){ if(d[k]!=null) parts.push(k+'='+d[k]); });
+  return parts.join('|')+'|'+idx;
+}
+function fcRefreshSnapshot(){
+  var page=document.getElementById('page'), snap={y:window.scrollY,x:window.scrollX,controls:{},details:{},scrolls:{},segs:{}};
+  if(!page) return snap;
+  page.querySelectorAll('input,select,textarea').forEach(function(el,i){
+    if(el.type==='file'||el.type==='password') return;
+    snap.controls[fcRefreshKey(el,i)]={value:el.value,checked:!!el.checked};
+  });
+  page.querySelectorAll('details').forEach(function(el,i){ snap.details[el.dataset.keep||('d'+i)]=!!el.open; });
+  page.querySelectorAll('.seg').forEach(function(el,i){ var on=el.querySelector('button.on');
+    snap.segs[el.dataset.for||el.dataset.i||('g'+i)]=on?on.dataset.v:null; });
+  page.querySelectorAll('.tbl-wrap,.u-h320,.u-h340,.u-h420').forEach(function(el,i){
+    if(el.scrollTop||el.scrollLeft) snap.scrolls[el.id||('s'+i)]=[el.scrollTop,el.scrollLeft];
+  });
+  return snap;
+}
+function fcRefreshRestore(snap,dispatch){
+  var page=document.getElementById('page'); if(!page||!snap) return;
+  page.querySelectorAll('input,select,textarea').forEach(function(el,i){
+    if(el.type==='file'||el.type==='password') return;
+    var v=snap.controls[fcRefreshKey(el,i)]; if(!v) return;
+    var before=el.value, beforeChecked=!!el.checked;
+    if(el.type==='checkbox'||el.type==='radio') el.checked=v.checked;
+    else if(el.tagName==='SELECT'){
+      if([].some.call(el.options,function(o){return o.value===v.value;})) el.value=v.value;
+    }else el.value=v.value;
+    var changed=before!==el.value||beforeChecked!==!!el.checked;
+    var filterLike=el.classList.contains('q')||/Q$/.test(el.id||'')||!!el.closest('.rd-fb,.rp-fb,.tb-bar,.flt,.fbar,.page-h');
+    if(dispatch&&changed&&filterLike){
+      el.dispatchEvent(new Event(el.tagName==='SELECT'||el.type==='date'||el.type==='month'?'change':'input',{bubbles:true}));
+    }
+  });
+  page.querySelectorAll('details').forEach(function(el,i){
+    var k=el.dataset.keep||('d'+i); if(k in snap.details) el.open=snap.details[k];
+  });
+  page.querySelectorAll('.seg').forEach(function(el,i){ var v=snap.segs&&snap.segs[el.dataset.for||el.dataset.i||('g'+i)];
+    if(v!=null) el.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on',b.dataset.v===v); }); });
+  page.querySelectorAll('.tbl-wrap,.u-h320,.u-h340,.u-h420').forEach(function(el,i){
+    var v=snap.scrolls[el.id||('s'+i)]; if(v){ el.scrollTop=v[0]; el.scrollLeft=v[1]; }
+  });
+  window.scrollTo(snap.x||0,snap.y||0);
+}
+function fcRefreshWait(page,snap){
+  return new Promise(function(resolve){
+    var el=document.getElementById('page'), quiet=null, done=false;
+    var finish=function(){ if(done) return; done=true; if(obs) obs.disconnect(); clearTimeout(quiet); clearTimeout(max);
+      fcRefreshRestore(snap,true); setTimeout(function(){ if(S.page===page) fcRefreshRestore(snap,false); },250); resolve(); };
+    var obs=window.MutationObserver&&el?new MutationObserver(function(){
+      if(S.page!==page){ finish(); return; }
+      fcRefreshRestore(snap,false);
+      clearTimeout(quiet); quiet=setTimeout(finish,650);
+    }):null;
+    if(obs) obs.observe(el,{childList:true,subtree:true});
+    quiet=setTimeout(finish,650);
+    var max=setTimeout(finish,9000);
+  });
+}
+function fcRefreshPage(){
+  if(FC_REFRESH.busy||!fcRefreshEligible()) return Promise.resolve(false);
+  if(document.querySelector('#modalRoot .modal')){ toast('Tutup form dulu, baru Refresh. Isianmu tidak diubah.'); return Promise.resolve(false); }
+  var adaFile=[].some.call(document.querySelectorAll('#page input[type="file"]'),function(x){return x.files&&x.files.length;});
+  if(adaFile){ toast('File belum diupload. Selesaikan dulu, baru Refresh.'); return Promise.resolve(false); }
+  if(S.page==='upload'&&[].some.call(document.querySelectorAll('#page button[id^="go"],#page button[id^="fgo"]'),function(x){return !x.disabled;})){
+    toast('Preview upload belum disimpan. Upload dulu, baru Refresh.'); return Promise.resolve(false); }
+  var page=S.page, snap=fcRefreshSnapshot(), btn=document.getElementById('fcRefreshBtn');
+  FC_REFRESH.busy=true;
+  if(btn){ btn.disabled=true; btn.classList.add('spin'); btn.setAttribute('aria-busy','true'); }
+  var kerja;
+  rcClear();
+  if(page==='fu-recv'&&typeof F.recvRefresh==='function'){
+    kerja=F.recvRefresh();
+  }else if(page==='dash'){
+    var rg=F.dsRng;
+    kerja=rg?run('apiDashboard',S.token,rg[0],rg[1]).then(function(R){
+      if(S.page==='dash'){ F.dsR=R; dashHead(R); dashBody(R); liveStamp('dsLive'); }
+    }):Promise.resolve(render());
+  }else if(page==='fu-stock'){
+    pgFStock(); kerja=fcRefreshWait(page,snap);
+  }else if(page==='fu-sla-hd'&&typeof slahdLoad==='function'){
+    slahdLoad(); kerja=fcRefreshWait(page,snap);
+  }else if(page.indexOf('fu-')!==0&&page.indexOf('tp-')!==0&&S.data&&S.data.month){
+    kerja=loadMonth(S.data.month).then(function(){ return fcRefreshWait(page,snap); });
+  }else{
+    kerja=run('apiFuelRefresh',S.token).catch(function(){}).then(function(){
+      if(S.page!==page) return;
+      F.init=null; F.units=null; F.gl=null; render();
+      return fcRefreshWait(page,snap);
+    });
+  }
+  return Promise.resolve(kerja).then(function(){
+    if(S.page===page) fcRefreshRestore(snap,true);
+    toast('Data halaman diperbarui');
+    return true;
+  }).catch(function(e){ fail(e); return false; }).then(function(ok){
+    FC_REFRESH.busy=false;
+    if(btn){ btn.disabled=false; btn.classList.remove('spin'); btn.removeAttribute('aria-busy'); }
+    return ok;
+  });
 }
 
 /* Pengingat update APK FUEL 9.11 (chat tampilan baru) untuk web GENERAL saja.

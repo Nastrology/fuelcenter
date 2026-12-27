@@ -44,9 +44,9 @@ test("draft Non-PO: daftar terpisah dari draft penerimaan, simpan final menghapu
   assert.match(recv, /apiRecvDraftList', S\.token, 'NONPO'/);
 });
 
-test("cache 4 tombol rata + draft satu 20261227n", () => {
-  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227n/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261227n/);
+test("cache 4 tombol rata + draft satu 20261227o", () => {
+  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227o/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261227o/);
 });
 
 test("satu form dengan penerimaan: jenis dipilih di dalam form, draft Non-PO tampil di halaman penerimaan", () => {

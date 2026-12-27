@@ -47,7 +47,6 @@ function slahdRender(){
     '<label>Tanggal <input type="date" id="slahdTgl" value="'+d.tanggal+'"></label>'+
     '<label>Shift <select id="slahdShift"><option value="1"'+(d.shift===1?' selected':'')+'>Shift 1</option>'+
     '<option value="2"'+(d.shift===2?' selected':'')+'>Shift 2</option></select></label>'+
-    '<button type="button" class="btn ghost" id="slahdRefresh">Refresh</button>'+
     '<span class="sp"></span><button type="button" class="btn" id="slahdSalin">Salin Laporan Grup</button></div>';
   var lt=d.lokasiTerakhir, adaBaru=lt&&(lt.tanggal>d.tanggal||(lt.tanggal===d.tanggal&&lt.shift>d.shift))&&
     (!d.lokasi||lt.tanggal>d.lokasi.tanggal||(lt.tanggal===d.lokasi.tanggal&&lt.shift>d.lokasi.shift));
@@ -111,13 +110,12 @@ function slahdRender(){
   slahdBind();
 }
 function slahdBind(){
-  var t=$('#slahdTgl'), s=$('#slahdShift'), r=$('#slahdRefresh'), c=$('#slahdSalin');
+  var t=$('#slahdTgl'), s=$('#slahdShift'), c=$('#slahdSalin');
   if(t) t.onchange=function(){ SLAHD.manual=true; SLAHD.tanggal=this.value; slahdLoad(); };
   if(s) s.onchange=function(){ SLAHD.manual=true; SLAHD.shift=Number(this.value); slahdLoad(); };
   var lb=$('#slahdLihatBaru');
   if(lb) lb.onclick=function(){ var lt=SLAHD.data&&SLAHD.data.lokasiTerakhir; if(!lt) return;
     SLAHD.manual=true; SLAHD.tanggal=lt.tanggal; SLAHD.shift=lt.shift; slahdLoad(); };
-  if(r) r.onclick=function(){ slahdLoad(); };
   if(c) c.onclick=function(){
     var d=SLAHD.data; if(!d) return;
     var lines=['LAPORAN SLA PENGISIAN HD','HD/H5/SRT yang Belum di Refueling',

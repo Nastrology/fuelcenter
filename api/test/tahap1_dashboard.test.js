@@ -40,9 +40,14 @@ test("banner tanggal tutup data dan label Sementara tampil di atas kartu", () =>
   assert.doesNotMatch(srv.slice(srv.indexOf("const ss6Last"), srv.indexOf("const sapLast") + 200), /INSERT|UPDATE|DELETE/i);
 });
 
-test("kartu ritase di luar ±0,30%: jumlah, total, persen dan liter", () => {
-  assert.match(app, /P\.red\+\+; P\.redQ\+=q;/);
-  assert.match(app, /kpiU\('Ritase di luar ±0,30%',n0\(P\.red\),'dari '\+n0\(P\.n\)/);
+test("kartu ritase di luar ±0,30%: rumus sama dengan Dashboard Penerimaan (Dev. actual tersimpan saja)", () => {
+  assert.match(app, /var qS=Number\(r\.QTY_FLOW\)\|\|0, dS=r\.DEV_ACT===''\|\|r\.DEV_ACT==null\?null:Number\(r\.DEV_ACT\); if\(qS&&dS!=null&&isFinite\(dS\)&&Math\.abs\(dS\/qS\)>FAME\.dev\)\{ P\.rit\+\+; P\.ritQ\+=qS; \}/);
+  assert.match(app, /kpiU\('Ritase di luar ±0,30%',n0\(P\.rit\),'dari '\+n0\(P\.n\)/);
+  // sama dengan merahActual di Dashboard Penerimaan
+  const rd = fs.readFileSync(new URL("../src/recv_dashboard.js", import.meta.url), "utf8");
+  assert.match(rd, /count\(\*\) FILTER \(WHERE r\.qty_flow <> 0 AND abs\(r\.dev_actual \/ r\.qty_flow\) > \$\{FAME\.dev\}\)::int AS merah_actual/);
+  // rumus lama (Dev. DO / hitung ulang) tidak dipakai di kartu
+  assert.doesNotMatch(app, /kpiU\('Ritase di luar ±0,30%',n0\(P\.red\)/);
   assert.match(css, /\.kpis\.k4\.k5\{/);
 });
 

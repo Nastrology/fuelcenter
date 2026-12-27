@@ -1950,10 +1950,12 @@ function dashFtStockChart(){
 
 function dashBody(R){
   var lim=DEV_LIM, pen=R.pen, trf=R.trf;
-  var P={q:0,n:pen.length,da:0,qa:0,dd:0,red:0,redQ:0,apr:0,b60:0,sup:{},supDev:{},tdn:{}};
+  var P={q:0,n:pen.length,da:0,qa:0,dd:0,red:0,rit:0,ritQ:0,apr:0,b60:0,sup:{},supDev:{},tdn:{}};
   pen.forEach(function(r){ var c=recvCalc(r), q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0), da=r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?Number(r.DEV_DO):c.devDo;
     P.q+=q; if(da!=null&&!isNaN(da)){ P.da+=da; P.qa+=q; } if(dd!=null&&!isNaN(dd)) P.dd+=dd;
-    if((q&&da!=null&&Math.abs(da/q)>lim)||(q&&dd!=null&&Math.abs(dd/q)>lim)){ P.red++; P.redQ+=q; } if(r.APPROVAL_GL) P.apr++; if(c.b!=null&&c.b>FAME.ok) P.b60++;
+    if((q&&da!=null&&Math.abs(da/q)>lim)||(q&&dd!=null&&Math.abs(dd/q)>lim)) P.red++;
+    /* kartu ritase: rumus sama dengan Dashboard Penerimaan (merahActual): Dev. actual tersimpan / qty flow tersimpan, tanpa Dev. DO dan tanpa hitung ulang */
+    var qS=Number(r.QTY_FLOW)||0, dS=r.DEV_ACT===''||r.DEV_ACT==null?null:Number(r.DEV_ACT); if(qS&&dS!=null&&isFinite(dS)&&Math.abs(dS/qS)>FAME.dev){ P.rit++; P.ritQ+=qS; } if(r.APPROVAL_GL) P.apr++; if(c.b!=null&&c.b>FAME.ok) P.b60++;
     P.sup[r.SUP]=(P.sup[r.SUP]||0)+q; if(da!=null&&!isNaN(da)){ var sd=P.supDev[r.SUP]||(P.supDev[r.SUP]={d:0,q:0}); sd.d+=da; sd.q+=q; } P.tdn[r.STORAGE]=(P.tdn[r.STORAGE]||0)+q; });
   var T={q:0,n:trf.length,d:0,qd:0,red:0,calc:0,apr:0,noJalur:0};
   trf.forEach(function(r){ var q=trfQty(r), d=trfDev(r); T.q+=q; if(r.APPROVAL_GL) T.apr++; if(!r.JALUR) T.noJalur++; if(d!==''){ T.calc++; T.d+=d; T.qd+=q; if(q&&Math.abs(d/q)>lim) T.red++; } });
@@ -2035,7 +2037,7 @@ function dashBody(R){
     kpiU('Stock akhir',n0(Sm.a||0),'L','<span title="'+esc('maintank '+n0(Sm.mt)+' · FS10 '+n0(Sm.fs10)+' · FT '+n0(Sm.ft)+' L')+'">'+(Sm.pos?'posisi '+sdate(Sm.pos.d)+' shift '+Sm.pos.s:'')+
       (Sm.sv!=null?' · sounding '+n0(Sm.sv)+' L (selisih '+dev(Math.round(Sm.sd))+')':'')+'</span>')+
     kpiU('Penerimaan',n0(P.q),'L',P.n+' DO'+(P.qa?' · deviasi '+fpct(P.da/P.qa)+' ('+dev(Math.round(P.da))+' L)':''),P.qa&&Math.abs(P.da/P.qa)>lim?'bad':'')+
-    kpiU('Ritase di luar ±0,30%',n0(P.red),'dari '+n0(P.n),P.n?pct1(P.red,P.n)+' ritase · '+n0(Math.round(P.redQ))+' L':'belum ada penerimaan',P.red?'bad':P.n?'ok':'')+
+    kpiU('Ritase di luar ±0,30%',n0(P.rit),'dari '+n0(P.n),P.n?pct1(P.rit,P.n)+' ritase · '+n0(Math.round(P.ritQ))+' L · Dev. actual':'belum ada penerimaan',P.rit?'bad':P.n?'ok':'')+
     kpiU('Pengeluaran FT',n0(out),'L','transfer '+n0(T.q)+' L'+(gt?' · groundtest '+n0(gt):''))+
     kpiU('Presisi SS6 vs SAP',hasPre?preP.ok+' / '+preP.days:'-',hasPre?'hari':'',hasPre?'gap '+n0(Math.round(preP.ss6-preP.sap))+' L · '+preP.nUnits+' unit selisih · dihitung s/d tanggal SAP'+(C.sap?' ('+sdate(C.sap)+')':''):'belum ada data SS6/SAP',hasPre&&preP.ok===preP.days?'ok':hasPre?'bad':'')+'</div>';
   var kx=$('#dsKpi'); if(kx) kx.innerHTML=kpH;

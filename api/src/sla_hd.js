@@ -31,6 +31,24 @@ export function slahdClusterName(v) {
   const known = SLAHD_CLUSTERS.find((c) => c.toUpperCase() === raw.toUpperCase());
   return known || raw.toLowerCase().replace(/(^|\s)([a-z])/g, (_, a, b) => a + b.toUpperCase());
 }
+/** Pilih snapshot lokasi: yang dipakai = terbaru pada/sebelum tanggal+shift
+ *  diminta; lokasiTerakhir = upload paling baru keseluruhan (bisa sesudah
+ *  tanggal yang sedang dilihat, mis. upload pagi ini tanggal 27 sedangkan
+ *  dashboard masih membuka 26 — dulu tampilannya cuma "belum diupload").
+ *  Sumber tabel menang atas fallback settings untuk tanggal+shift sama. */
+export function slahdPickSnapshot(snaps, tanggal, shift) {
+  const key = (s) => s.tanggal + "|" + s.shift;
+  const byKey = new Map();
+  for (const s of snaps || []) {
+    if (!s || !isDate(s.tanggal) || ![1, 2].includes(Number(s.shift))) continue;
+    const cur = byKey.get(key(s));
+    if (!cur || (s.source === "table" && cur.source !== "table"))
+      byKey.set(key(s), { tanggal: s.tanggal, shift: Number(s.shift), rows: Array.isArray(s.rows) ? s.rows : [], source: s.source });
+  }
+  const all = [...byKey.values()].sort((a, b) => key(a).localeCompare(key(b)));
+  const eligible = all.filter((s) => s.tanggal < tanggal || (s.tanggal === tanggal && s.shift <= Number(shift)));
+  return { snap: eligible[eligible.length - 1] || null, latest: all[all.length - 1] || null };
+}
 export function slahdCleanRows(raw) {
   const byUnit = new Map(), skipped = [];
   (Array.isArray(raw) ? raw : []).forEach((x, i) => {
@@ -143,30 +161,39 @@ export function slaHdRouter({ pool, auth, wrap }) {
     }
     return tableOk;
   }
-  /** Snapshot lokasi terbaru pada/sebelum tanggal+shift yang diminta. */
-  async function snapshot(tanggal, shift) {
+  /** Snapshot lokasi dari tabel DAN fallback settings digabung: upload yang
+   *  tersimpan di fallback (DDL pernah ditolak) tetap tampil walau tabel
+   *  kemudian bisa dibuat, dan sebaliknya. */
+  async function snapshots(tanggal, shift) {
+    const snaps = [];
     if (await ensure()) {
       try {
-        const head = (await pool.query(
-          `SELECT to_char(tanggal,'YYYY-MM-DD') tanggal, shift FROM sla_hd_lokasi
-            WHERE tanggal < $1 OR (tanggal = $1 AND shift <= $2)
-            ORDER BY tanggal DESC, shift DESC LIMIT 1`, [tanggal, shift])).rows[0];
-        if (!head) return null;
-        const rows = (await pool.query(
-          "SELECT cluster, unit FROM sla_hd_lokasi WHERE tanggal=$1 AND shift=$2 ORDER BY cluster, unit",
-          [head.tanggal, head.shift])).rows;
-        return { tanggal: head.tanggal, shift: head.shift, rows };
+        const heads = (await pool.query(
+          `SELECT to_char(tanggal,'YYYY-MM-DD') tanggal, shift FROM (
+             (SELECT tanggal, shift FROM sla_hd_lokasi
+               WHERE tanggal < $1 OR (tanggal = $1 AND shift <= $2)
+               ORDER BY tanggal DESC, shift DESC LIMIT 1)
+             UNION
+             (SELECT tanggal, shift FROM sla_hd_lokasi
+               ORDER BY tanggal DESC, shift DESC LIMIT 1)
+           ) h`, [tanggal, shift])).rows;
+        for (const head of heads) {
+          const rows = (await pool.query(
+            "SELECT cluster, unit FROM sla_hd_lokasi WHERE tanggal=$1 AND shift=$2 ORDER BY cluster, unit",
+            [head.tanggal, head.shift])).rows;
+          snaps.push({ tanggal: head.tanggal, shift: head.shift, rows, source: "table" });
+        }
       } catch (e) { console.error("sla_hd snapshot tabel gagal, fallback:", e.message); tableOk = false; }
     }
-    const row = (await pool.query("SELECT value FROM settings WHERE key=$1", [FALLBACK_KEY])).rows[0];
-    const snaps = row && row.value && typeof row.value === "object" ? row.value : {};
-    const keys = Object.keys(snaps).filter((k) => {
-      const [t, s] = k.split("|");
-      return t < tanggal || (t === tanggal && Number(s) <= Number(shift));
-    }).sort();
-    if (!keys.length) return null;
-    const k = keys[keys.length - 1], [t, s] = k.split("|");
-    return { tanggal: t, shift: Number(s), rows: Array.isArray(snaps[k]) ? snaps[k] : [] };
+    try {
+      const row = (await pool.query("SELECT value FROM settings WHERE key=$1", [FALLBACK_KEY])).rows[0];
+      const saved = row && row.value && typeof row.value === "object" ? row.value : {};
+      for (const [k, rows] of Object.entries(saved)) {
+        const [t, sh] = k.split("|");
+        snaps.push({ tanggal: t, shift: Number(sh), rows: Array.isArray(rows) ? rows : [], source: "settings" });
+      }
+    } catch (e) { console.error("sla_hd snapshot settings gagal:", e.message); }
+    return slahdPickSnapshot(snaps, tanggal, shift);
   }
   async function saveSnapshot(tanggal, shift, rows, oleh) {
     const client = await pool.connect();
@@ -199,7 +226,7 @@ export function slaHdRouter({ pool, auth, wrap }) {
     if (blockReceivingMode(req, res)) return;
     const tanggal = isDate(req.query.tanggal) ? req.query.tanggal : slahdToday();
     const shift = String(req.query.shift) === "2" ? 2 : 1;
-    const snap = await snapshot(tanggal, shift);
+    const { snap, latest } = await snapshots(tanggal, shift);
     let txns = [];
     try {
       txns = (await pool.query(
@@ -211,6 +238,7 @@ export function slaHdRouter({ pool, auth, wrap }) {
     } catch (e) { console.error("sla_hd txns degrade:", e.message); }
     res.json({ ...slahdCompute({ assignments: snap ? snap.rows : [], txns, tanggal, shift }),
       lokasi: snap ? { tanggal: snap.tanggal, shift: snap.shift, unit: snap.rows.length } : null,
+      lokasiTerakhir: latest ? { tanggal: latest.tanggal, shift: latest.shift, unit: latest.rows.length } : null,
       clustersNama: SLAHD_CLUSTERS });
   }));
 
@@ -224,7 +252,8 @@ export function slaHdRouter({ pool, auth, wrap }) {
     const groups = new Map(), errors = [];
     raw.forEach((x, i) => {
       const tanggal = String(x && (x.tanggal || x.TANGGAL) || "").slice(0, 10);
-      const shift = Number(x && (x.shift != null ? x.shift : x.SHIFT));
+      const shiftRaw = String(x && (x.shift != null ? x.shift : x.SHIFT) == null ? "" : (x.shift != null ? x.shift : x.SHIFT)).trim();
+      const shift = /^[12]$/.test(shiftRaw) ? Number(shiftRaw) : (/shift\s*([12])/i.test(shiftRaw) ? Number(shiftRaw.match(/shift\s*([12])/i)[1]) : NaN);
       if (!isDate(tanggal) || ![1, 2].includes(shift)) {
         errors.push({ baris: i + 2, unit: String(x && (x.unit || x.UNIT) || ""), alasan: "TANGGAL/SHIFT tidak valid" });
         return;

@@ -2,7 +2,7 @@
    di bawah SLA Unit. Lokasi di-upload di card Upload (LOKASI HD), unit
    terisi otomatis dari input teman/APK + SS6. Laporan belum terisi per
    cluster tampil di dashboard, siap disalin buat grup. */
-var SLAHD={tanggal:'',shift:1,data:null};
+var SLAHD={tanggal:'',shift:1,data:null,manual:false};
 var SLAHD_WARNA={Camar:'#dcfce7',Falcon:'#ffedd5',Elang:'#dbeafe',Muray:'#f3e8ff',Rajawali:'#ccfbf1',Nuri:'#fee2e2'};
 function slahdApi(path,opt){ opt=opt||{};
   return fetch(path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},
@@ -12,7 +12,7 @@ function slahdApi(path,opt){ opt=opt||{};
 function slahdToday(){ var d=new Date(Date.now()+8*3600e3); return d.toISOString().slice(0,10); }
 function pgSlaHd(){
   var el=$('#page'); if(!el) return;
-  if(!SLAHD.tanggal) SLAHD.tanggal=slahdToday();
+  if(!SLAHD.manual||!SLAHD.tanggal) SLAHD.tanggal=slahdToday();
   el.innerHTML=pageH('SLA Pengisian HD','Ketercapaian pengisian unit per shift · HD / H5 / SRT','')+
     '<div id="slahdBody"><div class="empty">Memuat…</div></div>';
   slahdLoad();
@@ -49,9 +49,17 @@ function slahdRender(){
     '<option value="2"'+(d.shift===2?' selected':'')+'>Shift 2</option></select></label>'+
     '<button type="button" class="btn ghost" id="slahdRefresh">Refresh</button>'+
     '<span class="sp"></span><button type="button" class="btn" id="slahdSalin">Salin Laporan Grup</button></div>';
+  var lt=d.lokasiTerakhir, adaBaru=lt&&(lt.tanggal>d.tanggal||(lt.tanggal===d.tanggal&&lt.shift>d.shift))&&
+    (!d.lokasi||lt.tanggal>d.lokasi.tanggal||(lt.tanggal===d.lokasi.tanggal&&lt.shift>d.lokasi.shift));
+  var baruHtml=adaBaru?'<div class="note" style="margin-bottom:12px">Upload lokasi terakhir ada di '+fdate(lt.tanggal)+' Shift '+lt.shift+
+    ' ('+n0(lt.unit)+' unit), sesudah tanggal yang sedang dibuka. '+
+    '<button type="button" class="btn ghost" id="slahdLihatBaru">Lihat upload terakhir</button></div>':'';
   if(!d.total){
-    b.innerHTML=tools+'<div class="card"><div class="empty">Lokasi HD belum diupload. Upload di menu <b>Upload Data</b>, card <b>UPLOAD SLA HD</b> '+
-      '(6 sheet lokasi, isi TANGGAL, SHIFT, UNIT; lokasi baru = sheet baru), lalu dashboard ini terisi otomatis dari input teman-teman.</div></div>';
+    b.innerHTML=tools+baruHtml+'<div class="card"><div class="empty">'+
+      (adaBaru?'Untuk '+fdate(d.tanggal)+' Shift '+d.shift+' belum ada lokasi. Upload terakhirnya di tanggal di atas.':
+      'Lokasi HD belum diupload. Upload di menu <b>Upload Data</b>, card <b>UPLOAD SLA HD</b> '+
+      '(6 sheet lokasi, isi TANGGAL, SHIFT, UNIT; lokasi baru = sheet baru), lalu dashboard ini terisi otomatis dari input teman-teman.')+
+      '</div></div>';
     slahdBind(); return;
   }
   var clusterBars=d.clusters.map(function(c){
@@ -79,7 +87,7 @@ function slahdRender(){
         return '<span style="border:1px solid rgba(100,116,139,.35);border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600">'+esc(u)+'</span>';
       }).join(''):'<span class="mu">Semua sudah terisi</span>')+'</div></div>';
   }).join('');
-  b.innerHTML=tools+
+  b.innerHTML=tools+baruHtml+
     (d.lokasi&&(d.lokasi.tanggal!==d.tanggal||d.lokasi.shift!==d.shift)
       ? '<div class="note" style="margin-bottom:12px">Lokasi memakai upload terakhir '+fdate(d.lokasi.tanggal)+' Shift '+d.lokasi.shift+' ('+n0(d.lokasi.unit)+' unit).</div>':'')+
     '<div class="kpis k4">'+
@@ -104,8 +112,11 @@ function slahdRender(){
 }
 function slahdBind(){
   var t=$('#slahdTgl'), s=$('#slahdShift'), r=$('#slahdRefresh'), c=$('#slahdSalin');
-  if(t) t.onchange=function(){ SLAHD.tanggal=this.value; slahdLoad(); };
-  if(s) s.onchange=function(){ SLAHD.shift=Number(this.value); slahdLoad(); };
+  if(t) t.onchange=function(){ SLAHD.manual=true; SLAHD.tanggal=this.value; slahdLoad(); };
+  if(s) s.onchange=function(){ SLAHD.manual=true; SLAHD.shift=Number(this.value); slahdLoad(); };
+  var lb=$('#slahdLihatBaru');
+  if(lb) lb.onclick=function(){ var lt=SLAHD.data&&SLAHD.data.lokasiTerakhir; if(!lt) return;
+    SLAHD.manual=true; SLAHD.tanggal=lt.tanggal; SLAHD.shift=lt.shift; slahdLoad(); };
   if(r) r.onclick=function(){ slahdLoad(); };
   if(c) c.onclick=function(){
     var d=SLAHD.data; if(!d) return;

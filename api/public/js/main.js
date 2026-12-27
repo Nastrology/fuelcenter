@@ -712,13 +712,19 @@ var UPF=[
  {id:'SLH',ic:'LH',t:'UPLOAD SLA HD',d:'Lokasi HD/H5/SRT per sheet lokasi buat SLA Pengisian HD',cols:['TANGGAL','SHIFT','UNIT'],
   note:['Wajib: TANGGAL, SHIFT, CLUSTER, UNIT','Nama sheet = nama lokasi: Camar / Falcon / Elang / Muray / Rajawali / Nuri','Lokasi baru: tambah sheet baru, nama sheet jadi nama lokasi','UNIT: HD / H5 / SRT, contoh HD78228, H57024AMM, SRT123','Upload daftar lengkap tiap awal shift; tanggal + shift yang sama diganti daftar baru','Unit terisi terbaca otomatis dari input teman-teman / SS6'],
   skipBadRows:true,
-  build:function(R){ var valid=[], skipped=[];
-    R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||'').trim(), cluster=String(r.CLUSTER||r.LOKASI||'').trim();
-      if(!fuRealDate(r.TANGGAL)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (yyyy-mm-dd)'}); return; }
-      if([1,2].indexOf(Number(r.SHIFT))<0){ skipped.push({baris:n,unit:unit,alasan:'SHIFT harus 1 / 2'}); return; }
+  build:function(R){ var valid=[], skipped=[], lastBySheet={};
+    R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||r.NO_UNIT||r.UNIT_HD||r.KODE_UNIT||'').trim(),
+        cluster=String(r.CLUSTER||r.LOKASI||r.CLUSTER_SHEET||'').trim(), sheetKey=String(r.CLUSTER_SHEET||cluster);
+      var last=lastBySheet[sheetKey]||{};
+      var tanggal=fuRealDate(r.TANGGAL)?r.TANGGAL:(r.TANGGAL?'':last.tanggal);
+      var shiftTxt=String(r.SHIFT==null?'':r.SHIFT).trim(), shiftM=shiftTxt.match(/^(?:shift\s*)?([12])$/i);
+      var shift=shiftM?Number(shiftM[1]):(shiftTxt?'':last.shift);
+      if(!fuRealDate(tanggal)){ skipped.push({baris:n,unit:unit,alasan:'TANGGAL tidak valid (yyyy-mm-dd)'}); return; }
+      if([1,2].indexOf(shift)<0){ skipped.push({baris:n,unit:unit,alasan:'SHIFT harus 1 / 2'}); return; }
       if(!cluster){ skipped.push({baris:n,unit:unit,alasan:'CLUSTER wajib diisi'}); return; }
       if(!unit){ skipped.push({baris:n,unit:'',alasan:'UNIT wajib diisi'}); return; }
-      valid.push({tanggal:r.TANGGAL,shift:Number(r.SHIFT),cluster:cluster,unit:unit}); });
+      lastBySheet[sheetKey]={tanggal:tanggal,shift:shift};
+      valid.push({tanggal:tanggal,shift:shift,cluster:cluster,unit:unit}); });
     var out=[{t:'LOKASI_HD',rows:valid}]; out.skipped=skipped; return out; },
   save:function(rows,prog){ return slahdApi('/api/sla-hd/lokasi',{method:'POST',body:{rows:rows}}).then(function(res){ prog(rows.length);
     return {saved:res.saved||0, errors:(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; })}; }); }},
@@ -793,12 +799,17 @@ function bindFuelUpload(){
         var R=null;
         if(d.id==='SLH'){ R=[];
           wb.SheetNames.filter(function(n){return fuNormKey(n)!=='PETUNJUK';}).forEach(function(sn2){
-            XLSX.utils.sheet_to_json(wb.Sheets[sn2],{defval:'',raw:true}).forEach(function(r){
-              var o={CLUSTER:sn2}; Object.keys(r).forEach(function(k){ var nk=fuNormKey(k);
-                if(nk&&!/^__EMPTY/.test(nk)) o[nk]=typeof r[k]==='string'?r[k].trim():r[k]; });
-              if('TANGGAL' in o) o.TANGGAL=fuDateKey(o.TANGGAL);
-              if(o.CLUSTER_SHEET) o.CLUSTER=o.CLUSTER_SHEET;
-              if(Object.keys(o).some(function(k){return k!=='CLUSTER'&&o[k]!=='';})) R.push(o); }); }); }
+            var aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn2],{header:1,defval:'',raw:true}), hi=-1, head=null;
+            for(var i=0;i<Math.min(aoa.length,20);i++){ var h=(aoa[i]||[]).map(function(c){return fuNormKey(c==null?'':c);});
+              if(h.indexOf('FT')>=0||h.indexOf('NO_UNIT')>=0||h.indexOf('UNIT_HD')>=0||h.indexOf('KODE_UNIT')>=0){ hi=i; head=h; break; } }
+            if(hi<0){ aoa.forEach(function(a){ (a||[]).forEach(function(c){
+                var u=String(c==null?'':c).trim().toUpperCase().replace(/[\s\-_./]/g,'');
+                if(/^(HD|H5|SRT)[0-9]/.test(u)) R.push({CLUSTER_SHEET:sn2,FT:String(c).trim()}); }); }); return; }
+            aoa.slice(hi+1).forEach(function(a){ if(!a||!a.some(function(c){return c!==''&&c!=null;})) return;
+              var o={CLUSTER_SHEET:sn2};
+              head.forEach(function(nk,j){ if(nk&&!/^__EMPTY/.test(nk)) o[nk]=typeof a[j]==='string'?a[j].trim():a[j]; });
+              if('TANGGAL' in o&&o.TANGGAL!=='') o.TANGGAL=fuDateKey(o.TANGGAL);
+              R.push(o); }); }); }
         if(d.id==='GRS'){ var A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
           R=A.filter(function(a){ return /^\d{6,}$/.test(String(a[6]==null?'':a[6]).trim().replace(/\.0$/,''))&&upIsNum(a[9]); })
             .map(function(a){ return {md:String(a[6]).trim().replace(/\.0$/,''),item:String(a[7]==null?'1':a[7]).trim()||'1',

@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { slahdCleanRows, slahdCompute, slahdEstimasi, slahdIsUnit } from "../src/sla_hd.js";
+import { slahdCleanRows, slahdCompute, slahdEstimasi, slahdIsUnit, slahdPickSnapshot } from "../src/sla_hd.js";
 
 const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
@@ -79,7 +79,7 @@ test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah"
   assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
   assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
   assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
-  assert.match(html, /fc-slahd\.js\?v=20261227b/);
+  assert.match(html, /fc-slahd\.js\?v=20261227d/);
   assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
   assert.match(server, /app\.get\("\/fc-slahd\.js"/);
 });
@@ -88,7 +88,10 @@ test("upload lokasi di card Upload kayak yang lain, bukan di dashboard", () => {
   assert.match(app, /\{id:'SLH',ic:'LH',t:'UPLOAD SLA HD'/);
   assert.match(app, /cols:\['TANGGAL','SHIFT','UNIT'\]/);
   assert.match(app, /\['Camar','Falcon','Elang','Muray','Rajawali','Nuri'\]\.forEach/);
-  assert.match(app, /CLUSTER:sn2/);   // nama sheet = nama lokasi, dinamis
+  assert.match(app, /CLUSTER_SHEET:sn2/);   // nama sheet = nama lokasi, dinamis
+  assert.match(app, /shift\\s\*/);   // SHIFT ditulis "Shift 1" tetap terbaca
+  assert.match(page, /Lihat upload terakhir/);
+  assert.match(page, /SLAHD\.manual/);
   assert.match(app, /slahdApi\('\/api\/sla-hd\/lokasi'/);
   assert.doesNotMatch(page, /type="file"/);
   assert.match(page, /Laporan HD \/ H5 \/ SRT Belum Terisi per Cluster/);
@@ -96,4 +99,21 @@ test("upload lokasi di card Upload kayak yang lain, bukan di dashboard", () => {
   assert.match(page, /Grafik Total Pengisian Tiap Hari/);
   assert.match(page, /Achievement per Cluster/);
   assert.match(page, /Unit Tidak Isi/);
+});
+
+test("upload pagi ini tanggal 27 tidak hilang saat dashboard membuka 26, fallback tetap tampil", () => {
+  const rows = [{ cluster: "Camar", unit: "HD78228" }];
+  // Kasus Joseph 2026-12-27: Mas Lauren upload 27 Shift 1, dashboard 26 Shift 1.
+  const a = slahdPickSnapshot([{ tanggal: "2026-12-27", shift: 1, rows, source: "table" }], "2026-12-26", 1);
+  assert.equal(a.snap, null);
+  assert.deepEqual([a.latest.tanggal, a.latest.shift, a.latest.rows.length], ["2026-12-27", 1, 1]);
+  // Upload tersimpan di fallback settings tetap dipakai walau tabel kosong/baru.
+  const b = slahdPickSnapshot([{ tanggal: "2026-12-26", shift: 1, rows, source: "settings" }], "2026-12-26", 1);
+  assert.equal(b.snap.rows.length, 1);
+  // Tanggal+shift sama: tabel menang atas fallback lama.
+  const c = slahdPickSnapshot([
+    { tanggal: "2026-12-26", shift: 1, rows: [], source: "settings" },
+    { tanggal: "2026-12-26", shift: 1, rows, source: "table" },
+  ], "2026-12-26", 1);
+  assert.equal(c.snap.rows.length, 1);
 });

@@ -253,7 +253,7 @@ export function reviewRouter({ pool, auth, wrap }) {
         if (row.cn && row.ft && row.tanggal) await client.query(
           `INSERT INTO ss6_transactions (transaction_id, unit_raw, tanggal, shift, jam, volume, hm, gas_station, lokasi, fuelman, input_by, dibuat_pada)
            VALUES ($1,$2,$3,$4,$5::time,$6,$7,$8,$9,$10,$11,now())
-           ON CONFLICT (transaction_id) DO UPDATE SET volume=EXCLUDED.volume, hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station`,
+           ON CONFLICT (transaction_id) DO UPDATE SET volume=CASE WHEN ss6_transactions.batch_id IS NOT NULL THEN 0 ELSE EXCLUDED.volume END, hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station`,
           ["APK-" + clientId, row.cn, row.tanggal, row.shift,
            row.waktu_isi ? new Date(row.waktu_isi).toISOString().slice(11,19) : null,
            row.volume, row.hm, row.ft, row.lokasi, str(rec.nama) || null, row.nrp]);

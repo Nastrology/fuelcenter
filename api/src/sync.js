@@ -497,7 +497,9 @@ async function upsertSs6FromApk(client, type, rec, status) {
     `INSERT INTO ss6_transactions (transaction_id, unit_raw, tanggal, shift, jam, volume, hm, gas_station, lokasi, fuelman, input_by, dibuat_pada)
      VALUES ($1,$2,$3,$4,$5::time,$6,$7,$8,$9,$10,$11,now())
      ON CONFLICT (transaction_id) DO UPDATE SET unit_raw=EXCLUDED.unit_raw, tanggal=EXCLUDED.tanggal, shift=EXCLUDED.shift,
-       jam=EXCLUDED.jam, volume=EXCLUDED.volume, hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station,
+       jam=EXCLUDED.jam,
+       volume=CASE WHEN ss6_transactions.batch_id IS NOT NULL THEN 0 ELSE EXCLUDED.volume END,
+       hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station,
        lokasi=EXCLUDED.lokasi, fuelman=COALESCE(EXCLUDED.fuelman, ss6_transactions.fuelman), input_by=EXCLUDED.input_by`,
     ["APK-" + id, cn, when.tanggal, when.shift, String(when.ts).slice(11, 19), vol,
      numOrNull(rec.hm, "HM"), ft, str(rec.lokasi) || null, fuelman, str(rec.nrp) || null]);

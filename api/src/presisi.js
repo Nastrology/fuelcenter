@@ -160,6 +160,79 @@ async function upsert(client, table, cols, conflict, rows, keepExisting = []) {
   return { inserted, updated };
 }
 const SS6_COLS = ["transaction_id", "unit_raw", "material", "tanggal", "shift", "jam", "volume", "hm", "gas_station", "lokasi", "fuelman", "input_by", "dibuat_pada", "batch_id"];
+
+/* ---------- Rekonsiliasi upload SS6 vs input web/APK (aturan satu suara) ----------
+ * Input teman-teman di web = data utama harian; SS6 diupload berkala buat validasi.
+ * Baris upload SS6 yang ketemu pasangannya di input APK: baris SS6 resmi yang dipakai
+ * (termasuk kalau volumenya direvisi), baris APK ditandai batch_id + volume 0 supaya
+ * tidak dobel di presisi/flowmeter/SLA dan tidak hidup lagi saat HP kirim ulang.
+ * Input APK yang belum ada di SS6 dipertahankan apa adanya; baris SS6 yang belum ada
+ * di web ditambah lewat upsert biasa. Pasangan harus kuat: unit + FT sama, tanggal
+ * sama (atau SS6 tanggal+1 untuk shift malam), shift sama, dan jam <=2 menit atau
+ * HM sama. Volume boleh beda (itu revisi SS6). Satu-satu, skor terbaik menang. */
+const ss6Norm = (v) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const ss6Ft = (v) => { let x = ss6Norm(v).replace(/^FT/, "").replace(/AMM$/, "");
+  if (x === "52505") return "5601"; if (x === "2538") return "5602";
+  const m = /^525(\d\d)$/.exec(x); return m ? "A5" + m[1] : x; };
+const ss6Sec = (jam) => { const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(jam || ""));
+  return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0)) : null; };
+const ss6DayAdd = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10); };
+export function matchSs6Reconcile(apkRows, ss6Rows) {
+  const byKey = new Map();
+  for (const b of ss6Rows || []) {
+    const k = `${ss6Norm(b.unit)}|${ss6Ft(b.ft)}`;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(b);
+    if (b.unit_id) { const k2 = `ID:${b.unit_id}|${ss6Ft(b.ft)}`;
+      if (!byKey.has(k2)) byKey.set(k2, []); byKey.get(k2).push(b); }
+  }
+  const pairs = [];
+  (apkRows || []).forEach((a, ai) => {
+    const cands = new Set([...(byKey.get(`${ss6Norm(a.unit)}|${ss6Ft(a.ft)}`) || []),
+      ...(a.unit_id ? byKey.get(`ID:${a.unit_id}|${ss6Ft(a.ft)}`) || [] : [])]);
+    for (const b of cands) {
+      if (a.shift && b.shift && Number(a.shift) !== Number(b.shift)) continue;
+      if (b.tanggal !== a.tanggal && b.tanggal !== ss6DayAdd(a.tanggal, 1)) continue;
+      const sa = ss6Sec(a.jam), sb = ss6Sec(b.jam);
+      const jamDiff = sa === null || sb === null ? null : Math.abs(sa - sb);
+      const hmOk = a.hm !== null && a.hm !== undefined && b.hm !== null && b.hm !== undefined &&
+        Math.abs(Number(a.hm) - Number(b.hm)) <= 0.05;
+      if (!(jamDiff !== null && jamDiff <= 120) && !hmOk) continue;
+      const volDiff = Math.abs(Number(a.volume) - Number(b.volume));
+      // Volume beda jauh tanpa HM sama = ragu, jangan paksa cocok (bisa transaksi lain).
+      if (volDiff > 0.01 && !hmOk && volDiff > Math.max(50, Number(a.volume) * 0.25)) continue;
+      pairs.push({ ai, b, score: (jamDiff === null ? 3600 : jamDiff) +
+        (b.tanggal === a.tanggal ? 0 : 86400) + volDiff });
+    }
+  });
+  pairs.sort((x, y) => x.score - y.score);
+  const usedApk = new Set(), usedSs6 = new Set(), out = [];
+  for (const p of pairs) {
+    if (usedApk.has(p.ai) || usedSs6.has(p.b.transaction_id)) continue;
+    usedApk.add(p.ai); usedSs6.add(p.b.transaction_id);
+    out.push({ apk_id: apkRows[p.ai].transaction_id, ss6_id: p.b.transaction_id });
+  }
+  return out;
+}
+async function reconcileSs6Upload(client, batchId) {
+  const cols = `transaction_id, unit_raw unit, unit_id::text unit_id,
+    to_char(tanggal,'YYYY-MM-DD') tanggal, shift, to_char(jam,'HH24:MI:SS') jam,
+    volume::float volume, hm::float hm, gas_station ft`;
+  const apk = (await client.query(`SELECT ${cols} FROM ss6_transactions
+    WHERE transaction_id LIKE 'APK-%' AND coalesce(volume,0) <> 0`)).rows;
+  if (!apk.length) return 0;
+  const ss6 = (await client.query(`SELECT ${cols} FROM ss6_transactions
+    WHERE batch_id IS NOT NULL AND transaction_id NOT LIKE 'APK-%' AND coalesce(volume,0) <> 0`)).rows;
+  const pairs = matchSs6Reconcile(apk, ss6);
+  if (!pairs.length) return 0;
+  const res = await client.query(
+    `UPDATE ss6_transactions SET volume=0, batch_id=$2
+     WHERE transaction_id = ANY($1::text[]) AND coalesce(volume,0) <> 0`,
+    [pairs.map((p) => p.apk_id), batchId]);
+  return res.rowCount;
+}
+
 const SAP_COLS = ["material_document", "doc_item", "material", "plant", "sloc", "mvt_type", "posting_date", "qty", "uom", "amount", "header_text", "user_name", "order_no", "doc_date", "cost_center", "text", "reference", "time_of_entry", "entry_date", "unit_raw", "batch_id"];
 
 /* ---------- dashboard ---------- */
@@ -902,6 +975,9 @@ export function presisiRouter({ pool, auth, wrap }) {
       await client.query("BEGIN");
       counts = type === "SS6" ? await upsert(client, "ss6_transactions", SS6_COLS, ["transaction_id"], [...parsed.values()])
                               : await upsert(client, "sap_movements", SAP_COLS, ["material_document", "doc_item"], [...parsed.values()]);
+      // Satu suara: SS6 validasi berkala — pasangan input web disesuaikan (tidak dobel,
+      // revisi SS6 dipakai), yang belum ada di SS6 tetap pakai input web.
+      counts.disesuaikan = type === "SS6" ? await reconcileSs6Upload(client, b.id) : 0;
       await client.query("UPDATE upload_batches SET jumlah_baris=$2, baru=$3, diperbarui=$4, status='DONE' WHERE id=$1", [b.id, raw.length, counts.inserted, counts.updated]);
       await client.query("DELETE FROM upload_staging WHERE batch_id=$1", [b.id]);
       await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'upload',$2,$3,$4)", [req.user.id, type === "SS6" ? "ss6_transactions" : "sap_movements", b.id, { rows: raw.length, ...counts, dilewati: skipped }]);
@@ -917,7 +993,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     let summary = {};
     try { await setUpdated(pool); summary = await rebuildSummary(pool, M); }
     catch (e) { if (!tableNotReady(e)) throw e; console.error("upload finish degrade ringkasan", e.message); }
-    res.json({ ...summary, baru: counts.inserted, diperbarui: counts.updated, dilewati: skipped + (raw.length - skipped - parsed.size) });
+    res.json({ ...summary, baru: counts.inserted, diperbarui: counts.updated, disesuaikan: counts.disesuaikan || 0, dilewati: skipped + (raw.length - skipped - parsed.size) });
   }));
 
   /* ---------- HM (Hour Meter) awal+akhir: one row per work segment (unit + date + shift + NRP + HM Start) ---------- */

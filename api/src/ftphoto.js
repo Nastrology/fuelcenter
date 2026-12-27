@@ -5,6 +5,7 @@ import path from "node:path";
 import { makassarToday } from "./util.js";
 import { keyAdd } from "./ledger.js";
 import { photoStore } from "./filestore.js";
+import { canonFt } from "./ftalias.js";
 const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COL = { awal: "foto_awal", akhir: "foto_akhir" };
@@ -34,7 +35,7 @@ export function ftPhotoRouter({ pool, auth, wrap }) {
     if (!row) return bad(res, 404, "Laporan FT tidak ditemukan.");
     if (req.user.mode === "TRANSFER") {   // same rules as saving the FT report in Transfer mode (fuel.js)
       if (!req.user.ft) return bad(res, 400, "Pilih FT dulu (tombol Ganti FT di pojok kanan atas).");
-      if (row.ft !== req.user.ft) return bad(res, 403, `Mode Transfer hanya bisa mengunggah foto FT ${req.user.ft} (FT yang dipilih saat login).`);
+      if (canonFt(row.ft) !== canonFt(req.user.ft)) return bad(res, 403, `Mode Transfer hanya bisa mengunggah foto FT ${req.user.ft} (FT yang dipilih saat login).`);
       const today = makassarToday();
       if (row.t !== today && row.t !== keyAdd(today, -1)) return bad(res, 403, "Mode Transfer hanya bisa mengunggah foto untuk data hari ini atau kemarin.");
       if (row.created_by && row.created_by !== req.user.id) return bad(res, 403, "Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");

@@ -13,6 +13,7 @@ import path from "node:path";
 import { Bad, isDate, toNum, code, text, uuidRe } from "./util.js";
 import { resolveJalur } from "./jalur.js";
 import { fieldReceiver } from "./receiving.js";
+import { canonFt } from "./ftalias.js";
 import { dropNonPoDraftAfterSave } from "./recv_draft.js";
 
 import { photoStore } from "./filestore.js";
@@ -51,7 +52,7 @@ export function cleanNonPo(rec0) {
     if (k === "tanggal") { const s = v === null ? "" : String(v).slice(0, 10); if (s && !isDate(s)) throw new Bad(`Tanggal tidak valid: ${v}`); o[k] = s || null; }
     else if (k === "shift") { const x = toNum(v); o[k] = x === null ? null : Math.round(x); }
     else if (NUMS.includes(k)) o[k] = toNum(v);
-    else if (k === "dari" || k === "ke") o[k] = code(v) || null;
+    else if (k === "dari" || k === "ke") o[k] = canonFt(code(v)) || null;
     else if (k === "jenis" || k === "sumber") o[k] = code(v) || null;
     else if (k === "unit_sumber") o[k] = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim() || null;   // teks bebas apa adanya
     else o[k] = text(v);

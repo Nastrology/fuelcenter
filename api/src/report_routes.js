@@ -10,6 +10,7 @@ import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from 
 import { computeRingkas, ringkasQueryError } from "./recv_ringkas.js";
 import { sapGrSheet, materialMap } from "./recv_sap.js";
 import { fieldReceiver } from "./receiving.js";
+import { canonFt } from "./ftalias.js";
 import { appCfg, shiftOf } from "./appcfg.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
@@ -237,11 +238,11 @@ export function validateSlaRangeQuery(q) {
 export async function loadRekap(pool, from, to) {
   const ss6 = {}, ss6s = {}, ss6Ft = {}, sapFt = {};
   const a = { rows: await safeRows(pool, "SELECT to_char(tanggal,'YYYY-MM-DD') d, upper(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to]) };
-  a.rows.forEach((r) => { ss6[r.d + "|" + r.g] = r.v; ss6Ft[r.g] = (ss6Ft[r.g] || 0) + r.v; });
+  a.rows.forEach((r) => { const g = canonFt(r.g); ss6[r.d + "|" + g] = (ss6[r.d + "|" + g] || 0) + r.v; ss6Ft[g] = (ss6Ft[g] || 0) + r.v; });
   const b = { rows: await safeRows(pool, "SELECT to_char(tanggal,'YYYY-MM-DD') d, shift, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND shift IS NOT NULL GROUP BY 1,2", [from, to]) };
   b.rows.forEach((r) => { ss6s[r.d + "|" + r.shift] = r.v; });
   const c = { rows: await safeRows(pool, "SELECT upper(sloc) s, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to]) };
-  c.rows.forEach((r) => { sapFt[r.s] = r.v; });
+  c.rows.forEach((r) => { const s = canonFt(r.s); sapFt[s] = (sapFt[s] || 0) + r.v; });
   return { ss6, ss6s, ss6Ft, sapFt };
 }
 
@@ -259,7 +260,7 @@ export function reportRouter({ pool, auth, wrap }) {
   const bad = (res, m) => res.status(400).json({ error: m });
   const withLedger = async (from, to, only) => {
     const D = await toLedgerInput(pool).catch((e) => { if (missingRel(e)) { console.error("withLedger degrade", e.message); return EMPTY_LEDGER(); } throw e; });
-    if (only) D.sto = D.sto.filter((s) => s.kode === only);
+    if (only) D.sto = D.sto.filter((s) => s.kode === canonFt(only));
     return { D, L: ledger(D, from, to) };
   };
 
@@ -277,7 +278,7 @@ export function reportRouter({ pool, auth, wrap }) {
     if (!isDate(to)) to = from; if (to < from) [from, to] = [to, from];
     if (rangeError(from, to, MAX_RANGE)) return bad(res, rangeError(from, to, MAX_RANGE));
     const { D, L } = await withLedger(from, to);
-    res.json(R.ftRange(D, L, code, from, to));
+    res.json(R.ftRange(D, L, canonFt(code), from, to));
   }));
   r.get("/daily", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
@@ -299,7 +300,7 @@ export function reportRouter({ pool, auth, wrap }) {
     if (!code || !isMonth(month)) return bad(res, "code and month (YYYY-MM) required");
     if (rangeError(`${month}-01`, `${month}-01`)) return bad(res, rangeError(`${month}-01`, `${month}-01`));
     const { D, L } = await withLedger(`${month}-01`, R.lastDayKey(month), String(code).trim().toUpperCase());
-    const out = R.stock(D, L, code, month);
+    const out = R.stock(D, L, canonFt(code), month);
     if (!out) return res.status(404).json({ error: `Storage ${code} tidak ada di master.` });
     res.json(out);
   }));

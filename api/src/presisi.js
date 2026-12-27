@@ -11,6 +11,7 @@ import { ledger, keyAdd } from "./ledger.js";
 import { flowReport } from "./report_routes.js";
 import { listReceivings, STAFF } from "./receiving.js";
 import { toSheet } from "./rpc.js";
+import { canonFt, isFtAlias } from "./ftalias.js";
 import { photoStore, cleanRel } from "./filestore.js";
 const rkbFotoStore = photoStore();
 
@@ -129,7 +130,7 @@ export async function monthData(pool, monthIn) {
   const fs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, trim(coalesce(sloc,'')) g, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
   const fd = {};
   const addF = (d, g, a, b) => { const k = d + "|" + g; const o = fd[k] || (fd[k] = [d, g, 0, 0]); o[2] += a; o[3] += b; };
-  f6.forEach((r) => addF(r.d, r.g, r.v, 0)); fs.forEach((r) => addF(r.d, r.g, 0, r.v));
+  f6.forEach((r) => addF(r.d, canonFt(r.g), r.v, 0)); fs.forEach((r) => addF(r.d, canonFt(r.g), 0, r.v));
   const fdOut = Object.keys(fd).sort().map((k) => [fd[k][1], day(fd[k][0]), fd[k][2], fd[k][3]]);
 
   // per day: trx, SS6 total, SAP non-maintank, SAP maintank
@@ -386,7 +387,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   // Penerimaan = transfer masuk ke FT; pengeluaran = SS6 (volume 0 batal); flow/sounding dari
   // laporan FT (ft_reports) bila ada, kalau tidak dari transfer masuk shift itu.
   r.get("/rekapan-ft", auth(), wrap(async (req, res) => {
-    const ft = String(req.query.ft || "").trim().toUpperCase();
+    const ft = canonFt(req.query.ft || "");
     const tanggal = String(req.query.tanggal || "");
     const shift = Number(req.query.shift) === 2 ? 2 : 1;
     if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
@@ -461,6 +462,19 @@ export function presisiRouter({ pool, auth, wrap }) {
   /* ---------- Form Rekapan: nomor + alur approve ----------
      Fuelman buat & pilih GL -> MENUNGGU CHECK -> Admin Fuel DONE CHECK -> GL APPROVE -> print.
      Nomor 0001/FORM/FUEL/PPA/<romawi>/<tahun> jalan terus urutan tanggal+shift+FT sejak 1 Des 2026 shift 1, satu FT+tanggal+shift satu form. */
+
+  // Tabel sudah dibuat migrasi (owner) di Supabase; role aplikasi tidak punya
+  // izin DDL di schema public, jadi CREATE TABLE IF NOT EXISTS pun ditolak
+  // permission denied walau tabelnya ada. Cek keberadaan dulu, DDL hanya
+  // bila tabel/kolom benar-benar belum ada.
+  const tblSiap = async (nama, cols) => {
+    try {
+      const ada = (await pool.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+        [nama])).rows.map((r) => r.column_name);
+      return cols.every((c) => ada.includes(c));
+    } catch { return false; }
+  };
   const REK_ROM = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
   // Rekapan Transfer memakai tabel yang sama, ft='TRANSFER' (satu dokumen per tanggal+shift),
   // nomor urut sendiri format 0001/FUEL/TRANSFER/XII/2026. Tanpa migrasi baru.
@@ -471,6 +485,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   let rekReady = null;
   const rekEnsure = () => {
     if (!rekReady) rekReady = (async () => {
+      if (await tblSiap("rekapan_forms", ["id","no","ft","tanggal","shift","gl","status","created_by","created_at","checked_by","checked_at","approved_by","approved_at","hist","operator","fuelman_pendamping","sounding_closing","sounding_qty"])) return true;
       await pool.query(`CREATE TABLE IF NOT EXISTS rekapan_forms (
         id text PRIMARY KEY, no int NOT NULL, ft text NOT NULL, tanggal date NOT NULL, shift int NOT NULL,
         gl text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'MENUNGGU CHECK',
@@ -485,8 +500,8 @@ export function presisiRouter({ pool, auth, wrap }) {
         "hist jsonb DEFAULT '[]'::jsonb", "operator text DEFAULT ''", "fuelman_pendamping text DEFAULT ''",
         "sounding_closing numeric", "sounding_qty numeric"])
         await pool.query(`ALTER TABLE rekapan_forms ADD COLUMN IF NOT EXISTS ${c}`);
-      return true;
-    })().catch((e) => { rekReady = null; console.error("rekEnsure", e.message); return false; });
+      return tblSiap("rekapan_forms", ["id","no","ft","tanggal","shift","gl","status","created_by","created_at","checked_by","checked_at","approved_by","approved_at","hist","operator","fuelman_pendamping","sounding_closing","sounding_qty"]);
+    })().catch(async (e) => { console.error("rekEnsure", e.message); const ok = await tblSiap("rekapan_forms", ["id","no","ft","tanggal","shift","gl","status","created_by","created_at","checked_by","checked_at","approved_by","approved_at","hist","operator","fuelman_pendamping","sounding_closing","sounding_qty"]); if (!ok) rekReady = null; return ok; });
     return rekReady;
   };
   const rekNotReady = (res) => res.status(503).json({ error: "Tabel rekapan_forms belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/026_rekapan_forms.sql lalu coba lagi." });
@@ -517,7 +532,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   const isGlUser = (u) => !!u && (String(u.role || "").trim().toUpperCase() === "GL" || /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(String(u.jabatan || "")));
 
   r.post("/rekapan-form", auth(), rekWrap(async (req, res) => {
-    const ft = String(req.body.ft || "").trim().toUpperCase(), tanggal = String(req.body.tanggal || "");
+    const ft = canonFt(req.body.ft || ""), tanggal = String(req.body.tanggal || "");
     const shift = Number(req.body.shift) === 2 ? 2 : 1, gl = String(req.body.gl || "").trim();
     if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
     // GL boleh kosong saat buat form: admin memilih GL saat DONE CHECK.
@@ -560,12 +575,12 @@ export function presisiRouter({ pool, auth, wrap }) {
     let masterFt = [];
     try {
       masterFt = (await pool.query("SELECT kode, aktif FROM storages WHERE jenis='FT' ORDER BY urut NULLS LAST, kode")).rows
-        .map((r) => ({ kode: String(r.kode).toUpperCase(), aktif: !!r.aktif }));
+        .filter((r) => !isFtAlias(r.kode)).map((r) => ({ kode: canonFt(r.kode), aktif: !!r.aktif }));
     } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade master FT", e.message); }
     let storedFt = [];
     try {
       storedFt = (await pool.query("SELECT ft, min(no) mn FROM rekapan_forms GROUP BY ft ORDER BY mn, ft")).rows
-        .map((r) => String(r.ft).toUpperCase());
+        .map((r) => canonFt(r.ft));
     } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade form tersimpan", e.message); }
     const urutanFt = masterFt.map((x) => x.kode);
     for (const k of storedFt) if (!urutanFt.includes(k)) urutanFt.push(k);
@@ -696,6 +711,7 @@ export function presisiRouter({ pool, auth, wrap }) {
   let ttdReady = null;
   const ttdEnsure = () => {
     if (!ttdReady) ttdReady = (async () => {
+      if (await tblSiap("ttd_qr", ["token","kunci","no","perihal","nama","jabatan","waktu","operator","fuelman_pendamping","created_at"])) return true;
       await pool.query(`CREATE TABLE IF NOT EXISTS ttd_qr (
         token text PRIMARY KEY, kunci text UNIQUE NOT NULL, no text NOT NULL, perihal text NOT NULL,
         nama text NOT NULL, jabatan text NOT NULL DEFAULT '', waktu text NOT NULL,
@@ -704,8 +720,8 @@ export function presisiRouter({ pool, auth, wrap }) {
         "waktu text", "operator text", "fuelman_pendamping text", "created_at timestamptz DEFAULT now()"])
         await pool.query(`ALTER TABLE ttd_qr ADD COLUMN IF NOT EXISTS ${c}`);
       await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ttd_qr_kunci_key ON ttd_qr (kunci)");
-      return true;
-    })().catch((e) => { ttdReady = null; console.error("ttdEnsure", e.message); return false; });
+      return tblSiap("ttd_qr", ["token","kunci","no","perihal","nama","jabatan","waktu","operator","fuelman_pendamping","created_at"]);
+    })().catch(async (e) => { console.error("ttdEnsure", e.message); const ok = await tblSiap("ttd_qr", ["token","kunci","no","perihal","nama","jabatan","waktu","operator","fuelman_pendamping","created_at"]); if (!ok) ttdReady = null; return ok; });
     return ttdReady;
   };
   const ttdNotReady = (res) => res.status(503).json({ error: "Tabel ttd_qr belum ada dan server tidak bisa membuatnya. Minta Nanas jalankan migrasi db/027_ttd_qr.sql lalu coba lagi." });

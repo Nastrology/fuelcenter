@@ -8,9 +8,9 @@ import { nonpoRouter } from "./nonpo.js";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { transferPrep, transferEnforce, TRANSFER_META } from "./transfer.js";
 import { keyAdd } from "./ledger.js";
+import { canonFt, isFtAlias, FT_26 } from "./ftalias.js";
 
-const DEFAULT_FT = ["FS10", "2505", "2506", "2514", "2519", "2522", "2527", "2544", "2545", "2549", "2550", "2552", "2553",
-  "2558", "2609", "2633", "2635", "5601", "5602", "A502", "A520", "A528", "A531", "A533", "A534"];
+const DEFAULT_FT = FT_26;
 
 // name -> db column, type; key = natural key used for upsert (matches the partial unique indexes)
 const T = {
@@ -52,6 +52,7 @@ export function clean(name, rec) {
     else if (ty === "bool") o[c] = v === undefined || v === null || v === "" ? true : !["TIDAK", "FALSE", "0", "NO"].includes(String(v).toUpperCase());
     else { let s = v === null || v === undefined ? "" : String(v).replace(/\s+/g, " ").trim(); if (ty === "code") s = s.toUpperCase(); o[c] = s || null; }
   }
+  for (const c of ["dari", "ke", "ft", "storage", "kode"]) if (c in o && o[c]) o[c] = canonFt(o[c]);
   for (const k of t.req) if (o[k] === null || o[k] === undefined) { if (name === "PO" && k === "supplier" && String(o.deletion || "").toUpperCase() === "L") continue; throw new Bad(`Kolom ${k.replace(/_/g, " ").toUpperCase()} wajib diisi.`); }
   if (name === "STORAGE" && !STORAGE_CODE_RE.test(o.kode)) throw new Bad(`Kode storage "${o.kode}" tidak valid: 2–12 karakter (huruf besar, angka, minus), contoh: FS16 atau 2505.`);
   if ("shift" in o && o.shift !== null && o.shift !== 1 && o.shift !== 2) throw new Bad("Shift harus 1 atau 2.");
@@ -101,14 +102,14 @@ const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
 export function transferUploadKey(o) {
   if (!o || !o.tanggal || !o.ke || o.flow_awal === null || o.flow_awal === undefined || o.flow_akhir === null || o.flow_akhir === undefined) return null;
   const flowAwal = round2(o.flow_awal), flowAkhir = round2(o.flow_akhir);
-  return { tanggal: String(o.tanggal).slice(0, 10), ke: String(o.ke).trim().toUpperCase(), totalQty: round2(flowAkhir - flowAwal), flowAwal, flowAkhir };
+  return { tanggal: String(o.tanggal).slice(0, 10), ke: canonFt(o.ke), totalQty: round2(flowAkhir - flowAwal), flowAwal, flowAkhir };
 }
 export const sameTransferUploadKey = (a, b) => !!a && !!b && a.tanggal === b.tanggal && a.ke === b.ke &&
   a.totalQty === b.totalQty && a.flowAwal === b.flowAwal && a.flowAkhir === b.flowAkhir;
 
 /** All active rows matching the upload key, oldest first. The caller replaces [0] and reports the rest. */
 export async function findTransferUploadMatches(client, o) {
-  const k = transferUploadKey(o);
+  const k = transferUploadKey({ ...o, ke: canonFt(o.ke) });
   if (!k) return [];
   const { rows } = await client.query(
     `SELECT * FROM transfers
@@ -153,9 +154,9 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       if (name === "TRANSFER" && tmode) rec = await transferEnforce(client, user, rec);
       if (tftTable) {
         if (!user.ft) throw new Bad("Pilih FT dulu (tombol Ganti FT di pojok kanan atas).");
-        const sent = String(rec.ft === undefined || rec.ft === null ? "" : rec.ft).trim().toUpperCase();
-        if (sent && sent !== user.ft) throw new Bad(`Mode Transfer hanya bisa mengisi FT ${user.ft} (FT yang dipilih saat login). Ganti FT dulu bila perlu.`);
-        rec = { ...rec, ft: user.ft };
+        const sent = canonFt(rec.ft || "");
+        if (sent && sent !== canonFt(user.ft)) throw new Bad(`Mode Transfer hanya bisa mengisi FT ${user.ft} (FT yang dipilih saat login). Ganti FT dulu bila perlu.`);
+        rec = { ...rec, ft: canonFt(user.ft) };
       }
       const meta = rec[TRANSFER_META];                              // only ever set by transferEnforce, never by the request body
       const o = clean(name, rec);
@@ -187,7 +188,7 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
         const cond = t.key.map((k) => (o[k] === null ? `${k} IS NULL` : (vals.push(o[k]), `${k}=$${vals.length}`))).join(" AND ");
         old = (await client.query(`SELECT * FROM ${t.table} WHERE ${cond} ${t.soft ? "AND deleted_at IS NULL" : ""}`, vals)).rows[0];
       }
-      if (tftTable && old && (old.ft !== user.ft || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${user.ft} hari ini atau kemarin.`);
+      if (tftTable && old && (canonFt(old.ft) !== canonFt(user.ft) || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${user.ft} hari ini atau kemarin.`);
       // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
       if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
       if (name === "PO" && old && !o.supplier) o.supplier = old.supplier;
@@ -252,6 +253,24 @@ const SAP_TABLES = {
     "movement text", "material text", "fm text", "shift text", "teks text"],
 };
 const sapReady = {}, sapCheckedAt = {};
+async function sapTableSiap(pool, table) {
+  // Tabel + semua kolom + unik (md,item) sudah ada (dibuat migrasi owner)?
+  // Role aplikasi tidak punya izin DDL di schema public, jadi DDL
+  // IF NOT EXISTS pun ditolak walau tabel ada; jangan DDL bila sudah siap.
+  const want = SAP_TABLES[table].map((c) => c.split(" ")[0]);
+  const cols = (await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+    [table])).rows.map((r) => r.column_name);
+  if (!want.every((c) => cols.includes(c))) return false;
+  const uniq = (await pool.query(
+    `SELECT 1 FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+      WHERE t.relname = $1 AND i.indisunique
+        AND (SELECT array_agg(a.attname::text ORDER BY k.ord)
+               FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+               JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum) = ARRAY['md','item']`,
+    [table])).rows.length > 0;
+  return uniq;
+}
 function ensureSapTable(pool, table) {
   // Gagal DDL (izin ditolak) dicek ulang tiap menit: migrasi yang dijalankan
   // belakangan langsung kepakai tanpa restart, seperti chat db/034.
@@ -260,14 +279,27 @@ function ensureSapTable(pool, table) {
     sapReady[table] = null;
   }
   if (!sapReady[table]) sapReady[table] = (async () => {
+    if (await sapTableSiap(pool, table)) return true;
     const cols = SAP_TABLES[table];
-    await pool.query(`CREATE TABLE IF NOT EXISTS ${table} (${cols.join(", ")}, PRIMARY KEY (md, item))`);
-    for (const c of cols) await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${c}`);
-    await pool.query(`DELETE FROM ${table} a USING ${table} b WHERE a.md = b.md AND a.item = b.item AND a.ctid < b.ctid`);
-    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${table}_md_item_key ON ${table} (md, item)`);
-    return true;
+    try {
+      await pool.query(`CREATE TABLE IF NOT EXISTS ${table} (${cols.join(", ")}, PRIMARY KEY (md, item))`);
+      for (const c of cols) await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${c}`);
+      await pool.query(`DELETE FROM ${table} a USING ${table} b WHERE a.md = b.md AND a.item = b.item AND a.ctid < b.ctid`);
+      await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${table}_md_item_key ON ${table} (md, item)`);
+    } catch (e) {
+      console.error("ensureSapTable DDL", table, e.message);
+      if (await sapTableSiap(pool, table)) return true;
+      throw e;
+    }
+    return true; // DDL sukses semua: tabel+kolom+unik pasti siap
   })().catch((e) => { sapReady[table] = false; sapCheckedAt[table] = Date.now(); console.error("ensureSapTable", table, e.message); return false; });
   return sapReady[table];
+}
+async function kolomAda(pool, table, cols) {
+  const ada = (await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+    [table])).rows.map((r) => r.column_name);
+  return cols.every((c) => ada.includes(c));
 }
 export const _sapResetForTest = () => { for (const k of Object.keys(sapReady)) { sapReady[k] = null; sapCheckedAt[k] = 0; } };
 const ensureGrSap = (pool) => ensureSapTable(pool, "gr_sap");
@@ -351,6 +383,7 @@ function ensurePoCols(pool) {
   // Kolom monitoring dibuat otomatis satu-satu; gagal DDL tidak boleh membuat
   // halaman Monitoring PO error 500 (query di bawah degrade ke rows kosong).
   if (!poColsReady) poColsReady = (async () => {
+    if (await kolomAda(pool, "purchase_orders", ["tanggal_po", "material", "qty_po", "sisa_po", "deletion"])) return true;
     let ok = true;
     for (const c of ["tanggal_po date", "material text", "qty_po numeric", "sisa_po numeric", "deletion text"]) {
       try { await pool.query(`ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS ${c}`); }
@@ -365,8 +398,11 @@ let trfQtyReady = null;
 function ensureTrfQty(pool) {
   // Dashboard membaca transfers.qty lewat toLedgerInput: DDL yang gagal
   // (izin ALTER ditolak) tidak boleh jadi 500, pemanggil degrade tanpa qty.
-  if (!trfQtyReady) trfQtyReady = pool.query("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS qty numeric")
-    .then(() => true)
+  if (!trfQtyReady) trfQtyReady = (async () => {
+      if (await kolomAda(pool, "transfers", ["qty"])) return true;
+      await pool.query("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS qty numeric");
+      return kolomAda(pool, "transfers", ["qty"]);
+    })()
     .catch((e) => { trfQtyReady = null; console.error("ensureTrfQty", e.message); return false; });
   return trfQtyReady;
 }
@@ -403,7 +439,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     // forms offer ACTIVE tandon and all jalur (inactive ones stay listed for the jalur report; forms filter on `aktif`)
     const { rows: mt } = await pool.query("SELECT kode FROM storages WHERE jenis='MAINTANK' AND aktif ORDER BY urut NULLS LAST, kode");
     const { rows: jl } = await pool.query("SELECT kode, nama, tandon_default AS tandon, aktif, transfer, bongkar, urut FROM jalur ORDER BY urut NULLS LAST, kode");
-    res.json({ storages: sto, maintank: mt.map((x) => x.kode), jalur: jl, po, lokasi: lok.map((x) => x.lokasi) });
+    res.json({ storages: sto.filter((s) => !isFtAlias(s.kode)), maintank: mt.map((x) => x.kode), jalur: jl, po, lokasi: lok.map((x) => x.lokasi) });
   }));
 
   // Ubah Dari massal: pindah tandon asal banyak transfer sekali jalan (mis. 36 baris FS11 -> FS13).
@@ -450,7 +486,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
     const rows = recs.filter((x) => String(x.md || "").trim()).map((x) => [
       String(x.md).trim(), String(x.item || "1").trim() || "1", isDate(x.tanggal) ? x.tanggal : null,
-      String(x.no_po || "").trim() || null, String(x.storage || "").trim() || null,
+      String(x.no_po || "").trim() || null, canonFt(String(x.storage || "").trim()) || null,
       toNum(x.qty), toNum(x.amount), String(x.movement || "").trim() || null,
       String(x.material || "").trim() || null, String(x.teks || "").trim() || null]);
     await sapSave(pool, res, "gr_sap", ["md", "item", "tanggal", "no_po", "storage", "qty", "amount", "movement", "material", "teks"], rows);
@@ -464,7 +500,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
     const rows = recs.filter((x) => String(x.md || "").trim()).map((x) => [
       String(x.md).trim(), String(x.item || "1").trim() || "1", isDate(x.tanggal) ? x.tanggal : null,
-      String(x.storage || "").trim() || null, toNum(x.qty), String(x.movement || "").trim() || null,
+      canonFt(String(x.storage || "").trim()) || null, toNum(x.qty), String(x.movement || "").trim() || null,
       String(x.material || "").trim() || null, String(x.fm || "").trim() || null,
       String(x.shift || "").trim() || null, String(x.teks || "").trim() || null]);
     await sapSave(pool, res, "trf_sap", ["md", "item", "tanggal", "storage", "qty", "movement", "material", "fm", "shift", "teks"], rows);
@@ -594,10 +630,17 @@ export async function toLedgerInput(pool) {
       if (x.ke_jenis !== "MAINTANK") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: "NONPO", ke: x.ke, start_flow: 0, end_flow: x.qty }));
     }
   }
+  const mapCodes = (rows, fields) => rows.map((x) => { const o = up(x); for (const f of fields) if (o[f]) o[f] = canonFt(o[f]); return o; });
   return {
-    trf: [...trf.map((x) => up({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })), ...trfNpo],
-    pen: [...rec.map((x) => up({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })), ...penNpo],
-    ft: ft.map(up), snd: snd.map(up), lok: lok.map(up), awal: awal.map(up), sto: sto.map((s) => ({ kode: s.kode, jenis: s.jenis, aktif: s.aktif, urut: s.urut })),
+    trf: [...mapCodes(trf.map((x) => ({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })), ["DARI", "KE"]),
+      ...trfNpo.map((x) => ({ ...x, DARI: canonFt(x.DARI), KE: canonFt(x.KE) }))],
+    pen: [...mapCodes(rec.map((x) => ({ ...x, start_flow: x.flow_awal, end_flow: x.flow_akhir })), ["STORAGE"]),
+      ...penNpo.map((x) => ({ ...x, STORAGE: canonFt(x.STORAGE) }))],
+    ft: mapCodes(ft, ["FT"]), snd: mapCodes(snd, ["STORAGE"]), lok: mapCodes(lok, ["FT"]),
+    awal: mapCodes(awal, ["STORAGE"]),
+    // Laporan = 26 unit fisik aktif (FS10 + 25 FT); alias dan FT nonaktif (2609) tidak jadi baris sendiri.
+    sto: sto.filter((s) => !isFtAlias(s.kode) && (s.jenis === "MAINTANK" || s.aktif))
+      .map((s) => ({ kode: canonFt(s.kode), jenis: s.jenis, aktif: s.aktif, urut: s.urut })),
   };
 }
 

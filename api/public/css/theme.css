@@ -1197,6 +1197,7 @@ details.mini .note{padding:8px 0}
 @media (min-width:1440px){
   .gauges.g-cov{grid-template-columns:repeat(var(--gn,5),minmax(0,1fr)) minmax(200px,1.2fr)}
   .gauges.g-cov>.cov{grid-column:auto;flex-direction:column;gap:10px}
+  .gauges.g-cov>.cov>details{flex:0 1 auto;margin-top:auto}
 }
 @media (max-width:900px){ .gauges>.cov{grid-column:1/-1} }
 @media (max-width:420px){
@@ -1453,6 +1454,7 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 /* Posisi stock: kartu gauge/coverage setinggi isinya, tidak lonjong */
 .gauges{align-items:start!important}
 .gauges>.card{align-self:start!important;height:auto!important;min-height:0!important}
+.gauges.g-cov>.cov{align-self:stretch!important}
 .gauge{padding:10px 14px 8px}
 .gauge svg{max-width:132px}
 .gauge .gv{font-size:21px;margin-top:-24px}
@@ -1510,6 +1512,7 @@ body.md-field .side,body.md-field .sb-back,body.md-field #hamBtn{display:none!im
 .sim-note.ok{background:#dcfce7;color:#166534}.sim-note.bad{background:#fee2e2;color:#991b1b}
 .gauges.g-cov{grid-auto-rows:min-content!important;align-items:start!important}
 .gauges.g-cov>.cov{align-self:start!important;height:fit-content!important;max-height:fit-content!important}
+@media (min-width:1440px){.gauges.g-cov>.cov{align-self:start!important;height:calc(100% + 12px)!important;max-height:none!important;padding-bottom:26px}}
 
 .rkb-it{display:grid;grid-template-columns:1.4fr 100px 90px 80px 120px 1fr 120px 36px;gap:8px;margin-bottom:8px}
 .rkb-it input{width:100%}

@@ -5,6 +5,7 @@ import path from "node:path";
 import { makassarToday } from "./util.js";
 import { keyAdd } from "./ledger.js";
 import { photoStore } from "./filestore.js";
+import { canonFt } from "./ftalias.js";
 const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad = (res, code, msg) => res.status(code).json({ error: msg });
@@ -25,7 +26,7 @@ export function trfPhotoRouter({ pool, auth, wrap }) {
     if (!row) return bad(res, 404, "Transfer tidak ditemukan.");
     if (req.user.mode === "TRANSFER") {   // same rules as saving a transfer in Transfer mode (fuel.js / transfer.js)
       if (!req.user.ft) return bad(res, 400, "Pilih FT dulu (tombol Ganti FT di pojok kanan atas).");
-      if (row.ke !== req.user.ft) return bad(res, 403, `Mode Transfer hanya bisa mengunggah foto transfer ke FT ${req.user.ft} (FT yang dipilih saat login).`);
+      if (canonFt(row.ke) !== canonFt(req.user.ft)) return bad(res, 403, `Mode Transfer hanya bisa mengunggah foto transfer ke FT ${req.user.ft} (FT yang dipilih saat login).`);
       const today = makassarToday();
       if (row.t !== today && row.t !== keyAdd(today, -1)) return bad(res, 403, "Mode Transfer hanya bisa mengunggah foto untuk data hari ini atau kemarin.");
       if (row.created_by && row.created_by !== req.user.id) return bad(res, 403, "Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");

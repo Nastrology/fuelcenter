@@ -3,10 +3,16 @@ import { Bad } from "./util.js";
 
 export const APP_DEFAULT = { toleransi: 0.5, jedaKembar: 5, blokirKembar: false, tahanPenerimaan: false, tahanBBM: false, shift: { s1: "05:00", s2: "17:00" } };
 
+const appCfgCache = new WeakMap(); // pool -> {at, value}; hemat egress Supabase
 export async function appCfg(q) {
+  const cacheable = q && typeof q.connect === "function";
+  const hit = cacheable && appCfgCache.get(q);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value;
   const r = (await q.query("SELECT value FROM settings WHERE key='APP_CFG'")).rows[0];
   const v = (r && r.value) || {};
-  return { ...APP_DEFAULT, ...v, shift: { ...APP_DEFAULT.shift, ...(v.shift || {}) } };
+  const value = { ...APP_DEFAULT, ...v, shift: { ...APP_DEFAULT.shift, ...(v.shift || {}) } };
+  if (cacheable) appCfgCache.set(q, { at: Date.now(), value });
+  return value;
 }
 /* ---------- time rules (shift 1 starts 05:00, shift 2 at 17:00; before 05:00 belongs to the previous day's shift 2) ---------- */
 const hm = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || "")); return m ? +m[1] * 60 + +m[2] : null; };

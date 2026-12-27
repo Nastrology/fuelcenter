@@ -111,6 +111,7 @@ export function chatRouter({ pool, auth, wrap }) {
   // belakangan langsung kepakai tanpa restart. Pesan fallback lama tetap dibaca
   // (digabung), jadi riwayat tidak hilang saat pindah ke tabel.
   let tableOk = null, tableCheckedAt = 0;
+  let usersCache = null, usersCachedAt = 0;
   async function hasTable() {
     if (tableOk && Date.now() - tableCheckedAt < 300_000) return true;
     if (tableOk === false && Date.now() - tableCheckedAt < 60_000) return false;
@@ -121,9 +122,13 @@ export function chatRouter({ pool, auth, wrap }) {
     tableCheckedAt = Date.now();
     return tableOk;
   }
+  let fallbackCache = null, fallbackCachedAt = 0;
   async function fallbackList(q = pool) {
+    if (q === pool && fallbackCache && Date.now() - fallbackCachedAt < 60_000) return fallbackCache;
     const row = (await q.query("SELECT value FROM settings WHERE key=$1", [CHAT_FALLBACK_KEY])).rows[0];
-    return row && Array.isArray(row.value) ? row.value.map(normMsg) : [];
+    const list = row && Array.isArray(row.value) ? row.value.map(normMsg) : [];
+    if (q === pool) { fallbackCache = list; fallbackCachedAt = Date.now(); }
+    return list;
   }
   // Hapus fisik pesan lewat retensi (D+3 jam 05.00 WITA) dari tabel + fallback, maksimal 1x/menit per
   // proses (poll chat tiap 4 detik). Tampilan tetap benar di antaranya karena
@@ -177,6 +182,7 @@ export function chatRouter({ pool, auth, wrap }) {
         "INSERT INTO settings (key, value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
         [CHAT_FALLBACK_KEY, JSON.stringify(list)]);
       await client.query("COMMIT");
+      fallbackCache = list; fallbackCachedAt = Date.now();
       return list;
     } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; }
     finally { client.release(); }
@@ -202,8 +208,12 @@ export function chatRouter({ pool, auth, wrap }) {
     const me = req.user, kind = chatKind(me, source);
     const withId = uuidRe.test(String(req.query.with || "")) ? String(req.query.with) : null;
 
-    const users = (await pool.query(
-      "SELECT id, nama, jabatan, role, mode, boleh_terima, aktif FROM users WHERE aktif AND id <> $1 ORDER BY nama", [me.id])).rows;
+    if (!usersCache || Date.now() - usersCachedAt >= 60_000) {
+      usersCache = (await pool.query(
+        "SELECT id, nama, jabatan, role, mode, boleh_terima, aktif FROM users WHERE aktif ORDER BY nama")).rows;
+      usersCachedAt = Date.now();
+    }
+    const users = usersCache.filter((u) => u.id !== me.id);
     const mine = await myMessages(me.id);
     const unread = new Map(), partners = new Set(), lastMsg = new Map();
     for (const m of mine) {

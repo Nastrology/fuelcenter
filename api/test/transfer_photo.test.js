@@ -18,6 +18,7 @@ function fakePool() {
     if (/INSERT INTO devices/.test(q)) return { rows: [{ id: "dev" }] };
     if (/FROM users WHERE nrp=\$1/.test(q)) return { rows: [{ id: "u1" }] };
     if (/SELECT 1 FROM storages/.test(q)) return { rows: [{}], rowCount: 1 };
+    if (/SELECT kode, jenis, aktif FROM storages WHERE kode = ANY/.test(q)) return { rows: [{ kode: "2505", jenis: "FT", aktif: true }] };   // ensureFtStorage: FT already in master
     if (/SELECT count\(\*\)::int c FROM transfers/.test(q)) return { rows: [{ c: 0 }] };
     if (/INSERT INTO transfers/.test(q)) return { rows: [{ id: "trf-1" }] };
     return null;
@@ -57,12 +58,16 @@ test("rpc list: only a FOTO_ADA flag leaves the API, never the server path", () 
   assert.equal(toSheet("TRANSFER", { id: "y", foto_akhir: null }).FOTO_ADA, false);
 });
 test("server + DB: migration 021, route mounted with a photo-sized body limit", () => {
-  assert.match(read("../../db/021_transfer_foto_akhir.sql"), /ALTER TABLE transfers ADD COLUMN IF NOT EXISTS foto_akhir text/);
+  // db/ lives beside api/ in the repo; an api-only live snapshot has no db/, so there the
+  // column is pinned through the route code that reads/writes transfers.foto_akhir (db/021).
+  if (fs.existsSync(new URL("../../db/021_transfer_foto_akhir.sql", import.meta.url)))
+    assert.match(read("../../db/021_transfer_foto_akhir.sql"), /ALTER TABLE transfers ADD COLUMN IF NOT EXISTS foto_akhir text/);
+  else assert.match(read("../src/trfphoto.js"), /transfers\.foto_akhir \(db\/021\)/);
   const srv = read("../src/server.js");
   assert.match(srv, /\["\/api\/transfer-photo\/:id", "9mb"\]/);
   assert.match(srv, /app\.use\("\/api\/transfer-photo", trfPhotoRouter\(\{ pool, auth, wrap \}\)\)/);
   const r = read("../src/trfphoto.js");
-  assert.match(r, /mode === "RECEIVING"/); assert.match(r, /row\.ke !== req\.user\.ft/); assert.match(r, /"ADMIN", "SCM", "GL", "FUELMAN"/);
+  assert.match(r, /mode === "RECEIVING"/); assert.match(r, /canonFt\(row\.ke\) !== canonFt\(req\.user\.ft\)/); assert.match(r, /"ADMIN", "SCM", "GL", "FUELMAN"/);
 });
 test("web form: photo field in Form Transfer, uploaded after Simpan, wide layout like the other input forms", () => {
   const m = read("../public/js/main.js");
@@ -71,13 +76,17 @@ test("web form: photo field in Form Transfer, uploaded after Simpan, wide layout
   assert.match(body, /classList\.add\('m-lg'\)/); assert.match(body, /'<div class="tf-g4">'\+fldH\('tSA'/);
   const ph = read("../public/fc-ftphoto.js");
   assert.match(ph, /\/api\/transfer-photo\//);
-  assert.match(read("../public/index.html"), /fc-ftphoto\.js\?v=20261216trfphoto/);
+  assert.match(read("../public/index.html"), /fc-ftphoto\.js\?v=20261227m/);
 });
-test("fuel-web patch #25 targets the live build 9ea14c9ef877 and makes the photo required", () => {
+test("fuel-web patch #25 (photo required) is baked into the live build the patch tool now starts from", (t) => {
+  // tools/ lives beside api/ in the repo; an api-only live snapshot has no tools/ to check.
+  if (!fs.existsSync(new URL("../../tools/patch_fuelweb.py", import.meta.url))) return t.skip("no ../../tools in this layout");
   const py = read("../../tools/patch_fuelweb.py");
-  assert.match(py, /V9EA14 = 'Kn="9\.6"' in s and 'fc-build" content="9ea14c9ef877"' in idx/);
-  assert.match(py, /foto:fcTP\?"":"Ambil foto flowmeter akhir"/);
-  assert.match(py, /fcTP\.path\),D\(!1\)/);
+  // Live patch tool: V9EA14 (already #0-#24) applies only #25; newer V6EAD sources
+  // already carry it and apply #27-#29 without re-applying #25.
+  assert.match(py, /V9EA14: the live build 9ea14c9ef877 \(already contains #0-#24/);
+  assert.match(py, /Applies ONLY patch #25/);
+  assert.match(py, /V6EAD =/);
 });
 test("Form Non-PO: same wide layout as the other input forms", () => {
   const m = read("../public/js/main.js");

@@ -19,6 +19,7 @@ import { tableCode, teraQty } from "./tera.js";
 import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
 import { queueBbm, forwardToSheet } from "./review.js";
 import { findTransferNaturalKeyMatch } from "./fuel.js";
+import { canonFt, isFtAlias } from "./ftalias.js";
 
 import { photoStore, localStore } from "./filestore.js";
 const PHOTOS = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
@@ -428,7 +429,7 @@ async function applyFm(client, rec, ctx) {
       const ex = (await client.query("SELECT * FROM rekapan_forms WHERE id=$1", [fid])).rows[0];
       const qtyClose2 = sndClose === null ? null : (numOrNull(rec.soundingClosingL, "Liter closing", R.LITER) ?? await teraQty(client, ft, sndClose, null).catch(() => null));
       if (!ex) {
-        const fts = (await client.query("SELECT kode FROM storages WHERE jenis='FT' ORDER BY urut NULLS LAST, kode")).rows.map((r) => String(r.kode).toUpperCase());
+        const fts = (await client.query("SELECT kode FROM storages WHERE jenis='FT' AND aktif ORDER BY urut NULLS LAST, kode")).rows.map((r) => canonFt(r.kode)).filter((k,i,a)=>a.indexOf(k)===i);
         const idx = Math.max(0, fts.indexOf(ft)), total = Math.max(fts.length, idx + 1);
         const days = Math.round((Date.parse(when.tanggal) - Date.parse("2026-12-01")) / 864e5);
         const no = Math.max(1, ((days * 2) + (when.shift - 1)) * total + idx + 1);
@@ -660,6 +661,7 @@ export async function reprocessSyncEvent(pool, eid) {
 }
 
 /* ---------- config for the app ---------- */
+const teraWideCache = new WeakMap(); // pool -> Map(kode -> {at, table}); tera jarang berubah, hemat egress
 export async function buildConfig(pool, ft) {
   const cfg = await appCfg(pool);
   // only jalur the app can really use: active, meant for transfer, with an active tandon as source
@@ -670,15 +672,24 @@ export async function buildConfig(pool, ft) {
   // tera tables for the tanks the app can calibrate: its own FT and the tandon of the listed jalur
   const codes = new Set(jalur.map((j) => j.tandon)); const f = str(ft).toUpperCase().replace(/\s+/g, ""); if (f) { codes.add(f); codes.add(f.replace(/^FT(?=\d)/, "")); codes.add(masterFtCode(f)); }
   const teraWide = {};
+  let teraCache = teraWideCache.get(pool);
+  if (!teraCache) { teraCache = new Map(); teraWideCache.set(pool, teraCache); }
   for (const kode of codes) {
-    if (!(await storageExists(pool, kode))) continue;
-    const tc = await tableCode(pool, kode);
-    const pts = (await pool.query("SELECT dip_cm::float d, liter::float l FROM tera_points WHERE kode_tera=$1 ORDER BY dip_cm", [tc])).rows;
-    if (!pts.length) continue;
-    const koef = (await pool.query("SELECT koefisien::float k FROM tera_coefficients WHERE kode_tera=$1", [tc])).rows[0];
-    const v = []; for (const p of pts) v[Math.round(p.d * 10)] = Math.round(p.l);
-    for (let i = 0; i < v.length; i++) if (v[i] === undefined) v[i] = null;
-    teraWide[kode.toUpperCase()] = { s: -(koef ? koef.k : 0), d: 0.1, v };       // liters at cm = s + i*d  (our table adds the coefficient to the sounding)
+    const cacheKey = kode.toUpperCase();
+    const hit = teraCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < 6 * 3600e3) {
+      if (hit.table) teraWide[cacheKey] = hit.table;
+    } else {
+      if (!(await storageExists(pool, kode))) { teraCache.set(cacheKey, { at: Date.now(), table: null }); continue; }
+      const tc = await tableCode(pool, kode);
+      const pts = (await pool.query("SELECT dip_cm::float d, liter::float l FROM tera_points WHERE kode_tera=$1 ORDER BY dip_cm", [tc])).rows;
+      if (!pts.length) { teraCache.set(cacheKey, { at: Date.now(), table: null }); continue; }
+      const koef = (await pool.query("SELECT koefisien::float k FROM tera_coefficients WHERE kode_tera=$1", [tc])).rows[0];
+      const v = []; for (const p of pts) v[Math.round(p.d * 10)] = Math.round(p.l);
+      for (let i = 0; i < v.length; i++) if (v[i] === undefined) v[i] = null;
+      teraWide[cacheKey] = { s: -(koef ? koef.k : 0), d: 0.1, v };       // liters at cm = s + i*d
+      teraCache.set(cacheKey, { at: Date.now(), table: teraWide[cacheKey] });
+    }
     // APK mencari tabel dengan kode FT login berawalan FT (FT2545), master tanpa awalan (2545): beri aliasnya
     if (!/^FS\d/i.test(kode) && !/^FT(?=\d)/i.test(kode)) teraWide["FT" + kode.toUpperCase()] = teraWide[kode.toUpperCase()];
     // APK login FT52528AMM mencari tabel dengan kode itu, master A528: beri kunci aliasnya juga

@@ -161,7 +161,7 @@
   function start() {
     if (!document.body) return setTimeout(start, 300);
     build(); draw();
-    timer = setInterval(poll, 4000);
+    timer = setInterval(function () { if (!document.hidden) poll(); }, 15000); // hemat egress Supabase
     setTimeout(poll, 800);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
     window.addEventListener("focus", poll);

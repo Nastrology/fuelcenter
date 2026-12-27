@@ -5,8 +5,9 @@
 //   liters = ROUND( ROUND(table[dip + koef]) * (temp ? 1 + 0.0000348 * (temp - 34) : 1) )
 
 /** storage code -> code used in the tera table */
+import { canonFt } from "./ftalias.js";
 export function teraCode(c) {
-  c = String(c === null || c === undefined ? "" : c).trim().toUpperCase();
+  c = canonFt(c || "");
   let m;
   c = c.replace(/^FT(?=\d)/, "");   // kode APK FT52528AMM sama tabelnya dengan master A528
   if (c === "5601" || c === "52505AMM") return "52505";
@@ -18,7 +19,7 @@ export function teraCode(c) {
 
 /** table code of a storage: the admin-set kode_tera if any, else the built-in mapping */
 export async function tableCode(q, storage) {
-  const r = (await q.query("SELECT kode_tera FROM storages WHERE kode = $1", [String(storage || "").trim().toUpperCase()])).rows[0];
+  const r = (await q.query("SELECT kode_tera FROM storages WHERE kode = $1", [canonFt(storage || "")])).rows[0];
   return r && r.kode_tera ? String(r.kode_tera).trim().toUpperCase() : teraCode(storage);
 }
 

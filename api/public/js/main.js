@@ -183,10 +183,40 @@ function roleHide(){
   document.querySelectorAll('.apDokOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||!isApprovalUser()||b.classList.contains('md-off'));});
   document.querySelectorAll('.rekApOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
 }
+var NAV_GENERAL=[
+  ['Dashboard',['dash','fu-dash-simulasi']],
+  ['Penerimaan',['fu-recv-dash','fu-recv','fu-nonpo','fu-monpo']],
+  ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-kelengkapan']],
+  ['Pengeluaran',['fu-refuel-report','fu-belum-terkirim','fu-ft','fu-sla','fu-sla-hd']],
+  ['Presisi SS6 vs SAP',['tg:Presisi Laporan vs SAP']],
+  ['Perencanaan',['fu-simulasi','fu-rkb']],
+  ['Laporan & Dokumen',['tg:Laporan Fuel','tg:Berita Acara','fu-rkb-approval']]
+];
+var NAV_ASAL=null;   // susunan asli: [[grup,[isi…]]…]
+function navSusun(general){
+  var nav=$('#tabs'); if(!nav) return;
+  if(!NAV_ASAL) NAV_ASAL=[].slice.call(nav.children).map(function(g){ return [g,[].slice.call(g.children)]; });
+  [].slice.call(nav.children).forEach(function(g){ if(!NAV_ASAL.some(function(x){return x[0]===g;})) nav.removeChild(g); });
+  NAV_ASAL.forEach(function(x){ nav.appendChild(x[0]); x[1].forEach(function(c){ x[0].appendChild(c); }); });
+  if(!general) return;
+  var isi=[]; NAV_ASAL.forEach(function(x){ isi=isi.concat(x[1]); });
+  var sebelum=nav.firstChild;
+  NAV_GENERAL.forEach(function(d){
+    var asal=NAV_ASAL.filter(function(x){return x[0].dataset.l===d[0];})[0], g=asal&&asal[0];
+    if(!g){ g=document.createElement('div'); g.className='ng'; g.dataset.l=d[0];
+      g.innerHTML='<button type="button" class="lb ng-h" aria-expanded="true">'+esc(d[0])+'</button>'; }
+    nav.insertBefore(g,sebelum===g?g.nextSibling:sebelum); if(sebelum===g) sebelum=g.nextSibling;
+    d[1].forEach(function(k){
+      var el=isi.filter(function(c){ return k.indexOf('tg:')===0?(c.classList.contains('tg')&&c.dataset.l===k.slice(3)):(c.dataset.p===k&&!c.classList.contains('rcv-only')); })[0];
+      if(el) g.appendChild(el);
+    });
+  });
+}
 function applyMode(){
   S.mode=(S.user&&S.user.mode)||'GENERAL';
   document.body.classList.toggle('md-trf',S.mode==='TRANSFER'); document.body.classList.toggle('md-rcv',S.mode==='RECEIVING'); FCbodyClasses();
   var nav=$('#tabs'), L=tgModePages();
+  navSusun(S.mode==='GENERAL'&&String((S.user&&S.user.role)||'').toUpperCase()!=='OPERATOR');
   if(S.user&&String(S.user.role||'').toUpperCase()==='OPERATOR'){
     nav.querySelectorAll('button[data-p]').forEach(function(b){ b.classList.toggle('hidden',b.dataset.p!=='fu-kelengkapan'); });
     nav.querySelectorAll('.lb').forEach(function(x){x.classList.add('hidden');});

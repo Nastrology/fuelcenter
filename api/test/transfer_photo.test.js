@@ -76,7 +76,7 @@ test("web form: photo field in Form Transfer, uploaded after Simpan, wide layout
   assert.match(body, /classList\.add\('m-lg'\)/); assert.match(body, /'<div class="tf-g4">'\+fldH\('tSA'/);
   const ph = read("../public/fc-ftphoto.js");
   assert.match(ph, /\/api\/transfer-photo\//);
-  assert.match(read("../public/index.html"), /fc-ftphoto\.js\?v=20261227m/);
+  assert.match(read("../public/index.html"), /fc-ftphoto\.js\?v=20261227n/);
 });
 test("fuel-web patch #25 (photo required) is baked into the live build the patch tool now starts from", (t) => {
   // tools/ lives beside api/ in the repo; an api-only live snapshot has no tools/ to check.

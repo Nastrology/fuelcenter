@@ -18,6 +18,6 @@ test("Blend tidak tampil di tabel Daftar penerimaan, data tetap", () => {
   assert.match(main, /'Density','Temp','Blend','Jalur'/);
 });
 
-test("cache Blend disembunyikan 20261227m", () => {
-  assert.match(src("public/index.html"), /main\.js\?v=20261227m/);
+test("cache Blend disembunyikan 20261227n", () => {
+  assert.match(src("public/index.html"), /main\.js\?v=20261227n/);
 });

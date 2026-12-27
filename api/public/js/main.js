@@ -4953,6 +4953,142 @@ function rdDailyTable(D){
   /* the table half of rdDailyFocus (same card title, so its Export keeps its name) */
   return rdDailyFocus(D,{noChart:1});
 }
+
+/* 4 highlight Dashboard Penerimaan (2026-12-27, sesuai mockup Joseph):
+   Tren Selisih, Selisih per PO, Selisih per Jalur, Selisih per Transportir.
+   Tanpa ritase, approval, dan total yang sudah ada di Dashboard General.
+   Tren = |% selisih| sekarang vs periode sebelumnya sama panjang. */
+function rdTrenLabel(now,prev){
+  if(now==null||!isFinite(now)||prev==null||!isFinite(prev)) return {t:'belum ada pembanding',cls:'mu',a:''};
+  var d=Math.abs(now)-Math.abs(prev);
+  if(d<-0.02) return {t:'membaik',cls:'pos',a:'↑'};
+  if(d>0.02) return {t:'memburuk',cls:'neg',a:'↓'};
+  return {t:'stabil',cls:'mu',a:'–'};
+}
+function rdWorst(rows){
+  var xs=(rows||[]).filter(function(r){ return r.volume>0&&r.devActualPct!=null&&isFinite(r.devActualPct); });
+  xs.sort(function(a,b){ return a.devActualPct-b.devActualPct; });
+  return xs.length?xs[0]:null;
+}
+function rdPrevMap(rows,key){
+  var m={}; (rows||[]).forEach(function(r){ m[r[key]]=r; }); return m;
+}
+function rdMiniBars(rows,worst,short){
+  var xs=(rows||[]).filter(function(r){ return r.volume>0&&r.devActualPct!=null; });
+  if(!xs.length) return '';
+  var mx=Math.max.apply(null,[0.01].concat(xs.map(function(r){return Math.abs(r.devActualPct);})));
+  return '<span class="rd-hl-bars" aria-hidden="true">'+xs.map(function(r){
+    var h=Math.max(6,Math.round(Math.abs(r.devActualPct)/mx*34));
+    return '<span class="rd-hl-bar'+(worst&&r.label===worst.label?' bad':'')+'"><i style="height:'+h+'px"></i><small>'+esc(short?short(r.label):r.label)+'</small></span>';
+  }).join('')+'</span>';
+}
+function rdSpark(D){
+  var pts=(D.tren||[]).filter(function(d){ return d.ritase>0&&d.devActualPct!=null; });
+  if(pts.length<2) return '';
+  var W=110,H=36,mx=Math.max.apply(null,[0.05].concat(pts.map(function(d){return Math.abs(d.devActualPct);})));
+  var xy=pts.map(function(d,i){
+    return (4+i*(W-8)/(pts.length-1)).toFixed(1)+','+(H/2-d.devActualPct/mx*(H/2-4)).toFixed(1);
+  }).join(' ');
+  return '<svg class="rd-hl-spark" viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><polyline points="'+xy+'" fill="none" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+}
+function rdHighlight(D){
+  var R=D.kpi.rentang, A=rdAnalysis(D), C=A.perbandingan;
+  var tren=rdTrenLabel(R.devActualPct,C.adaPembanding?C.sebelumnya.devActualPct:null);
+  var poW=rdWorst(D.po), jlW=rdWorst(D.jalur), trW=rdWorst(D.transportir);
+  var jalurSorted=D.jalur.slice().sort(function(a,b){return a.label.localeCompare(b.label,'id',{numeric:true});});
+  var card=function(label,big,bigCls,sub,extra){
+    return '<div class="kpi rd-hl"><div class="l">'+label+'</div><div class="rd-hl-row"><div class="v '+(bigCls||'')+'">'+big+'</div>'+(extra||'')+'</div><div class="s">'+sub+'</div></div>';
+  };
+  return '<div class="kpis k4 rd-hls">'+
+    card('TREN SELISIH',rdPct(R.devActualPct,2),R.devActualPct!=null&&R.devActualPct<0?'neg':'',
+      'tera vs flowmeter · <span class="'+tren.cls+'">'+tren.t+(tren.a?' '+tren.a:'')+'</span>',rdSpark(D))+
+    card('SELISIH PER PO',poW?rdPct(poW.devActualPct,2):'-',poW&&poW.devActualPct<0?'neg':'',
+      poW?'PO terburuk · '+esc(poW.transportir||poW.label)+(poW.transportir?' · <span class="mono">'+esc(poW.label)+'</span>':''):'belum ada data')+
+    card('SELISIH PER JALUR',jlW?esc(jlW.label):'-',jlW&&jlW.devActualPct<0?'neg':'',
+      jlW?'paling minus · '+rdPct(jlW.devActualPct,2):'belum ada data',
+      rdMiniBars(jalurSorted,jlW,function(l){ return String(l).replace(/^Jalur\s*/,''); }))+
+    card('SELISIH PER TRANSPORTIR',trW?esc(trW.label):'-',trW&&trW.devActualPct<0?'neg':'',
+      trW?'paling minus · '+rdPct(trW.devActualPct,2):'belum ada data',
+      rdMiniBars(D.transportir,trW))+
+  '</div>';
+}
+function rdJalurTrendChart(D){
+  var A=rdAnalysis(D), rows=A.harianJalur||[];
+  var dates=(D.tren||[]).map(function(d){return d.tanggal;});
+  var colors={'Jalur 5':'#2563EB','Jalur 6':'#E4572E','Jalur 7':'#1E8A55'};
+  var palette=['#2563EB','#E4572E','#1E8A55','#7C3AED','#B45309'];
+  var jalurList=[];
+  rows.forEach(function(r){ if(jalurList.indexOf(r.jalur)<0) jalurList.push(r.jalur); });
+  jalurList.sort(function(a,b){return a.localeCompare(b,'id',{numeric:true});});
+  var byKey={}; rows.forEach(function(r){ byKey[r.jalur+'|'+r.tanggal]=r; });
+  var series=jalurList.map(function(j,i){
+    return {label:j,color:colors[j]||palette[i%palette.length],
+      vals:dates.map(function(t){ var r=byKey[j+'|'+t]; return r&&r.ritase>0?r.devActualPct:null; })};
+  }).filter(function(x){ return x.vals.some(function(v){return v!=null;}); });
+  if(!series.length) return uiEmpty('Belum ada data selisih per jalur pada rentang ini','');
+  var W=960,H=280,L=64,Rr=18,T=18,B=38;
+  var mx=0.30;
+  series.forEach(function(x){ x.vals.forEach(function(v){ if(v!=null) mx=Math.max(mx,Math.abs(v)); }); });
+  mx*=1.15;
+  var X=function(i){ return dates.length<2?L+(W-L-Rr)/2:L+i*(W-L-Rr)/(dates.length-1); };
+  var Y=function(v){ return T+(mx-v)/(2*mx)*(H-T-B); };
+  var o='';
+  [0.30,0,-0.30].forEach(function(v){
+    o+='<line x1="'+L+'" x2="'+(W-Rr)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" class="'+(v===0?'zero':'tol')+'"/>'+
+       '<text x="'+(L-8)+'" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" font-size="11">'+(v>0?'+':'')+v.toFixed(2).replace('.',',')+'%</text>';
+  });
+  series.forEach(function(x){
+    var run=[];
+    var flush=function(){
+      if(run.length>1) o+='<polyline points="'+run.join(' ')+'" fill="none" stroke="'+x.color+'" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      run=[];
+    };
+    x.vals.forEach(function(v,i){
+      if(v==null){ flush(); return; }
+      run.push(X(i).toFixed(1)+','+Y(v).toFixed(1));
+      o+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="3" fill="'+x.color+'" class="point" tabindex="0" data-rd-day="'+dates[i]+'"><title>'+esc(x.label)+' · '+rdDay(dates[i])+' · '+rdPct(v,2)+'</title></circle>';
+    });
+    flush();
+  });
+  var tickIdx=[0,Math.floor((dates.length-1)/4),Math.floor((dates.length-1)/2),Math.floor(3*(dates.length-1)/4),dates.length-1]
+    .filter(function(v,i,a){ return a.indexOf(v)===i; });
+  tickIdx.forEach(function(i){
+    var d=new Date(dates[i]+'T00:00:00');
+    o+='<text x="'+X(i).toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" font-size="11">'+
+      d.toLocaleDateString('id-ID',{day:'numeric',month:'short'})+'</text>';
+  });
+  var legend='<div class="rd-legend">'+series.map(function(x){
+    return '<span><i style="background:'+x.color+'"></i>'+esc(x.label)+'</span>';
+  }).join('')+'</div>';
+  return legend+'<div class="rd-chart-scroll"><svg class="rd-chart" viewBox="0 0 '+W+' '+H+'" role="img" '+
+    'aria-label="Grafik tren selisih per hari per jalur dalam persen dengan batas plus minus 0,30 persen">'+o+'</svg></div>';
+}
+function rdTrendRows(rows,prevRows,key,labelOf){
+  var prev=rdPrevMap(prevRows,key);
+  return rows.map(function(r){
+    var p=prev[r.label], t=rdTrenLabel(r.devActualPct,p?p.devActualPct:null);
+    return '<tr><td><b>'+esc(labelOf?labelOf(r):r.label)+'</b></td>'+
+      '<td class="r num '+(r.devActualPct!=null&&r.devActualPct<0?'neg':'')+'"><b>'+rdPct(r.devActualPct,2)+'</b></td>'+
+      '<td class="'+t.cls+'">'+t.t+(t.a?' '+t.a:'')+'</td></tr>';
+  }).join('');
+}
+function rdTrendTables(D){
+  var A=rdAnalysis(D);
+  var poRows=D.po.filter(function(r){return r.volume>0;}).slice()
+    .sort(function(a,b){return (a.devActualPct==null?99:a.devActualPct)-(b.devActualPct==null?99:b.devActualPct);})
+    .slice(0,8);
+  var jalurSorted=D.jalur.filter(function(r){return r.volume>0;}).slice()
+    .sort(function(a,b){return a.label.localeCompare(b.label,'id',{numeric:true});});
+  return '<div class="grid2">'+
+    '<div class="card"><h3><span>Tren selisih per PO</span></h3>'+
+      rdTable('<th>PO</th><th class="r">Selisih %</th><th>Tren</th>',
+        rdTrendRows(poRows,A.poSebelumnya,'po',function(r){ return (r.transportir?r.transportir+' · ':'')+r.label; }))+'</div>'+
+    '<div class="card"><h3><span>Tren selisih per jalur</span></h3>'+
+      rdTable('<th>Jalur</th><th class="r">Selisih %</th><th>Tren</th>',
+        rdTrendRows(jalurSorted,A.jalurSebelumnya,'jalur'))+'</div>'+
+  '</div>';
+}
+
 function rdRender(D){
   var st=rdState(), K=D.kpi, R=K.rentang, A=rdAnalysis(D), C=A.perbandingan;
   var deltaBulan=K.deltaBulanPct==null
@@ -4961,33 +5097,15 @@ function rdRender(D){
   var topTr=D.transportir.length?D.transportir[0]:null, drill=st.transportir||st.jalur||st.storage||st.po;
   var html='';
   if(D.meta.holdPenerimaan) html+='<div class="rd-banner" role="alert">Hold penerimaan aktif: input penerimaan baru sedang ditahan admin.</div>';
-  /* phase 3: 4 KPI, daily chart, vendors + attention, shift x day, vendor table; the rest in "Analisa lanjutan" */
-  var sg=function(v){ return v==null?'-':(v>0?'+':'')+n0(v); };
-  html+='<div class="kpis k4">'+
-    kpiU('Volume diterima',n0(R.volume),'L',(C.adaPembanding?esc(rdDelta(C.volumeDelta,C.volumeDeltaPct,'L'))+' vs periode sebelumnya':'belum ada pembanding'),'',drill||null)+
-    kpiU('Ritase',String(R.ritase),'',K.hariAktif+' hari aktif · rata-rata '+(K.rataPerHariKalender==null?'-':n0(K.rataPerHariKalender)+' L/hari'))+
-    kpiU('Selisih pengukuran',sg(R.devActual),R.devActual==null?'':'L',rdPct(R.devActualPct,2)+' tertimbang volume · tera vs flowmeter')+
-    kpiU('Ritase &gt; 0,30%',String(R.merahActual),'ritase',rdPct(R.merahActualPct)+' dari '+R.ritase+' ritase · target 20%',R.merahActualPct!=null&&R.merahActualPct>20?'bad':'')+
-  '</div>';
+  /* 4 highlight tren selisih (mockup 2026-12-27): tanpa ritase/approval/total.
+     Detail lain tetap di Analisa lanjutan di bawah. */
+  html+=rdHighlight(D);
   if(!R.ritase){
     html+='<div class="card">'+uiEmpty('Belum ada penerimaan pada rentang dan filter ini',
       D.meta.dataMin?'Data tersedia '+rdDay(D.meta.dataMin)+' – '+rdDay(D.meta.dataMax)+'.':'')+'</div>';
   }
-  html+=uiCC('Penerimaan flowmeter per hari','','',rdDailyChart(D));
-  var mxV=Math.max.apply(null,[1].concat(D.transportir.map(function(r){return r.volume;})));
-  var vend=D.transportir.length?hBars(D.transportir.map(function(r,i){ return {l:r.label,v:r.volume,max:mxV,i:i,sh:r.sharePct}; }),
-    function(r){ return n0(r.v)+' L · '+rdPct(r.sh); },function(r){ return rdVendorColor(r.i); }):uiEmpty('Belum ada penerimaan','');
-  /* where "Buka" leads (display only): receivings of the period for DO / approval / photo / blend alerts,
-     the tank or jalur page for tank and jalur alerts, no button otherwise */
-  var attGo={A6:'fu-tangki',A5:'fu-jalur',A8:'fu-jalur'}, attDrill={A1:1,A2:1,A3:1,A9:1};
-  var attI=(D.alert||[]).filter(function(a){ return a.count>0&&(a.severity==='bad'||a.severity==='warn'); }).map(function(a){
-    var go=attGo[a.id];
-    return {t:a.severity,d:a.scope==='saat ini'?'saat ini':'rentang',u:esc(a.label)+' · '+a.count,x:esc(a.detail),go:go||null,
-      btn:go?null:attDrill[a.id]&&modeOk('fu-recv')?'<button type="button" class="att-go" data-rd-drill="">Buka ›</button>':'<span class="go"></span>'}; });
-  html+='<div class="grid2">'+uiCC('Volume per transportir',n0(R.volume)+' L · '+R.ritase+' ritase','',vend)+
-    '<div class="card att-c"><div class="cc-h"><div><h3>Perlu perhatian</h3><p class="sub">'+attI.length+' alert aktif · paling penting dulu</p></div></div>'+uiAtt(attI,5)+'</div></div>';
-  html+=rdShiftDayFocus(D,{noNote:1});
-  html+=rdVendorTable(D);
+  html+=uiCC('Tren selisih per hari (%)','Garis putus-putus = batas 0,30% · di bawah nol = flow lebih kecil dari tera','',rdJalurTrendChart(D));
+  html+=rdTrendTables(D);
   var main=html; html='';
   html+=rdCompareHtml(D);
   html+='<div class="card"><div class="ds-pad"><div class="rd-mini">'+

@@ -211,7 +211,8 @@ async function groupAgg(pool, f, dimSql, extraSql = "") {
      GROUP BY 1 ORDER BY volume DESC, label`, w.params)).rows;
   return rows.map((r) => ({ label: r.label == null || r.label === "" ? EMPTY : String(r.label), ...shapeAgg(r),
     ...(r.awal !== undefined ? { awal: r.awal, akhir: r.akhir } : {}),
-    ...(r.density_avg !== undefined ? { densityAvg: r.density_avg === null ? null : num(r.density_avg) } : {}) }));
+    ...(r.density_avg !== undefined ? { densityAvg: r.density_avg === null ? null : num(r.density_avg) } : {}),
+    ...(r.transportir_label !== undefined ? { transportir: r.transportir_label || EMPTY } : {}) }));
 }
 
 async function groupAggDims(pool, f, dims, range = {}) {
@@ -404,7 +405,8 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
     groupAgg(pool, f, "coalesce(nullif(btrim(r.transportir),''),'(kosong)')",
       ", avg(r.density)::float AS density_avg"),
     groupAgg(pool, f, "coalesce(nullif(btrim(r.no_po),''),'(kosong)')",
-      ", to_char(min(r.tanggal),'YYYY-MM-DD') AS awal, to_char(max(r.tanggal),'YYYY-MM-DD') AS akhir"),
+      ", to_char(min(r.tanggal),'YYYY-MM-DD') AS awal, to_char(max(r.tanggal),'YYYY-MM-DD') AS akhir" +
+      ", (array_agg(coalesce(nullif(btrim(r.transportir),''),'(kosong)') ORDER BY r.qty_flow DESC NULLS LAST))[1] AS transportir_label"),
     groupAgg(pool, f, "coalesce(nullif(btrim(r.jalur),''),'(kosong)')"),
     groupAgg(pool, f, "coalesce(nullif(btrim(r.storage),''),'(kosong)')",
       ", to_char(min(r.tanggal),'YYYY-MM-DD') AS awal, to_char(max(r.tanggal),'YYYY-MM-DD') AS akhir"),
@@ -415,13 +417,23 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
   // flowmeter harian (tren di atas), dan deviasi shift x hari.
   const vendorDim = { key: "transportir", sql: "coalesce(nullif(btrim(r.transportir),''),'(kosong)')" };
   const shiftDim = { key: "shift", sql: "coalesce(r.shift::text,'(kosong)')" };
-  const [vendorShift, perShift, dayShiftRows, vendorSebelumnyaRows] = await Promise.all([
+  const poDim = { key: "po", sql: "coalesce(nullif(btrim(r.no_po),''),'(kosong)')" };
+  const jalurDim = { key: "jalur", sql: "coalesce(nullif(btrim(r.jalur),''),'(kosong)')" };
+  const [vendorShift, perShift, dayShiftRows, vendorSebelumnyaRows,
+    harianJalurRows, poSebelumnyaRows, jalurSebelumnyaRows] = await Promise.all([
     groupAggDims(pool, f, [vendorDim, shiftDim]),
     groupAggDims(pool, f, [shiftDim]),
     groupAggDims(pool, f, [
       { key: "tanggal", sql: "to_char(r.tanggal,'YYYY-MM-DD')" }, shiftDim,
     ]),
     groupAggDims(pool, f, [vendorDim], { from: prevFrom, to: prevTo }),
+    // Tren selisih per hari per jalur (grafik highlight) + pembanding
+    // periode sebelumnya per PO / per jalur (label membaik/memburuk).
+    groupAggDims(pool, f, [
+      { key: "tanggal", sql: "to_char(r.tanggal,'YYYY-MM-DD')" }, jalurDim,
+    ]),
+    groupAggDims(pool, f, [poDim], { from: prevFrom, to: prevTo }),
+    groupAggDims(pool, f, [jalurDim], { from: prevFrom, to: prevTo }),
   ]);
   const metricRows = (await pool.query(
     `SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, count(*)::int AS ritase,
@@ -454,6 +466,9 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
       ...r, sharePct: pctOf(r.volume, previous.volume),
     })),
     vendorShift,
+    harianJalur: harianJalurRows,
+    poSebelumnya: poSebelumnyaRows,
+    jalurSebelumnya: jalurSebelumnyaRows,
     perShift,
     harianShift: completeDayShift(dayShiftRows, f.from, f.to),
     metrikHarian: dailyMetricSeries(metricTren),

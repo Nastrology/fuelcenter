@@ -3381,7 +3381,7 @@ function pgNonPo(){
         '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PENERIMAAN</option><option value="LIMBAH">LIMBAH</option></select>',
       fields:[uiFld('Dari','<input type="date" id="npA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="npB" value="'+r0[1]+'">'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="npQ" class="q" placeholder="Storage / No. BA / alasan / unit…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
-    '<div class="kpis k3" id="npKpi"></div>'+
+    '<div class="kpis k3" id="npKpi"></div>'+(typeof FCnpDraftCard==='function'?FCnpDraftCard():'')+
     '<div class="card tc'+tcCls('np')+'">'+tcHead('Daftar Non-PO','',tcBtn('np'),'npN')+'<div class="tbl-wrap" id="npTbl"><div class="empty">Memuat…</div></div></div>';
   $('#npQ').value=F.npQ||''; $('#npJ').value=F.npJ||'';
   var ch=function(){var a=$('#npA').value,b=$('#npB').value||a; if(!a) return; if(b<a) b=a; F.npRng=[a,b]; pgNonPo();};
@@ -3411,6 +3411,7 @@ function pgNonPo(){
   $('#npJ').onchange=function(){F.npJ=this.value; draw();};
   $('#npSeg').onclick=function(e){ var b=e.target.closest('button[data-npj]'); if(!b) return; $('#npSeg').querySelectorAll('button').forEach(function(x){ x.classList.toggle('on',x===b); x.setAttribute('aria-pressed',String(x===b)); });
     $('#npJ').value=b.dataset.npj; $('#npJ').onchange(); };
+  if(typeof FCnpDraftLoad==='function') FCnpDraftLoad();
   runC('apiFuelList',S.token,'NONPO',r0[0],r0[1]).then(function(rows){
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.CREATED_AT||'').localeCompare(String(a.CREATED_AT||''));});
     F.npRows=rows; draw(); }).catch(fail);
@@ -3503,7 +3504,7 @@ function nonpoForm(r){
       [1,2].map(function(sl){ return '<div class="field"><label>Foto '+sl+'</label><div class="u-row">'+
         '<label class="btn ghost sm u-m0 u-ptr">Ambil / pilih<input type="file" accept="image/*" capture="environment" hidden id="nPh'+sl+'"></label>'+
         '<button type="button" class="btn ghost sm hidden" id="nPv'+sl+'">Lihat</button><span class="mu" id="nPs'+sl+'"></span></div></div>'; }).join('')+'</div></div></div>',
-    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="nSave">Simpan</button>');
+    '<button class="btn ghost" data-close>Batal</button>'+(r.ID?'':'<button class="btn ghost" id="nDraft" title="Simpan dulu walau belum lengkap. Draft tidak masuk total &amp; laporan.">Simpan draft</button>')+'<span class="sp"></span><button class="btn" id="nSave">Simpan</button>');
   $('#modalRoot .modal').classList.add('m-lg');   // same width as the other input forms (Transfer, Penerimaan, Fuel Truck); grids fold on small screens
   var jenis=function(){ return $('#nJenis').value; };
   var sumber=function(){ return $('#nSumber').value; };
@@ -3539,7 +3540,8 @@ function nonpoForm(r){
       FCphotoCompress(f).then(function(b64){ npPh[sl]=b64; mark('Siap diunggah ('+Math.round(b64.length*0.75/1024)+' KB)'); pv.classList.remove('hidden'); })
         .catch(function(e){ mark('⚠ '+e.message); }); };
     pv.onclick=function(){ var pend=npPh[sl]; if(pend) return FCftPhotoShow('data:image/jpeg;base64,'+pend);
-      if(r.ID) fetch('/api/fuel/NONPO/'+r.ID+'/foto/'+sl,{headers:{authorization:'Bearer '+S.token}}).then(function(rr){ if(!rr.ok) throw new Error('Foto tidak bisa dimuat'); return rr.blob(); }).then(function(b){ FCftPhotoShow(URL.createObjectURL(b)); }).catch(function(e){ toast(e.message); }); };
+      var fotoUrl=r.ID?'/api/fuel/NONPO/'+r.ID+'/foto/'+sl:(r._DRAFT_ID?'/api/recv-draft/'+r._DRAFT_ID+'/foto/'+sl:'');
+      if(fotoUrl) fetch(fotoUrl,{headers:{authorization:'Bearer '+S.token}}).then(function(rr){ if(!rr.ok) throw new Error('Foto tidak bisa dimuat'); return rr.blob(); }).then(function(b){ FCftPhotoShow(URL.createObjectURL(b)); }).catch(function(e){ toast(e.message); }); };
   });
   var fl=flowLink({box:$('#nFl'),st:$('#nFA'),jl:function(){return $('#nJalur').value;},d:function(){return $('#nD').value;},sh:function(){return $('#nShift').value;},id:r.ID||'',isNew:isNew,rev:r});
   $('#nJalur').addEventListener('input',function(){ fl.load(); toggle(); });
@@ -3548,6 +3550,13 @@ function nonpoForm(r){
   $('#nJenis').addEventListener('input',toggle); $('#nJenis').addEventListener('change',toggle);
   $('#nSumber').addEventListener('input',toggle);
   toggle();
+  if($('#nDraft')) $('#nDraft').onclick=function(){
+    var rec={TANGGAL:$('#nD').value,SHIFT:$('#nShift').value,JENIS:jenis(),DARI:$('#nDari').value,KE:$('#nKe').value,
+      JALUR:$('#nJalur').value,FLOW_AWAL:$('#nFA').value,FLOW_AKHIR:$('#nFE').value,QTY:$('#nQty').value,
+      NO_DOKUMEN:$('#nBA').value.trim(),SUMBER:sumber(),UNIT_SUMBER:$('#nUnit').value.trim(),ALASAN:$('#nAlasan').value.trim(),KETERANGAN:$('#nKet').value.trim(),REV_GL:$('#nGl').value};
+    Object.assign(rec,fl.get()); if(rec.JENIS==='LIMBAH') rec.REV_GL=$('#nGl').value;
+    FCnpDraftSave(r,rec,this,npPh);
+  };
   $('#nSave').onclick=function(){
     var rec={ID:r.ID||'',TANGGAL:$('#nD').value,SHIFT:$('#nShift').value,JENIS:jenis(),DARI:$('#nDari').value,KE:$('#nKe').value,
       JALUR:$('#nJalur').value,FLOW_AWAL:$('#nFA').value,FLOW_AKHIR:$('#nFE').value,QTY:$('#nQty').value,
@@ -3578,6 +3587,7 @@ function nonpoForm(r){
       Object.assign(rec,fl.get());
     } else { rec.FLOW_AWAL=''; rec.FLOW_AKHIR='';
       if(num(rec.QTY)===''||num(rec.QTY)<=0){toast('Qty manual wajib diisi (lebih dari 0) bila tanpa jalur');$('#nQty').focus();return;} }
+    if(r._DRAFT_ID) rec.DRAFT_ID=r._DRAFT_ID;   // server menghapus draft ini + memindahkan fotonya setelah tersimpan final
     loading(true,'Menyimpan Non-PO…');
     run('apiFuelSave',S.token,'NONPO',rec).then(function(sv){ var s0=sv&&sv[0];
       var done=function(){ loading(false); closeModal(); toast('Non-PO tersimpan'); pgNonPo(); };

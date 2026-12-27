@@ -487,6 +487,56 @@ function FCdraftLoad() {
   }).catch(function (e) { var b = $('#rvDraft'); if (b) b.innerHTML = '<div class="empty">Draft tidak bisa dimuat: ' + esc(e.message) + '</div>'; });
 }
 
+/* ---------- Draft Non-PO di server (tabel draft yang sama, FORM=NONPO): form Non-PO boleh disimpan
+ * dulu walau belum lengkap, dilanjutkan akun receiving lain, hilang saat disimpan final. ---------- */
+var FCNP_DRAFT_KEYS = ['FORM', 'TANGGAL', 'SHIFT', 'JENIS', 'DARI', 'KE', 'JALUR', 'FLOW_AWAL', 'FLOW_AKHIR', 'QTY',
+  'NO_DOKUMEN', 'SUMBER', 'UNIT_SUMBER', 'ALASAN', 'KETERANGAN', 'REV_GL', 'FLOW_PREV', 'REV_ALASAN'];
+function FCnpDraftCard() { return '<div class="card hidden" id="npDraftCard"><h3><span>DRAFT NON-PO (belum disimpan final)</span></h3><div id="npDraft"></div></div>'; }
+function FCnpDraftLoad() {
+  run('apiRecvDraftList', S.token, 'NONPO').then(function (rows) {
+    var box = $('#npDraft'); if (!box || S.page !== 'fu-nonpo') return;
+    var card = $('#npDraftCard');
+    if (!rows.length) { if (card) card.classList.add('hidden'); return; }
+    if (card) card.classList.remove('hidden');
+    box.innerHTML = rows.map(function (x, i) {
+      var d = x.data || {};
+      return '<div class="mt-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="overflow-wrap:anywhere">' +
+        esc(npJenisLabel(d.JENIS || 'TRANSFER')) + ' · ' + esc(d.DARI || d.UNIT_SUMBER || '(luar)') + ' → ' + esc(d.KE || '-') + '</b><span class="nowrap"><button type="button" class="btn sm" data-npdo="' + i + '">Lanjutkan</button> ' +
+        '<button type="button" class="btn ghost sm" data-npdd="' + i + '">Hapus</button></span></div>' +
+        '<div class="mu">' + esc(d.TANGGAL || '-') + (d.SHIFT ? ' · Shift ' + esc(d.SHIFT) : '') + ' · ' + esc(d.JALUR || 'tanpa jalur') + (d.QTY ? ' · Qty ' + esc(d.QTY) + ' L' : '') + (d.NO_DOKUMEN ? ' · BA ' + esc(d.NO_DOKUMEN) : '') + (d.ALASAN ? ' · ' + esc(d.ALASAN) : '') + '</div>' +
+        '<div class="mu">Foto ' + Number(x.foto_count || 0) + '/2 · Disimpan ' + esc(new Date(x.updated_at).toLocaleString('id-ID')) + ' oleh ' + esc(x.updated_by_name || x.created_by_name || '') + '</div></div>';
+    }).join('');
+    box.querySelectorAll('[data-npdo]').forEach(function (b) { b.onclick = function () { var x = rows[+b.dataset.npdo]; nonpoForm(Object.assign({}, x.data, { _DRAFT_ID: x.id, FOTO_ADA: Number(x.foto_count || 0) > 0 })); }; });
+    box.querySelectorAll('[data-npdd]').forEach(function (b) {
+      b.onclick = function () {
+        var x = rows[+b.dataset.npdd];
+        confirmBox('Hapus draft?', 'Draft Non-PO ini dihapus permanen.', function () {
+          run('apiRecvDraftDelete', S.token, x.id).then(function () { toast('Draft dihapus'); FCnpDraftLoad(); }).catch(function (e) { toast('⚠ ' + e.message, 5000); });
+        });
+      };
+    });
+  }).catch(function () { var card = $('#npDraftCard'); if (card) card.classList.add('hidden'); });
+}
+/** tombol "Simpan draft" di form Non-PO baru: tanpa validasi final, foto yang sudah dipilih ikut tersimpan */
+function FCnpDraftSave(r, rec, btn, photos) {
+  btn.disabled = true;
+  var data = { FORM: 'NONPO' };
+  FCNP_DRAFT_KEYS.forEach(function (k) { if (rec[k] != null && String(rec[k]).trim() !== '') data[k] = String(rec[k]).trim(); });
+  var slots = [1, 2].filter(function (sl) { return photos && photos[sl]; });
+  run('apiRecvDraftSave', S.token, r._DRAFT_ID || '', data, slots.length > 0).then(function (saved) {
+    r._DRAFT_ID = saved.id;
+    return Promise.all(slots.map(function (sl) {
+      return fetch('/api/recv-draft/' + saved.id + '/foto/' + sl, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.token }, body: JSON.stringify({ image: photos[sl] }) })
+        .then(function (rr) { if (!rr.ok) return rr.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || ('HTTP ' + rr.status)); }); });
+    }));
+  }).then(function () {
+    closeModal(); toast('Draft Non-PO tersimpan' + (slots.length ? ' dengan foto' : '') + '. Lanjutkan dari daftar Draft Non-PO.', 4500); pgNonPo();
+  }).catch(function (e) {
+    btn.disabled = false;
+    toast('⚠ ' + e.message + (r._DRAFT_ID ? ' Draft data tersimpan; coba Simpan draft lagi.' : ''), 7000);
+  });
+}
+
 /* ---------- Laporan penerimaan akhir shift (gambar PNG) ---------- */
 function FCrcvLaporan() {
   var today = fuToday(), now = new Date(), jam = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Makassar' }).format(now));

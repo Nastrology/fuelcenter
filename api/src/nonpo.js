@@ -13,6 +13,7 @@ import path from "node:path";
 import { Bad, isDate, toNum, code, text, uuidRe } from "./util.js";
 import { resolveJalur } from "./jalur.js";
 import { fieldReceiver } from "./receiving.js";
+import { dropNonPoDraftAfterSave } from "./recv_draft.js";
 
 import { photoStore } from "./filestore.js";
 const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
@@ -172,7 +173,11 @@ export function nonpoRouter({ pool, auth, wrap }) {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('non_po_movements'))");
       const saved = [];
-      for (const rec of recs) saved.push(await saveNonPo(client, rec, req.user));
+      for (const rec of recs) {
+        const row = await saveNonPo(client, rec, req.user);
+        if (rec && (rec.DRAFT_ID || rec.draft_id)) await dropNonPoDraftAfterSave(client, rec.DRAFT_ID || rec.draft_id, req.user, row.id);
+        saved.push(row);
+      }
       await client.query("COMMIT");
       res.json({ saved });
     } catch (e) {

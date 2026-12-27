@@ -6,14 +6,21 @@
 // (mis. draft Yogi tetap muncul saat Alfan login shift berikutnya). Akun tanpa hak input penerimaan tetap ditolak.
 import { Router } from "express";
 import { Bad, uuidRe } from "./util.js";
-import { canEnterReceiving, refuseReceiving } from "./receiving.js";
+import { canEnterReceiving, refuseReceiving, fieldReceiver } from "./receiving.js";
 import { photoStore } from "./filestore.js";
 const fotoStore = photoStore();
 
 /** Kunci form yang boleh disimpan di draft (gaya sheet, sama dengan rec di recvForm). */
 export const DRAFT_KEYS = ["TANGGAL", "SHIFT", "TRANSPORTIR", "DRIVER", "NOPOL", "NO_DOKUMEN", "NO_PO", "KAPASITAS",
   "TERA_DEPAN", "TERA_BELAKANG", "VISUAL", "DENSITY", "TEMP", "JALUR", "STORAGE", "JAM_START", "JAM_STOP",
-  "START_FLOW", "END_FLOW", "KETERANGAN", "STO_ROWS"];
+  "START_FLOW", "END_FLOW", "KETERANGAN", "STO_ROWS",
+  // draft Non-PO (FORM=NONPO) di tabel yang sama, tanpa migrasi; daftar penerimaan tidak menampilkannya
+  "FORM", "JENIS", "DARI", "KE", "FLOW_AWAL", "FLOW_AKHIR", "QTY", "SUMBER", "UNIT_SUMBER", "ALASAN",
+  "REV_GL", "FLOW_PREV", "REV_ALASAN"];
+export const draftForm = (data) => (data && data.FORM === "NONPO" ? "NONPO" : "PENERIMAAN");
+/** Boleh draft Non-PO: sama dengan boleh input Non-PO (ADMIN/SCM/GL GENERAL atau penerima lapangan). */
+export const canNonPoDraft = (u) => !!u && ((u.mode === "GENERAL" && ["ADMIN", "SCM", "GL"].includes(u.role)) || fieldReceiver(u));
+export const canDraftForm = (u, form) => (form === "NONPO" ? canNonPoDraft(u) : canEnterReceiving(u));
 export const MAX_DRAFTS_PER_USER = 30;
 
 /** Ambil kunci yang dikenal saja, nilai jadi teks pendek. Draft kosong ditolak. */
@@ -26,12 +33,12 @@ export function cleanDraft(data, { allowEmpty = false } = {}) {
     if (s) o[k] = s;
   }
   // tanggal/shift/visual selalu terisi bawaan di form; draft baru berarti ada isian lain
-  if (!allowEmpty && !Object.keys(o).some((k) => !["TANGGAL", "SHIFT", "VISUAL"].includes(k))) throw new Bad("Draft masih kosong. Isi minimal satu kolom.");
+  if (!allowEmpty && !Object.keys(o).some((k) => !["TANGGAL", "SHIFT", "VISUAL", "FORM", "JENIS", "SUMBER"].includes(k))) throw new Bad("Draft masih kosong. Isi minimal satu kolom.");
   return o;
 }
 
 /** Boleh mengubah/menghapus draft ini? Semua akun yang boleh input penerimaan (draft bersama antar receiving). */
-export const bolehUbahDraft = (u, draft) => !!draft && canEnterReceiving(u);
+export const bolehUbahDraft = (u, draft) => !!draft && canDraftForm(u, draftForm(draft.data));
 
 const ROW = `SELECT d.id, d.data, d.created_by, cu.nama AS created_by_name, uu.nama AS updated_by_name, d.created_at, d.updated_at
   FROM receiving_drafts d LEFT JOIN users cu ON cu.id = d.created_by LEFT JOIN users uu ON uu.id = d.updated_by`;
@@ -55,14 +62,16 @@ export function recvDraftRouter({ pool, auth, wrap }) {
   const deny = (req, res) => res.status(403).json({ error: refuseReceiving(req.user) });
 
   r.get("/", auth(), wrap(async (req, res) => {
-    if (!canEnterReceiving(req.user)) return deny(req, res);
-    const { rows } = await pool.query(`${ROW} ORDER BY d.updated_at DESC LIMIT 200`);   // draft bersama: tidak difilter pemilik
+    const form = req.query.form === "NONPO" ? "NONPO" : "PENERIMAAN";
+    if (!canDraftForm(req.user, form)) return deny(req, res);
+    const where = form === "NONPO" ? "WHERE d.data->>'FORM' = 'NONPO'" : "WHERE COALESCE(d.data->>'FORM','') <> 'NONPO'";
+    const { rows } = await pool.query(`${ROW} ${where} ORDER BY d.updated_at DESC LIMIT 200`);   // draft bersama: tidak difilter pemilik
     res.json({ rows: rows.map((x) => out(x, req.user)) });
   }));
 
   r.post("/", auth(), wrap(async (req, res) => {
-    if (!canEnterReceiving(req.user)) return deny(req, res);
     const b = req.body || {};
+    if (!canDraftForm(req.user, draftForm(b.data))) return deny(req, res);
     let data;
     try { data = cleanDraft(b.data, { allowEmpty: b.foto_baru === true }); } catch (e) { if (e instanceof Bad) return res.status(400).json({ error: e.message }); throw e; }
     const id = b.id ? String(b.id) : "";
@@ -70,7 +79,8 @@ export function recvDraftRouter({ pool, auth, wrap }) {
       if (!uuidRe.test(id)) return res.status(404).json({ error: "Draft tidak ditemukan." });
       const old = (await pool.query("SELECT id, created_by, data FROM receiving_drafts WHERE id=$1", [id])).rows[0];
       if (!old) return res.status(404).json({ error: "Draft tidak ditemukan (mungkin sudah disimpan final atau dihapus)." });
-      if (!bolehUbahDraft(req.user, old)) return res.status(403).json({ error: "Akun ini tidak boleh mengubah draft penerimaan." });
+      if (!bolehUbahDraft(req.user, old)) return res.status(403).json({ error: "Akun ini tidak boleh mengubah draft ini." });
+      if (draftForm(old.data) === "NONPO") data.FORM = "NONPO"; else delete data.FORM;   // jenis draft tidak bisa diganti lewat update
       await pool.query("UPDATE receiving_drafts SET data=$1, updated_by=$2, updated_at=now() WHERE id=$3", [{ ...data, _FOTO: fotoDraft(old.data) }, req.user.id, id]);   // foto draft lama tetap
       return res.json({ saved: out((await pool.query(`${ROW} WHERE d.id=$1`, [id])).rows[0], req.user) });
     }
@@ -82,12 +92,12 @@ export function recvDraftRouter({ pool, auth, wrap }) {
 
   const fotoSlot = (v) => ([1, 2, 3].includes(Number(v)) ? Number(v) : 0);
   const ambilDraft = async (req, res) => {
-    if (!canEnterReceiving(req.user)) { deny(req, res); return null; }
+    if (!canEnterReceiving(req.user) && !canNonPoDraft(req.user)) { deny(req, res); return null; }
     const slot = fotoSlot(req.params.slot);
     if (!uuidRe.test(req.params.id) || !slot) { res.status(404).json({ error: "Draft tidak ditemukan." }); return null; }
     const old = (await pool.query("SELECT id, created_by, data FROM receiving_drafts WHERE id=$1", [req.params.id])).rows[0];
     if (!old) { res.status(404).json({ error: "Draft tidak ditemukan (mungkin sudah dihapus)." }); return null; }
-    if (!bolehUbahDraft(req.user, old)) { res.status(403).json({ error: "Akun ini tidak boleh mengubah draft penerimaan." }); return null; }
+    if (!bolehUbahDraft(req.user, old)) { res.status(403).json({ error: "Akun ini tidak boleh mengubah draft ini." }); return null; }
     return { old, slot };
   };
   // Foto draft: file baru path unik, _FOTO baru diganti setelah file tersimpan; gagal = foto lama tetap.
@@ -118,11 +128,11 @@ export function recvDraftRouter({ pool, auth, wrap }) {
   }));
 
   r.delete("/:id", auth(), wrap(async (req, res) => {
-    if (!canEnterReceiving(req.user)) return deny(req, res);
+    if (!canEnterReceiving(req.user) && !canNonPoDraft(req.user)) return deny(req, res);
     if (!uuidRe.test(req.params.id)) return res.status(404).json({ error: "Draft tidak ditemukan." });
     const old = (await pool.query("SELECT id, created_by FROM receiving_drafts WHERE id=$1", [req.params.id])).rows[0];
     if (!old) return res.status(404).json({ error: "Draft tidak ditemukan (mungkin sudah dihapus)." });
-    if (!bolehUbahDraft(req.user, old)) return res.status(403).json({ error: "Akun ini tidak boleh mengubah draft penerimaan." });
+    if (!bolehUbahDraft(req.user, old)) return res.status(403).json({ error: "Akun ini tidak boleh mengubah draft ini." });
     await pool.query("DELETE FROM receiving_drafts WHERE id=$1", [old.id]);
     res.json({ ok: true });
   }));
@@ -133,7 +143,7 @@ export function recvDraftRouter({ pool, auth, wrap }) {
 export async function dropDraftAfterSave(client, draftId, user, receivingId = null) {
   if (!draftId || !uuidRe.test(String(draftId))) return false;
   const old = (await client.query("SELECT id, created_by, data FROM receiving_drafts WHERE id=$1", [draftId])).rows[0];
-  if (!old || !bolehUbahDraft(user, old)) return false;
+  if (!old || draftForm(old.data) !== "PENERIMAAN" || !bolehUbahDraft(user, old)) return false;
   // Foto draft ikut jadi foto penerimaan final (foto baru yang dipilih di form menimpa sesudahnya).
   if (receivingId && uuidRe.test(String(receivingId))) {
     for (const [slot, rel] of Object.entries(fotoDraft(old.data))) {
@@ -146,6 +156,30 @@ export async function dropDraftAfterSave(client, draftId, user, receivingId = nu
         await client.query("ROLLBACK TO SAVEPOINT draft_foto");
         await client.query("RELEASE SAVEPOINT draft_foto");
         if (e.code !== "23514" && e.code !== "42P01") throw e;   // slot 3 sebelum db/031: penerimaan tetap tersimpan
+      }
+    }
+  }
+  await client.query("DELETE FROM receiving_drafts WHERE id=$1", [old.id]);
+  return true;
+}
+
+/** Hapus draft Non-PO yang baru jadi data final; foto draft (slot 1-2) ikut jadi foto Non-PO. */
+export async function dropNonPoDraftAfterSave(client, draftId, user, nonPoId = null) {
+  if (!draftId || !uuidRe.test(String(draftId))) return false;
+  const old = (await client.query("SELECT id, created_by, data FROM receiving_drafts WHERE id=$1", [draftId])).rows[0];
+  if (!old || draftForm(old.data) !== "NONPO" || !bolehUbahDraft(user, old)) return false;
+  if (nonPoId && uuidRe.test(String(nonPoId))) {
+    for (const [slot, rel] of Object.entries(fotoDraft(old.data))) {
+      if (![1, 2].includes(Number(slot))) continue;
+      await client.query("SAVEPOINT draft_nonpo_foto");
+      try {
+        await client.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO NOTHING",
+          [nonPoId, Number(slot), rel]);
+        await client.query("RELEASE SAVEPOINT draft_nonpo_foto");
+      } catch (e) {
+        await client.query("ROLLBACK TO SAVEPOINT draft_nonpo_foto");
+        await client.query("RELEASE SAVEPOINT draft_nonpo_foto");
+        if (e.code !== "23514" && e.code !== "42P01") throw e;
       }
     }
   }

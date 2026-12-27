@@ -44,9 +44,9 @@ test("draft Non-PO: daftar terpisah dari draft penerimaan, simpan final menghapu
   assert.match(recv, /apiRecvDraftList', S\.token, 'NONPO'/);
 });
 
-test("cache draft Non-PO satu form penerimaan 20261227f", () => {
-  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227f/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261227f/);
+test("cache 4 tombol rata + draft satu 20261227g", () => {
+  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227g/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261227g/);
 });
 
 test("satu form dengan penerimaan: jenis dipilih di dalam form, draft Non-PO tampil di halaman penerimaan", () => {
@@ -57,4 +57,21 @@ test("satu form dengan penerimaan: jenis dipilih di dalam form, draft Non-PO tam
   assert.match(main, /\['SOLAR','Penerimaan Solar'\]/);
   assert.doesNotMatch(main, /id="npSedot"/);
   assert.match(main, /FCnpDraftLoad\(\);\n  var load=function/);
+});
+
+test("4 tombol rata Penerimaan: atas Penyedotan+Non-PO, bawah Sounding+Form Penerimaan Solar, draft jadi satu", () => {
+  const recv = src("public/fc-recv.js");
+  const urut = ["Form Penyedotan", "Form Non-PO", "Sounding Akhir", "Form Penerimaan Solar"].map((x) => recv.indexOf(x));
+  assert.ok(urut.every((v, i) => v >= 0 && (i === 0 || v > urut[i - 1])), "urutan 4 tombol");
+  assert.match(recv, /JENIS: 'PASOK', SUMBER: 'UNIT'/);
+  assert.match(recv, /JENIS: 'TRANSFER', SUMBER: 'BIB'/);
+  assert.match(recv, /DRAFT PENERIMAAN \+ NON-PO \(belum disimpan final\)/);
+  assert.match(recv, /FCdraftSatuSync/);
+  const css = src("public/css/theme.css");
+  assert.match(css, /\.rcv-btn4\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.rcv-btn4 \.btn-add\{width:100%;height:48px;min-height:48px/);
+  const main = src("public/js/main.js");
+  assert.match(main, /field\?FCrcvBtn4Html\(\)/);
+  assert.match(main, /FCdraftSatuCard\(\)/);
+  assert.match(main, /rekap masuk tab NON-PO/);
 });

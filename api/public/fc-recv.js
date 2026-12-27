@@ -154,13 +154,35 @@ function FCtandonAktifBind() {
   });
 }
 
+/* ---------- 4 tombol rata halaman Penerimaan penerima lapangan (2026-12-27):
+ * atas Form Penyedotan + Form Non-PO, bawah Sounding Akhir + Form Penerimaan Solar.
+ * Grid 2x2, semua tombol lebar & tinggi sama, sisi kiri-kanan-atas-bawah rata. ---------- */
+function FCrcvNow() {
+  var h = new Date(Date.now() + 8 * 3600e3).getUTCHours(), t = fuToday();
+  return { TANGGAL: h < 5 ? FCaddDays(t, -1) : t, SHIFT: h >= 5 && h < 17 ? 1 : 2 };
+}
+function FCrcvBtn4Html() {
+  return '<div class="rcv-btn4">' +
+    '<button type="button" class="btn-add" id="rvSedot"><i>+</i>Form Penyedotan</button>' +
+    '<button type="button" class="btn-add" id="rvNonPo"><i>+</i>Form Non-PO</button>' +
+    '<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button>' +
+    '<button type="button" class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button></div>';
+}
+function FCrcvBtn4Bind() {
+  var sedot = $('#rvSedot'), np = $('#rvNonPo'), snd = $('#rvSnd'), add = $('#rvAdd');
+  if (sedot) sedot.onclick = function () { var n = FCrcvNow(); nonpoForm({ TANGGAL: n.TANGGAL, SHIFT: n.SHIFT, JENIS: 'PASOK', SUMBER: 'UNIT' }); };
+  if (np) np.onclick = function () { var n = FCrcvNow(); nonpoForm({ TANGGAL: n.TANGGAL, SHIFT: n.SHIFT, JENIS: 'TRANSFER', SUMBER: 'BIB' }); };
+  if (snd) snd.onclick = FCsoundingModal;
+  if (add) add.onclick = FCrecvNew;
+}
+
 /* ---------- the receiving page of a field receiver: new form + own recent receivings with a clear Edit button ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCtandonAktifHtml() + FCdraftCard() + FCnpDraftCard() +
+  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', FCrcvBtn4Html()) + FCtandonAktifHtml() + FCdraftSatuCard() +
     '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>' +
     '';
-  $('#rvAdd').onclick = FCrecvNew;
+  FCrcvBtn4Bind();
   FCtandonAktifBind();
   FCdraftLoad(); FCnpDraftLoad();
   $('#rvReload').onclick = function () { pgRecv(); };
@@ -461,12 +483,23 @@ function FCdraftSave(r, d, btn) {
 }
 /** kartu daftar draft di halaman Penerimaan (draft bersama antar akun receiving) */
 function FCdraftCard() { return '<div class="card" id="rvDraftCard"><h3><span>DRAFT PENERIMAAN (belum disimpan final)</span></h3><div id="rvDraft"><div class="empty">Memuat…</div></div></div>'; }
+/** draft Penerimaan + Non-PO jadi satu kartu di halaman Penerimaan (2026-12-27); kartu tampil kalau salah satu ada isinya */
+var FCDRAFT_SATU = { recv: null, np: null };
+function FCdraftSatuCard() {
+  FCDRAFT_SATU = { recv: null, np: null };
+  return '<div class="card" id="draftSatuCard"><h3><span>DRAFT PENERIMAAN + NON-PO (belum disimpan final)</span></h3><div id="rvDraft"><div class="empty">Memuat…</div></div><div id="npDraft"></div></div>';
+}
+function FCdraftSatuSync() {
+  var card = $('#draftSatuCard'); if (!card) return;
+  card.classList.toggle('hidden', FCDRAFT_SATU.recv === 0 && FCDRAFT_SATU.np === 0);
+}
 function FCdraftLoad() {
   run('apiRecvDraftList', S.token).then(function (rows) {
     var box = $('#rvDraft'); if (!box || S.page !== 'fu-recv') return;
-    var card = $('#rvDraftCard');
-    if (!rows.length) { if (card) card.classList.add('hidden'); return; }
-    if (card) card.classList.remove('hidden');
+    var satu = $('#draftSatuCard'), card = $('#rvDraftCard');
+    if (satu) { FCDRAFT_SATU.recv = rows.length; FCdraftSatuSync(); if (!rows.length) { box.innerHTML = ''; return; } }
+    else if (!rows.length) { if (card) card.classList.add('hidden'); return; }
+    else if (card) card.classList.remove('hidden');
     box.innerHTML = rows.map(function (x, i) {
       var d = x.data || {};
       return '<div class="mt-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="overflow-wrap:anywhere">' +
@@ -495,9 +528,10 @@ function FCnpDraftCard() { return '<div class="card hidden" id="npDraftCard"><h3
 function FCnpDraftLoad() {
   run('apiRecvDraftList', S.token, 'NONPO').then(function (rows) {
     var box = $('#npDraft'); if (!box || (S.page !== 'fu-nonpo' && S.page !== 'fu-recv')) return;
-    var card = $('#npDraftCard');
-    if (!rows.length) { if (card) card.classList.add('hidden'); return; }
-    if (card) card.classList.remove('hidden');
+    var satu = $('#draftSatuCard'), card = $('#npDraftCard');
+    if (satu) { FCDRAFT_SATU.np = rows.length; FCdraftSatuSync(); if (!rows.length) { box.innerHTML = ''; return; } }
+    else if (!rows.length) { if (card) card.classList.add('hidden'); return; }
+    else if (card) card.classList.remove('hidden');
     box.innerHTML = rows.map(function (x, i) {
       var d = x.data || {};
       return '<div class="mt-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="overflow-wrap:anywhere">' +
@@ -515,7 +549,7 @@ function FCnpDraftLoad() {
         });
       };
     });
-  }).catch(function () { var card = $('#npDraftCard'); if (card) card.classList.add('hidden'); });
+  }).catch(function () { if ($('#draftSatuCard')) { FCDRAFT_SATU.np = 0; FCdraftSatuSync(); } var card = $('#npDraftCard'); if (card) card.classList.add('hidden'); });
 }
 /** tombol "Simpan draft" di form Non-PO baru: tanpa validasi final, foto yang sudah dipilih ikut tersimpan */
 function FCnpDraftSave(r, rec, btn, photos) {
@@ -530,7 +564,7 @@ function FCnpDraftSave(r, rec, btn, photos) {
         .then(function (rr) { if (!rr.ok) return rr.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || ('HTTP ' + rr.status)); }); });
     }));
   }).then(function () {
-    closeModal(); toast('Draft Non-PO tersimpan' + (slots.length ? ' dengan foto' : '') + '. Lanjutkan dari daftar Draft Non-PO.', 4500); if (S.page === 'fu-recv') pgRecv(); else pgNonPo();
+    closeModal(); toast('Draft Non-PO tersimpan' + (slots.length ? ' dengan foto' : '') + '. Lanjutkan dari daftar draft.', 4500); if (S.page === 'fu-recv') pgRecv(); else pgNonPo();
   }).catch(function (e) {
     btn.disabled = false;
     toast('⚠ ' + e.message + (r._DRAFT_ID ? ' Draft data tersimpan; coba Simpan draft lagi.' : ''), 7000);

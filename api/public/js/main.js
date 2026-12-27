@@ -2247,17 +2247,17 @@ function pgRecv(){
   if(FCfieldRecv()&&FCterimaUrl()){ FCpgRecvField(); return; }   // pintu lama ?terima=1 tetap ringkas; web utama penerima dapat daftar lengkap
   var field=FCfieldRecv();
   var r0=F.recvRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?'<button type="button" class="btn-add" id="rvSnd"><i>◐</i>Sounding Akhir</button> ':'<button type="button" class="btn ghost" id="rvRefresh" title="Muat ulang data penerimaan terbaru"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> Refresh</button> ')+'<button class="btn-add" id="rvAdd"><i>+</i>'+(field?'Form Penerimaan Solar':'Form Penerimaan')+'</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv'):'')+pageH(field?'PENERIMAAN SOLAR':'Penerimaan','',(field?FCrcvBtn4Html():'<button type="button" class="btn ghost" id="rvRefresh" title="Muat ulang data penerimaan terbaru"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> Refresh</button> <button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan</button>'))+
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
-    FCdraftCard()+(typeof FCnpDraftCard==='function'?FCnpDraftCard():'')+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
+    (typeof FCdraftSatuCard==='function'?FCdraftSatuCard():FCdraftCard())+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
     '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvXlsData" title="Export data penerimaan asli, semua kolom">⬇ Export Data</button><button type="button" class="btn ghost sm" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Export GR</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
   $('#rvA').onchange=ch; $('#rvB').onchange=ch; $('#rvShift').value=F.recvShift||''; $('#rvShift').onchange=function(){ F.recvShift=this.value; if(F.recvDraw) F.recvDraw(); if(typeof FCflowEmbed==='function') FCflowEmbed(); };
-  if($('#rvSnd')) $('#rvSnd').onclick=FCsoundingModal; if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
-  $('#rvAdd').onclick=function(){ if(field) FCrecvNew(); else recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
+  if(field&&typeof FCrcvBtn4Bind==='function') FCrcvBtn4Bind(); if(field&&typeof FCflowEmbed==='function') FCflowEmbed();
+  if(!field) $('#rvAdd').onclick=function(){ recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };
   if($('#rvSap')) $('#rvSap').onclick=recvSapXls; if($('#rvXlsData')) $('#rvXlsData').onclick=recvDataXls;
   var v=function(x,d){ return x===''||x==null?'<span class="mu">-</span>':String(+(+x).toFixed(d==null?2:d)).replace('.',','); };
   var draw=function(){
@@ -3594,7 +3594,7 @@ function nonpoForm(r){
     if(r._DRAFT_ID) rec.DRAFT_ID=r._DRAFT_ID;   // server menghapus draft ini + memindahkan fotonya setelah tersimpan final
     loading(true,'Menyimpan Non-PO…');
     run('apiFuelSave',S.token,'NONPO',rec).then(function(sv){ var s0=sv&&sv[0];
-      var done=function(){ loading(false); closeModal(); toast('Non-PO tersimpan'); if(S.page==='fu-recv') pgRecv(); else pgNonPo(); };
+      var done=function(){ loading(false); closeModal(); toast('Non-PO tersimpan, rekap masuk tab NON-PO'); if(S.page==='fu-recv') pgRecv(); else pgNonPo(); };
       var jobs=[];
       if(s0&&s0.ID){ [1,2].forEach(function(sl){ var b=npPh[sl]; if(!b) return;
         jobs.push(fetch('/api/fuel/NONPO/'+s0.ID+'/foto/'+sl,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+S.token},body:JSON.stringify({image:b})}).then(function(rr){ if(!rr.ok) return rr.json().catch(function(){return {};}).then(function(j){ throw new Error(j.error||('HTTP '+rr.status)); }); })); }); }

@@ -1580,3 +1580,22 @@ svg.ftch{width:100%;height:auto;display:block}
 .rd-hl-bar.bad i{background:var(--bad)}
 .rd-hl-bar small{font-size:11px;font-weight:700;color:var(--muted);max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:640px){.rd-hl .v{font-size:27px}.rd-hl-spark{width:78px}}
+
+/* ---- Tahap 1 (Des 2026): tanggal tutup data, kartu ritase, grafik dashboard ---- */
+.ds-cut{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 12px}
+.chip.ds-cut-ok{background:var(--strong);color:var(--on-strong)}
+.ds-cut-s{font-size:12.5px;color:var(--muted)}
+.kpis.k4.k5{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.ch-smu{fill:var(--muted);background:var(--muted)}
+.ch-tmp{fill:var(--soft-2);background:var(--soft-2);opacity:.7}
+.att.att-g li .d{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:600}
+.fts{display:flex;flex-direction:column;gap:8px;padding:4px 0}
+.fts-r{display:grid;grid-template-columns:72px minmax(0,1fr) 120px;gap:12px;align-items:center;font-size:12.5px}
+.fts-r b{color:var(--muted);font-weight:600}
+.fts-t{position:relative;height:12px;border-radius:4px;background:var(--soft-2)}
+.fts-a{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--strong)}
+.fts-c{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--acc)}
+.fts-v{text-align:right}
+.lg i.fts-a,.lg i.fts-ci{position:static;display:inline-block}
+.lg i.fts-ci{background:var(--acc)}
+@media(max-width:640px){.fts-r{grid-template-columns:56px minmax(0,1fr) 92px}}

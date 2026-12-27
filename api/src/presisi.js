@@ -357,11 +357,17 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   if (!cfg.validity.kapasitasResmi) reasons.push("kapasitas maintank masih default sistem, belum resmi");
   const headlineValid = reasons.length === 0;
   const maxDate = (rows, k) => rows.reduce((a, r) => (r[k] && r[k] > a ? r[k] : a), "");
+  /* tanggal tutup data (read-only): last SS6 day+shift and last SAP day already uploaded, so the page can tell
+     which shifts are complete. Nothing is written; a missing table just leaves the field empty. */
+  const ss6Last = (await safeRows(pool, `SELECT to_char(tanggal,'YYYY-MM-DD') d, max(coalesce(shift,2))::int s FROM ss6_transactions
+      WHERE tanggal = (SELECT max(tanggal) FROM ss6_transactions WHERE tanggal <= $1::date) GROUP BY 1`, [today]))[0] || null;
+  const sapLast = (await safeRows(pool, "SELECT to_char(max(doc_date),'YYYY-MM-DD') d FROM sap_movements WHERE doc_date <= $1::date", [today]))[0] || null;
   return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, devSeries, pen, trf, flow: flowm, pre, expired,
     validity: { valid: headlineValid, coverageValid: headlineValid, planValid: headlineValid, emptyValid: headlineValid,
       reasons, adminTotal, maintankAdmin, pakaiResmi: cfg.validity.pakaiResmi, kapasitasResmi: cfg.validity.kapasitasResmi },
     context: { pos: { d: pd, s: ps }, from: fromKey, to: toKey,
       penMax: maxDate(pen, "TANGGAL"), trfMax: maxDate(trf, "TANGGAL"),
+      ss6Max: ss6Last && ss6Last.d ? { d: ss6Last.d, s: Number(ss6Last.s) || 2 } : null, sapMax: sapLast && sapLast.d ? sapLast.d : "",
       source: "Posisi stok = ledger s/d sounding terakhir; analisa periode = penerimaan flowmeter per transportir, pengeluaran flowmeter FT, transfer stock" } };
 }
 

@@ -44,9 +44,9 @@ test("draft Non-PO: daftar terpisah dari draft penerimaan, simpan final menghapu
   assert.match(recv, /apiRecvDraftList', S\.token, 'NONPO'/);
 });
 
-test("cache 4 tombol rata + draft satu 20261227i", () => {
-  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227i/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261227i/);
+test("cache 4 tombol rata + draft satu 20261227j", () => {
+  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227j/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261227j/);
 });
 
 test("satu form dengan penerimaan: jenis dipilih di dalam form, draft Non-PO tampil di halaman penerimaan", () => {
@@ -70,6 +70,8 @@ test("4 tombol rata Penerimaan: atas Penyedotan+Non-PO, bawah Sounding+Form Pene
   const css = src("public/css/theme.css");
   assert.match(css, /\.rcv-btn4\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.rcv-btn4 \.btn-add\{width:100%;height:48px;min-height:48px/);
+  assert.match(css, /\.page-h:has\(\.rcv-btn4\)\{align-items:center/);
+  assert.match(css, /@media\(min-width:901px\)\{[\s\S]*?\.rcv-btn4\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\);width:100%\}/);
   const main = src("public/js/main.js");
   assert.match(main, /field\?FCrcvBtn4Html\(\)/);
   assert.match(main, /FCdraftSatuCard\(\)/);

@@ -1553,10 +1553,18 @@ svg.ftch{width:100%;height:auto;display:block}
 .jl-bad td{background:rgba(185,28,28,.06)}
 @media(max-width:700px){.jl-cards{grid-template-columns:1fr}}
 
-/* 4 tombol rata Penerimaan penerima lapangan (2026-12-27): grid 2x2, lebar & tinggi semua sama */
+/* 4 tombol rata Penerimaan penerima lapangan (2026-12-27): HP grid 2x2; desktop lurus 1 baris
+   sejajar judul, mengisi ruang sampai tepi kanan kartu di bawahnya, lebar & tinggi semua sama */
 .rcv-btn4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(560px,100%)}
 .rcv-btn4 .btn-add{width:100%;height:48px;min-height:48px;justify-content:flex-start;text-align:left;line-height:1.15}
 .rcv-btn4 .btn-add i{flex:none}
+.page-h:has(.rcv-btn4){align-items:center;margin-bottom:10px}
+@media(min-width:901px){
+  .page-h:has(.rcv-btn4) .tools{flex:1 1 auto;min-width:0}
+  .page-h .tools .rcv-btn4{grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+  .rcv-btn4 .btn-add{height:44px;min-height:44px;white-space:nowrap}
+}
+@media(min-width:901px) and (max-width:1180px){.page-h:has(.rcv-btn4) .tools{flex-basis:100%}}
 @media(max-width:900px){.page-h .tools .rcv-btn4{width:100%}}
 
 /* Dashboard Penerimaan 4 highlight tren selisih (2026-12-27) */

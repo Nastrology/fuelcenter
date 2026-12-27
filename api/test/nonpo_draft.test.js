@@ -44,7 +44,17 @@ test("draft Non-PO: daftar terpisah dari draft penerimaan, simpan final menghapu
   assert.match(recv, /apiRecvDraftList', S\.token, 'NONPO'/);
 });
 
-test("cache draft Non-PO 20261227e", () => {
-  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227e/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261227e/);
+test("cache draft Non-PO satu form penerimaan 20261227f", () => {
+  assert.match(src("public/index.html"), /fc-recv\.js\?v=20261227f/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261227f/);
+});
+
+test("satu form dengan penerimaan: jenis dipilih di dalam form, draft Non-PO tampil di halaman penerimaan", () => {
+  const main = src("public/js/main.js");
+  assert.match(main, /id="pJenisForm"/);
+  assert.match(main, /Non-PO · Penerimaan \/ Penyedotan/);
+  assert.match(main, /nonpoForm\(\{TANGGAL:\$\('#pTGL'\)\.value/);
+  assert.match(main, /\['SOLAR','Penerimaan Solar'\]/);
+  assert.doesNotMatch(main, /id="npSedot"/);
+  assert.match(main, /FCnpDraftLoad\(\);\n  var load=function/);
 });

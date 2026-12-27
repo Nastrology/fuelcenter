@@ -157,12 +157,12 @@ function FCtandonAktifBind() {
 /* ---------- the receiving page of a field receiver: new form + own recent receivings with a clear Edit button ---------- */
 function FCpgRecvField() {
   var t = fuToday(), y = FCaddDays(t, -1);
-  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCtandonAktifHtml() + FCdraftCard() +
+  $('#page').innerHTML = FCrcvTabs('fu-recv') + pageH('PENERIMAAN SOLAR', '', '<button class="btn-add" id="rvAdd"><i>+</i>Form Penerimaan Solar</button>') + FCtandonAktifHtml() + FCdraftCard() + FCnpDraftCard() +
     '<div class="card"><h3><span>PENERIMAAN SAYA (hari ini &amp; kemarin)</span><span class="tools"><button class="btn ghost sm" id="rvReload">Muat ulang</button></span></h3><div id="rvMine"><div class="empty">Memuat…</div></div></div>' +
     '';
   $('#rvAdd').onclick = FCrecvNew;
   FCtandonAktifBind();
-  FCdraftLoad();
+  FCdraftLoad(); FCnpDraftLoad();
   $('#rvReload').onclick = function () { pgRecv(); };
   if (FCAUTO) { FCAUTO = false; setTimeout(FCrecvNew, 0); }
   var me = String(S.user.name), v = function (x) { return x === '' || x == null ? '-' : n0(x); };
@@ -494,7 +494,7 @@ var FCNP_DRAFT_KEYS = ['FORM', 'TANGGAL', 'SHIFT', 'JENIS', 'DARI', 'KE', 'JALUR
 function FCnpDraftCard() { return '<div class="card hidden" id="npDraftCard"><h3><span>DRAFT NON-PO (belum disimpan final)</span></h3><div id="npDraft"></div></div>'; }
 function FCnpDraftLoad() {
   run('apiRecvDraftList', S.token, 'NONPO').then(function (rows) {
-    var box = $('#npDraft'); if (!box || S.page !== 'fu-nonpo') return;
+    var box = $('#npDraft'); if (!box || (S.page !== 'fu-nonpo' && S.page !== 'fu-recv')) return;
     var card = $('#npDraftCard');
     if (!rows.length) { if (card) card.classList.add('hidden'); return; }
     if (card) card.classList.remove('hidden');
@@ -530,7 +530,7 @@ function FCnpDraftSave(r, rec, btn, photos) {
         .then(function (rr) { if (!rr.ok) return rr.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || ('HTTP ' + rr.status)); }); });
     }));
   }).then(function () {
-    closeModal(); toast('Draft Non-PO tersimpan' + (slots.length ? ' dengan foto' : '') + '. Lanjutkan dari daftar Draft Non-PO.', 4500); pgNonPo();
+    closeModal(); toast('Draft Non-PO tersimpan' + (slots.length ? ' dengan foto' : '') + '. Lanjutkan dari daftar Draft Non-PO.', 4500); if (S.page === 'fu-recv') pgRecv(); else pgNonPo();
   }).catch(function (e) {
     btn.disabled = false;
     toast('⚠ ' + e.message + (r._DRAFT_ID ? ' Draft data tersimpan; coba Simpan draft lagi.' : ''), 7000);

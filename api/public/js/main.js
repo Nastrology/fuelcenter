@@ -2251,7 +2251,7 @@ function pgRecv(){
     uiFilter({aria:'Filter penerimaan',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="rvA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="rvB" value="'+r0[1]+'">'),uiFld('Shift','<select id="rvShift"><option value="">All Shift</option><option value="1">Shift 1</option><option value="2">Shift 2</option></select>'),
       uiFld('Jalur','<select id="rvFjl"></select>'),uiFld('Transportir','<select id="rvFtr"></select>'),uiFld('Tandon','<select id="rvFst"></select>'),uiFld('PO','<select id="rvFpo"></select>'),
       '<label class="rd-fld q-fld"><span>Cari</span><input id="rvQ" class="q" placeholder="Transportir / driver / nopol / lambung / dokumen / PO…"></label>'],meta:'Rentang '+sdate(r0[0])+' – '+sdate(r0[1])})+
-    FCdraftCard()+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
+    FCdraftCard()+(typeof FCnpDraftCard==='function'?FCnpDraftCard():'')+'<div class="kpis k4" id="rvKpi"></div>'+(field?'<div id="rvFlow"></div>':'')+
     '<div class="card tc'+tcCls('rv')+'">'+tcHead('Daftar penerimaan','',((recvStaff()||field)?'<button type="button" class="btn ghost sm xp" id="rvXlsData" title="Export data penerimaan asli, semua kolom">⬇ Export Data</button><button type="button" class="btn ghost sm" id="rvSap" title="Satu baris per DO, kolom siap tempel di GR (101) SAP">⬇ Export GR</button>':'')+tcBtn('rv'),'rvN')+'<div class="tbl-wrap" id="rvTbl"><div class="empty">Memuat…</div></div></div>';
   $('#rvQ').value=F.recvQ||'';
   var ch=function(){var a=$('#rvA').value,b=$('#rvB').value||a; if(!a) return; if(b<a) b=a; F.recvRng=[a,b]; pgRecv();};
@@ -2299,7 +2299,7 @@ function pgRecv(){
   F.recvDraw=draw;
   $('#rvQ').oninput=function(){F.recvQ=this.value; draw();};
   RECV_F.forEach(function(x){ $('#'+x[0]).onchange=function(){ recvF()[x[1]]=this.value; draw(); }; });
-  FCdraftLoad();
+  FCdraftLoad(); if(typeof FCnpDraftLoad==='function') FCnpDraftLoad();
   var load=function(force){ return Promise.all([runC('apiFuelList',S.token,'PENERIMAAN',r0[0],r0[1]),loadUnits(force).catch(function(){return [];}),runC('apiGrSapList',S.token,r0[0],r0[1]).catch(function(e){return {rows:[],_err:(e&&e.message)||String(e)};})]).then(function(x){ var rows=x[0]; F.grErr=(x[2]&&x[2]._err)||''; F.grIdx=grIndex((x[2]&&x[2].rows)||[]);
     rows.sort(function(a,b){return String(b.TANGGAL).localeCompare(String(a.TANGGAL))||b.SHIFT-a.SHIFT||String(b.JAM_START).localeCompare(String(a.JAM_START));}); F.recvRows=rows; draw(); }); };
   if($('#rvRefresh')) $('#rvRefresh').onclick=function(){ var b=this; b.disabled=true; rcClear(); FCdraftLoad();   // cache baca dikosongkan: input teman langsung kelihatan tanpa reload halaman
@@ -2642,6 +2642,8 @@ function recvForm(r){
   var trs={}; (F.recvRows||[]).forEach(function(x){ if(x.TRANSPORTIR) trs[x.TRANSPORTIR]=1; });
   modal(r.ID?'EDIT PENERIMAAN':'FORM PENERIMAAN',
     '<div class="tf">'+
+    (r.ID?'':'<div class="tf-sec"><div class="tf-lb">Jenis transaksi</div><div class="tf-g2"><div class="field"><label>Jenis</label><select id="pJenisForm">'+
+      [['SOLAR','Penerimaan Solar'],['TRANSFER','Non-PO · Transfer'],['PASOK','Non-PO · Penerimaan / Penyedotan'],['LIMBAH','Non-PO · Pembuangan Limbah Biosolar']].map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>';}).join('')+'</select></div></div></div>')+
     '<div class="tf-sec"><div class="tf-lb">Dokumen</div>'+
       '<div class="tf-g4">'+fldH('pTGL','Tanggal',r.TANGGAL,{type:'date'})+segH('pSH','Shift',[1,2],r.SHIFT)+fldH('pTR','Transportir',r.TRANSPORTIR,{ph:'PPN / SADP …',list:'dlTR'})+fldH('pDO','Kapasitas / Qty DO (L)',r.KAPASITAS,{num:1,ph:'0'})+'</div>'+
       '<div class="tf-g2 mt">'+fldH('pDOC','No. BA / dokumen',r.NO_DOKUMEN,{ph:'nomor saja, mis. 33587'})+fldH('pPO','No. PO',r.NO_PO,{list:'dlPO'})+'</div>'+
@@ -2667,6 +2669,8 @@ function recvForm(r){
     '</div>',
     '<button class="btn ghost" data-close>Batal</button>'+(r.ID?'':'<button class="btn ghost" id="pDraft" title="Simpan dulu walau belum lengkap. Draft tidak masuk total &amp; laporan.">Simpan draft</button>')+'<span class="sp"></span><button class="btn" id="pSave">Simpan</button>');
   $('#modalRoot .modal').classList.add('m-lg');
+  if($('#pJenisForm')) $('#pJenisForm').onchange=function(){ var v=this.value; if(v==='SOLAR') return;
+    nonpoForm({TANGGAL:$('#pTGL').value||fuToday(),SHIFT:$('#pSH').value||1,JENIS:v,SUMBER:v==='PASOK'?'UNIT':'BIB'}); };
   /* Baris Storage: Storage | Flow awal | Flow akhir | Qty | Jam input awal | Jam input akhir.
      Qty diinput, flow akhir = flow awal + qty, flow awal baris berikut nyambung flow akhir sebelumnya. */
   var stoOpt=function(sel){ return '<option value="">— pilih —</option>'+opt(mtCodes().concat(sel&&mtCodes().indexOf(sel)<0?[sel]:[]),sel); };
@@ -3376,7 +3380,7 @@ function npJenisLabel(j){ return j==='PASOK'?'PENERIMAAN':j==='LIMBAH'?'PEMBUANG
 function pgNonPo(){
   if(!modeOk('fu-nonpo')){ $('#page').innerHTML='<div class="empty">Menu ini hanya untuk Mode General dan penerima lapangan.</div>'; return; }
   var r0=F.npRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-nonpo'):'')+pageH('Non-PO','','<button type="button" class="btn-add" id="npSedot"><i>+</i>Form Penyedotan</button> <button class="btn-add" id="npNew"><i>+</i>Form Non-PO</button>')+
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-nonpo'):'')+pageH('Non-PO','','<button class="btn-add" id="npNew"><i>+</i>Form Penerimaan</button>')+
     uiFilter({aria:'Filter Non-PO',cls:'rp-fb',presets:'<div class="seg rd-presets" id="npSeg" role="group" aria-label="Jenis">'+[['','Semua'],['TRANSFER','Transfer'],['PASOK','Penerimaan'],['LIMBAH','Limbah']].map(function(x){ return '<button type="button" data-npj="'+x[0]+'"'+((F.npJ||'')===x[0]?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+x[1]+'</button>'; }).join('')+'</div>'+
         '<select id="npJ" class="hidden" aria-hidden="true" tabindex="-1"><option value="">Semua jenis</option><option value="TRANSFER">TRANSFER</option><option value="PASOK">PENERIMAAN</option><option value="LIMBAH">LIMBAH</option></select>',
       fields:[uiFld('Dari','<input type="date" id="npA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="npB" value="'+r0[1]+'">'),
@@ -3386,8 +3390,7 @@ function pgNonPo(){
   $('#npQ').value=F.npQ||''; $('#npJ').value=F.npJ||'';
   var ch=function(){var a=$('#npA').value,b=$('#npB').value||a; if(!a) return; if(b<a) b=a; F.npRng=[a,b]; pgNonPo();};
   $('#npA').onchange=ch; $('#npB').onchange=ch;
-  $('#npNew').onclick=function(){ nonpoForm({TANGGAL:fuToday(),SHIFT:1,JENIS:'TRANSFER'}); };
-  $('#npSedot').onclick=function(){ nonpoForm({TANGGAL:fuToday(),SHIFT:1,JENIS:'PASOK',SUMBER:'UNIT'}); };
+  $('#npNew').onclick=function(){ recvForm({TANGGAL:fuToday(),SHIFT:1,VISUAL:'BERSIH'}); };   // satu form dengan penerimaan, jenis dipilih di dalam form
   var draw=function(){
     var q=(F.npQ||'').trim().toUpperCase(), j=F.npJ||'';
     var rows=(F.npRows||[]).filter(function(r){ if(j&&r.JENIS!==j) return false;
@@ -3484,7 +3487,7 @@ function nonpoForm(r){
   modal(r.ID?'EDIT NON-PO':'FORM NON-PO',
     '<div class="tf">'+
     '<div class="tf-sec"><div class="tf-lb">Waktu &amp; jenis</div><div class="tf-g3">'+
-      '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+'<div class="field"><label>Jenis transaksi</label><select id="nJenis">'+[['TRANSFER','Transfer'],['PASOK','Penerimaan'],['LIMBAH','Pembuangan Limbah Biosolar']].map(function(x){return '<option value="'+x[0]+'"'+(x[0]===(r.JENIS||'TRANSFER')?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+'</div></div>'+
+      '<div class="field"><label>Tanggal</label><input type="date" id="nD" value="'+esc(r.TANGGAL||fuToday())+'"></div>'+segH('nShift','Shift',[1,2],r.SHIFT||1)+'<div class="field"><label>Jenis transaksi</label><select id="nJenis">'+(r.ID?[]:[['SOLAR','Penerimaan Solar']]).concat([['TRANSFER','Non-PO · Transfer'],['PASOK','Non-PO · Penerimaan / Penyedotan'],['LIMBAH','Non-PO · Pembuangan Limbah Biosolar']]).map(function(x){return '<option value="'+x[0]+'"'+(x[0]===(r.JENIS||'TRANSFER')?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+'</div></div>'+
     '<div class="tf-sec"><div class="tf-lb">Rute</div><div class="tf-route" id="nRoute">'+
       '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow" id="nArrow">→</div>'+
       '<div class="field" id="nKeW"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
@@ -3547,7 +3550,8 @@ function nonpoForm(r){
   $('#nJalur').addEventListener('input',function(){ fl.load(); toggle(); });
   $('#nD').addEventListener('change',fl.load);
   $('#nShift').addEventListener('input',function(){ setTimeout(fl.load,0); });
-  $('#nJenis').addEventListener('input',toggle); $('#nJenis').addEventListener('change',toggle);
+  $('#nJenis').addEventListener('change',function(){ if(this.value==='SOLAR'){ recvForm({TANGGAL:$('#nD').value||fuToday(),SHIFT:$('#nShift').value||1,VISUAL:'BERSIH'}); return; } toggle(); });
+  $('#nJenis').addEventListener('input',function(){ if(this.value!=='SOLAR') toggle(); });
   $('#nSumber').addEventListener('input',toggle);
   toggle();
   if($('#nDraft')) $('#nDraft').onclick=function(){
@@ -3590,12 +3594,12 @@ function nonpoForm(r){
     if(r._DRAFT_ID) rec.DRAFT_ID=r._DRAFT_ID;   // server menghapus draft ini + memindahkan fotonya setelah tersimpan final
     loading(true,'Menyimpan Non-PO…');
     run('apiFuelSave',S.token,'NONPO',rec).then(function(sv){ var s0=sv&&sv[0];
-      var done=function(){ loading(false); closeModal(); toast('Non-PO tersimpan'); pgNonPo(); };
+      var done=function(){ loading(false); closeModal(); toast('Non-PO tersimpan'); if(S.page==='fu-recv') pgRecv(); else pgNonPo(); };
       var jobs=[];
       if(s0&&s0.ID){ [1,2].forEach(function(sl){ var b=npPh[sl]; if(!b) return;
         jobs.push(fetch('/api/fuel/NONPO/'+s0.ID+'/foto/'+sl,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+S.token},body:JSON.stringify({image:b})}).then(function(rr){ if(!rr.ok) return rr.json().catch(function(){return {};}).then(function(j){ throw new Error(j.error||('HTTP '+rr.status)); }); })); }); }
       if(!jobs.length) return done();
-      Promise.all(jobs).then(done,function(e){ loading(false); closeModal(); toast('Non-PO tersimpan, tetapi foto gagal diunggah: '+e.message+' (buka lagi untuk mengulang)',8000); pgNonPo(); });
+      Promise.all(jobs).then(done,function(e){ loading(false); closeModal(); toast('Non-PO tersimpan, tetapi foto gagal diunggah: '+e.message+' (buka lagi untuk mengulang)',8000); if(S.page==='fu-recv') pgRecv(); else pgNonPo(); });
     }).catch(function(e){ loading(false); toast('⚠ '+e.message,5000); });
   };
 }

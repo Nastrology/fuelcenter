@@ -1,4 +1,4 @@
-// Sidebar General cache 20261227o: susunan grup baru hanya memindah node menu yang sama.
+// Sidebar General cache 20261227p: susunan grup baru hanya memindah node menu yang sama.
 // Tidak ada menu yang di-hide/dihilangkan; Receiving/Transfer/Operator memakai susunan asli.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -62,9 +62,9 @@ test("susunan baru hanya untuk General non-Operator; susunan asli dipulihkan dul
   assert.doesNotMatch(fn, /classList\.add\('hidden'\)|style\.display\s*=\s*'none'/);
 });
 
-test("cache sidebar 20261227o, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261227o/);
-  assert.match(html, /theme\.css\?v=20261227ocov/);
-  assert.match(html, /fc-chat\.js\?v=20261227oegress/);
+test("cache sidebar 20261227p, akhiran cov/egress tetap", () => {
+  assert.match(html, /main\.js\?v=20261227p/);
+  assert.match(html, /theme\.css\?v=20261227pcov/);
+  assert.match(html, /fc-chat\.js\?v=20261227pegress/);
   assert.doesNotMatch(html, /20261227n/);
 });

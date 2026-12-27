@@ -1602,3 +1602,24 @@ svg.ftch{width:100%;height:auto;display:block}
 .lg i.fts-a,.lg i.fts-ci{position:static;display:inline-block}
 .lg i.fts-ci{background:var(--acc)}
 @media(max-width:640px){.fts-r{grid-template-columns:56px minmax(0,1fr) 92px}}
+
+/* Filter tabel seperti Excel (General non-Operator): tambahan saja */
+.tflt-btn{display:inline-grid;place-items:center;width:20px;height:20px;margin-left:5px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted,#66707c);vertical-align:middle;cursor:pointer}
+.tflt-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.tflt-btn:hover{border-color:var(--border,#d6d2cb);background:var(--surface,#fff);color:var(--ink,#1b2430)}
+.tflt-btn.on,.tflt-active .tflt-btn{background:var(--acc,#0e7c86);border-color:var(--acc,#0e7c86);color:#fff}
+.tflt-hide{display:none!important}
+.tflt-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;font-size:12px;color:var(--muted,#66707c);background:var(--surface-muted,#f6f5f3);border-top:1px solid var(--border,#e3e7ec)}
+.tflt-clear{border:1px solid var(--border,#d6d2cb);background:var(--surface,#fff);color:inherit;border-radius:6px;padding:3px 9px;cursor:pointer;font:inherit;font-weight:650}
+.tflt-pop{position:fixed;z-index:10020;box-sizing:border-box;max-height:min(78vh,560px);display:flex;flex-direction:column;gap:2px;padding:10px;background:var(--card,#fff);color:var(--ink,#1b2430);border:1px solid var(--border,#d6d2cb);border-radius:10px;box-shadow:0 16px 42px rgba(0,0,0,.24);font-size:13px}
+.tflt-pop-h{font-weight:750;padding:2px 4px 7px;overflow-wrap:anywhere}
+.tflt-act{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;border-radius:6px;padding:7px 6px;cursor:pointer;font:inherit}
+.tflt-act:hover{background:var(--surface-muted,#f6f5f3)}
+.tflt-search{box-sizing:border-box;width:100%;margin:7px 0 4px;padding:8px;border:1px solid var(--border,#d6d2cb);border-radius:7px;background:var(--surface,#fff);color:inherit;font:inherit}
+.tflt-all{display:block;padding:6px 4px;font-weight:650;cursor:pointer}
+.tflt-list{overflow:auto;min-height:40px;max-height:260px;border-top:1px solid var(--border,#e3e7ec);border-bottom:1px solid var(--border,#e3e7ec);padding:4px 0}
+.tflt-list label{display:block;padding:6px 4px;cursor:pointer;overflow-wrap:anywhere}
+.tflt-list label:hover{background:var(--surface-muted,#f6f5f3)}
+.tflt-note{padding:8px 4px;color:var(--muted,#66707c);font-size:12px}
+.tflt-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:9px}
+@media print{.tflt-btn,.tflt-status,.tflt-pop{display:none!important}.tflt-hide{display:table-row!important}}

@@ -5,6 +5,8 @@ import fs from "node:fs";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const main = read("../public/js/main.js");
 const html = read("../public/index.html");
+const rpc = read("../src/rpc.js");
+const css = read("../public/css/main.css");
 
 test("halaman FT bernama Rekap Fuel Transaksi di judul dan menu", () => {
   assert.match(main, /pageH\('Rekap Fuel Transaksi'/);
@@ -72,4 +74,18 @@ test("export jadi laporan siap pakai: warna, angka, freeze, print setup", () => 
   assert.match(text, /orientation="landscape"/);
   assert.match(text, /Print_Titles/);
   assert.match(text, /TOTAL/);
+});
+
+test("klik total pengeluaran muncul rincian, sama hijau beda merah, groundtest di luar", () => {
+  assert.match(main, /apiFtPengeluaran',S\.token,code,rg\[0\],rg\[1\]/);
+  assert.match(main, /class="ft-val'\+\(vOk===null\?'':vOk\?' ok':' bad'\)/);
+  assert.match(main, /data-val-out="/);
+  assert.match(main, /ftPengeluaranModal\(code,d,s,outS,gr/);
+  assert.match(main, /Total rincian/);
+  assert.match(main, /Groundtest '.*di luar validasi ini/);
+  assert.match(main, /sama\?'SESUAI':'TIDAK SAMA'/);
+  assert.match(rpc, /apiFtPengeluaran/);
+  assert.match(css, /\.ft-val\.ok\{color:/);
+  assert.match(css, /\.ft-val\.bad\{color:/);
+  assert.match(html, /main\.js\?v=20261227b/);
 });

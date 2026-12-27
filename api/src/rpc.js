@@ -150,6 +150,7 @@ const H = {
   async apiFuelStock([t, code, month]) { return api("GET", `/api/reports/stock${qs({ code, month })}`, t); },
   async apiFuelMonthly([t, month]) { return api("GET", `/api/reports/monthly${qs({ month })}`, t); },
   async apiFuelFtRange([t, code, from, to]) { return api("GET", `/api/reports/ft${qs({ code, from, to })}`, t); },
+  async apiFtPengeluaran([t, code, from, to]) { return api("GET", `/api/reports/ft-pengeluaran${qs({ code, from, to })}`, t); },
   async apiFuelFlowRange([t, from, to]) { return api("GET", `/api/reports/flow${qs({ from, to })}`, t); },
   async apiBelumTerdaftar([t, from, to]) { return api("GET", `/api/reports/belum-terdaftar${qs({ from, to })}`, t); },
 

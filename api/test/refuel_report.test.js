@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { matchRefuelTransactions } from "../src/report_routes.js";
+import { matchRefuelTransactions, canonicalFtCode, dedupeRefuelTransactions, ftPengeluaranGroups } from "../src/report_routes.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const main = read("../public/js/main.js");
@@ -65,4 +65,26 @@ test("halaman Report Transaksi Refueling ada di menu, filter, tabel, dan Export 
   assert.match(rpc, /apiRefuelingTransactions/);
   for (const col of ["Transaction ID", "Unit", "Tanggal", "Shift", "Jam", "Volume (L)", "HM", "FT", "Lokasi", "Fuelman", "Input By", "Created", "Owner"])
     assert.ok(main.includes(col), col);
+});
+
+test("validasi FT A533: rincian SS6/input teman tanpa dobel total 17.466", () => {
+  assert.equal(canonicalFtCode("FT52533AMM"), "A533");
+  assert.equal(canonicalFtCode("52533"), "A533");
+  assert.equal(canonicalFtCode("FT A533"), "A533");
+  assert.equal(canonicalFtCode("FT52505AMM"), "5601");
+  assert.equal(canonicalFtCode("FT2538"), "5602");
+  const base = { tanggal: "2026-12-24", shift: 1, ft: "FT52533AMM", lokasi: "Camar", fuelman: "TEMAN" };
+  const apkRows = [
+    { ...base, unit: "HD7807", unit_id: "u1", jam: "08:00:00", volume: 10000, hm: 100, input_by: "1", created: "2026-12-24 08:00:00" },
+    { ...base, unit: "HD7811", unit_id: "u2", jam: "09:00:00", volume: 7000, hm: 200, input_by: "1", created: "2026-12-24 09:00:00" },
+  ];
+  const uploaded = [
+    { ...base, transaction_id: "SS6-1", unit: "HD7807", unit_id: "u1", jam: "08:00:30", volume: 10000, hm: 100 },
+    { ...base, transaction_id: "SS6-2", unit: "H54005", unit_id: "u3", jam: "10:00:00", volume: 466, hm: 300 },
+    { ...base, transaction_id: "SS6-LAIN", unit: "HD9999", unit_id: "u9", jam: "10:00:00", volume: 999, hm: 1, ft: "2527" },
+  ];
+  const groups = ftPengeluaranGroups(dedupeRefuelTransactions(apkRows, uploaded), "A533", "2026-12-24", "2026-12-24");
+  assert.equal(groups["2026-12-24|1"].total, 17466);
+  assert.equal(groups["2026-12-24|1"].rows.length, 3);
+  assert.deepEqual(groups["2026-12-24|1"].rows.map((x) => x.volume), [10000, 7000, 466]);
 });

@@ -4031,6 +4031,23 @@ function ftRekapExportAll(list,rg){
   };
   next();
 }
+/* Validasi total pengeluaran: flow ke unit (groundtest sudah dikurangkan di qtyFlow)
+   dibandingkan total rincian SS6/input teman. Sama hijau, beda merah. */
+function ftPengeluaranModal(code,d,s,outS,ground,group){
+  var rows=(group&&group.rows)||[], tot=group?Number(group.total)||0:0, sel=Math.round((tot-outS)*100)/100, sama=Math.round(sel)===0;
+  var body=rows.map(function(x){ return '<tr><td class="c">'+esc(String(x.jam||'-').slice(0,5))+'</td><td><b>'+esc(x.unit||'-')+'</b></td><td class="r num">'+fn0(x.volume)+'</td><td class="r num">'+(x.hm==null?'<span class="mu">-</span>':String(x.hm).replace('.',','))+'</td><td>'+esc(x.lokasi||'-')+'</td><td>'+esc(x.fuelman||x.input_by||'-')+'</td><td class="c">'+(x.id_sumber==='SS6'?'SS6':'FuelCenter')+'</td></tr>'; }).join('');
+  modal('RINCIAN PENGELUARAN FT '+code,
+    '<div class="tf"><div class="tk-info"><span>'+fdate(d)+'</span><span>Shift '+s+'</span><span>FT '+esc(code)+'</span></div>'+
+    '<div class="kpis k3">'+kpiU('Total pengeluaran flow',n0(outS),'L','ke unit')+
+    kpiU('Total rincian',n0(tot),'L',rows.length+' transaksi SS6 / input teman')+
+    kpiU('Selisih',n0(sel),'L',sama?'sama':'tidak sama',sama?'ok':'bad')+'</div>'+
+    (ground?'<div class="note">Groundtest '+n0(ground)+' L di luar validasi ini.</div>':'')+
+    '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Jam</th><th>Unit</th><th>Volume (L)</th><th>HM</th><th>Lokasi</th><th>Fuelman</th><th>Sumber</th></tr></thead><tbody>'+
+    (body||'<tr><td colspan="7" class="empty">Belum ada rincian SS6 / input teman</td></tr>')+
+    '</tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="r num"><b class="'+(sama?'u-ok':'neg')+'">'+n0(tot)+'</b></td><td colspan="4"><span class="chip '+(sama?'ok':'bad')+'">'+(sama?'SESUAI':'TIDAK SAMA')+'</span></td></tr></tfoot></table></div></div>',
+    '<button class="btn ghost" data-close>Tutup</button>');
+  $('#modalRoot .modal').classList.add('m-lg');
+}
 function pgFtGrid(){
   var list=(F.init.storages||[]).filter(function(x){return x.jenis!=='MAINTANK'&&(x.aktif||F.ftOff);}).map(function(x){return x.kode;});
   var code=F.ftCode&&list.indexOf(F.ftCode)>=0?F.ftCode:list[0];
@@ -4048,13 +4065,16 @@ function pgFtGrid(){
   $('#gA').onchange=ch; $('#gB').onchange=ch; $('#gOff').onchange=function(){F.ftOff=this.checked;pgFtGrid();};
   if(!code){ $('#gTbl').innerHTML='<div class="empty">Belum ada FT aktif. Atur di menu STOCK AWAL.</div>'; return; }
   F.ftCode=code;
-  runC('apiFuelFtRange',S.token,code,rg[0],rg[1]).then(function(R){
+  Promise.all([runC('apiFuelFtRange',S.token,code,rg[0],rg[1]),
+    runC('apiFtPengeluaran',S.token,code,rg[0],rg[1]).catch(function(){return null;})]).then(function(RR){
+    var R=RR[0], valGroups=(RR[1]&&RR[1].groups)||null;
     var sl=R.slots, byDay={}, days=[]; F.ftExport={code:code,rg:rg,slots:sl};
     sl.forEach(function(o){ if(!byDay[o.d]){byDay[o.d]=[];days.push(o.d);} byDay[o.d].push(o); });
     var T={fs:0,tin:0,flow:0,tout:0,gr:0}, rows='';
     days.forEach(function(d){ var L=byDay[d];
       L.forEach(function(o,i){ var sh=L.filter(function(x){return x.s===o.s;}), first=sh[0]===o;
-        var inS=sh.reduce(function(a,x){return a+x.terimaFS+x.transferIn;},0), outS=sh.reduce(function(a,x){return a+x.qtyFlow;},0);
+        var inS=sh.reduce(function(a,x){return a+x.terimaFS+x.transferIn;},0), outS=sh.reduce(function(a,x){return a+x.qtyFlow;},0), grS=sh.reduce(function(a,x){return a+(fn(x.ground)||0);},0);
+        var vg=valGroups?valGroups[d+'|'+o.s]:null, vTot=vg?Number(vg.total)||0:0, vOk=valGroups?Math.round(vTot-outS)===0:null;
         T.fs+=o.terimaFS; T.tin+=o.transferIn; T.flow+=o.qtyFlow; T.tout+=fn(o.transferOut); T.gr+=fn(o.ground)||0;
         rows+='<tr class="click'+(i===0?' ft-first':'')+'" data-d="'+d+'" data-s="'+o.s+'">'+
           (i===0?'<td rowspan="'+L.length+'"><b>'+fdate(d)+'</b></td>':'')+
@@ -4063,7 +4083,7 @@ function pgFtGrid(){
           '<td class="r num">'+fn0(o.terimaFS||'')+'</td><td class="r num">'+fn0(o.transferIn||'')+'</td>'+
           (first?'<td rowspan="'+sh.length+'" class="r num tot">'+n0(inS)+'</td>':'')+
           '<td class="r num">'+fn0(o.flowAwal)+'</td><td class="r num">'+fn0(o.flowAkhir)+'</td><td class="r num">'+fn0(o.ground)+'</td>'+
-          '<td class="r num">'+n0(o.qtyFlow)+'</td>'+(first?'<td rowspan="'+sh.length+'" class="r num tot">'+n0(outS)+'</td>':'')+
+          '<td class="r num">'+n0(o.qtyFlow)+'</td>'+(first?'<td rowspan="'+sh.length+'" class="r num tot"><button type="button" class="ft-val'+(vOk===null?'':vOk?' ok':' bad')+'" data-val-d="'+d+'" data-val-s="'+o.s+'" data-val-out="'+outS+'" data-val-gr="'+grS+'" title="Klik untuk rincian pengeluaran SS6 / input teman">'+n0(outS)+'</button></td>':'')+
           '<td class="r num">'+fn0(o.transferOut||'')+'</td><td class="r num"><b>'+n0(o.akhir)+'</b></td>'+
           '<td class="r num">'+(o.sounding===''||o.sounding==null?'<span class="mu">-</span>':String(o.sounding).replace('.',','))+'</td><td class="r num">'+fn0(o.qty)+'</td><td class="r">'+fdev(o.dev)+'</td><td>'+esc(o.ket||'')+'</td></tr>';
       });
@@ -4079,6 +4099,13 @@ function pgFtGrid(){
       kpiU('Groundtest',n0(T.gr),'L',nGr?nGr+' kali groundtest':'tanpa groundtest');
     $('#gTbl').querySelectorAll('tr[data-d]').forEach(function(tr){tr.onclick=function(){ var d=tr.dataset.d, s=+tr.dataset.s;
       F.grid={ft:[{kode:code,jenis:R.jenis,aktif:R.aktif,slots:sl.filter(function(o){return o.d===d&&o.s===s;})}]}; ftForm(0,d,s); };});   // langsung dari data yang sudah dimuat
+    $('#gTbl').querySelectorAll('[data-val-d]').forEach(function(b){ b.onclick=function(e){ e.stopPropagation();
+      var d=b.dataset.valD, s=+b.dataset.valS, outS=Number(b.dataset.valOut)||0, gr=Number(b.dataset.valGr)||0;
+      if(valGroups){ ftPengeluaranModal(code,d,s,outS,gr,valGroups[d+'|'+s]||null); return; }
+      loading(true,'Memuat rincian pengeluaran…');
+      runC('apiFtPengeluaran',S.token,code,d,d).then(function(V){ loading(false);
+        ftPengeluaranModal(code,d,s,outS,gr,(V.groups||{})[d+'|'+s]||null); }).catch(fail);
+    }; });
   }).catch(fail);
 }
 function ftForm(fi,d,s){

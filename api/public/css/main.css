@@ -561,3 +561,5 @@ body.tv-on{overflow:hidden}
 .sto-row{display:grid;grid-template-columns:1fr 1.2fr 1.2fr .9fr .9fr .9fr auto;gap:10px;align-items:end;margin-bottom:10px}
 .sto-row .sto-fe,.sto-row .sto-fa[readonly]{background:var(--soft)}
 @media (max-width:760px){.tf-gjl{grid-template-columns:1fr 1fr}.sto-row{grid-template-columns:1fr 1fr 1fr}}
+
+.ft-val{background:none;border:0;padding:0;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.ft-val.ok{color:var(--ok,#15803d)}.ft-val.bad{color:var(--bad,#b91c1c)}

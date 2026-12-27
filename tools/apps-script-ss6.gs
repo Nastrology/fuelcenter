@@ -1,5 +1,5 @@
 /**
- * FUEL v8.1 — Apps Script untuk spreadsheet SS6   (SCRIPT_VERSION 21)
+ * FUEL v8.2 — Apps Script untuk spreadsheet SS6   (SCRIPT_VERSION 22)
  *
  * CARA UPDATE (URL tetap sama):
  *   Ekstensi > Apps Script > hapus isi Code.gs lama, tempel file ini > Simpan
@@ -31,7 +31,7 @@
  *   RIWAYAT REFUELING  isi Tanggal/Shift/FT di atas -> data server ditarik otomatis (oleh Uploader admin / HP jembatan)
  *   HM TERAKHIR    HM terakhir per unit dari server (otomatis) — dipakai isi HM otomatis di BATCH INPUT
  */
-var SCRIPT_VERSION = 21;
+var SCRIPT_VERSION = 22;
 // Kode site di kolom Site sheet MASTER untuk unit SS6 (cek nilainya dulu). Kosong = semua unit dari MASTER.
 var UNIT_SITE = '';
 var SECRET = '<SHEETS_SCRIPT_KEY>'; // harus sama dengan "Kode rahasia" di aplikasi
@@ -102,6 +102,7 @@ function doPost(e) {
     if (body.action === 'loginReq') return out(loginReq(body));
     if (body.action === 'batchPreview') return out({ok: true, rows: batchPreview(ss), version: SCRIPT_VERSION});
     if (body.action === 'batchClaim') return out({ok: true, rows: batchPull(ss, {device: body.device || 'ADMIN-PC'}), version: SCRIPT_VERSION});
+    if (body.action === 'reviewSend') return out(reviewSend_(ss, body.ids || []));
     var ok = [];
     var evs = body.events || [];
     // 1) semua event refueling ditulis sekaligus (1x baca kolom ID, 1x tulis baris baru)
@@ -1667,6 +1668,34 @@ function sendReviewBbm() {
   } finally {
     lock.releaseLock();
   }
+}
+/** Tombol Sinkronisasi web Belum Terkirim: centang baris INPUT TAHAN terpilih lalu kirim ke SS6
+ *  dengan inti yang sama seperti menu FUEL (cek duplikat, unit/FT/lokasi, lock 5 jam).
+ *  Balasan per data: {client_id, status, pesan}. Baris final tidak dikirim lagi. */
+function reviewSend_(ss, ids) {
+  var sh = reviewSheet(ss);
+  var want = {};
+  (ids || []).forEach(function (id) { want[String(id)] = true; });
+  var hasil = [], found = {};
+  Object.keys(want).forEach(function (id) {
+    var at = findReviewRow_(sh, id);
+    if (!at) { hasil.push({client_id: id, status: 'TIDAK ADA DI SHEET', pesan: 'Baris belum ada di INPUT TAHAN'}); return; }
+    found[id] = at;
+    var st = String(sh.getRange(at, PT.STATUS).getValue() || '');
+    if (st === 'TERKIRIM' || st === 'SUDAH ADA') hasil.push({client_id: id, status: 'SUDAH ADA', pesan: 'Sudah final di sheet: ' + st});
+    else if (st === 'DIBATALKAN' || st === 'DITOLAK SERVER') hasil.push({client_id: id, status: st, pesan: 'Baris sudah final: ' + st});
+    else sh.getRange(at, PT.KIRIM).setValue(true);
+  });
+  portalSendCore_(ss, 200, sh, {review: true});
+  Object.keys(found).forEach(function (id) {
+    if (hasil.some(function (h) { return h.client_id === id; })) return;
+    var at = found[id];
+    var st = String(sh.getRange(at, PT.STATUS).getValue() || '');
+    var pesan = String(sh.getRange(at, PT.PESAN).getValue() || '');
+    if (st === 'SUDAH ADA') reviewPostBack_(id, 'TERKIRIM'); // sudah ada di SS6 = final terkirim di server
+    hasil.push({client_id: id, status: st || 'TERTAHAN', pesan: pesan});
+  });
+  return {ok: true, version: SCRIPT_VERSION, hasil: hasil};
 }
 /** Beri tahu server FuelCenter bahwa satu baris INPUT TAHAN sudah final. Gagal kirim tidak mengubah status sheet. */
 function reviewPostBack_(clientId, status) {

@@ -236,6 +236,8 @@ const H = {
   async apiBelumTerkirimList([t]) { return api("GET", "/api/review/bbm/belum", t); },
   async apiBelumTerkirimEdit([t, d]) { return api("POST", "/api/review/bbm/belum/edit", t, d || {}); },
   async apiBelumTerkirimHapus([t, id]) { return api("POST", "/api/review/bbm/belum/hapus", t, { client_id: id, confirm: true }); },
+  async apiBelumTerkirimHapusBanyak([t, ids]) { return api("POST", "/api/review/bbm/belum/hapus-banyak", t, { client_ids: ids || [], confirm: true }); },
+  async apiBelumTerkirimSinkron([t, ids]) { return api("POST", "/api/review/bbm/belum/sinkron", t, { client_ids: ids || [], confirm: true }); },
   async apiSettingTandonSave([t, rec]) { return (await api("POST", "/api/setting/tandon", t, rec || {})).saved; },
 
   // berita acara

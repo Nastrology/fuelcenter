@@ -17,7 +17,7 @@ import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { fieldReceiver, refuseReceiving, saveReceiving } from "./receiving.js";
 import { tableCode, teraQty } from "./tera.js";
 import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
-import { queueBbm, forwardToSheet } from "./review.js";
+import { queueBbm, forwardToSheet, adminUpdatesFor } from "./review.js";
 import { findTransferNaturalKeyMatch } from "./fuel.js";
 import { canonFt, isFtAlias } from "./ftalias.js";
 
@@ -767,6 +767,8 @@ export function syncRouter({ pool }) {
       if (!keyOk(b.key)) { const a = recent(ip); a.push(Date.now()); badKeyHits.set(ip, a); return reply({ ok: false, error: "Kode rahasia salah" }); }
       if (b.action === "config") return reply(await buildConfig(pool, b.ft));
       if (b.action === "status") return reply({ ok: true, statuses: {} });
+      // Edit/hapus admin -> HP: HP baru menanyakan ids antreannya sebelum mengirim ke SS6.
+      if (b.action === "adminUpdates") return reply({ ok: true, admin_updates: await adminUpdatesFor(pool, b.ids) });
       if (["relayPull", "loginReq", "loginPoll"].includes(b.action)) return reply({ ok: false, error: "Mode Jembatan tidak didukung server ini (kata sandi tidak boleh diteruskan lewat spreadsheet)." });
       if (b.action) return reply({ ok: false, error: `Aksi tidak dikenal: ${String(b.action).slice(0, 30)}` });
       if (!Array.isArray(b.events)) return reply({ ok: true, done: [], statuses: {} });
@@ -805,7 +807,10 @@ export function syncRouter({ pool }) {
         } catch (e) { console.error("sync event failed:", ev && ev.eid, e.message); }     // not acknowledged: the phone sends it again
       }
       if (b.events.length && !done.length && b.events.some((e) => e && e.eid)) return reply({ ok: false, error: "Server sedang bermasalah, data tetap aman di HP dan akan dikirim ulang." });
-      return reply({ ok: true, done, statuses });
+      const refuelIds = b.events.filter((e) => e && ["refuel", "pending", "terinput", "hapus"].includes(e.type) && e.record && e.record.id)
+        .map((e) => String(e.record.id));
+      const admin_updates = refuelIds.length ? await adminUpdatesFor(pool, refuelIds).catch(() => ({})) : {};
+      return reply({ ok: true, done, statuses, admin_updates });
     } catch (e) { console.error("sync error:", e); return reply({ ok: false, error: "Terjadi kesalahan di server." }); }
   });
   // body parser failures answer in the app's own JSON shape (an HTML 413 page would read as "server error")

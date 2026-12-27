@@ -10,6 +10,7 @@ import { Bad } from "./util.js";
 import { shiftOf, parseWaktu } from "./appcfg.js";
 
 export const REVIEW_SCRIPT_VERSION = 21;   // Apps Script must be at least this version to accept reviewBbm events
+export const REVIEW_SEND_SCRIPT_VERSION = 22;   // v22: action reviewSend (web Sinkronisasi Sekarang -> INPUT TAHAN -> SS6)
 const SCRIPT_URL = () => process.env.SHEETS_SCRIPT_URL || "<APPS_SCRIPT_URL>";
 const SCRIPT_KEY = () => process.env.SHEETS_SCRIPT_KEY || "<SHEETS_SCRIPT_KEY>";
 
@@ -98,6 +99,39 @@ export async function forwardToSheet(pool, clientId) {
   }
 }
 
+/**
+ * Protokol edit/hapus admin -> HP (APK baru membaca ini; APK lama mengabaikan).
+ * HP memanggil /sync action "adminUpdates" dengan ids antreannya, atau menerima
+ * admin_updates menempel di balasan batch event. Aturan HP: terapkan edit/hapus
+ * admin SEBELUM mengirim data itu ke SS6; qty hasil edit admin yang dikirim.
+ */
+export async function adminUpdatesFor(pool, ids) {
+  const want = [...new Set((Array.isArray(ids) ? ids : []).map(str).filter(Boolean))].slice(0, 200);
+  if (!want.length) return {};
+  const out = {};
+  const rev = (await pool.query("SELECT client_id, status, record, cn, ft, lokasi, hm, volume FROM bbm_review WHERE client_id = ANY($1)", [want])).rows;
+  for (const r of rev) {
+    if (r.status === "DIBATALKAN") out[r.client_id] = { aksi: "hapus", edit_admin: true, alasan: "Dihapus admin di web Belum Terkirim" };
+    else if (r.status === "TERKIRIM") out[r.client_id] = { aksi: "terkirim", edit_admin: !!(r.record && r.record._edit_admin), alasan: "Sudah terkirim ke SS6 lewat review admin" };
+    else if (r.status === "MENUNGGU" && r.record && r.record._edit_admin)
+      out[r.client_id] = { aksi: "edit", edit_admin: true, cn: r.cn, ft: r.ft, lokasi: r.lokasi,
+        hm: r.hm === null ? null : Number(r.hm), volume: r.volume === null ? null : Number(r.volume),
+        alasan: "Diedit admin di web Belum Terkirim" };
+  }
+  const mir = (await pool.query("SELECT client_id, status, cn, ft, lokasi, hm, volume FROM refuel_mirror WHERE client_id = ANY($1)", [want])).rows;
+  for (const m of mir) {
+    const st = String(m.status || "").toUpperCase();
+    if (st === "DIHAPUS ADMIN") out[m.client_id] = { aksi: "hapus", edit_admin: true, alasan: "Dihapus admin di web Belum Terkirim" };
+    else if (st === "EDIT ADMIN" && !out[m.client_id])
+      out[m.client_id] = { aksi: "edit", edit_admin: true, cn: m.cn, ft: m.ft, lokasi: m.lokasi,
+        hm: m.hm === null ? null : Number(m.hm), volume: m.volume === null ? null : Number(m.volume),
+        alasan: "Diedit admin di web Belum Terkirim" };
+    else if (st === "TERINPUT" && !out[m.client_id])
+      out[m.client_id] = { aksi: "terkirim", edit_admin: false, alasan: "Sudah terinput di SS6" };
+  }
+  return out;
+}
+
 export function reviewRouter({ pool, auth, wrap }) {
   const r = Router();
   const bad = (res, m, c = 400) => res.status(c).json({ error: m });
@@ -125,19 +159,28 @@ export function reviewRouter({ pool, auth, wrap }) {
   const BELUM_MIRROR = ["BELUM TERKIRIM", "TERTAHAN", "DITOLAK SERVER", "EDIT ADMIN"];
   async function belumRows(db) {
     const rev = (await db.query(
-      `SELECT client_id, ft, cn, lokasi, hm, volume, nrp, waktu_isi, status, record, created_at
+      `SELECT client_id, ft, cn, lokasi, hm, volume, nrp, waktu_isi, status, record, created_at, tanggal, shift, sheet_sent, sheet_error
          FROM bbm_review WHERE status='MENUNGGU' ORDER BY waktu_isi NULLS LAST, created_at`)).rows;
     const mir = (await db.query(
-      `SELECT m.client_id, m.ft, m.cn, m.lokasi, m.hm, m.volume, m.nrp, m.waktu_isi, m.status
-         FROM refuel_mirror m
+      `SELECT m.client_id, m.ft, m.cn, m.lokasi, m.hm, m.volume, m.nrp, m.waktu_isi, m.status, u.nama
+         FROM refuel_mirror m LEFT JOIN users u ON u.nrp = m.nrp
         WHERE upper(coalesce(m.status,'')) = ANY($1)
           AND NOT EXISTS (SELECT 1 FROM bbm_review r WHERE r.client_id=m.client_id AND r.status IN ('MENUNGGU','DIBATALKAN'))
         ORDER BY m.waktu_isi NULLS LAST`, [BELUM_MIRROR])).rows;
     const rows = [
       ...rev.map((r) => ({ client_id: r.client_id, sumber: "Ditahan admin", status: r.status, ft: r.ft, cn: r.cn,
-        lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: str(r.record && r.record.nama) || null, waktu_isi: r.waktu_isi })),
+        lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: str(r.record && r.record.nama) || null, waktu_isi: r.waktu_isi,
+        tanggal: r.tanggal, shift: r.shift, edit_admin: !!(r.record && r.record._edit_admin),
+        alasan: r.sheet_error ? "Belum sampai sheet INPUT TAHAN: " + r.sheet_error
+          : r.sheet_sent ? "Ditahan admin, sudah di sheet INPUT TAHAN, menunggu sinkronisasi"
+          : "Ditahan admin, menunggu dikirim ke sheet INPUT TAHAN" })),
       ...mir.map((r) => ({ client_id: r.client_id, sumber: "APK", status: r.status, ft: r.ft, cn: r.cn,
-        lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: null, waktu_isi: r.waktu_isi })),
+        lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: r.nama || null, waktu_isi: r.waktu_isi,
+        tanggal: null, shift: null, edit_admin: String(r.status || "").toUpperCase() === "EDIT ADMIN",
+        alasan: String(r.status || "").toUpperCase() === "EDIT ADMIN" ? "Diedit admin, menunggu HP sinkron dengan nilai admin"
+          : String(r.status || "").toUpperCase() === "DITOLAK SERVER" ? "Ditolak server SS6 dari HP, menunggu perbaikan/sinkron ulang HP"
+          : String(r.status || "").toUpperCase() === "TERTAHAN" ? "Tertahan di HP (lock 5 jam/duplikat), menunggu HP sinkron"
+          : "Belum terkirim dari HP, menunggu HP sinkron" })),
     ];
     const perFt = {};
     for (const r of rows) { const k = str(r.ft) || "-"; perFt[k] = perFt[k] || { ft: k, jumlah: 0, liter: 0 };
@@ -200,16 +243,13 @@ export function reviewRouter({ pool, auth, wrap }) {
 
   // Hapus hanya dengan konfirmasi eksplisit dari web; baris jadi tombstone
   // (DIBATALKAN / DIHAPUS ADMIN) supaya kiriman ulang HP tidak menghidupkan lagi.
-  r.post("/bbm/belum/hapus", ...admin, wrap(async (req, res) => {
-    const b = req.body || {}, id = str(b.client_id);
-    if (!id) return bad(res, "client_id wajib.");
-    if (b.confirm !== true) return bad(res, "Hapus wajib konfirmasi dulu.");
+  async function belumHapusSatu(req, id) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       const { rev, mir } = await belumLock(client, id);
-      if (!rev && !mir) { await client.query("ROLLBACK"); return bad(res, "Data belum terkirim tidak ditemukan.", 404); }
-      if (!belumAktif(rev, mir)) { await client.query("ROLLBACK"); return bad(res, "Data sudah terkirim atau sudah dihapus.", 409); }
+      if (!rev && !mir) { await client.query("ROLLBACK"); return { client_id: id, ok: false, status: "Ditolak", alasan: "Data belum terkirim tidak ditemukan." }; }
+      if (!belumAktif(rev, mir)) { await client.query("ROLLBACK"); return { client_id: id, ok: false, status: "Sudah Ada", alasan: "Data sudah terkirim atau sudah dihapus." }; }
       if (rev && rev.status === "MENUNGGU")
         await client.query("UPDATE bbm_review SET status='DIBATALKAN', decided_at=now() WHERE client_id=$1", [id]);
       if (mir) {
@@ -222,8 +262,113 @@ export function reviewRouter({ pool, auth, wrap }) {
       await client.query("UPDATE ss6_transactions SET volume=0 WHERE transaction_id=$1", ["APK-" + id]);
       await belumAudit(client, req, "HAPUS", id, { cn: (rev || mir).cn, ft: (rev || mir).ft, volume: (rev || mir).volume });
       await client.query("COMMIT");
-      res.json({ ok: true, client_id: id, status: "DIHAPUS ADMIN" });
+      return { client_id: id, ok: true, status: "DIHAPUS ADMIN", alasan: "Dihapus admin; HP menerima tanda hapus saat cek server berikutnya." };
     } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+  }
+  r.post("/bbm/belum/hapus", ...admin, wrap(async (req, res) => {
+    const b = req.body || {}, id = str(b.client_id);
+    if (!id) return bad(res, "client_id wajib.");
+    if (b.confirm !== true) return bad(res, "Hapus wajib konfirmasi dulu.");
+    const o = await belumHapusSatu(req, id);
+    if (!o.ok) return bad(res, o.alasan, o.status === "Sudah Ada" ? 409 : 404);
+    res.json({ ok: true, client_id: id, status: "DIHAPUS ADMIN" });
+  }));
+  // Hapus Terpilih: hanya id yang dicentang admin; yang tidak dipilih tetap tertahan.
+  r.post("/bbm/belum/hapus-banyak", ...admin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.client_ids) ? b.client_ids : []).map(str).filter(Boolean))].slice(0, 200);
+    if (!ids.length) return bad(res, "Pilih data dulu.");
+    if (b.confirm !== true) return bad(res, "Hapus wajib konfirmasi dulu.");
+    const hasil = [];
+    for (const id of ids) hasil.push(await belumHapusSatu(req, id));
+    res.json({ ok: true, hasil, terhapus: hasil.filter((h) => h.ok).length });
+  }));
+
+  // ---- Sinkronisasi Sekarang / Sinkronisasi Terpilih ----
+  // Ditahan admin: pastikan baris ada di sheet INPUT TAHAN, lalu minta Apps Script
+  // (action reviewSend, v22) mencentang + mengirimnya ke SS6 dengan cek duplikat,
+  // unit/FT/lokasi, dan lock 5 jam yang sama seperti menu sheet. Script lama (<v22)
+  // tidak bisa dipicu dari web: data tetap Tertahan di INPUT TAHAN, alasan jujur.
+  // APK mirror: server tidak bisa memaksa HP; hasil Tertahan + edit/hapus admin
+  // tercatat untuk diterapkan HP saat cek server (adminUpdates). Kunci per data
+  // mencegah klik dobel / dua admin mengirim data yang sama bersamaan.
+  const sinkronKunci = new Set();
+  async function scriptReviewSend(ids) {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 120000);
+    try {
+      const res = await fetch(SCRIPT_URL(), { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: SCRIPT_KEY(), action: "reviewSend", ids }), signal: ctl.signal });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`Script sheet menjawab HTTP ${res.status}`);
+      return body;
+    } finally { clearTimeout(to); }
+  }
+  function belumCekKirim(rev, mir) {
+    const r = rev || mir, masalah = [];
+    if (!str(r.cn)) masalah.push("unit kosong");
+    if (!str(r.ft)) masalah.push("FT kosong");
+    if (!(Number(r.volume) > 0)) masalah.push("volume tidak valid");
+    if (rev && !rev.tanggal) masalah.push("tanggal tidak terbaca");
+    if (rev && rev.shift !== 1 && rev.shift !== 2) masalah.push("shift tidak terbaca");
+    return masalah;
+  }
+  async function belumSinkronSatu(req, id) {
+    if (sinkronKunci.has(id)) return { client_id: id, ok: false, status: "Mengirim", alasan: "Data ini sedang dikirim, tunggu hasilnya." };
+    sinkronKunci.add(id);
+    try {
+      const client = await pool.connect();
+      let rev, mir;
+      try {
+        await client.query("BEGIN");
+        ({ rev, mir } = await belumLock(client, id));
+        await client.query("COMMIT");
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+      if (!rev && !mir) return { client_id: id, ok: false, status: "Ditolak", alasan: "Data belum terkirim tidak ditemukan." };
+      if (!belumAktif(rev, mir)) return { client_id: id, ok: true, status: "Sudah Ada", alasan: "Data sudah terkirim atau sudah dihapus, tidak dikirim lagi." };
+      const masalah = belumCekKirim(rev, mir);
+      if (masalah.length) return { client_id: id, ok: false, status: "Ditolak", alasan: "Periksa dulu: " + masalah.join(", ") + "." };
+      if (!rev || rev.status !== "MENUNGGU") {
+        await belumAudit(pool, req, "SINKRON", id, { sumber: "APK" }).catch(() => {});
+        return { client_id: id, ok: false, status: "Tertahan",
+          alasan: "Data APK: server tidak bisa memaksa HP. Edit/hapus admin sudah tercatat dan diterapkan HP saat cek server; sinkron ke SS6 tetap dari HP." };
+      }
+      // duplikat yang sudah terinput di SS6 (mirror TERINPUT id lain, unit+FT+volume sama, hari sama)
+      const dup = (await pool.query(
+        `SELECT client_id FROM refuel_mirror WHERE client_id<>$1 AND upper(coalesce(status,''))='TERINPUT'
+           AND upper(coalesce(cn,''))=upper($2) AND upper(coalesce(ft,''))=upper($3)
+           AND abs(coalesce(volume,0)-$4)<0.01 AND waktu_isi::date = coalesce($5::date, waktu_isi::date) LIMIT 1`,
+        [id, rev.cn, rev.ft, Number(rev.volume), rev.tanggal])).rows[0];
+      if (dup) return { client_id: id, ok: true, status: "Sudah Ada", alasan: "Sudah ada data terinput unit/FT/volume sama hari itu, tidak dikirim lagi." };
+      const fwd = await forwardToSheet(pool, id);
+      if (!fwd.ok) return { client_id: id, ok: false, status: "Tertahan", alasan: "Belum sampai sheet INPUT TAHAN: " + (fwd.error || "gagal") };
+      let body;
+      try { body = await scriptReviewSend([id]); }
+      catch (e) { return { client_id: id, ok: false, status: "Tertahan", alasan: "Sudah di sheet INPUT TAHAN, script belum menjawab: " + String(e.message || e).slice(0, 200) }; }
+      if (Number(body.version || 0) < REVIEW_SEND_SCRIPT_VERSION)
+        return { client_id: id, ok: false, status: "Tertahan",
+          alasan: `Sudah di sheet INPUT TAHAN. Script sheet masih versi ${body.version || "?"}; perbarui ke versi ${REVIEW_SEND_SCRIPT_VERSION} agar tombol Sinkronisasi bisa mengirim ke SS6, atau kirim dari menu FUEL di sheet.` };
+      const h = (Array.isArray(body.hasil) ? body.hasil : []).find((x) => String(x.client_id) === id);
+      if (!h) return { client_id: id, ok: false, status: "Tertahan", alasan: "Script tidak memberi hasil untuk data ini; cek sheet INPUT TAHAN." };
+      await belumAudit(pool, req, "SINKRON", id, { status: h.status, pesan: h.pesan || null }).catch(() => {});
+      const st = String(h.status || "").toUpperCase();
+      if (st === "TERKIRIM") return { client_id: id, ok: true, status: "Terkirim", alasan: h.pesan || "Terkirim ke SS6." };
+      if (st === "SUDAH ADA") return { client_id: id, ok: true, status: "Sudah Ada", alasan: h.pesan || "Sudah ada di SS6, tidak dikirim lagi." };
+      if (st === "DITOLAK SERVER") return { client_id: id, ok: false, status: "Ditolak", alasan: h.pesan || "Ditolak server SS6." };
+      return { client_id: id, ok: false, status: "Tertahan", alasan: h.pesan || ("Status sheet: " + st) };
+    } finally { sinkronKunci.delete(id); }
+  }
+  r.post("/bbm/belum/sinkron", ...admin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.client_ids) ? b.client_ids : [b.client_id]).map(str).filter(Boolean))].slice(0, 200);
+    if (!ids.length) return bad(res, "Pilih data dulu.");
+    if (b.confirm !== true) return bad(res, "Sinkronisasi wajib konfirmasi dulu.");
+    const hasil = [];
+    for (const id of ids) hasil.push(await belumSinkronSatu(req, id));
+    res.json({ ok: true, hasil,
+      terkirim: hasil.filter((h) => h.status === "Terkirim").length,
+      sudah_ada: hasil.filter((h) => h.status === "Sudah Ada").length,
+      tertahan: hasil.filter((h) => h.status === "Tertahan" || h.status === "Mengirim").length,
+      ditolak: hasil.filter((h) => h.status === "Ditolak").length });
   }));
 
   // Called by the Apps Script (not by a logged-in user): a reviewed row was sent to SS6

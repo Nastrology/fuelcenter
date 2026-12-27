@@ -4190,30 +4190,52 @@ function refuelReportAoa(rows){
 }
 /* ================== BELUM TERKIRIM (kontrol admin) ================== */
 function pgBelumTerkirim(){
-  $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Edit dan hapus lewat web bisa.','')+
+  $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Edit, hapus, dan sinkronisasi lewat web bisa.','')+
     '<div class="kpis k3" id="btKpi"></div>'+
     '<div class="card"><h3><span>Rekap per FT</span></h3><div class="tbl-wrap" id="btRekap"><div class="empty">Memuat…</div></div></div>'+
     '<div class="card tc"><h3><span>Daftar Belum Terkirim</span><span class="tools"><input id="btQ" placeholder="Cari unit / FT / fuelman" style="min-width:200px"></span></h3>'+
+    '<div id="btBulk" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0"></div>'+
     '<div class="tbl-wrap" id="btTbl"><div class="empty">Memuat…</div></div></div>';
   run('apiBelumTerkirimList',S.token).then(function(R){
-    var rows=R.rows||[];
+    var rows=R.rows||[], dipilih={};
     $('#btKpi').innerHTML=kpiU('Belum terkirim',n0(R.total),'data','semua FT')+
       kpiU('Total volume',n0(Math.round(R.liter||0)),'L','')+
       kpiU('FT',n0((R.rekap_ft||[]).length),'','ada data belum terkirim');
     $('#btRekap').innerHTML='<table class="dense"><thead><tr><th>FT</th><th>Jumlah data</th><th>Volume (L)</th></tr></thead><tbody>'+
       ((R.rekap_ft||[]).map(function(x){ return '<tr><td><b>'+esc(x.ft)+'</b></td><td class="r num">'+n0(x.jumlah)+'</td><td class="r num">'+n0(Math.round(x.liter))+'</td></tr>'; }).join('')||
       '<tr><td colspan="3" class="empty">Tidak ada data belum terkirim</td></tr>')+'</tbody></table>';
+    var terpilih=function(){ return rows.filter(function(x){ return dipilih[x.client_id]; }); };
+    var drawBulk=function(){
+      var sel=terpilih(), liter=sel.reduce(function(a,x){ return a+(Number(x.volume)||0); },0);
+      $('#btBulk').innerHTML='<span><b>'+n0(sel.length)+'</b> data dipilih · <b>'+n0(Math.round(liter))+' L</b></span>'+
+        '<button class="btn sm" id="btSinkronBanyak"'+(sel.length?'':' disabled')+'>Sinkronisasi Terpilih</button>'+
+        '<button class="btn ghost sm" id="btHapusBanyak"'+(sel.length?'':' disabled')+'>Hapus Terpilih</button>'+
+        '<span class="mu">Yang tidak dipilih tetap tertahan.</span>';
+      var bs=$('#btSinkronBanyak'), bh=$('#btHapusBanyak');
+      if(bs) bs.onclick=function(){ btSinkron(sel); };
+      if(bh) bh.onclick=function(){ btHapusBanyak(sel); };
+    };
     var draw=function(){
       var q=($('#btQ').value||'').toLowerCase();
-      var shown=rows.filter(function(x){ return !q||[x.cn,x.ft,x.nama,x.nrp,x.lokasi,x.status].join(' ').toLowerCase().indexOf(q)>=0; });
-      $('#btTbl').innerHTML='<table class="dense"><thead><tr><th>Waktu isi</th><th>Unit</th><th>FT</th><th>Volume (L)</th><th>HM</th><th>Lokasi</th><th>Fuelman</th><th>Status</th><th></th></tr></thead><tbody>'+
-        (shown.map(function(x,i){ return '<tr><td>'+esc(String(x.waktu_isi||'-').slice(0,16).replace('T',' '))+'</td><td><b>'+esc(x.cn||'-')+'</b></td><td>'+esc(x.ft||'-')+
+      var shown=rows.filter(function(x){ return !q||[x.cn,x.ft,x.nama,x.nrp,x.lokasi,x.status,x.sumber].join(' ').toLowerCase().indexOf(q)>=0; });
+      var semuaDipilih=shown.length&&shown.every(function(x){ return dipilih[x.client_id]; });
+      $('#btTbl').innerHTML='<table class="dense"><thead><tr><th><input type="checkbox" id="btPilihSemua"'+(semuaDipilih?' checked':'')+' title="Pilih semua yang tampil"></th><th>Waktu isi</th><th>Unit</th><th>FT</th><th>Volume (L)</th><th>HM</th><th>Lokasi</th><th>Fuelman</th><th>Sumber / Status</th><th>Alasan</th><th></th></tr></thead><tbody>'+
+        (shown.map(function(x){ return '<tr><td><input type="checkbox" data-bt-pilih="'+esc(x.client_id)+'"'+(dipilih[x.client_id]?' checked':'')+'></td>'+
+          '<td>'+esc(String(x.waktu_isi||'-').slice(0,16).replace('T',' '))+'</td><td><b>'+esc(x.cn||'-')+'</b></td><td>'+esc(x.ft||'-')+
           '</td><td class="r num">'+fn0(x.volume)+'</td><td class="r num">'+(x.hm==null?'-':esc(x.hm))+'</td><td>'+esc(x.lokasi||'-')+'</td><td>'+esc(x.nama||x.nrp||'-')+
-          '</td><td>'+esc(x.status||'')+'</td><td style="white-space:nowrap"><button class="btn ghost sm" data-bt-edit="'+rows.indexOf(x)+'">Edit</button> '+
+          '</td><td>'+esc(x.sumber||'')+'<br>'+esc(x.status||'')+(x.edit_admin?' · Diedit admin':'')+'</td><td>'+esc(x.alasan||'-')+
+          '</td><td style="white-space:nowrap"><button class="btn sm" data-bt-sinkron="'+rows.indexOf(x)+'">Sinkronisasi Sekarang</button> '+
+          '<button class="btn ghost sm" data-bt-edit="'+rows.indexOf(x)+'">Edit</button> '+
           '<button class="btn ghost sm" data-bt-del="'+rows.indexOf(x)+'">Hapus</button></td></tr>'; }).join('')||
-        '<tr><td colspan="9" class="empty">Tidak ada data belum terkirim</td></tr>')+'</tbody></table>';
+        '<tr><td colspan="11" class="empty">Tidak ada data belum terkirim</td></tr>')+'</tbody></table>';
+      var pa=$('#btPilihSemua');
+      if(pa) pa.onchange=function(){ shown.forEach(function(x){ if(pa.checked) dipilih[x.client_id]=true; else delete dipilih[x.client_id]; }); draw(); };
+      $('#btTbl').querySelectorAll('[data-bt-pilih]').forEach(function(c){ c.onchange=function(){
+        if(c.checked) dipilih[c.dataset.btPilih]=true; else delete dipilih[c.dataset.btPilih]; drawBulk(); draw(); }; });
       $('#btTbl').querySelectorAll('[data-bt-edit]').forEach(function(b){ b.onclick=function(){ btEdit(rows[Number(b.dataset.btEdit)]); }; });
       $('#btTbl').querySelectorAll('[data-bt-del]').forEach(function(b){ b.onclick=function(){ btHapus(rows[Number(b.dataset.btDel)]); }; });
+      $('#btTbl').querySelectorAll('[data-bt-sinkron]').forEach(function(b){ b.onclick=function(){ btSinkron([rows[Number(b.dataset.btSinkron)]]); }; });
+      drawBulk();
     };
     $('#btQ').addEventListener('input',draw); draw();
   }).catch(fail);
@@ -4221,7 +4243,8 @@ function pgBelumTerkirim(){
 function btEdit(x){
   var fld=function(l,id,v){ return '<div class="field"><label>'+l+'</label><input id="'+id+'" value="'+esc(v==null?'':v)+'"></div>'; };
   modal('Edit Belum Terkirim',
-    fld('Unit','btCn',x.cn)+fld('FT','btFt',x.ft)+fld('Volume (L)','btVol',x.volume)+fld('HM','btHm',x.hm)+fld('Lokasi','btLok',x.lokasi),
+    fld('Unit','btCn',x.cn)+fld('FT','btFt',x.ft)+fld('Volume (L)','btVol',x.volume)+fld('HM','btHm',x.hm)+fld('Lokasi','btLok',x.lokasi)+
+    '<div class="mu">Nilai edit admin yang dipakai saat sinkron. HP menerima tanda Diedit admin saat cek server berikutnya.</div>',
     '<button class="btn ghost" data-close>Batal</button><button class="btn" id="btSave">Simpan</button>');
   $('#btSave').onclick=function(){
     var d={client_id:x.client_id,cn:$('#btCn').value.trim(),ft:$('#btFt').value.trim(),
@@ -4234,6 +4257,32 @@ function btHapus(x){
   confirmBox('Hapus Belum Terkirim',
     'Hapus data '+String(x.cn||'-')+' dari FT '+String(x.ft||'-')+' sebanyak '+n0(Math.round(Number(x.volume)||0))+' L? Data tidak dimasukkan lagi walau HP mengirim ulang.',
     function(){ run('apiBelumTerkirimHapus',S.token,x.client_id).then(function(){ toast('Data belum terkirim dihapus'); pgBelumTerkirim(); }).catch(fail); });
+}
+function btHapusBanyak(sel){
+  var liter=sel.reduce(function(a,x){ return a+(Number(x.volume)||0); },0);
+  confirmBox('Hapus Terpilih',
+    'Hapus '+n0(sel.length)+' data terpilih, total '+n0(Math.round(liter))+' L? Yang tidak dipilih tetap tertahan. Data terhapus tidak dimasukkan lagi walau HP mengirim ulang.',
+    function(){ loading(true,'Menghapus data terpilih…');
+      run('apiBelumTerkirimHapusBanyak',S.token,sel.map(function(x){ return x.client_id; })).then(function(R){
+        loading(false); toast('Terhapus '+n0(R.terhapus||0)+' dari '+n0(sel.length)+' data'); pgBelumTerkirim();
+      }).catch(function(e){ loading(false); fail(e); }); });
+}
+function btSinkron(sel){
+  var liter=sel.reduce(function(a,x){ return a+(Number(x.volume)||0); },0);
+  confirmBox('Sinkronisasi Belum Terkirim',
+    'Sinkronkan '+n0(sel.length)+' data, total '+n0(Math.round(liter))+' L, ke SS6 sekarang? Yang tidak dipilih tetap tertahan.',
+    function(){ loading(true,'Sinkronisasi ke SS6…');
+      run('apiBelumTerkirimSinkron',S.token,sel.map(function(x){ return x.client_id; })).then(function(R){
+        loading(false);
+        var hasil=R.hasil||[];
+        modal('Hasil Sinkronisasi',
+          '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Data</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>'+
+          hasil.map(function(h){ var x=sel.filter(function(y){ return y.client_id===h.client_id; })[0]||{};
+            return '<tr><td><b>'+esc(x.cn||'-')+'</b> · '+esc(x.ft||'-')+' · '+fn0(x.volume)+' L</td><td>'+esc(h.status||'')+'</td><td>'+esc(h.alasan||'')+'</td></tr>'; }).join('')+
+          '</tbody></table></div>',
+          '<button class="btn" data-close>Tutup</button>');
+        pgBelumTerkirim();
+      }).catch(function(e){ loading(false); fail(e); }); });
 }
 
 function pgRefuelReport(){

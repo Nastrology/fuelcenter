@@ -15,7 +15,8 @@ test("canSetJalurTandon: penerima lapangan dan admin General saja", () => {
   assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: false, mode: "RECEIVING" }), false);
   assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "TRANSFER" }, "Jalur 5"), false);
   assert.equal(canSetJalurTandon({ role: "FUELMAN", mode: "TRANSFER" }, "Jalur 1"), true);
-  assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "RECEIVING" }, "Jalur 2"), false);
+  assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: true, mode: "RECEIVING" }, "Jalur 2"), true);
+  assert.equal(canSetJalurTandon({ role: "FUELMAN", boleh_terima: false, mode: "RECEIVING" }, "Jalur 2"), false);
   assert.equal(canSetJalurTandon({ role: "ADMIN", mode: "GENERAL" }, "Jalur 3"), true);
   assert.deepEqual(TANDON_TRANSFER_JALUR, ["Jalur 1", "Jalur 2", "Jalur 3"]);
   assert.equal(canSetJalurTandon({ role: "ADMIN", mode: "GENERAL" }), true);
@@ -49,6 +50,7 @@ test("kartu TANDON AKTIF di halaman penerima + form mengikuti setting", () => {
   assert.match(main, /FCtandonDashboardHtml\(\)/);                 // dashboard bongkaran: penerima + admin General
   assert.match(recv, /function FCtandonDashboardHtml/);
   assert.match(recv, /FCtandonSectionHtml\('Jalur Transfer', FCTANDON_TRF_JALUR, JALUR_TRF, canTrf\)/);
+  assert.match(recv, /var canTrf = admin \|\| FCfieldRecv\(\)/);   // penerima lapangan bisa edit Jalur Transfer
   assert.match(recv, /FCtandonSectionHtml\('Jalur Penerimaan', FCTANDON_JALUR, JALUR_RCV, canRcv\)/);
   assert.match(recv, /editable \? '' : ' disabled'/);             // grup di luar izin tampil sebagai info terkunci
   assert.match(main, /jalurTandonOf\(FCjalurVal\(JALUR_RCV,r\.JALUR,F\.lastJalurR\)\)/);  // form baru default tandon aktif

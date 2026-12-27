@@ -11,8 +11,8 @@ import { ensureOperatorRole } from "./kelengkapan.js";   // understands 545.000 
 
 const flag = (v, def) => (v === undefined || v === null || v === "" ? def : !["0", "false", "tidak", "no", "n", "off"].includes(String(v).toLowerCase()));
 
-// Tandon aktif: penerima lapangan mengubah Jalur 5/6/7 (bongkar), fuelman Mode Transfer
-// mengubah Jalur 1/2/3 (pengeluaran/transfer), admin Mode General keduanya (FS11–FS15).
+// Tandon aktif: penerima lapangan mengubah Jalur 1/2/3 (transfer) dan 5/6/7 (bongkar),
+// fuelman Mode Transfer Jalur 1/2/3, admin Mode General keduanya (FS11–FS15).
 export const TANDON_AKTIF_JALUR = ["Jalur 5", "Jalur 6", "Jalur 7"];
 export const TANDON_TRANSFER_JALUR = ["Jalur 1", "Jalur 2", "Jalur 3"];
 export const TANDON_AKTIF_FS = ["FS11", "FS12", "FS13", "FS14", "FS15"];
@@ -22,7 +22,7 @@ export const canSetJalurTandon = (u, jalur) => {
   if (!jalur) return (u.role === "FUELMAN" && u.boleh_terima === true && u.mode === "RECEIVING") ||
     (u.role === "FUELMAN" && u.mode === "TRANSFER");
   if (TANDON_AKTIF_JALUR.includes(jalur)) return u.role === "FUELMAN" && u.boleh_terima === true && u.mode === "RECEIVING";
-  if (TANDON_TRANSFER_JALUR.includes(jalur)) return u.role === "FUELMAN" && u.mode === "TRANSFER";
+  if (TANDON_TRANSFER_JALUR.includes(jalur)) return u.role === "FUELMAN" && (u.mode === "TRANSFER" || (u.boleh_terima === true && u.mode === "RECEIVING"));
   return false;
 };
 
@@ -62,7 +62,7 @@ export function settingRouter({ pool, auth, wrap }) {
     const jalur = [...TANDON_TRANSFER_JALUR, ...TANDON_AKTIF_JALUR].find((j) => j.toLowerCase() === jalurIn.toLowerCase());
     if (!jalur) return bad(res, "Jalur harus Jalur 1, 2, 3, 5, 6, atau 7.");
     if (!canSetJalurTandon(req.user, jalur)) return bad(res, TANDON_TRANSFER_JALUR.includes(jalur)
-      ? "Hanya fuelman (Mode Transfer) yang bisa mengubah tandon aktif Jalur 1/2/3."
+      ? "Hanya fuelman Mode Transfer atau penerima lapangan yang bisa mengubah tandon aktif Jalur 1/2/3."
       : "Hanya penerima lapangan (Mode Receiving) yang bisa mengubah tandon aktif Jalur 5/6/7.", 403);
     if (!TANDON_AKTIF_FS.includes(tandonIn)) return bad(res, "Tandon harus FS11, FS12, FS13, FS14, atau FS15.");
     const client = await pool.connect();

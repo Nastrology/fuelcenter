@@ -129,7 +129,7 @@ function FCtandonTransferHtml() {
 }
 function FCtandonGearOpen(kind) {
   var admin = ['ADMIN', 'SCM', 'GL'].indexOf(S.user.role) >= 0 && S.mode === 'GENERAL';
-  var canTrf = admin || (S.user.role === 'FUELMAN' && S.mode === 'TRANSFER');
+  var canTrf = admin || FCfieldRecv() || (S.user.role === 'FUELMAN' && S.mode === 'TRANSFER');
   var canRcv = admin || FCfieldRecv();
   var body = FCtandonSectionHtml('Jalur Transfer', FCTANDON_TRF_JALUR, JALUR_TRF, canTrf) +
     FCtandonSectionHtml('Jalur Penerimaan', FCTANDON_JALUR, JALUR_RCV, canRcv);

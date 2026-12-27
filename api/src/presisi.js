@@ -267,6 +267,72 @@ export async function dashCfg(q) {
 export function dashCfgForSave(c) { const { validity, ...out } = c || {}; return out; }
 
 const DASH_MAX_DAYS = 400;
+/** Batas status coverage utama (hari): Aman >= 5, Waspada >= 3, Kritis < 3. Satu batas untuk semua halaman. */
+export const COVERAGE_BATAS = { aman: 5, waspada: 3 };
+export function coverageStatus(hari) {
+  if (hari === null || hari === undefined || !isFinite(hari)) return "TIDAK VALID";
+  return hari >= COVERAGE_BATAS.aman ? "AMAN" : hari >= COVERAGE_BATAS.waspada ? "WASPADA" : "KRITIS";
+}
+/**
+ * Satu sumber hitungan utama. Murni (tanpa DB) supaya bisa dites.
+ * penRows: baris penerimaan (qty_flow/vol_tera/kapasitas=qty DO/dev_actual/dev_do/transportir).
+ * Basis Joseph: total penerimaan = quantity flow; tera & DO pembanding deviasi
+ * (deviasi tera = flow - tera, deviasi DO = flow - DO); vendor dari quantity flow.
+ * Stok administrasi dari ledger (snap.admin), stok aktual sounding terpisah,
+ * selisih = aktual - administrasi. Coverage = stok administrasi semua storage
+ * dibagi pemakaian resmi per hari (cfg.pakai), batas COVERAGE_BATAS.
+ */
+export function utamaHitung(x) {
+  const num = (v) => Number(v) || 0;
+  const vendor = { PPN: 0, SADP: 0, PPI: 0, LAINNYA: 0 };
+  let flow = 0, tera = 0, qtyDo = 0, devTera = 0, devDo = 0, nDevTera = 0, nDevDo = 0;
+  (x.penRows || []).forEach((r) => {
+    const q = num(r.qty_flow !== undefined && r.qty_flow !== null && r.qty_flow !== "" ? r.qty_flow : flowQty(r.flow_awal, r.flow_akhir));
+    flow += q;
+    const v = String(r.transportir || "").trim().toUpperCase();
+    vendor[v === "PPN" || v === "SADP" || v === "PPI" ? v : "LAINNYA"] += q;
+    if (r.vol_tera !== null && r.vol_tera !== undefined && r.vol_tera !== "") tera += num(r.vol_tera);
+    if (r.kapasitas !== null && r.kapasitas !== undefined && r.kapasitas !== "") qtyDo += num(r.kapasitas);
+    if (r.dev_actual !== null && r.dev_actual !== undefined && r.dev_actual !== "") { devTera += num(r.dev_actual); nDevTera++; }
+    if (r.dev_do !== null && r.dev_do !== undefined && r.dev_do !== "") { devDo += num(r.dev_do); nDevDo++; }
+  });
+  const transferQty = (x.trf || []).reduce((a, r) => a + flowQty(r.START_FLOW, r.END_FLOW), 0);
+  const pengeluaranFlowFt = (x.perFt || []).reduce((a, f) => a + num(f.flow), 0);
+  const stok = { administrasi: 0, maintank: 0, fs10: 0, ft: 0, aktualSounding: 0, administrasiPadaSounding: 0, nSounding: 0, nStorage: 0, melebihiKapasitas: [] };
+  (x.snap || []).forEach((o) => {
+    stok.administrasi += num(o.admin); stok.nStorage++;
+    if (o.jenis === "MAINTANK") stok.maintank += num(o.admin);
+    else if (o.jenis === "FS10") stok.fs10 += num(o.admin);
+    else stok.ft += num(o.admin);
+    if (o.snd !== "" && o.snd !== null && o.snd !== undefined) {
+      stok.aktualSounding += num(o.snd); stok.administrasiPadaSounding += num(o.admin); stok.nSounding++;
+    }
+    if (o.jenis === "MAINTANK" && o.capValid && num(o.cap) > 0 && num(o.admin) > num(o.cap))
+      stok.melebihiKapasitas.push({ kode: o.kode, administrasi: num(o.admin), kapasitas: num(o.cap), lebih: num(o.admin) - num(o.cap) });
+  });
+  stok.selisih = stok.nSounding ? stok.aktualSounding - stok.administrasiPadaSounding : null;
+  const pakai = num(x.cfg && x.cfg.pakai);
+  const hari = pakai > 0 ? stok.administrasi / pakai : null;
+  const k = (d, s) => (d ? d + "|" + s : "");
+  const sk = k(x.pos && x.pos.d, x.pos && x.pos.s), s6 = x.ss6Max ? k(x.ss6Max.d, x.ss6Max.s) : "";
+  const cutK = sk && s6 ? (s6 < sk ? s6 : sk) : sk, ca = cutK.split("|");
+  const cut = { d: ca[0] || "", s: Number(ca[1]) || 0 };
+  return {
+    basis: "Penerimaan quantity flow (tera sounding & quantity DO pembanding deviasi); transfer flow awal/akhir; stok administrasi ledger vs stok aktual sounding terpisah",
+    periode: { from: x.from, to: x.to },
+    cut, sementara: !!cut.d && (x.to > cut.d || (x.to === cut.d && cut.s < 2)),
+    sapMax: x.sapMax || "",
+    penerimaan: { quantityFlow: flow, teraSounding: tera, quantityDo: qtyDo,
+      deviasiTera: nDevTera ? devTera : null, deviasiDo: nDevDo ? devDo : null, vendor, ritase: (x.penRows || []).length },
+    transfer: { quantity: transferQty, n: (x.trf || []).length },
+    pengeluaran: { flowFt: pengeluaranFlowFt, ss6: num(x.pengeluaranSs6) },
+    stok,
+    coverage: { hari, status: x.valid === false ? "TIDAK VALID" : coverageStatus(hari),
+      stokDasar: stok.administrasi, dasar: "stok administrasi semua storage",
+      pemakaianPerHari: pakai, batas: COVERAGE_BATAS,
+      rataPengeluaranFtShift1: x.avg1n ? num(x.avg1) : null },
+  };
+}
 /** user (U1): pemanggil non-STAFF/non-VIEWER hanya melihat pen miliknya (filter server-side, sebelum toSheet). */
 export async function dashboard(pool, fromIn, toIn, user = null) {
   const cfg = await dashCfg(pool), today = makassarToday();
@@ -363,7 +429,20 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   const ss6Last = (await safeRows(pool, `SELECT to_char(tanggal,'YYYY-MM-DD') d, max(coalesce(shift,2))::int s FROM ss6_transactions
       WHERE tanggal = (SELECT max(tanggal) FROM ss6_transactions WHERE tanggal <= $1::date) GROUP BY 1`, [today]))[0] || null;
   const sapLast = (await safeRows(pool, "SELECT to_char(max(doc_date),'YYYY-MM-DD') d FROM sap_movements WHERE doc_date <= $1::date", [today]))[0] || null;
-  return { today, cfg, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, devSeries, pen, trf, flow: flowm, pre, expired,
+  /* SATU SUMBER HITUNGAN UTAMA (revisi satu sumber, cache r): angka utama periode
+     dihitung sekali di server dari basis Joseph — penerimaan quantity flow
+     (tera sounding & quantity DO hanya pembanding deviasi), vendor PPN/SADP/PPI
+     dari quantity flow, transfer dari flow awal/akhir, stok administrasi =
+     stok awal administrasi + penerimaan quantity flow - pengeluaran (ledger),
+     dibandingkan dengan stok aktual sounding (selisih = aktual - administrasi).
+     Halaman menampilkan objek ini, tidak menghitung ulang rumus sendiri. */
+  const ss6Tot = (await safeRows(pool, `SELECT coalesce(sum(volume),0)::float v FROM ss6_transactions
+      WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2`, [fromKey, toKey]))[0] || { v: 0 };
+  const utama = utamaHitung({ penRows, trf, perFt, snap, cfg, pos: { d: pd, s: ps },
+    ss6Max: ss6Last && ss6Last.d ? { d: ss6Last.d, s: Number(ss6Last.s) || 2 } : null,
+    sapMax: sapLast && sapLast.d ? sapLast.d : "", from: fromKey, to: toKey,
+    pengeluaranSs6: Number(ss6Tot.v) || 0, avg1, avg1n: nd1, valid: headlineValid });
+  return { today, cfg, utama, pos: { d: pd, s: ps }, yest, out1, avg1, avg1n: nd1, snap, from: fromKey, to: toKey, days, inDay, outDay, mov, perFt, devSeries, pen, trf, flow: flowm, pre, expired,
     validity: { valid: headlineValid, coverageValid: headlineValid, planValid: headlineValid, emptyValid: headlineValid,
       reasons, adminTotal, maintankAdmin, pakaiResmi: cfg.validity.pakaiResmi, kapasitasResmi: cfg.validity.kapasitasResmi },
     context: { pos: { d: pd, s: ps }, from: fromKey, to: toKey,

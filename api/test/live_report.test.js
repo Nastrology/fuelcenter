@@ -27,9 +27,9 @@ test("live berhenti saat tab sembunyi, modal terbuka, atau isi filter", () => {
 test("dashboard live ambil data baru tanpa reload halaman; selisih sounding-adm tampil", () => {
   assert.match(app, /liveBusy=true; rcClear\(\);/);
   assert.match(app, /run\('apiDashboard',S\.token,rg\[0\],rg\[1\]\)/);
-  assert.match(app, /Selisih sounding − adm\./);
+  assert.match(app, /Selisih \(aktual − administrasi\)/);
 });
 
-test("cache live report 20261227q", () => {
-  assert.match(html, /main\.js\?v=20261227q/);
+test("cache live report 20261227r", () => {
+  assert.match(html, /main\.js\?v=20261227r/);
 });

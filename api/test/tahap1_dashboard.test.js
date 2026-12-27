@@ -84,16 +84,16 @@ test("stok tangki FT: batang horizontal diurutkan, shift berjalan diberi label s
 test("yang dikunci tetap: posisi stock, tombol header, tabel dashboard", () => {
   // Posisi stock (gauge + coverage + plan order) tidak diubah
   assert.match(app, /'<div class="sec-l">Posisi stock<small>'\+fdate\(R\.pos\.d\)\+' · shift '\+R\.pos\.s\+'<\/small><\/div>'/);
-  assert.match(app, /chips:\(p==null\?chip\('kapasitas belum resmi','mute'\):p<40\?chip\('Rendah','warn'\):chip\('Aman','ok'\)\)/);
+  assert.match(app, /over\?chip\('Perlu dicek — stok administrasi melebihi kapasitas','bad'\):p<40\?chip\('Rendah','warn'\):chip\('Aman','ok'\)/);
   // tombol header
   assert.match(app, /id="dsLapRcv">Laporan<\/button>/);
   assert.match(app, /id="dsLap">Laporan Fuel<\/button>/);
   assert.match(app, /Mode TV<\/button>/);
   // tabel dashboard
   assert.match(app, /<th>Jalur<\/th><th>Flow<\/th><th>Qty \(L\)<\/th><th>Deviasi \(L\)<\/th><th>%<\/th><th>Loncat flow<\/th>/);
-  assert.match(app, /<th>Storage<\/th><th>Stock awal<\/th><th>Terima<\/th><th>Keluar<\/th><th>Stock administrasi<\/th><th>Sounding<\/th><th>Deviasi<\/th>/);
+  assert.match(app, /<th>Storage<\/th><th>Stock awal<\/th><th>Terima<\/th><th>Keluar<\/th><th>Stok administrasi<\/th><th>Stok aktual sounding<\/th><th>Selisih<\/th>/);
   assert.match(app, /<th>FT<\/th><th>Qty flow<\/th><th>SS6<\/th><th>SAP<\/th><th>Flow − SS6<\/th><th>%<\/th>/);
-  assert.match(app, /<th>Storage<\/th><th>Stock adm\.<\/th><th>Sounding<\/th><th>Selisih<\/th>/);
+  assert.match(app, /<th>Storage<\/th><th>Stok administrasi<\/th><th>Stok aktual sounding<\/th><th>Selisih<\/th>/);
 });
 
 test("SAP tampil terpisah per tanggal: belum lengkap (kuning) atau lengkap, tidak jadi syarat tutup data", () => {

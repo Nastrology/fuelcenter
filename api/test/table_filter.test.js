@@ -1,4 +1,4 @@
-// Filter tabel seperti Excel cache 20261227q: tambahan header kolom saja.
+// Filter tabel seperti Excel cache 20261227r: tambahan header kolom saja.
 // Tidak ada menu/tabel/kolom/baris/fungsi yang dihapus; filter atas tetap.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,10 +10,10 @@ const code = app.slice(app.indexOf("/* ================== FILTER TABEL"), app.in
 const pure = code.slice(code.indexOf("function tfltNum"), code.indexOf("function tfltRows"));
 const { tfltNum, tfltCmp } = new Function(pure + "; return {tfltNum:tfltNum,tfltCmp:tfltCmp};")();
 
-test("cache filter tabel 20261227q, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261227q/);
-  assert.match(html, /theme\.css\?v=20261227qcov/);
-  assert.match(html, /fc-chat\.js\?v=20261227qegress/);
+test("cache filter tabel 20261227r, akhiran cov/egress tetap", () => {
+  assert.match(html, /main\.js\?v=20261227r/);
+  assert.match(html, /theme\.css\?v=20261227rcov/);
+  assert.match(html, /fc-chat\.js\?v=20261227regress/);
   assert.doesNotMatch(html, /20261227o/);
 });
 

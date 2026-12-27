@@ -153,15 +153,19 @@ export function monthly(D, L, month, ss6, ss6s) {
     const sndCtx = soundingContext(sndRows);
     const sup = {}; SUPPLIERS.forEach((x) => { sup[x] = 0; });
     D.pen.forEach((p) => { if (p.TANGGAL === d) { const k = transporterOf(p); sup[k] = (sup[k] || 0) + flowQty(p.START_FLOW, p.END_FLOW); } });
-    const terima = Object.keys(sup).reduce((a, k) => a + sup[k], 0);
+    /* Satu sumber: total penerimaan utama = quantity flow vendor (tanpa Non-PO,
+       sama dengan Dashboard). Non-PO tampil terpisah; stok akhir tetap memasukkannya
+       karena solarnya fisik masuk storage. */
+    const terimaNonPo = sup["NON-PO"] || 0;
+    const terima = Object.keys(sup).reduce((a, k) => a + (k === "NON-PO" ? 0 : sup[k]), 0);
     const keluar = {}; let totKeluar = 0;
     ftCodes.forEach((c) => { const v = ss6[d + "|" + c] || 0; keluar[c] = v; totKeluar += v; perFt[c].ss6 += v; });
     const stAwal = prevAkhir === null ? awal : prevAkhir;
-    const akhir = stAwal + terima - totKeluar;
+    const akhir = stAwal + terima + terimaNonPo - totKeluar;
     const dev = nAkt ? aktual - akhir : "";
     const [aktualOldestDate, aktualOldestShift] = sndCtx.oldest ? sndCtx.oldest.split("|") : ["", ""];
     const [aktualDate, aktualShift] = sndCtx.latest ? sndCtx.latest.split("|") : ["", ""];
-    rows.push({ d, awal: stAwal, sup, terima, keluar, totKeluar, akhir, aktual: nAkt ? aktual : "", dev,
+    rows.push({ d, awal: stAwal, sup, terima, terimaNonPo, keluar, totKeluar, akhir, aktual: nAkt ? aktual : "", dev,
       perDay: nAkt ? dec(devSounding, prevDevSounding) : "",
       aktualDate, aktualShift: aktualShift ? Number(aktualShift) : "", aktualOldestDate,
       aktualOldestShift: aktualOldestShift ? Number(aktualOldestShift) : "",
@@ -176,7 +180,7 @@ export function monthly(D, L, month, ss6, ss6s) {
   const transportirs = hasNonPo ? [...SUPPLIERS, "NON-PO"] : SUPPLIERS;
   return { month, ftCodes, transportirs, suppliers: transportirs, rows, validasi: val, hasShift,
     perFt: ftCodes.map((c) => ({ kode: c, flow: perFt[c].flow, ss6: perFt[c].ss6 })),
-    context: { month, source: "Penerimaan flowmeter per transportir transaksi; pengeluaran SS6; aktual = sounding terakhir tersedia per storage s/d akhir tanggal" } };
+    context: { month, source: "Penerimaan quantity flow vendor per transportir transaksi (Non-PO terpisah, tidak masuk total penerimaan utama); pengeluaran SS6; stok administrasi akhir = awal + penerimaan quantity flow + Non-PO - pengeluaran SS6; aktual = sounding terakhir tersedia per storage s/d akhir tanggal" } };
 }
 
 /** Flowmeter per FT over a range (first flow-awal .. last flow-akhir) compared with SS6 and SAP. recs = ft_reports rows; ss6/sap = {FT: liters}. */

@@ -278,6 +278,8 @@ export function computeTangkiFromData(data, query, opts = {}) {
     const sisaKosong = kapasitas !== null && stockAcuan !== null ? kapasitas - stockAcuan : null;
     const persenTerisi = kapasitas !== null && stockAcuan !== null ? (stockAcuan / kapasitas) * 100 : null;
     if (kapasitas !== null && stockAcuan !== null && stockAcuan > kapasitas) peringatan.push("melebihi_kapasitas");
+    /* Stok administrasi (buku) di atas kapasitas = perlu dicek, walau acuan sounding masih di bawah kapasitas. */
+    if (kapasitas !== null && stockBuku > kapasitas) peringatan.push("stock_buku_melebihi_kapasitas");
 
     return {
       kode,

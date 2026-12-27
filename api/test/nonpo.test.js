@@ -158,14 +158,14 @@ test("toLedgerInput: baris Non-PO masuk ledger dengan kunci yang benar (TRANSPOR
   assert.equal(m.rows[4].sup["NON-PO"], 1200);
 });
 
-test("closing: split supplier NON-PO; monthly: kolom NON-PO + total terima ikut", () => {
+test("closing: split supplier NON-PO; monthly: kolom NON-PO terpisah dari total terima vendor", () => {
   const c = R.closing(D, L, d);
   assert.equal(c.shifts[0].supplier["NON-PO"], 1200);   // 1000 (FS11) + 200 (FT 2505), shift 1
   assert.equal(c.shifts[0].supplier.PPN, 0);
   const m = R.monthly(D, ledger(D, "2030-01-01", "2030-01-31"), "2030-01", {}, {});
   assert.ok(m.suppliers.includes("NON-PO"));
   const row = m.rows[4];   // 2030-01-05
-  assert.equal(row.sup["NON-PO"], 1200); assert.equal(row.terima, 1200);
+  assert.equal(row.sup["NON-PO"], 1200); assert.equal(row.terima, 0); assert.equal(row.terimaNonPo, 1200);
   assert.equal(R.daily(D, L, d).groups.MAINTANK.find((x) => x.kode === "FS11").terima, 1000);
 });
 

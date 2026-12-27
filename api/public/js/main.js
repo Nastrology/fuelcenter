@@ -1766,9 +1766,14 @@ function dashCutAfter(C,d,sh){ return !!C&&!!C.d&&(d>C.d||(d===C.d&&Number(sh)>C
 function dashCutH(C){ if(!C||!C.d) return '';
   var f=function(d){ return d?sdate(d):'belum ada'; };
   return '<div class="ds-cut"><span class="chip ds-cut-ok">Data lengkap s/d '+fdate(C.d)+' · shift '+C.s+'</span>'+
-    (C.tmp?'<span class="chip warn">Sementara — data belum lengkap</span>':'')+
+    (C.tmp?'<span class="chip warn">Sementara — data belum lengkap</span>':'')+dashSapChip(C)+
     '<span class="ds-cut-s">Sounding '+(C.snd&&C.snd.d?f(C.snd.d)+' shift '+C.snd.s:'belum ada')+' · SS6 '+(C.ss6?f(C.ss6.d)+' shift '+C.ss6.s:'belum ada')+
-    ' · SAP '+f(C.sap)+' · penerimaan & transfer real-time (s/d '+f(C.pen>C.trf?C.pen:C.trf)+')</span></div>'; }
+    ' · penerimaan & transfer real-time (s/d '+f(C.pen>C.trf?C.pen:C.trf)+')</span></div>'; }
+/* SAP tampil terpisah dan tidak jadi syarat tutup data. Data SAP hanya punya tanggal (tanpa shift):
+   lebih lama dari tanggal tutup data = belum lengkap (kuning), sama atau lebih baru = lengkap. */
+function dashSapChip(C){ if(!C) return '';
+  if(!C.sap) return '<span class="chip warn">SAP belum ada</span>';
+  var ok=!!C.d&&C.sap>=C.d; return '<span class="chip '+(ok?'ok':'warn')+'">SAP s/d '+sdate(C.sap)+' · '+(ok?'lengkap':'belum lengkap')+'</span>'; }
 function dashHead(R){
   var S0=R.snap, cfg=R.cfg, tot={a:0,s:0,aS:0,sv:0,ns:0,n:0,mt:0,ft:0,fs10:0};
   S0.forEach(function(o){ tot.a+=o.admin; tot.n++; var hs=o.snd!==''&&o.snd!=null; if(hs){ tot.s+=Number(o.snd); tot.aS+=o.admin; tot.ns++; } tot.sv+=hs?Number(o.snd):o.admin; if(o.jenis==='MAINTANK') tot.mt+=o.admin; else if(o.jenis==='FS10') tot.fs10+=o.admin; else tot.ft+=o.admin; });
@@ -2032,7 +2037,7 @@ function dashBody(R){
     kpiU('Penerimaan',n0(P.q),'L',P.n+' DO'+(P.qa?' · deviasi '+fpct(P.da/P.qa)+' ('+dev(Math.round(P.da))+' L)':''),P.qa&&Math.abs(P.da/P.qa)>lim?'bad':'')+
     kpiU('Ritase di luar ±0,30%',n0(P.red),'dari '+n0(P.n),P.n?pct1(P.red,P.n)+' ritase · '+n0(Math.round(P.redQ))+' L':'belum ada penerimaan',P.red?'bad':P.n?'ok':'')+
     kpiU('Pengeluaran FT',n0(out),'L','transfer '+n0(T.q)+' L'+(gt?' · groundtest '+n0(gt):''))+
-    kpiU('Presisi SS6 vs SAP',hasPre?preP.ok+' / '+preP.days:'-',hasPre?'hari':'',hasPre?'gap '+n0(Math.round(preP.ss6-preP.sap))+' L · '+preP.nUnits+' unit selisih':'belum ada data SS6/SAP',hasPre&&preP.ok===preP.days?'ok':hasPre?'bad':'')+'</div>';
+    kpiU('Presisi SS6 vs SAP',hasPre?preP.ok+' / '+preP.days:'-',hasPre?'hari':'',hasPre?'gap '+n0(Math.round(preP.ss6-preP.sap))+' L · '+preP.nUnits+' unit selisih · dihitung s/d tanggal SAP'+(C.sap?' ('+sdate(C.sap)+')':''):'belum ada data SS6/SAP',hasPre&&preP.ok===preP.days?'ok':hasPre?'bad':'')+'</div>';
   var kx=$('#dsKpi'); if(kx) kx.innerHTML=kpH;
   var c1=uiCC('Penerimaan vs pengeluaran per hari',fdate(R.from)+(R.to!==R.from?' – '+fdate(R.to):'')+(C.tmp?' · setelah '+sdate(C.d)+' shift '+C.s+' sementara':''),chS?chLegend(chS):'',ch||uiEmpty('Grafik harian butuh lebih dari satu hari','Pilih "7 hari" atau "Bulan ini".'));
   var c2=uiCC('Presisi unit per hari','% unit dengan SS6 = SAP · '+(PR.lab||'bulan berjalan'),'',PR.line||uiEmpty('Data presisi belum dimuat',''));

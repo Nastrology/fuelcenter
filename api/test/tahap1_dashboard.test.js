@@ -90,3 +90,19 @@ test("yang dikunci tetap: posisi stock, tombol header, tabel dashboard", () => {
   assert.match(app, /<th>FT<\/th><th>Qty flow<\/th><th>SS6<\/th><th>SAP<\/th><th>Flow − SS6<\/th><th>%<\/th>/);
   assert.match(app, /<th>Storage<\/th><th>Stock adm\.<\/th><th>Sounding<\/th><th>Selisih<\/th>/);
 });
+
+test("SAP tampil terpisah per tanggal: belum lengkap (kuning) atau lengkap, tidak jadi syarat tutup data", () => {
+  const { dashSapChip } = load(["dashSapChip"]);
+  assert.equal(dashSapChip({ d: "2026-12-26", sap: "2026-12-24" }), '<span class="chip warn">SAP s/d S2026-12-24 · belum lengkap</span>');
+  assert.equal(dashSapChip({ d: "2026-12-26", sap: "2026-12-26" }), '<span class="chip ok">SAP s/d S2026-12-26 · lengkap</span>');
+  assert.equal(dashSapChip({ d: "2026-12-26", sap: "" }), '<span class="chip warn">SAP belum ada</span>');
+  assert.match(app, /dashSapChip\(C\)/);
+  // tutup data tidak berubah karena SAP
+  const { dashCut } = load(["dashCut"]);
+  const R = { to: "2026-12-26", pos: { d: "2026-12-26", s: 2 }, context: { ss6Max: { d: "2026-12-26", s: 2 }, sapMax: "2026-12-20" } };
+  assert.equal(dashCut(R).d, "2026-12-26");
+});
+
+test("kartu Presisi SS6 vs SAP diberi keterangan dihitung s/d tanggal SAP", () => {
+  assert.match(app, /unit selisih · dihitung s\/d tanggal SAP'\+\(C\.sap\?' \('\+sdate\(C\.sap\)\+'\)':''\)/);
+});

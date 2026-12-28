@@ -4646,13 +4646,57 @@ function rpSndChip(c){ /* "Sounding 4/30" chip; the full sentence stays in the t
   return '<span class="chip '+(x.count&&x.count>=x.total?'ok':'warn')+'" title="'+esc(t)+'">Sounding '+(x.count||0)+'/'+(x.total||0)+(x.carried?' · sebagian terbawa':'')+'</span>'; }
 function rpHow(k,html){ return '<details class="mini rp-how" data-keep="how-'+k+'"'+keepOpen('how-'+k)+'><summary>Cara baca angka</summary><div class="rp-how-b">'+html+'</div></details>'; }
 function rpPrintBtn(id){ return '<button type="button" class="btn ghost" id="'+id+'">Cetak</button>'; }
+/* Cetak laporan dengan kop resmi (BA_LH header/footer di tiap lembar, A4 portrait) — dipakai Daily report & Closing stock.
+   Isi diambil dari tampilan yang sedang dibuka (kartu angka + tabel, kolom/baris yang tersembunyi ikut tersembunyi), lalu
+   dipecah per baris tabel: kalau tabel lanjut ke lembar berikutnya, judul "(lanjutan)" dan header kolom diulang. Hanya tampilan cetak. */
+function rpKopPrint(title,meta,root){
+  if(!root) return; var vis=function(e){ return e&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'; };
+  var txt=function(e){ return String(e.innerText||e.textContent||'').replace(/[ \t]+/g,' ').split('\n').map(function(x){return x.trim();}).filter(Boolean); };
+  var cellH=function(c,tag,hd){ var L=txt(c), t=L.join(' '), cls=/\br\b/.test(c.className)?'r':/\bc\b/.test(c.className)?'c':'';
+    var red=!hd&&/^-\d/.test(t.replace(/\s/g,''))&&/dev/i.test(c.dataset.h||'');
+    return '<'+tag+(cls?' class="'+cls+'"':'')+(c.colSpan>1?' colspan="'+c.colSpan+'"':'')+(red?' style="color:#c8352b"':'')+'>'+(L.length>1?esc(L[0])+'<br><small>'+L.slice(1).map(esc).join(' · ')+'</small>':esc(L[0]||''))+'</'+tag+'>'; };
+  var CAP=203, pages=[], cur='', used=0, put=function(html,h){ if(cur&&used+h>CAP){ pages.push(cur); cur=''; used=0; } cur+=html; used+=h; };
+  put('<h1>'+esc(title)+'</h1>'+(meta?'<div class="mt">'+esc(meta)+'</div>':''),meta?15:10);
+  var kp=[].slice.call(root.querySelectorAll('.kpi')).filter(vis);
+  if(kp.length) put('<div class="kp">'+kp.map(function(k){ var g=function(q){ var e=k.querySelector(q); return e?txt(e).join(' '):''; };
+    var v=k.querySelector('.v'), u=v&&v.querySelector('.u'), ut=u?txt(u).join(''):'', vt=v?txt(v).join(' '):''; if(ut&&vt.slice(-ut.length)===ut) vt=vt.slice(0,-ut.length).trim()+' '+ut;
+    return '<div class="k"><b>'+esc(g('.l'))+'</b><span>'+esc(vt)+'</span><i>'+esc(g('.s'))+'</i></div>'; }).join('')+'</div>',Math.ceil(kp.length/4)*19+3);
+  [].slice.call(root.querySelectorAll('table')).filter(function(t){ return vis(t)&&t.offsetParent; }).forEach(function(t){
+    var card=t.closest('.card'), h3=card&&card.querySelector('h3'), tt=h3?txt(h3.querySelector('span')||h3)[0]||'':'';
+    if(!t.querySelector('thead')) tt=tt?tt+' · ringkasan':'Ringkasan';
+    var heads=[].slice.call(t.querySelectorAll('thead tr')).map(function(tr){ var ths=[].slice.call(tr.children).filter(vis);
+      return '<tr>'+ths.map(function(c){ return cellH(c,'th',1); }).join('')+'</tr>'; }).join('');
+    var hn=[].slice.call((t.querySelector('thead tr:last-child')||{children:[]}).children).filter(vis).map(function(c){ return txt(c).join(' '); });
+    var row=function(tr){ var cs=[].slice.call(tr.children).filter(vis), i=0, lines=1;
+      return {h:0,html:'<tr>'+cs.map(function(c){ c.dataset.h=hn[i]||''; i+=c.colSpan||1; lines=Math.max(lines,txt(c).length); var o=cellH(c,'td'); delete c.dataset.h; return o; }).join('')+'</tr>',lines:lines}; };
+    var body=[].slice.call(t.querySelectorAll('tbody tr')).filter(vis).map(row), foot=[].slice.call(t.querySelectorAll('tfoot tr')).filter(vis).map(row);
+    if(!body.length&&!foot.length) return;
+    var open=function(cont){ return '<div class="tt">'+esc(tt)+(cont?' (lanjutan)':'')+'</div><table><thead>'+heads+'</thead><tbody>'; }, hh=13, rh=function(r){ return 1.8+3.3*r.lines; };
+    if(cur&&used+hh+rh(body[0]||foot[0])>CAP){ pages.push(cur); cur=''; used=0; }
+    cur+=open(false); used+=hh;
+    body.concat(foot).forEach(function(r,ix){ var h=rh(r), isF=ix>=body.length;
+      if(used+h>CAP){ cur+='</tbody></table>'; pages.push(cur); cur=open(true); used=hh; }
+      cur+=isF?r.html.replace('<tr>','<tr class="tf">'):r.html; used+=h; });
+    cur+='</tbody></table>'; used+=3; });
+  if(cur||!pages.length) pages.push(cur);
+  var now=new Date(), stamp=p2(now.getDate())+'/'+p2(now.getMonth()+1)+'/'+now.getFullYear()+' '+p2(now.getHours())+':'+p2(now.getMinutes());
+  var css='h1{font-size:14pt;text-align:center;margin:0 0 1mm;letter-spacing:.3px}.mt{text-align:center;font-size:9pt;color:#444;margin-bottom:3mm}'+
+    '.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm;margin-bottom:3mm}.k{border:.25mm solid #bfc6d0;border-radius:1.5mm;padding:1.6mm 2mm}'+
+    '.k b{display:block;font-size:7.5pt;color:#123a5f}.k span{display:block;font-size:12pt;font-weight:700;margin:.6mm 0}.k i{display:block;font-style:normal;font-size:6.8pt;color:#555}'+
+    '.tt{font-weight:700;color:#123a5f;font-size:9.5pt;margin:2mm 0 1mm}table{width:100%;border-collapse:collapse;font-size:7.4pt;margin-bottom:2mm}'+
+    'th,td{border:.2mm solid #c9ced6;padding:.8mm 1.2mm;vertical-align:top}th{background:#eef2f7;text-align:left;font-weight:700}'+
+    'td.r,th.r{text-align:right}td.c,th.c{text-align:center}td small{font-size:6.2pt;color:#666}tr.tf td{background:#eef2f7;font-weight:700}';
+  var doc=baDoc(esc(title)+(meta?' · '+esc(meta):''),pages,css,function(i,n){ return '<span>FuelCenter PPA Site BIB · '+esc(title)+'</span><span>dicetak '+stamp+' · hal '+(i+1)+'/'+n+'</span>'; });
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser'); return; }
+  w.document.write(doc); w.document.close(); setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
+}
 function pgFDaily(){
   var d=F.dDay||fuToday();
   $('#page').innerHTML=pageH('Daily report','','<span class="st-tools"><span id="dMeta"></span>'+
     '<input type="date" id="dD" value="'+d+'" aria-label="Tanggal">'+rpPrintBtn('dPrint')+'</span>')+
     '<div id="dBody"><div class="empty">Memuat…</div></div>';
   $('#dD').onchange=function(){F.dDay=this.value;pgFDaily();};
-  $('#dPrint').onclick=function(){ window.print(); };
+  $('#dPrint').onclick=function(){ var m=$('#dMeta'); rpKopPrint('DAILY REPORT','Tanggal '+fdate(d)+(m&&m.innerText.trim()?' · '+m.innerText.trim():''),$('#dBody')); };
   runC('apiFuelDaily',S.token,d).then(function(r){ if(S.page!=='fu-daily') return; var g=r.groups, sum=function(l){return repRows(l,true).T;};
     var all=[['All Fuel Truck',sum(g.FT)],['Maintank Support',sum(g.FS10)],['All Fuel Storage',sum(g.MAINTANK)]];
     var tot={awal:0,terima:0,keluar:0,transfer:0,akhir:0,qty:0,dev:0,perDay:0}; all.forEach(function(x){Object.keys(tot).forEach(function(k){tot[k]+=x[1][k];});});
@@ -6090,10 +6134,11 @@ function slaDetTxLoad(pg){
 /* ================== REPORT: CLOSING STOCK ================== */
 function pgFClosing(){
   var d=F.cDay||fuToday();
-  $('#page').innerHTML=pageH('Closing stock','','<button class="btn ghost" onclick="window.print()">Cetak</button>')+
+  $('#page').innerHTML=pageH('Closing stock','',rpPrintBtn('cPrint'))+
     uiFilter({aria:'Filter closing stock',cls:'rp-fb',fields:[uiFld('Tanggal','<input type="date" id="cD" value="'+d+'" aria-label="Tanggal closing">')],metaId:'cMeta',meta:'Tanggal '+fdate(d)+' · shift 1 dan 2 · sumber ledger stok'})+
     '<div id="cBody"><div class="empty">Memuat…</div></div>';
   $('#cD').onchange=function(){F.cDay=this.value;pgFClosing();};
+  $('#cPrint').onclick=function(){ rpKopPrint('CLOSING STOCK','Tanggal '+fdate(d)+' · shift 1 dan 2',$('#cBody')); };
   runC('apiFuelClosing',S.token,d).then(function(r){
     /* phase 3: same two shift cards and tables; Dev. shift and % behind "Kolom lengkap"; the per-shift note becomes one meta line + "Cara baca angka".
        The % column is Dev. shift ÷ aktual sounding: the header reads "% dev. shift" on screen (CSS), its cell text stays "%" for Export. */

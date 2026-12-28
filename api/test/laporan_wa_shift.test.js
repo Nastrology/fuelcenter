@@ -19,6 +19,6 @@ test("modal pilih tanggal shift opening closing dan stock update", () => {
   assert.match(app, /JENIS\+' STOCK FUEL PPA - BIB/);
   assert.match(app, /Shift '\+R\.shift/);
 });
-test("cache laporan WA shift 20261227r", () => {
-  assert.match(src("public/index.html"), /main\.js\?v=20261227r/);
+test("cache laporan WA shift 20261227s", () => {
+  assert.match(src("public/index.html"), /main\.js\?v=20261227s/);
 });

@@ -17,6 +17,33 @@ const SCRIPT_KEY = () => process.env.SHEETS_SCRIPT_KEY || "<SHEETS_SCRIPT_KEY>";
 const str = (v) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 const h256 = (s) => crypto.createHash("sha256").update(String(s)).digest();
+/**
+ * Alasan Belum Terkirim untuk data APK, sama dengan keterangan yang dilihat fuelman di HP.
+ * HP mengirim rekaman yang sama ke sheet REFUELING dan ke /sync: pesan server SS6 ada di `message`
+ * (cadangan: pesan/lastError/keterangan/alasan) dan waktu boleh-coba-lagi di `tahanSampai` (ms).
+ * Rekaman itu tersimpan utuh di sync_events.payload, jadi tidak perlu kolom/migrasi baru.
+ * Tanpa pesan dari HP -> teks umum per status (tidak pernah "-").
+ */
+const APK_MSG_KEYS = ["message", "pesan", "lastError", "keterangan", "alasan", "msg", "error", "note", "catatan"];
+function jamWita(ms) {
+  const n = Number(ms); if (!Number.isFinite(n) || n <= 0) return "";
+  const d = new Date(n + 8 * 3600e3);   // Site BIB: WITA (UTC+8)
+  const p = (x) => String(x).padStart(2, "0");
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+export function alasanApk(status, rec) {
+  const st = str(status).toUpperCase(), r = rec && typeof rec === "object" ? rec : {};
+  let msg = "";
+  for (const k of APK_MSG_KEYS) { const v = str(r[k]); if (v && v !== "-") { msg = v; break; } }
+  msg = msg.replace(/^(tertahan|ditolak server|ditolak)\s*[:·-]\s*/i, "").replace(/\s*·\s*dicoba lagi otomatis\s*$/i, "").trim();
+  const lagi = jamWita(r.tahanSampai);
+  if (st === "EDIT ADMIN") return "Diedit admin, menunggu HP sinkron dengan nilai admin";
+  if (st === "TERTAHAN") return msg ? "Tertahan: " + msg + (lagi ? " · boleh dicoba lagi " + lagi : "")
+    : "Tertahan di HP (lock 5 jam/duplikat)" + (lagi ? ", boleh dicoba lagi " + lagi : "") + ", menunggu HP sinkron";
+  if (st === "DITOLAK SERVER") return msg ? "Ditolak server SS6: " + msg : "Ditolak server SS6 dari HP, menunggu perbaikan/sinkron ulang HP";
+  return msg ? "Belum terkirim: " + msg : "Belum terkirim dari HP, menunggu HP sinkron";
+}
+
 const keyEq = (given, want) => { if (!want) return false; const a = h256(given || ""), b = h256(want); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 
 /**
@@ -167,6 +194,15 @@ export function reviewRouter({ pool, auth, wrap }) {
         WHERE upper(coalesce(m.status,'')) = ANY($1)
           AND NOT EXISTS (SELECT 1 FROM bbm_review r WHERE r.client_id=m.client_id AND r.status IN ('MENUNGGU','DIBATALKAN'))
         ORDER BY m.waktu_isi NULLS LAST`, [BELUM_MIRROR])).rows;
+    // keterangan dari HP: rekaman refuel terbaru per id di sync_events (baca saja; dibatasi 30 hari lewat index diterima)
+    const recApk = {};
+    if (mir.length) {
+      const evs = (await db.query(
+        `SELECT payload->'record' AS rec FROM sync_events
+          WHERE diterima > now() - interval '30 days' AND payload->'record'->>'id' = ANY($1)
+          ORDER BY diterima DESC`, [mir.map((m) => String(m.client_id))]).catch(() => ({ rows: [] }))).rows;
+      for (const e of evs) { const id = e.rec && str(e.rec.id); if (id && !recApk[id]) recApk[id] = e.rec; }
+    }
     const rows = [
       ...rev.map((r) => ({ client_id: r.client_id, sumber: "Ditahan admin", status: r.status, ft: r.ft, cn: r.cn,
         lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: str(r.record && r.record.nama) || null, waktu_isi: r.waktu_isi,
@@ -177,10 +213,7 @@ export function reviewRouter({ pool, auth, wrap }) {
       ...mir.map((r) => ({ client_id: r.client_id, sumber: "APK", status: r.status, ft: r.ft, cn: r.cn,
         lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: r.nama || null, waktu_isi: r.waktu_isi,
         tanggal: null, shift: null, edit_admin: String(r.status || "").toUpperCase() === "EDIT ADMIN",
-        alasan: String(r.status || "").toUpperCase() === "EDIT ADMIN" ? "Diedit admin, menunggu HP sinkron dengan nilai admin"
-          : String(r.status || "").toUpperCase() === "DITOLAK SERVER" ? "Ditolak server SS6 dari HP, menunggu perbaikan/sinkron ulang HP"
-          : String(r.status || "").toUpperCase() === "TERTAHAN" ? "Tertahan di HP (lock 5 jam/duplikat), menunggu HP sinkron"
-          : "Belum terkirim dari HP, menunggu HP sinkron" })),
+        alasan: alasanApk(r.status, recApk[String(r.client_id)]) })),
     ];
     const perFt = {};
     for (const r of rows) { const k = str(r.ft) || "-"; perFt[k] = perFt[k] || { ft: k, jumlah: 0, liter: 0 };

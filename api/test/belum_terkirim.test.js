@@ -75,3 +75,18 @@ test("edit/hapus admin ke HP: protokol adminUpdates, nilai admin menang", () => 
   assert.match(main, /Diedit admin/);
   assert.match(main, /Alasan/);
 });
+
+test("alasan Belum Terkirim dari keterangan HP (bukan '-'), cadangan teks umum per status", async () => {
+  const { alasanApk } = await import("../src/review.js");
+  const ms = Date.UTC(2026, 11, 28, 8, 25);   // 16:25 WITA
+  assert.equal(alasanApk("TERTAHAN", { message: "Unit sudah diisi, tunggu 5 jam", tahanSampai: ms }), "Tertahan: Unit sudah diisi, tunggu 5 jam · boleh dicoba lagi 28/12 16:25");
+  assert.equal(alasanApk("TERTAHAN", { message: "Tertahan: Data duplikat · dicoba lagi otomatis" }), "Tertahan: Data duplikat");
+  assert.equal(alasanApk("TERTAHAN", { pesan: "HM lebih kecil dari sebelumnya" }), "Tertahan: HM lebih kecil dari sebelumnya");
+  assert.equal(alasanApk("TERTAHAN", null), "Tertahan di HP (lock 5 jam/duplikat), menunggu HP sinkron");
+  assert.equal(alasanApk("DITOLAK SERVER", { message: "Unit tidak terdaftar" }), "Ditolak server SS6: Unit tidak terdaftar");
+  assert.equal(alasanApk("BELUM TERKIRIM", {}), "Belum terkirim dari HP, menunggu HP sinkron");
+  assert.equal(alasanApk("EDIT ADMIN", { message: "x" }), "Diedit admin, menunggu HP sinkron dengan nilai admin");
+  // dibaca dari rekaman HP yang tersimpan di sync_events, tanpa kolom/migrasi baru
+  assert.match(review, /SELECT payload->'record' AS rec FROM sync_events/);
+  assert.match(review, /alasan: alasanApk\(r\.status, recApk\[String\(r\.client_id\)\]\)/);
+});

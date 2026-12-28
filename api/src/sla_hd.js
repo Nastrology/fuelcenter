@@ -10,6 +10,8 @@ import { Router } from "express";
 import { blockReceivingMode } from "./util.js";
 
 export const SLAHD_CLUSTERS = ["Camar", "Falcon", "Elang", "Muray", "Rajawali", "Nuri"];
+/** Template baru Joseph 2026-12-28: sheet RFU 6 lokasi ini + sheet BD. */
+export const SLAHD_LOKASI6 = ["WORKSHOP HD", "WORKSHOP FMC", "PITSTOP SELATAN", "PITSTOP TENGAH", "PITSTOP UTARA", "RANGKONG"];
 export const SLAHD_KAPASITAS = 1130;
 const FALLBACK_KEY = "SLA_HD_LOKASI";
 
@@ -49,16 +51,42 @@ export function slahdPickSnapshot(snaps, tanggal, shift) {
   const eligible = all.filter((s) => s.tanggal < tanggal || (s.tanggal === tanggal && s.shift <= Number(shift)));
   return { snap: eligible[eligible.length - 1] || null, latest: all[all.length - 1] || null };
 }
+export function slahdLokasi6Name(v) {
+  const raw = String(v == null ? "" : v).trim().replace(/\s+/g, " ").toUpperCase();
+  return SLAHD_LOKASI6.find((c) => c === raw) || "";
+}
+/** Status disimpan menempel di kolom cluster lama ("RFU:WORKSHOP HD" /
+ *  "BD:Workshop HD") supaya tanpa migrasi; baris lama tanpa awalan = RFU. */
+export function slahdEncodeRow(x) {
+  const status = String(x && x.status || "RFU").toUpperCase() === "BD" ? "BD" : "RFU";
+  const lokasi = status === "BD" ? String(x.lokasi || x.cluster || "").trim() : String(x.cluster || x.lokasi || "").trim();
+  return { cluster: status + ":" + lokasi, unit: x.unit };
+}
+export function slahdDecodeRow(x) {
+  const raw = String(x && x.cluster || "");
+  const m = raw.match(/^(RFU|BD):(.*)$/);
+  if (m) return { cluster: m[2], lokasi: m[2], unit: x.unit, status: m[1] };
+  return { cluster: raw, lokasi: raw, unit: x && x.unit, status: String(x && x.status || "RFU").toUpperCase() === "BD" ? "BD" : "RFU" };
+}
 export function slahdCleanRows(raw) {
-  const byUnit = new Map(), skipped = [];
+  const byUnit = new Map(), skipped = [], konflik = [];
   (Array.isArray(raw) ? raw : []).forEach((x, i) => {
-    const cluster = slahdClusterName(x && x.cluster);
+    const status = String(x && (x.status || x.STATUS) || "RFU").trim().toUpperCase() === "BD" ? "BD" : "RFU";
+    const cluster = status === "BD"
+      ? String(x && (x.lokasi || x.LOKASI || x.cluster) || "").trim().replace(/\s+/g, " ").slice(0, 60)
+      : (slahdLokasi6Name(x && (x.cluster || x.lokasi)) || slahdClusterName(x && (x.cluster || x.lokasi)));
     const unit = String(x && x.unit || "").trim().toUpperCase().replace(/\s+/g, "");
-    if (!cluster) { skipped.push({ baris: i + 2, unit, alasan: "Nama sheet / CLUSTER wajib diisi (nama lokasi)" }); return; }
-    if (!slahdIsUnit(unit)) { skipped.push({ baris: i + 2, unit, alasan: "UNIT harus HD/H5/SRT" }); return; }
-    byUnit.set(slahdNorm(unit), { cluster, unit });
+    if (status === "RFU" && !cluster) { skipped.push({ baris: i + 2, unit, alasan: "Nama sheet / CLUSTER wajib diisi (nama lokasi)" }); return; }
+    if (!slahdIsUnit(unit)) { skipped.push({ baris: i + 2, unit, alasan: "UNIT harus HD/H5/SRT (tidak dikenal)" }); return; }
+    const norm = slahdNorm(unit), prev = byUnit.get(norm);
+    if (prev && prev.status !== status) {
+      konflik.push({ baris: i + 2, unit, alasan: "Unit ada di RFU dan BD, dipakai BD (tidak dihitung SLA)" });
+      byUnit.set(norm, { cluster: status === "BD" ? cluster : prev.cluster, lokasi: status === "BD" ? cluster : prev.lokasi, unit, status: "BD" });
+      return;
+    }
+    byUnit.set(norm, { cluster, lokasi: cluster, unit, status });
   });
-  return { rows: [...byUnit.values()], skipped };
+  return { rows: [...byUnit.values()], skipped, konflik };
 }
 
 /** Liter/HM + sisa estimasi satu unit dari riwayat pengisian (dianggap full
@@ -66,7 +94,7 @@ export function slahdCleanRows(raw) {
  *  (median 5 pasangan terakhir yang masuk akal). Sisa sekarang diestimasi
  *  dari kapasitas 1.130 dikurangi pemakaian sejak isi terakhir
  *  (HM per hari dari riwayat × hari berlalu × liter/HM). */
-export function slahdEstimasi(txns, tanggal) {
+export function slahdEstimasi(txns, tanggal, shift) {
   const rows = [...(txns || [])].sort((a, b) =>
     (a.tanggal + " " + (a.jam || "")).localeCompare(b.tanggal + " " + (b.jam || "")));
   const last = rows[rows.length - 1] || null;
@@ -82,20 +110,38 @@ export function slahdEstimasi(txns, tanggal) {
     }
   }
   const literPerHm = median(lhmList.slice(-5));
-  if (!last || literPerHm == null) return { last, literPerHm: null, sisa: null, sisaPersen: null, estimasiMatiHm: null };
+  if (!last || literPerHm == null) return { last, literPerHm: null, sisa: null, sisaPersen: null, estimasiMatiHm: null, ketahananJam: null, habis: null };
   const hmPerHari = median(hmPerHariList.slice(-5)) || 20;
-  const hariLalu = Math.max(0, (new Date(tanggal + "T00:00:00Z") - new Date(last.tanggal + "T00:00:00Z")) / 86400000);
+  // Tanpa jam: jarak dihitung tanggal + setengah hari per beda shift.
+  const bedaShift = ([1, 2].includes(Number(shift)) && [1, 2].includes(Number(last.shift)))
+    ? (Number(shift) - Number(last.shift)) * 0.5 : 0;
+  const hariLalu = Math.max(0, (new Date(tanggal + "T00:00:00Z") - new Date(last.tanggal + "T00:00:00Z")) / 86400000 + bedaShift);
   const sisa = Math.max(0, Math.min(SLAHD_KAPASITAS, SLAHD_KAPASITAS - literPerHm * hmPerHari * hariLalu));
+  const perJam = literPerHm * hmPerHari / 24;
+  const ketahananJam = perJam > 0 ? Math.round(sisa / perJam) : null;
+  // Perkiraan habis dari awal shift yang sedang dilihat (S1 06.00, S2 18.00 WITA).
+  let habis = null;
+  if (ketahananJam != null) {
+    const base = new Date(tanggal + "T00:00:00Z").getTime() + (Number(shift) === 2 ? 18 : 6) * 3600e3;
+    const t = new Date(base + ketahananJam * 3600e3);
+    const jam = t.getUTCHours();
+    habis = { tanggal: t.toISOString().slice(0, 10), shift: jam >= 6 && jam < 18 ? 1 : 2 };
+  }
   return { last, literPerHm: r1(literPerHm), sisa: Math.round(sisa),
     sisaPersen: Math.round((sisa / SLAHD_KAPASITAS) * 100),
-    estimasiMatiHm: Math.round(sisa / literPerHm) };
+    estimasiMatiHm: Math.round(sisa / literPerHm), ketahananJam, habis };
 }
 
 /** Hitung dashboard satu tanggal+shift dari snapshot lokasi + transaksi SS6
  *  (60 hari terakhir untuk estimasi, 7 hari untuk grafik). */
 export function slahdCompute({ assignments, txns, tanggal, shift }) {
-  const units = (assignments || []).map((a) => ({ cluster: a.cluster, unit: a.unit, norm: slahdNorm(a.unit) }));
-  const byNorm = new Map(units.map((u) => [u.norm, u]));
+  const decoded = (assignments || []).map(slahdDecodeRow);
+  const bdUnits = decoded.filter((a) => a.status === "BD")
+    .map((a) => ({ cluster: a.cluster, lokasi: a.lokasi, unit: a.unit, norm: slahdNorm(a.unit), status: "BD" }));
+  const units = decoded.filter((a) => a.status !== "BD")
+    .map((a) => ({ cluster: a.cluster, lokasi: a.lokasi, unit: a.unit, norm: slahdNorm(a.unit), status: "RFU" }));
+  const formatBaru = units.some((u) => SLAHD_LOKASI6.includes(String(u.cluster).toUpperCase()));
+  const byNorm = new Map([...units, ...bdUnits].map((u) => [u.norm, u]));
   const hist = new Map();   // norm -> [txn]
   const filledShift = new Set();
   const filledDay = new Map();   // tanggal -> Set(norm)
@@ -108,8 +154,9 @@ export function slahdCompute({ assignments, txns, tanggal, shift }) {
     filledDay.get(t.tanggal).add(norm);
     if (t.tanggal === tanggal && String(t.shift) === String(shift)) filledShift.add(norm);
   }
-  const clusterNames = [...new Set(units.map((u) => u.cluster))].sort((a, b) => {
-    const ia = SLAHD_CLUSTERS.indexOf(a), ib = SLAHD_CLUSTERS.indexOf(b);
+  const urut = formatBaru ? SLAHD_LOKASI6 : SLAHD_CLUSTERS;
+  const clusterNames = (formatBaru ? [...SLAHD_LOKASI6] : [...new Set(units.map((u) => u.cluster))]).sort((a, b) => {
+    const ia = urut.indexOf(String(a).toUpperCase()), ib = urut.indexOf(String(b).toUpperCase());
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
   });
   const clusters = clusterNames.map((nama) => {
@@ -127,20 +174,26 @@ export function slahdCompute({ assignments, txns, tanggal, shift }) {
     const n = (filledDay.get(tgl) || new Set()).size;
     grafik.push({ tanggal: tgl, terisi: n, persen: total ? Math.round((n / total) * 100) : 0 });
   }
-  const kritis = units.filter((u) => !filledShift.has(u.norm)).map((u) => {
-    const e = slahdEstimasi(hist.get(u.norm) || [], tanggal);
-    return { unit: u.unit, cluster: u.cluster,
-      terakhirIsi: e.last ? { tanggal: e.last.tanggal, shift: e.last.shift } : null,
+  const detail = (u) => {
+    const e = slahdEstimasi(hist.get(u.norm) || [], tanggal, shift);
+    return { unit: u.unit, cluster: u.cluster, lokasi: u.lokasi || u.cluster, statusUnit: u.status,
+      terakhirIsi: e.last ? { tanggal: e.last.tanggal, shift: e.last.shift, liter: Math.round(Number(e.last.volume) || 0) } : null,
       literPerHm: e.literPerHm, sisa: e.sisa, sisaPersen: e.sisaPersen,
-      estimasiMatiHm: e.estimasiMatiHm,
-      status: e.sisaPersen == null ? "BELUM" : e.sisaPersen <= 40 ? "KRITIS" : e.sisaPersen <= 60 ? "WASPADA" : "BELUM" };
-  }).sort((a, b) => (a.estimasiMatiHm == null ? 1e9 : a.estimasiMatiHm) - (b.estimasiMatiHm == null ? 1e9 : b.estimasiMatiHm));
-  return { tanggal, shift: Number(shift), kapasitas: SLAHD_KAPASITAS,
-    total, sudah, belum,
+      estimasiMatiHm: e.estimasiMatiHm, ketahananJam: e.ketahananJam, habis: e.habis,
+      status: e.sisaPersen == null ? "CEK DATA" : e.sisaPersen < 20 ? "KRITIS" : e.sisaPersen <= 40 ? "WASPADA" : "AMAN" };
+  };
+  const urutKritis = (a, b) => (a.sisaPersen == null ? 999 : a.sisaPersen) - (b.sisaPersen == null ? 999 : b.sisaPersen)
+    || a.unit.localeCompare(b.unit);
+  const kritis = units.filter((u) => !filledShift.has(u.norm)).map(detail).sort(urutKritis);
+  const lokasi = clusters.map((c) => ({ ...c,
+    belumDetail: kritis.filter((k) => k.cluster === c.nama) }));
+  const bd = bdUnits.map(detail).sort((a, b) => a.unit.localeCompare(b.unit));
+  return { tanggal, shift: Number(shift), kapasitas: SLAHD_KAPASITAS, formatBaru,
+    total, sudah, belum, bdTotal: bd.length,
     persenTidakIsi: total ? Math.round((belum / total) * 100) : 0,
     persenTerisi: total ? Math.round((sudah / total) * 100) : 0,
     unitKritis: kritis.filter((k) => k.status === "KRITIS").length,
-    clusters, grafik, kritis: kritis.slice(0, 30) };
+    clusters, lokasi, bd, grafik, kritis: kritis.slice(0, 30) };
 }
 
 export function slaHdRouter({ pool, auth, wrap }) {
@@ -202,15 +255,15 @@ export function slaHdRouter({ pool, auth, wrap }) {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('sla_hd_lokasi'))");
       if (await ensure()) {
         await client.query("DELETE FROM sla_hd_lokasi WHERE tanggal=$1 AND shift=$2", [tanggal, shift]);
-        for (const x of rows) await client.query(
+        for (const x0 of rows) { const x = slahdEncodeRow(x0); await client.query(
           `INSERT INTO sla_hd_lokasi (tanggal,shift,cluster,unit,unit_norm,updated_by)
            VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (tanggal,shift,unit_norm)
            DO UPDATE SET cluster=EXCLUDED.cluster, unit=EXCLUDED.unit, updated_by=EXCLUDED.updated_by, updated_at=now()`,
-          [tanggal, shift, x.cluster, x.unit, slahdNorm(x.unit), oleh]);
+          [tanggal, shift, x.cluster, x.unit, slahdNorm(x.unit), oleh]); }
       } else {
         const row = (await client.query("SELECT value FROM settings WHERE key=$1", [FALLBACK_KEY])).rows[0];
         const snaps = row && row.value && typeof row.value === "object" ? row.value : {};
-        snaps[tanggal + "|" + shift] = rows;
+        snaps[tanggal + "|" + shift] = rows.map(slahdEncodeRow);
         await client.query(
           "INSERT INTO settings (key,value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
           [FALLBACK_KEY, JSON.stringify(snaps)]);
@@ -239,7 +292,7 @@ export function slaHdRouter({ pool, auth, wrap }) {
     res.json({ ...slahdCompute({ assignments: snap ? snap.rows : [], txns, tanggal, shift }),
       lokasi: snap ? { tanggal: snap.tanggal, shift: snap.shift, unit: snap.rows.length } : null,
       lokasiTerakhir: latest ? { tanggal: latest.tanggal, shift: latest.shift, unit: latest.rows.length } : null,
-      clustersNama: SLAHD_CLUSTERS });
+      clustersNama: SLAHD_CLUSTERS, lokasiNama: SLAHD_LOKASI6 });
   }));
 
   /** Upload lokasi dari card Upload: baris TANGGAL/SHIFT/CLUSTER/UNIT,
@@ -247,26 +300,28 @@ export function slaHdRouter({ pool, auth, wrap }) {
    *  snapshot tanggal+shift itu (daftar lengkap awal shift). */
   r.post("/lokasi", auth("ADMIN", "SCM", "GL"), wrap(async (req, res) => {
     const raw = Array.isArray((req.body || {}).rows) ? req.body.rows : [];
+    const bodyTanggal = String((req.body || {}).tanggal || "").slice(0, 10);
+    const bodyShift = Number((req.body || {}).shift);
     if (!raw.length) return bad(res, "Tidak ada baris lokasi HD yang bisa diupload.");
     if (raw.length > 3000) return bad(res, "Maksimal 3.000 baris per upload lokasi HD.");
     const groups = new Map(), errors = [];
     raw.forEach((x, i) => {
-      const tanggal = String(x && (x.tanggal || x.TANGGAL) || "").slice(0, 10);
+      const tanggal = String(x && (x.tanggal || x.TANGGAL) || bodyTanggal || "").slice(0, 10);
       const shiftRaw = String(x && (x.shift != null ? x.shift : x.SHIFT) == null ? "" : (x.shift != null ? x.shift : x.SHIFT)).trim();
-      const shift = /^[12]$/.test(shiftRaw) ? Number(shiftRaw) : (/shift\s*([12])/i.test(shiftRaw) ? Number(shiftRaw.match(/shift\s*([12])/i)[1]) : NaN);
+      const shift = /^[12]$/.test(shiftRaw) ? Number(shiftRaw) : (/shift\s*([12])/i.test(shiftRaw) ? Number(shiftRaw.match(/shift\s*([12])/i)[1]) : bodyShift);
       if (!isDate(tanggal) || ![1, 2].includes(shift)) {
         errors.push({ baris: i + 2, unit: String(x && (x.unit || x.UNIT) || ""), alasan: "TANGGAL/SHIFT tidak valid" });
         return;
       }
       const k = tanggal + "|" + shift;
       if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push({ cluster: x.cluster || x.CLUSTER, unit: x.unit || x.UNIT });
+      groups.get(k).push({ cluster: x.cluster || x.CLUSTER, lokasi: x.lokasi || x.LOKASI, status: x.status || x.STATUS, unit: x.unit || x.UNIT });
     });
     let saved = 0;
     for (const [k, rows] of groups) {
       const [tanggal, shift] = k.split("|");
       const clean = slahdCleanRows(rows);
-      errors.push(...clean.skipped);
+      errors.push(...clean.skipped, ...(clean.konflik || []));
       if (!clean.rows.length) continue;
       await saveSnapshot(tanggal, Number(shift), clean.rows, req.user.nama);
       saved += clean.rows.length;

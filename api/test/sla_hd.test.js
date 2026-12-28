@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { slahdCleanRows, slahdCompute, slahdEstimasi, slahdIsUnit, slahdPickSnapshot } from "../src/sla_hd.js";
+import { slahdCleanRows, slahdCompute, slahdDecodeRow, slahdEncodeRow, slahdEstimasi, slahdIsUnit, slahdPickSnapshot, SLAHD_LOKASI6 } from "../src/sla_hd.js";
 
 const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
@@ -28,10 +28,10 @@ test("upload lokasi: cluster resmi, unit valid, satu unit satu cluster", () => {
     { cluster: "", unit: "HD11111" },
     { cluster: "Nuri", unit: "PC2000" },
   ]);
-  assert.deepEqual(rows, [
-    { cluster: "Falcon", unit: "HD78228" },
-    { cluster: "Elang", unit: "H57024AMM" },
-    { cluster: "Lokasi Baru", unit: "SRT123" },
+  assert.deepEqual(rows.map((r) => [r.cluster, r.unit, r.status]), [
+    ["Falcon", "HD78228", "RFU"],
+    ["Elang", "H57024AMM", "RFU"],
+    ["Lokasi Baru", "SRT123", "RFU"],
   ]);
   assert.equal(skipped.length, 2);
 });
@@ -70,7 +70,7 @@ test("dashboard per shift: total, persen tidak isi, cluster, grafik, belum per c
   assert.equal(d.grafik.length, 7);
   assert.deepEqual(d.grafik[6], { tanggal: "2026-12-26", terisi: 2, persen: 50 }); // HD78228 + SRT123 hari itu
   assert.equal(d.kritis.length, 3);
-  assert.ok(d.kritis.every((k) => ["KRITIS", "WASPADA", "BELUM"].includes(k.status)));
+  assert.ok(d.kritis.every((k) => ["KRITIS", "WASPADA", "AMAN", "CEK DATA"].includes(k.status)));
 });
 
 test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah", () => {
@@ -79,22 +79,28 @@ test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah"
   assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
   assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
   assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
-  assert.match(html, /fc-slahd\.js\?v=20261227s/);
+  assert.match(html, /fc-slahd\.js\?v=20261227t/);
   assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
   assert.match(server, /app\.get\("\/fc-slahd\.js"/);
 });
 
 test("upload lokasi di card Upload kayak yang lain, bukan di dashboard", () => {
   assert.match(app, /\{id:'SLH',ic:'LH',t:'UPLOAD SLA HD'/);
-  assert.match(app, /cols:\['TANGGAL','SHIFT','UNIT'\]/);
-  assert.match(app, /\['Camar','Falcon','Elang','Muray','Rajawali','Nuri'\]\.forEach/);
+  assert.match(app, /Template 2 sheet RFU \/ BD/);
+  assert.match(app, /WORKSHOP HD','WORKSHOP FMC','PITSTOP SELATAN','PITSTOP TENGAH','PITSTOP UTARA','RANGKONG/);
+  assert.match(app, /TEMPLATE_UPLOAD_SLA_HD_RFU_BD\.xlsx/);
+  assert.match(app, /Preview RFU\/BD \(belum tersimpan\)/);
+  assert.match(app, /id="slhTgl"/);
   assert.match(app, /CLUSTER_SHEET:sn2/);   // nama sheet = nama lokasi, dinamis
   assert.match(app, /shift\\s\*/);   // SHIFT ditulis "Shift 1" tetap terbaca
   assert.match(page, /Lihat upload terakhir/);
   assert.match(page, /SLAHD\.manual/);
   assert.match(app, /slahdApi\('\/api\/sla-hd\/lokasi'/);
   assert.doesNotMatch(page, /type="file"/);
-  assert.match(page, /Laporan HD \/ H5 \/ SRT Belum Terisi per Cluster/);
+  assert.match(page, /Laporan HD \/ H5 \/ SRT Belum Terisi per Lokasi/);
+  assert.match(page, /BD — Tidak Dihitung SLA/);
+  assert.match(page, /Estimasi Sisa/);
+  assert.match(page, /minmax\(340px,1fr\)/);
   assert.match(page, /Salin Laporan Grup/);
   assert.match(page, /Grafik Total Pengisian Tiap Hari/);
   assert.match(page, /Achievement per Cluster/);
@@ -116,4 +122,36 @@ test("upload pagi ini tanggal 27 tidak hilang saat dashboard membuka 26, fallbac
     { tanggal: "2026-12-26", shift: 1, rows, source: "table" },
   ], "2026-12-26", 1);
   assert.equal(c.snap.rows.length, 1);
+});
+
+test("template baru RFU/BD: 6 lokasi, BD terpisah tidak dihitung SLA, konflik RFU+BD", () => {
+  const { rows, konflik } = slahdCleanRows([
+    { status: "RFU", cluster: "workshop hd", unit: "HD78272" },
+    { status: "RFU", cluster: "PITSTOP SELATAN", unit: "HD78191" },
+    { status: "BD", lokasi: "Workshop HD", unit: "HD78272" },   // konflik -> BD
+    { status: "BD", lokasi: "Pitstop Utara", unit: "SRT016" },
+    { status: "RFU", cluster: "RANGKONG", unit: "HD78123" },
+  ]);
+  assert.equal(konflik.length, 1);
+  assert.equal(rows.find((r) => r.unit === "HD78272").status, "BD");
+  // simpan tanpa migrasi: status menempel di cluster lama, decode balik sama
+  assert.deepEqual(slahdDecodeRow(slahdEncodeRow(rows[0])).status, rows[0].status);
+  const txns = [
+    { unit_raw: "HD78191", tanggal: "2026-12-25", shift: 1, jam: "08:00:00", volume: 800, hm: 0 },
+    { unit_raw: "HD78191", tanggal: "2026-12-26", shift: 1, jam: "08:00:00", volume: 560, hm: 100 },
+  ];
+  const d = slahdCompute({ assignments: rows.map(slahdEncodeRow), txns, tanggal: "2026-12-28", shift: 2 });
+  assert.equal(d.formatBaru, true);
+  assert.deepEqual(d.lokasi.map((c) => c.nama), SLAHD_LOKASI6);
+  assert.equal(d.total, 2);          // HD78191 + HD78123 saja
+  assert.equal(d.bdTotal, 2);        // HD78272 + SRT016, tidak masuk total SLA
+  const selatan = d.lokasi.find((c) => c.nama === "PITSTOP SELATAN");
+  assert.equal(selatan.belumDetail.length, 1);
+  const det = selatan.belumDetail[0];
+  assert.deepEqual([det.terakhirIsi.tanggal, det.terakhirIsi.shift, det.terakhirIsi.liter], ["2026-12-26", 1, 560]);
+  assert.ok(det.sisaPersen != null && det.ketahananJam != null && det.habis.tanggal >= "2026-12-28");
+  assert.ok(["KRITIS", "WASPADA", "AMAN"].includes(det.status));
+  const rangkong = d.lokasi.find((c) => c.nama === "RANGKONG");
+  assert.equal(rangkong.belumDetail[0].status, "CEK DATA");   // belum ada data isi, tidak dikarang
+  assert.equal(rangkong.belumDetail[0].sisaPersen, null);
 });

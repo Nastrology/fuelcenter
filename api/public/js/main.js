@@ -1016,13 +1016,26 @@ var UPF=[
       if(String(r.DELETION||'').trim().toUpperCase()==='L') continue;
       if(!poSupplierCode(r.SUPPLIER,r.TEXT_SOLAR)) return 'Baris '+n+': Supplier tidak dikenal (PPN / SADP / PPI)';
     } return ''; }},
- {id:'SLH',ic:'LH',t:'UPLOAD SLA HD',d:'Lokasi HD/H5/SRT per sheet lokasi buat SLA Pengisian HD',cols:['TANGGAL','SHIFT','UNIT'],
-  note:['Wajib: TANGGAL, SHIFT, CLUSTER, UNIT','Nama sheet = nama lokasi: Camar / Falcon / Elang / Muray / Rajawali / Nuri','Lokasi baru: tambah sheet baru, nama sheet jadi nama lokasi','UNIT: HD / H5 / SRT, contoh HD78228, H57024AMM, SRT123','Upload daftar lengkap tiap awal shift; tanggal + shift yang sama diganti daftar baru','Unit terisi terbaca otomatis dari input teman-teman / SS6'],
+ {id:'SLH',ic:'LH',t:'UPLOAD SLA HD',d:'Template 2 sheet RFU / BD buat SLA Pengisian HD',cols:['NO','LIST UNIT'],
+  note:['Sheet RFU: 6 lokasi kuning (WORKSHOP HD, WORKSHOP FMC, PITSTOP SELATAN, PITSTOP TENGAH, PITSTOP UTARA, RANGKONG), nomor 1-50, tinggal copas LIST UNIT','Sheet BD: NO, LIST UNIT, LOKASI UNIT. Unit BD tidak dihitung SLA','Tanggal + shift dipilih saat preview sebelum simpan','UNIT: HD / H5 / SRT, contoh HD78228, H57024AMM, SRT123','Upload daftar lengkap tiap awal shift; tanggal + shift yang sama diganti daftar baru','Unit terisi terbaca otomatis dari input teman-teman / SS6'],
   skipBadRows:true,
-  build:function(R){ var valid=[], skipped=[], lastBySheet={};
+  build:function(R){ var valid=[], skipped=[], lastBySheet={}, seen={}, dup=[], konflik=[], perLokasi={}, bdN=0;
+    var normU=function(u){ return String(u||'').toUpperCase().replace(/[\s\-_./]/g,''); };
     R.forEach(function(r,i){ var n=i+2, unit=String(r.FT||r.UNIT||r.NO_UNIT||r.UNIT_HD||r.KODE_UNIT||'').trim(),
-        cluster=String(r.CLUSTER||r.LOKASI||r.CLUSTER_SHEET||'').trim(), sheetKey=String(r.CLUSTER_SHEET||cluster);
-      var last=lastBySheet[sheetKey]||{};
+        status=String(r.STATUS||'').trim().toUpperCase(), cluster=String(r.CLUSTER||r.CLUSTER_SHEET||'').trim(),
+        lokasi=String(r.LOKASI||cluster||'').trim();
+      if(status==='RFU'||status==='BD'){
+        if(!unit) return;
+        if(!/^(HD|H5|SRT)[0-9]/.test(normU(unit))){ skipped.push({baris:n,unit:unit,alasan:'UNIT tidak dikenal (harus HD/H5/SRT)'}); return; }
+        var k=normU(unit);
+        if(seen[k]&&seen[k]!==status){ konflik.push(unit); }
+        else if(seen[k]===status){ dup.push(unit); return; }
+        seen[k]=status;
+        if(status==='BD'){ bdN++; valid.push({status:'BD',lokasi:lokasi,cluster:lokasi,unit:unit}); }
+        else { perLokasi[cluster]=(perLokasi[cluster]||0)+1; valid.push({status:'RFU',cluster:cluster,lokasi:cluster,unit:unit}); }
+        return;
+      }
+      var sheetKey=String(r.CLUSTER_SHEET||cluster), last=lastBySheet[sheetKey]||{};
       var tanggal=fuRealDate(r.TANGGAL)?r.TANGGAL:(r.TANGGAL?'':last.tanggal);
       var shiftTxt=String(r.SHIFT==null?'':r.SHIFT).trim(), shiftM=shiftTxt.match(/^(?:shift\s*)?([12])$/i);
       var shift=shiftM?Number(shiftM[1]):(shiftTxt?'':last.shift);
@@ -1032,8 +1045,16 @@ var UPF=[
       if(!unit){ skipped.push({baris:n,unit:'',alasan:'UNIT wajib diisi'}); return; }
       lastBySheet[sheetKey]={tanggal:tanggal,shift:shift};
       valid.push({tanggal:tanggal,shift:shift,cluster:cluster,unit:unit}); });
-    var out=[{t:'LOKASI_HD',rows:valid}]; out.skipped=skipped; return out; },
-  save:function(rows,prog){ return slahdApi('/api/sla-hd/lokasi',{method:'POST',body:{rows:rows}}).then(function(res){ prog(rows.length);
+    var out=[{t:'LOKASI_HD',rows:valid}]; out.skipped=skipped;
+    out.preview={perLokasi:perLokasi,bd:bdN,duplikat:dup,konflik:konflik,
+      baru:valid.some(function(x){return x.status;})};
+    return out; },
+  save:function(rows,prog){ var baru=rows.some(function(x){return x.status;});
+    var body={rows:rows};
+    if(baru){ var t=document.getElementById('slhTgl'), sh=document.getElementById('slhShift');
+      body.tanggal=t?t.value:''; body.shift=sh?Number(sh.value):1;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(body.tanggal)) return Promise.reject(new Error('Pilih tanggal snapshot dulu di preview')); }
+    return slahdApi('/api/sla-hd/lokasi',{method:'POST',body:body}).then(function(res){ prog(rows.length);
     return {saved:res.saved||0, errors:(res.errors||[]).map(function(e){ return 'Baris '+e.baris+': '+(e.unit?e.unit+' — ':'')+e.alasan; })}; }); }},
  // Kartu MASTER UNIT: tidak ikut bindFuelUpload (baca file + dry-run 2 langkah, lihat bindMasterUpload).
  // Template 9 kolom; file lama (header baris 3) tetap bisa dipakai — header dicari di 20 baris pertama.
@@ -1042,12 +1063,20 @@ var UPF=[
 ];
 function upTemplate(d){
   if(d.id==='SLH'){ var wb2=XLSX.utils.book_new();
-    ['Camar','Falcon','Elang','Muray','Rajawali','Nuri'].forEach(function(nama){
-      var w=XLSX.utils.aoa_to_sheet([d.cols]); w['!cols']=d.cols.map(function(c){return {wch:Math.max(14,c.length+3)};});
-      XLSX.utils.book_append_sheet(wb2,w,nama); });
-    var info2=XLSX.utils.aoa_to_sheet([['TEMPLATE UPLOAD SLA HD'],[]].concat(d.note.map(function(x){return ['• '+x];})));
-    info2['!cols']=[{wch:80}]; XLSX.utils.book_append_sheet(wb2,info2,'PETUNJUK');
-    XLSX.writeFile(wb2,'TEMPLATE_UPLOAD_SLA_HD.xlsx'); return; }
+    var lokasi6=['WORKSHOP HD','WORKSHOP FMC','PITSTOP SELATAN','PITSTOP TENGAH','PITSTOP UTARA','RANGKONG'];
+    var rfu=[[],[]];
+    lokasi6.forEach(function(nama){ rfu[0].push('LOKASI UNIT',nama); rfu[1].push('NO','LIST UNIT'); });
+    for(var i=1;i<=50;i++){ var row=[]; lokasi6.forEach(function(){ row.push(i,''); }); rfu.push(row); }
+    var wR=XLSX.utils.aoa_to_sheet(rfu);
+    wR['!cols']=[]; lokasi6.forEach(function(){ wR['!cols'].push({wch:7},{wch:18}); });
+    lokasi6.forEach(function(nama,j){ var c=wR[XLSX.utils.encode_cell({r:0,c:j*2+1})];
+      if(c) c.s={fill:{fgColor:{rgb:'FFFF00'}},font:{bold:true}}; });
+    XLSX.utils.book_append_sheet(wb2,wR,'RFU');
+    var bd=[['NO','LIST UNIT','LOKASI UNIT']];
+    for(var k=1;k<=50;k++) bd.push([k,'','']);
+    var wB=XLSX.utils.aoa_to_sheet(bd); wB['!cols']=[{wch:7},{wch:20},{wch:24}];
+    XLSX.utils.book_append_sheet(wb2,wB,'BD');
+    XLSX.writeFile(wb2,'TEMPLATE_UPLOAD_SLA_HD_RFU_BD.xlsx'); return; }
   var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet([d.cols]); ws['!cols']=d.cols.map(function(c){return {wch:Math.max(12,c.length+3)};});
   XLSX.utils.book_append_sheet(wb,ws,d.t.replace(/[^A-Z0-9 ]/g,'').slice(0,30));
   var hasTglNote=d.cols.indexOf('TANGGAL')<0||d.note.some(function(x){ return x.indexOf('TANGGAL format')===0; });   // kartu yang sudah tulis format tanggal sendiri (mis. HM: dd-mm-yyyy) tidak perlu baris generik ini
@@ -1105,6 +1134,25 @@ function bindFuelUpload(){
         var sn=wb.SheetNames.filter(function(n){return fuNormKey(n)!=='PETUNJUK';})[0]; if(!sn) throw new Error('Sheet data tidak ada');
         var R=null;
         if(d.id==='SLH'){ R=[];
+          var sheetRfu=wb.SheetNames.filter(function(n){return fuNormKey(n)==='RFU';})[0];
+          var sheetBd=wb.SheetNames.filter(function(n){return fuNormKey(n)==='BD';})[0];
+          if(sheetRfu||sheetBd){
+            if(sheetRfu){ var aoaR=XLSX.utils.sheet_to_json(wb.Sheets[sheetRfu],{header:1,defval:'',raw:true});
+              var headR=aoaR[0]||[], pairs=[];
+              for(var c=0;c<headR.length;c++){ var hv=String(headR[c]==null?'':headR[c]).trim().toUpperCase().replace(/\s+/g,' ');
+                if(hv&&hv!=='LOKASI UNIT'&&hv!=='NO'&&hv!=='LIST UNIT') pairs.push({col:c,nama:hv}); }
+              if(!pairs.length) pairs=[0,1,2,3,4,5].map(function(j){ return {col:j*2+1,nama:['WORKSHOP HD','WORKSHOP FMC','PITSTOP SELATAN','PITSTOP TENGAH','PITSTOP UTARA','RANGKONG'][j]}; });
+              aoaR.slice(2).forEach(function(a){ pairs.forEach(function(pr){
+                var u=String(a&&a[pr.col]!=null?a[pr.col]:'').trim();
+                if(u) R.push({STATUS:'RFU',CLUSTER:pr.nama,LOKASI:pr.nama,FT:u}); }); }); }
+            if(sheetBd){ var aoaB=XLSX.utils.sheet_to_json(wb.Sheets[sheetBd],{header:1,defval:'',raw:true});
+              var hiB=-1, iu=1, il=2;
+              for(var i2=0;i2<Math.min(aoaB.length,10);i2++){ var hb=(aoaB[i2]||[]).map(function(c){return fuNormKey(c==null?'':c);});
+                if(hb.indexOf('LIST_UNIT')>=0){ hiB=i2; iu=hb.indexOf('LIST_UNIT'); il=hb.indexOf('LOKASI_UNIT'); break; } }
+              aoaB.slice(hiB<0?1:hiB+1).forEach(function(a){ if(!a) return;
+                var u2=String(a[iu]==null?'':a[iu]).trim(); if(!u2) return;
+                R.push({STATUS:'BD',LOKASI:il>=0?String(a[il]==null?'':a[il]).trim():'',FT:u2}); }); }
+          } else
           wb.SheetNames.filter(function(n){return fuNormKey(n)!=='PETUNJUK';}).forEach(function(sn2){
             var aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn2],{header:1,defval:'',raw:true}), hi=-1, head=null;
             for(var i=0;i<Math.min(aoa.length,20);i++){ var h=(aoa[i]||[]).map(function(c){return fuNormKey(c==null?'':c);});
@@ -1161,6 +1209,15 @@ function bindFuelUpload(){
           (badD?'<br><span class="neg">'+badD+' baris tanggal tidak terbaca</span>':'')+(vErr?'<br><span class="neg">'+esc(vErr)+'</span>':'')+
           (sk.length?'<br><span class="neg">'+sk.slice(0,5).map(function(x){ return esc('Baris '+x.baris+': '+(x.unit?x.unit+' — ':'')+x.alasan); }).join('<br>')+(sk.length>5?'<br>…dan '+(sk.length-5)+' baris lagi gagal':'')+'</span>':'')+(n?'':'<br><span class="neg">Tidak ada data yang bisa diupload</span>');
         jobs.range=ds.length?[ds[0],ds[ds.length-1]]:null; btn.disabled=!n||!!badD||!!vErr;
+        if(d.id==='SLH'&&built.preview&&built.preview.baru){ var pv=built.preview;
+          var locTxt=Object.keys(pv.perLokasi).map(function(k){return esc(k)+' '+pv.perLokasi[k];}).join(' · ');
+          info.insertAdjacentHTML('beforeend','<br><b>Preview RFU/BD (belum tersimpan)</b>'+
+            (locTxt?'<br>'+locTxt:'')+'<br>BD: '+pv.bd+' unit'+
+            (pv.duplikat.length?'<br><span class="neg">Duplikat dilewati: '+esc(pv.duplikat.join(', '))+'</span>':'')+
+            (pv.konflik.length?'<br><span class="neg">Ada di RFU + BD (dipakai BD): '+esc(pv.konflik.join(', '))+'</span>':'')+
+            '<br><label>Tanggal <input type="date" id="slhTgl" value="'+slahdToday()+'"></label> '+
+            '<label>Shift <select id="slhShift"><option value="1">Shift 1</option><option value="2">Shift 2</option></select></label>');
+        }
       }catch(err){ info.innerHTML='<span class="neg">'+esc(err.message)+'</span>'; } };
       fr.readAsArrayBuffer(file); };
     $('#ffile'+d.id).onchange=function(){ if(this.files[0]) read(this.files[0]); this.value=''; };

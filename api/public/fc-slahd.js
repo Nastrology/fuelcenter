@@ -57,7 +57,7 @@ function slahdRender(){
     b.innerHTML=tools+baruHtml+'<div class="card"><div class="empty">'+
       (adaBaru?'Untuk '+fdate(d.tanggal)+' Shift '+d.shift+' belum ada lokasi. Upload terakhirnya di tanggal di atas.':
       'Lokasi HD belum diupload. Upload di menu <b>Upload Data</b>, card <b>UPLOAD SLA HD</b> '+
-      '(6 sheet lokasi, isi TANGGAL, SHIFT, UNIT; lokasi baru = sheet baru), lalu dashboard ini terisi otomatis dari input teman-teman.')+
+      '(template 2 sheet RFU / BD, copas LIST UNIT per lokasi), lalu dashboard ini terisi otomatis dari input teman-teman.')+
       '</div></div>';
     slahdBind(); return;
   }
@@ -69,43 +69,66 @@ function slahdRender(){
       '<div style="height:100%;width:'+c.persen+'%;background:'+warna+';border-radius:99px"></div></div></div>';
   }).join('');
   var kritisRows=d.kritis.map(function(k){
-    var cls=k.status==='KRITIS'?'bad':k.status==='WASPADA'?'warn':'mute';
+    var cls=k.status==='KRITIS'?'bad':k.status==='WASPADA'||k.status==='CEK DATA'?'warn':'ok';
     return '<tr><td><b>'+esc(k.unit)+'</b></td><td>'+esc(k.cluster)+'</td>'+
       '<td>'+(k.terakhirIsi?fdate(k.terakhirIsi.tanggal)+' · Shift '+esc(k.terakhirIsi.shift):'-')+'</td>'+
+      '<td>'+(k.terakhirIsi?n0(k.terakhirIsi.liter)+' L':'-')+'</td>'+
       '<td>'+(k.literPerHm==null?'-':String(k.literPerHm).replace('.',','))+'</td>'+
       '<td>'+(k.sisa==null?'-':n0(k.sisa)+' L · '+k.sisaPersen+'%')+'</td>'+
-      '<td>'+(k.estimasiMatiHm==null?'-':n0(k.estimasiMatiHm)+' HM')+'</td>'+
+      '<td>'+(k.ketahananJam==null?'-':'±'+n0(k.ketahananJam)+' jam')+'</td>'+
+      '<td>'+(k.habis?fdate(k.habis.tanggal)+' · Shift '+k.habis.shift:'-')+'</td>'+
       '<td><span class="bq '+cls+'">'+k.status+'</span></td></tr>';
   }).join('');
-  var laporan=d.clusters.map(function(c){
+  var sisaCell=function(k){
+    if(k.sisaPersen==null) return '-';
+    var warna=k.sisaPersen<20?'#dc2626':k.sisaPersen<=40?'#f59e0b':'#16a34a';
+    return '<div style="height:7px;background:rgba(100,116,139,.25);border-radius:99px;overflow:hidden;min-width:70px">'+
+      '<div style="height:100%;width:'+k.sisaPersen+'%;background:'+warna+'"></div></div>'+
+      '<b>'+k.sisaPersen+'%</b> · ±'+n0(k.sisa)+' L'; };
+  var statusChip=function(st){ return '<span class="bq '+(st==='KRITIS'?'bad':st==='AMAN'?'ok':'warn')+'">'+esc(st)+'</span>'; };
+  var detailRows=function(list){
+    return list.length?list.map(function(k){
+      return '<tr><td><b>'+esc(k.unit)+'</b><br>'+statusChip(k.status)+'</td>'+
+        '<td>'+(k.terakhirIsi?fdate(k.terakhirIsi.tanggal)+'<br>Shift '+esc(k.terakhirIsi.shift):'Belum ada data')+'</td>'+
+        '<td>'+(k.terakhirIsi?n0(k.terakhirIsi.liter)+' L':'-')+'</td>'+
+        '<td>'+sisaCell(k)+'</td>'+
+        '<td>'+(k.ketahananJam==null?'-':'±'+n0(k.ketahananJam)+' jam')+
+        (k.habis?'<br><span class="mu">habis '+fdate(k.habis.tanggal)+' S'+k.habis.shift+'</span>':'')+'</td></tr>';
+    }).join(''):'<tr><td class="empty" colspan="5">Semua sudah terisi</td></tr>'; };
+  var laporan=(d.lokasi||d.clusters).map(function(c){
     return '<div class="card" style="padding:0;overflow:hidden">'+
-      '<div style="background:'+(SLAHD_WARNA[c.nama]||'#e2e8f0')+';color:#0f172a;padding:10px 14px;display:flex;justify-content:space-between;align-items:center">'+
-      '<b style="letter-spacing:.04em">'+esc(c.nama.toUpperCase())+'</b><span class="bq ok">'+c.belum+' unit</span></div>'+
-      '<div style="padding:12px;display:flex;flex-wrap:wrap;gap:6px">'+
-      (c.belumUnits.length?c.belumUnits.map(function(u){
-        return '<span style="border:1px solid rgba(100,116,139,.35);border-radius:8px;padding:4px 8px;font-size:12px;font-weight:600">'+esc(u)+'</span>';
-      }).join(''):'<span class="mu">Semua sudah terisi</span>')+'</div></div>';
+      '<div style="background:#17365d;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center">'+
+      '<b style="letter-spacing:.04em">'+esc(String(c.nama).toUpperCase())+'</b><span class="bq" style="background:#f2c200;color:#111">'+c.belum+' belum</span></div>'+
+      '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Terakhir Isi</th><th>Liter</th><th>Estimasi Sisa</th><th>Ketahanan</th></tr></thead><tbody>'+
+      detailRows(c.belumDetail||[])+'</tbody></table></div></div>';
   }).join('');
+  var bdHtml=(d.bd&&d.bd.length)?
+    '<div style="margin:18px 0 10px"><h3 style="margin:0">BD — Tidak Dihitung SLA ('+n0(d.bdTotal)+' unit)</h3></div>'+
+    '<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Lokasi Unit</th><th>Terakhir Isi</th><th>Liter Terakhir</th><th>Estimasi Sisa</th></tr></thead><tbody>'+
+    d.bd.map(function(k){ return '<tr><td><b>'+esc(k.unit)+'</b></td><td>'+esc(k.lokasi||'-')+'</td>'+
+      '<td>'+(k.terakhirIsi?fdate(k.terakhirIsi.tanggal)+' · Shift '+esc(k.terakhirIsi.shift):'Belum ada data')+'</td>'+
+      '<td>'+(k.terakhirIsi?n0(k.terakhirIsi.liter)+' L':'-')+'</td><td>'+sisaCell(k)+'</td></tr>'; }).join('')+
+    '</tbody></table></div></div>':'';
   b.innerHTML=tools+baruHtml+
     (d.lokasi&&(d.lokasi.tanggal!==d.tanggal||d.lokasi.shift!==d.shift)
       ? '<div class="note" style="margin-bottom:12px">Lokasi memakai upload terakhir '+fdate(d.lokasi.tanggal)+' Shift '+d.lokasi.shift+' ('+n0(d.lokasi.unit)+' unit).</div>':'')+
     '<div class="kpis k4">'+
     kpiU('Unit Tidak Isi',d.persenTidakIsi+'%','',n0(d.belum)+' dari '+n0(d.total)+' unit',d.persenTidakIsi>50?'bad':'warn')+
     kpiU('Sudah Terisi',d.persenTerisi+'%','',n0(d.sudah)+' unit','ok')+
-    kpiU('Total Unit',n0(d.total),'','semua cluster')+
+    kpiU('Total Unit RFU',n0(d.total),'',d.bdTotal?('+ '+n0(d.bdTotal)+' BD tidak dihitung SLA'):'semua lokasi')+
     kpiU('Unit Kritis',n0(d.unitKritis),'','estimasi mati terdekat',d.unitKritis?'bad':'ok')+'</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px">'+
     '<div class="card tc">'+tcHead('Grafik Total Pengisian Tiap Hari','unit terisi per hari · garis = ketercapaian (%)','')+slahdChart(d.grafik)+'</div>'+
-    '<div class="card tc">'+tcHead('Achievement per Cluster','Shift '+d.shift+' · sudah terisi / total unit','')+
+    '<div class="card tc">'+tcHead(d.formatBaru?'Achievement per Lokasi':'Achievement per Cluster','Shift '+d.shift+' · sudah terisi / total unit','')+
     '<div style="padding:4px 2px">'+clusterBars+'</div></div></div>'+
     '<div class="card tc">'+tcHead('Unit Kritis — Estimasi Mati Terdekat','estimasi dari kapasitas tangki 1.130 liter dan pemakaian liter per HM','')+
-    '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Cluster</th><th>Terakhir Isi</th><th>Liter / HM</th><th>Sisa Est.</th><th>Estimasi Mati</th><th>Status</th></tr></thead><tbody>'+
-    (kritisRows||'<tr><td class="empty" colspan="7">Semua unit sudah terisi shift ini</td></tr>')+'</tbody></table></div></div>'+
+    '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Lokasi</th><th>Terakhir Isi</th><th>Liter Terakhir</th><th>Liter / HM</th><th>Sisa Est.</th><th>Ketahanan</th><th>Habis</th><th>Status</th></tr></thead><tbody>'+
+    (kritisRows||'<tr><td class="empty" colspan="9">Semua unit sudah terisi shift ini</td></tr>')+'</tbody></table></div></div>'+
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 10px">'+
-    '<div><h3 style="margin:0">Laporan HD / H5 / SRT Belum Terisi per Cluster</h3>'+
+    '<div><h3 style="margin:0">Laporan HD / H5 / SRT Belum Terisi per Lokasi</h3>'+
     '<small class="mu">Shift '+d.shift+' · acuan pengisian shift berikutnya · siap kirim grup</small></div>'+
     '<span class="bq" style="background:#17365d;color:#fff;padding:8px 14px">TOTAL BELUM '+n0(d.belum)+' UNIT</span></div>'+
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">'+laporan+'</div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px">'+laporan+'</div>'+bdHtml+
     '<div class="note" style="margin-top:14px">Catatan: unit di atas belum terinput refueling pada Shift '+d.shift+'. Mohon menjadi acuan pengisian shift berikutnya. Terima kasih.</div>';
   slahdBind();
 }
@@ -126,6 +149,7 @@ function slahdBind(){
       lines.push(x.belumUnits.length?x.belumUnits.join(', '):'Semua sudah terisi');
       lines.push('');
     });
+    if(d.bd&&d.bd.length){ lines.push('BD (tidak dihitung SLA): '+d.bd.map(function(k){return k.unit;}).join(', ')); lines.push(''); }
     lines.push('Catatan: unit di atas belum terinput refueling pada Shift '+d.shift+'.');
     lines.push('Mohon menjadi acuan pengisian shift berikutnya. Terima kasih.');
     var txt=lines.join('\n');

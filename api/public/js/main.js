@@ -193,7 +193,7 @@ function roleHide(){
   document.querySelectorAll('.rekApOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
 }
 var NAV_GENERAL=[
-  ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash','fu-disc-ito']],
+  ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash']],
   ['Penerimaan',['fu-recv','fu-nonpo','fu-monpo']],
   ['Transfer & Stok',['fu-trf','fu-trf-fs10','fu-stock','fu-jalur','fu-simulasi']],
   ['Pengeluaran',['tg:Laporan Fuel','fu-refuel-report','fu-belum-terkirim','fu-ft','fu-cleanliness','fu-discrepancy']],
@@ -211,7 +211,6 @@ var NAV_IKON={
   'fu-monpo':'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11h6"/>',
   'fu-simulasi':'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   'fu-belum-terkirim':'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
-  'fu-disc-ito':'<path d="M4 4v16h16M8 16v-4M12 16V8M16 16v-6M20 5v3"/>',
   'fu-discrepancy':'<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
   'fu-sla-a2b-track':'<rect x="2" y="14" width="20" height="7" rx="3.5"/><path d="M6 14V7h7l3 7M7 17.5h.01M12 17.5h.01M17 17.5h.01"/>',
   'fu-sla-a2b-wheel':'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>',
@@ -2655,7 +2654,7 @@ function fuRender(p){
   if(p==='fu-peta-hd'){ pgPetaHd(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-disc-ito':function(){pgDiscIto();},'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -6356,16 +6355,14 @@ function pgSlaKategori(cat){
     R7.to=m.max; R7.from=m.max.slice(0,7)+'-01'; load();
   }).catch(fail);
 }
-function pgDiscrepancyFuel(){
-  var d=R7.day||fuToday(); R7.day=d;
-  $('#page').innerHTML=pageH('Discrepancy Fuel','','')+
-    uiFilter({aria:'Filter discrepancy fuel',fields:[uiFld('Tanggal','<input type="date" id="r7Day" value="'+d+'">')],
-      meta:'Stok administrasi vs aktual sounding, dari ledger Closing Stock yang sama'})+
-    '<div id="r7Body"><div class="empty">Memuat…</div></div>';
-  $('#r7Day').onchange=function(){R7.day=this.value; pgDiscrepancyFuel();};
+/* Discrepancy Fuel: laporan discrepancy + ITO (fc-discrepancy.js) di atas, tabel stok per storage di bawahnya */
+function pgDiscrepancyFuel(){ pgDiscIto(); }
+/** Tabel administrasi vs aktual per storage satu tanggal, dari ledger Closing Stock. shift 0 = dua-duanya. */
+function discTabelStok(el,d,shift){
+  el.innerHTML='<div class="empty">Memuat\u2026</div>';
   runC('apiFuelClosing',S.token,d).then(function(r){
-    if(S.page!=='fu-discrepancy') return;
-    $('#r7Body').innerHTML='<div class="up-grid cl-grid">'+(r.shifts||[]).map(function(sh){
+    if(S.page!=='fu-discrepancy'||!el.isConnected) return;
+    el.innerHTML='<div class="up-grid cl-grid">'+(r.shifts||[]).filter(function(x){return !shift||x.shift===shift;}).map(function(sh){
       var T={akhir:0,qty:0,sd:0,ak:0};
       var h=(sh.rows||[]).map(function(x){ T.akhir+=x.akhir||0; if(x.qty!=='')T.qty+=x.qty; if(x.shiftDev!=='')T.sd+=x.shiftDev; if(x.akum!=='')T.ak+=x.akum;
         return '<tr><td><b>'+esc(x.kode)+'</b></td><td class="r num">'+n0(x.akhir)+'</td><td class="r num">'+bfQtyLabel(x.qty,x.qtyDate,x.qtyShift,x.qtyCarried)+'</td>'+
@@ -6374,7 +6371,7 @@ function pgDiscrepancyFuel(){
       '<table class="dense"><thead><tr><th>Storage</th><th>ADM akhir</th><th>Aktual sounding</th><th>Dev. shift</th><th>Dev. akumulasi</th><th>% dev. shift</th></tr></thead><tbody>'+h+
       '</tbody><tfoot><tr><td>TOTAL</td><td class="r num">'+n0(T.akhir)+'</td><td class="r num">'+n0(T.qty)+'</td><td class="r">'+dev(T.sd)+'</td><td class="r">'+dev(T.ak)+'</td><td class="c">'+(T.qty?fpct(T.sd/T.qty):'-')+'</td></tr></tfoot></table></div></div>';
     }).join('')+'</div>';
-  }).catch(fail);
+  }).catch(function(e){ if(el.isConnected) el.innerHTML='<div class="empty">Tabel stok gagal dimuat: '+esc(e.message||e)+'</div>'; });
 }
 var CL={tanggal:'',dari:'',sampai:'',shift:1,foto:'',tab:'dashboard'};
 function clApi(path,opt){ opt=opt||{};

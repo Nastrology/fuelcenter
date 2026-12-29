@@ -75,22 +75,34 @@ test("bulan berikutnya: aktual awal dari web, bukan template", () => {
 });
 
 const baca = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
-test("halaman: menu di grup Dashboard, route General saja, file disajikan server", () => {
-  const html = baca("../public/index.html"), app = baca("../public/js/main.js"), srv = baca("../src/server.js"), rt = baca("../src/report_routes.js");
-  assert.match(html, /class="sb-it gen-only" data-p="fu-disc-ito" data-m="fuel" data-l="Discrepancy &amp; ITO"/);
-  assert.match(html, /fc-discrepancy\.js\?v=/);
-  assert.match(app, /\['Dashboard',\[[^\]]*'fu-disc-ito'\]\]/); assert.match(app, /'fu-disc-ito':function\(\)\{pgDiscIto\(\);\}/);
-  assert.match(srv, /app\.get\("\/fc-discrepancy\.js"/);
+test("halaman: satu menu Discrepancy Fuel, laporan di atas dan tabel stok lama di bawah", () => {
+  const html = baca("../public/index.html"), app = baca("../public/js/main.js"), srv = baca("../src/server.js"), rt = baca("../src/report_routes.js"), js = baca("../public/fc-discrepancy.js");
+  assert.equal(html.split('data-p="fu-discrepancy"').length, 2); assert.doesNotMatch(html + app + js, /fu-disc-ito/);
+  assert.match(html, /fc-discrepancy\.js\?v=/); assert.match(srv, /app\.get\("\/fc-discrepancy\.js"/);
   assert.match(rt, /r\.get\("\/discrepancy"[\s\S]{0,80}generalOnly/);
+  assert.match(app, /function discTabelStok\(el,d,shift\)[\s\S]{0,200}apiFuelClosing/); assert.match(js, /id="diBody"[\s\S]*id="diStok"/);
+  const lap = js.slice(js.indexOf("function diLaporan"), js.indexOf("function diIto"));
+  assert.doesNotMatch(lap, /Diketahui|ba-header|BA_LH/);   // tanda tangan dan kop hanya di gambar
+  assert.match(js.slice(js.indexOf("function diCanvas")), /Diketahui oleh/);
 });
-const web = Function(`${baca("../public/fc-discrepancy.js")};return {diHitung,diTabel,diBaris,diMinggu};`)();
-test("angka laporan sama dengan Excel closing 1 Des: Shift 1 per shift, Shift 2 gabungan sehari", () => {
-  const rows = [{ d: "2026-12-01", s: 1, awal: 2754254, masuk: 376787, ba: 0, keluar: 311599, akhir: 2819442, aktual: 2653773, awalAktual: 2589695, dev: -1110 },
-    { d: "2026-12-01", s: 2, awal: 2819442, masuk: 303495, ba: 0, keluar: 357644, akhir: 2765293, aktual: 2599797, awalAktual: 2653773, dev: 173 }];
-  const data = { month: "2026-12", awal: { adm: 2754254, aktual: 2589695 }, rows };
-  const a = web.diHitung(data, 1, 1), b = web.diHitung(data, 1, 2);
-  assert.equal(a.daily.q, -1110); assert.equal(b.daily.q, -937); assert.equal(b.gr.d, 680282); assert.equal(b.gi.d, 669243);
-  assert.equal(b.gain, -165496); assert.equal(b.pakai, 669243); assert.equal(b.ito.toFixed(2), "4.13"); assert.equal(b.cover.toFixed(2), "3.82");
-  const t = web.diTabel(web.diBaris(rows), 0); assert.equal(t.hitung, 2600734); assert.equal(t.sel, -937);
+const web = Function(`${baca("../public/fc-discrepancy.js")};return {diHitung,diTabel,diBaris,diMinggu,diDaftar,diRentang};`)();
+const DES1 = [{ d: "2026-12-01", s: 1, awal: 2754254, masuk: 376787, ba: 0, keluar: 311599, akhir: 2819442, aktual: 2653773, awalAktual: 2589695, dev: -1110 },
+  { d: "2026-12-01", s: 2, awal: 2819442, masuk: 303495, ba: 0, keluar: 357644, akhir: 2765293, aktual: 2599797, awalAktual: 2653773, dev: 173 },
+  { d: "2026-12-02", s: 1, awal: 2765293, masuk: 274918, ba: 0, keluar: 325031, akhir: 2715180, aktual: 2549273, awalAktual: 2599797, dev: -411 }];
+test("Shift 1 / 2 / All sama dengan Excel closing 1 Des", () => {
+  const h = (s) => web.diHitung(DES1, "2026-12-01", "2026-12-01", s), a = h(1), b = h(2), c = h(0);
+  assert.equal(a.daily.q, -1110); assert.equal(b.daily.q, 173); assert.equal(c.daily.q, -937);
+  assert.equal(a.aktual, 2653773); assert.equal(b.aktual, 2599797); assert.equal(c.aktual, 2599797);
+  assert.equal(b.gr.d, 303495); assert.equal(c.gr.d, 680282); assert.equal(c.gi.d, 669243);
+  assert.equal(c.gain, -165496); assert.equal(c.ito.toFixed(2), "4.13"); assert.equal(c.cover.toFixed(2), "3.82"); assert.equal(c.mtd, true);
+  [a, b, c].forEach((x) => assert.equal(x.awal.adm + x.gr.m + x.ba.m - x.gi.m, x.adm));
+  const t = web.diTabel(web.diBaris(DES1.slice(0, 2)), 0); assert.equal(t.hitung, 2600734); assert.equal(t.sel, -937);
+});
+test("rentang tanggal: stok awal dari tanggal Dari, belum closing pakai closing terakhir", () => {
+  const x = web.diHitung(DES1, "2026-12-02", "2026-12-05", 0);
+  assert.equal(x.sampai, "2026-12-02"); assert.equal(x.awal.adm, 2765293); assert.equal(x.awal.aktual, 2599797); assert.equal(x.total.q, -411);
+  assert.equal(x.jdlTotal, "Periode discrepancy"); assert.equal(x.adm, 2715180); assert.equal(x.pakai, (311599 + 357644 + 325031) / 1.5);
+  assert.equal(web.diHitung(DES1, "2026-12-01", "2026-11-30", 0), null);
+  assert.deepEqual(web.diDaftar("2026-11-20", "2027-01-05"), ["2026-11", "2026-12", "2027-01"]); assert.equal(web.diRentang("2026-12-01", "2026-12-29"), "1\u201329 Desember 2026");
   assert.deepEqual([1, 7, 8, 28, 29, 31].map(web.diMinggu), [0, 0, 1, 3, 4, 4]);
 });

@@ -106,7 +106,39 @@ function slahdRender(){
       '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Terakhir Isi</th><th>Liter</th><th>Estimasi Sisa</th><th>Ketahanan</th></tr></thead><tbody>'+
       detailRows(c.belumDetail)+'</tbody></table></div></div>';
   }).join('');
+  /* Card lokasi kode unit saja (mockup Joseph 2026-12-29): tambahan di
+     bawah card lama, enam lokasi rapih, isi cuma kode unit belum terisi
+     + titik warna status. Breakdown terpisah: nama unit + lokasi. */
+  var namaLokasi=function(n){ return String(n||'').toLowerCase().replace(/(^|\s)([a-z]+)/g,function(_,sp,w){
+    return sp+(/^(hd|fmc)$/.test(w)?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1)); }); };
+  var titikWarna={KRITIS:'#dc2626',WASPADA:'#ea580c','CEK DATA':'#ca8a04',AMAN:'#16a34a'};
+  var cardLokasi='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:14px">'+
+    (Array.isArray(d.lokasiDetail)?d.lokasiDetail:slahdArr(d.clusters)).map(function(c){
+      var chips=slahdArr(c.belumDetail).map(function(k){
+        return '<span title="'+esc(k.status||'')+'" style="display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(100,116,139,.45);'+
+          'border-radius:9px;padding:7px 11px;font-weight:700"><span style="width:10px;height:10px;border-radius:50%;background:'+
+          (titikWarna[k.status]||'#94a3b8')+'"></span>'+esc(k.unit)+'</span>';
+      }).join('');
+      if(!chips&&slahdArr(c.belumUnits).length) chips=slahdArr(c.belumUnits).map(function(u){
+        return '<span style="display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(100,116,139,.45);'+
+          'border-radius:9px;padding:7px 11px;font-weight:700"><span style="width:10px;height:10px;border-radius:50%;background:#94a3b8"></span>'+esc(u)+'</span>';
+      }).join('');
+      return '<div class="card" style="padding:0;overflow:hidden">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;background:rgba(100,116,139,.08)">'+
+        '<b style="font-size:16px">'+esc(namaLokasi(c.nama))+'</b>'+
+        '<span class="bq" style="background:'+(c.belum?'#fef2f2':'#f0fdf4')+';color:'+(c.belum?'#b91c1c':'#15803d')+
+        ';border:1px solid '+(c.belum?'#fecaca':'#bbf7d0')+'">'+n0(c.belum)+' unit</span></div>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;align-content:flex-start">'+
+        (chips||'<span class="mu">Semua sudah terisi</span>')+'</div></div>';
+    }).join('')+'</div>';
   var bdList=slahdArr(d.bd);
+  var breakdownCard=bdList.length?
+    '<div class="card" style="background:#fffbeb;border:1px solid #fde68a;margin-bottom:14px">'+
+    '<h3 style="margin:0 0 12px;color:#92400e">Breakdown — nama unit + lokasi</h3>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">'+
+    bdList.map(function(k){ return '<div style="background:#fff;border:1px solid #fde68a;border-radius:10px;padding:10px 14px">'+
+      '<b style="color:#b91c1c;font-size:16px">'+esc(k.unit)+'</b><br><span class="mu">'+esc(namaLokasi(k.lokasi||'-'))+'</span></div>'; }).join('')+
+    '</div></div>':'';
   var bdHtml=bdList.length?
     '<div style="margin:18px 0 10px"><h3 style="margin:0">BD — Tidak Dihitung SLA ('+n0(d.bdTotal)+' unit)</h3></div>'+
     '<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Lokasi Unit</th><th>Terakhir Isi</th><th>Liter Terakhir</th><th>Estimasi Sisa</th></tr></thead><tbody>'+
@@ -122,6 +154,7 @@ function slahdRender(){
     kpiU('Sudah Terisi',d.persenTerisi+'%','',n0(d.sudah)+' unit','ok')+
     kpiU('Total Unit RFU',n0(d.total),'',d.bdTotal?('+ '+n0(d.bdTotal)+' BD tidak dihitung SLA'):'semua lokasi')+
     kpiU('Unit Kritis',n0(d.unitKritis),'','estimasi mati terdekat',d.unitKritis?'bad':'ok')+'</div>'+
+    cardLokasi+breakdownCard+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px">'+
     '<div class="card tc">'+tcHead('Grafik Total Pengisian Tiap Hari','unit terisi per hari · garis = ketercapaian (%)','')+slahdChart(d.grafik)+'</div>'+
     '<div class="card tc">'+tcHead(d.formatBaru?'Achievement per Lokasi':'Achievement per Cluster','Shift '+d.shift+' · sudah terisi / total unit','')+

@@ -186,7 +186,7 @@ function roleHide(){
 var NAV_GENERAL=[
   ['Dashboard',['dash','fu-dash-simulasi']],
   ['Penerimaan',['fu-recv-dash','fu-recv','fu-nonpo','fu-monpo']],
-  ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-kelengkapan']],
+  ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-kelengkapan','fu-manpower']],
   ['Pengeluaran',['fu-refuel-report','fu-belum-terkirim','fu-ft','fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
   ['Presisi SS6 vs SAP',['tg:Presisi Laporan vs SAP']],
   ['Perencanaan',['fu-simulasi','fu-rkb']],
@@ -2605,6 +2605,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   if(p==='fu-kelengkapan'){ pgKelengkapan(); return; }
   if(p==='fu-sla-hd'){ pgSlaHd(); return; }
+  if(p==='fu-manpower'){ pgManpower(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
     ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();

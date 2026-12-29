@@ -37,6 +37,8 @@ services:
       SYNC_KEYS: ${SYNC_KEYS:-}
       SYNC_ACCEPT_LEGACY: ${SYNC_ACCEPT_LEGACY:-0}
       REVIEW_KEY: ${REVIEW_KEY:-}
+      MANPOWER_SCRIPT_URL: ${MANPOWER_SCRIPT_URL:-}
+      MANPOWER_SCRIPT_SECRET: ${MANPOWER_SCRIPT_SECRET:-}
       PHOTO_DIR: /data/photos
       NODE_OPTIONS: --max-old-space-size=96
     ports:

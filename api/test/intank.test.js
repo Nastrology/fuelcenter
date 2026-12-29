@@ -63,8 +63,8 @@ test("dashboard: Posisi stock khusus administrasi, Intank di bawahnya, cache si"
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261229sn/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261229sn/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261229so/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261229so/);
   // jarak antar card dashboard konsisten: Intank tidak nempel card grafik,
   // scoped #dsHead saja supaya receiver tidak berubah
   assert.match(src("public/css/theme.css"),

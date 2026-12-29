@@ -44,14 +44,18 @@ function rcClear(){ RC={}; }
 function runC(fn){ var a=[].slice.call(arguments), k=JSON.stringify([fn].concat(a.slice(1))), e=RC[k];
   if(!e||Date.now()-e.t>120000){ var p=run.apply(null,a); e=RC[k]={t:Date.now(),p:p}; p.catch(function(){ if(RC[k]&&RC[k].p===p) delete RC[k]; }); }
   return e.p.then(function(r){ return r==null?r:JSON.parse(JSON.stringify(r)); }); }
-/* live report: Dashboard + Stock Tangki auto-refresh 15 detik (web umum saja).
-   Akun penerimaan/transfer/operator tidak disentuh; berhenti saat tab sembunyi,
-   modal terbuka, atau user sedang isi/pilih filter. */
+/* live report: Dashboard + Stock Tangki auto-refresh 15 detik (web umum), plus
+   Dashboard penerima lapangan agar Monitoring Intank sensor live ikut segar.
+   Berhenti saat tab sembunyi, modal terbuka, atau user sedang isi/pilih filter. */
 var LIVE_MS=15000, liveBusy=false;
 function liveOk(){
   if(!S.token||S.tv||document.hidden) return false;
-  if(S.mode&&S.mode!=='GENERAL') return false;
-  if(S.page!=='dash'&&S.page!=='fu-stock') return false;
+  if(S.page==='fu-tangki') {
+    if(!tgFieldReceiver()) return false;
+  } else {
+    if(S.mode&&S.mode!=='GENERAL') return false;
+    if(S.page!=='dash'&&S.page!=='fu-stock') return false;
+  }
   if(document.querySelector('#modalRoot .modal')) return false;
   var a=document.activeElement;
   if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return false;
@@ -71,6 +75,9 @@ function liveTick(){
     run('apiDashboard',S.token,rg[0],rg[1]).then(function(R){
       if(S.page==='dash'&&!S.tv){ F.dsR=R; dashHead(R); dashBody(R); liveStamp('dsLive'); }
     }).catch(function(){}).then(done,done);
+  }else if(S.page==='fu-tangki'){
+    var y2=window.scrollY;
+    tgLoad(true,true).then(function(){ if(S.page==='fu-tangki') window.scrollTo(0,y2); }).then(done,done);
   }else{
     var y=window.scrollY, oldB=$('#stBody')?$('#stBody').innerHTML:''; pgFStock();
     if(oldB&&$('#stBody')) $('#stBody').innerHTML=oldB;   // data lama tetap tampil sampai data baru datang
@@ -4948,15 +4955,21 @@ function tgRenderBody(){
     kpiU('Sisa kosong sekarang',K.skN?n0(K.sk):'-',K.skN?'L':'',K.skN+' dari '+list.length+' maintank terhitung')+
     kpiU('Terisi total',K.kp?tgPct(K.sa/K.kp*100):'-','',K.kp?'stock acuan '+n0(K.sa)+' dari '+n0(K.kp)+' L':'kapasitas belum resmi')+
     kpiU('Perlu dicek',String(K.chk),'tangki',K.chk?'ada catatan sounding / kapasitas':'semua tangki tanpa catatan',K.chk?'warn':'ok')+'</div>';
+  /* Penerima lapangan juga melihat Monitoring Intank 3D sensor live di bawah
+     dashboard tangkinya (izin Ocep 29 Des); tampilan receiver lain tidak diubah.
+     Field sensor dibaca apa adanya dari respons tangki (per tangki atau daftar
+     intank/sensor), kapasitas dari kapasitas resmi tangki yang sama. */
+  var intankH=tgFieldReceiver()&&typeof FCintankHTML==='function'
+    ? FCintankHTML(list.map(function(t){ return Object.assign({},t,{cap:t.kapasitas||t.cap||0}); }),D) : '';
   body.innerHTML=kp+(tgFieldReceiver()?'':tgRecvBlock(D.penerimaan,tgPeriodeLabel(st)))+'<div class="sec-l">Posisi per maintank</div>'+
     '<div class="gauges">'+list.map(function(t){return tgCard(t,st);}).join('')+'</div>'+
-    tgTable(list,st);
+    tgTable(list,st)+intankH;
 }
-function tgLoad(keep){
+function tgLoad(keep,silent){
   var st=tgState(), seq=++TG.seq;
   if(!keep) TG.data=null;
   TG.loading=true; TG.error=null; tgMeta(); tgRenderBody();
-  run('apiTangkiDash',S.token,{from:st.from,to:st.to,shift:st.shift})
+  return run('apiTangkiDash',S.token,{from:st.from,to:st.to,shift:st.shift})
     .then(function(d){
       if(seq!==TG.seq) return;
       TG.loading=false; TG.data=d;
@@ -4965,7 +4978,9 @@ function tgLoad(keep){
     })
     .catch(function(e){
       if(seq!==TG.seq) return;
-      TG.loading=false; TG.error=(e&&e.message)||String(e);
+      TG.loading=false;
+      if(silent&&TG.data) return;   // refresh live gagal: data lama tetap tampil
+      TG.error=(e&&e.message)||String(e);
       if(S.page!=='fu-tangki') return;
       tgMeta(); tgRenderBody();
     });

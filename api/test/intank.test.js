@@ -38,12 +38,35 @@ test("intank: sensor dari daftar respons + belum terhubung jujur", () => {
   assert.match(html, /Sensor belum terhubung/);
 });
 
-test("dashboard: Posisi stock khusus administrasi, Intank di bawahnya, cache sf", () => {
+test("dashboard: Posisi stock khusus administrasi, Intank di bawahnya, cache si", () => {
   const main = src("public/js/main.js");
   assert.match(main, /Posisi stock<small>khusus administrasi/);
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261229sf/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261229sf/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261229si/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261229si/);
+});
+
+test("route fc-intank ada di repo, script aman WebView lama (tanpa ??)", () => {
+  assert.match(src("src/server.js"), /app\.get\("\/fc-intank\.js", sendPage\("fc-intank\.js"\)\)/);
+  assert.doesNotMatch(src("public/fc-intank.js"), /\?\?/);
+});
+
+test("receiving: Intank 3D di bawah dashboard tangki penerima lapangan, refresh 15 detik", () => {
+  const main = src("public/js/main.js");
+  const tg = main.slice(main.indexOf("function tgRenderBody"), main.indexOf("function pgTangki"));
+  // hanya penerima lapangan; kapasitas resmi tangki jadi cap tangki 3D,
+  // field sensor per tangki / daftar intank respons diteruskan apa adanya
+  assert.match(tg, /tgFieldReceiver\(\)&&typeof FCintankHTML==='function'/);
+  assert.match(tg, /cap:t\.kapasitas\|\|t\.cap\|\|0/);
+  assert.match(tg, /tgTable\(list,st\)\+intankH/); // di bawah dashboard tangki
+  // refresh live 15 detik halaman tangki penerima, gagal diam-diam data lama tetap
+  assert.match(main, /var LIVE_MS=15000/);
+  assert.match(main, /S\.page==='fu-tangki'\) \{\s*if\(!tgFieldReceiver\(\)\) return false;/);
+  assert.match(main, /tgLoad\(true,true\)/);
+  assert.match(tg, /if\(silent&&TG\.data\) return;/);
+  // Dashboard Penerimaan General tidak dibuka untuk receiving di perubahan ini
+  assert.doesNotMatch(src("public/fc-recv.js"), /DASHBOARD PENERIMAAN/);
+  assert.match(src("public/fc-recv.js"), /\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]/);
 });

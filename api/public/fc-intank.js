@@ -20,12 +20,15 @@
     }
     var nested=pick(src,["sensor","intank","live"]);
     var box=(nested&&typeof nested==="object")?nested:src;
-    var liter=num(pick(box,["liter","volume","qty","nilai","sensorLiter","sensor_liter","levelLiter","stok","stock"]))
-      ?? num(pick(src,["sensorLiter","sensor_liter","sensorLive","sensor_live","levelSensor","volumeSensor","intankLiter"]))
-      ?? (typeof nested==="number"||typeof nested==="string"?num(nested):null);
-    var waktu=pick(box,["waktu","time","jam","updatedAt","updated_at","terakhir","lastAt","last_at"])
-      ?? pick(src,["sensorWaktu","sensor_waktu","sensorTime","sensor_time","intankWaktu"]);
-    var status=String(pick(box,["status","kondisi"])??pick(src,["sensorStatus","sensor_status"])??"").toLowerCase();
+    /* script ini ikut dimuat HP penerima: hindari sintaks baru, WebView lama bisa error */
+    var liter=num(pick(box,["liter","volume","qty","nilai","sensorLiter","sensor_liter","levelLiter","stok","stock"]));
+    if(liter==null) liter=num(pick(src,["sensorLiter","sensor_liter","sensorLive","sensor_live","levelSensor","volumeSensor","intankLiter"]));
+    if(liter==null) liter=(typeof nested==="number"||typeof nested==="string"?num(nested):null);
+    var waktu=pick(box,["waktu","time","jam","updatedAt","updated_at","terakhir","lastAt","last_at"]);
+    if(waktu==null) waktu=pick(src,["sensorWaktu","sensor_waktu","sensorTime","sensor_time","intankWaktu"]);
+    var statusRaw=pick(box,["status","kondisi"]);
+    if(statusRaw==null) statusRaw=pick(src,["sensorStatus","sensor_status"]);
+    var status=String(statusRaw==null?"":statusRaw).toLowerCase();
     var offline=/offline|mati|putus/.test(status)||src.sensorOffline===true||box.offline===true;
     if(waktu&&/^\d{4}-\d{2}-\d{2}/.test(String(waktu))){ var m=String(waktu).match(/(\d{2}):(\d{2})/); if(m) waktu=m[1]+"."+m[2]; }
     return {kode:o.kode,cap:Number(o.cap)||0,sensor:liter,waktu:waktu?String(waktu):"",offline:offline};

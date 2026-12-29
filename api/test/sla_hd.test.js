@@ -79,7 +79,7 @@ test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah"
   assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
   assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
   assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
-  assert.match(html, /fc-slahd\.js\?v=20261229ss/);
+  assert.match(html, /fc-slahd\.js\?v=20261229st/);
   assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
   assert.match(server, /app\.get\("\/fc-slahd\.js"/);
 });
@@ -105,6 +105,22 @@ test("upload lokasi di card Upload kayak yang lain, bukan di dashboard", () => {
   assert.match(page, /Grafik Total Pengisian Tiap Hari/);
   assert.match(page, /Achievement per Cluster/);
   assert.match(page, /Unit Tidak Isi/);
+});
+
+test("card lokasi kode unit saja + breakdown nama unit lokasi, card lama tetap (mockup 2026-12-29)", () => {
+  assert.match(page, /cardLokasi\+breakdownCard/);
+  assert.match(page, /Breakdown — nama unit \+ lokasi/);
+  assert.match(page, /titikWarna=\{KRITIS:'#dc2626',WASPADA:'#ea580c','CEK DATA':'#ca8a04',AMAN:'#16a34a'\}/);
+  assert.match(page, /namaLokasi\(c\.nama\)/);
+  assert.match(page, /esc\(k\.unit\)/);
+  // Card lama tidak dihapus: KPI, grafik, achievement, laporan detail, BD tabel.
+  assert.match(page, /Unit Kritis/);
+  assert.match(page, /Grafik Total Pengisian Tiap Hari/);
+  assert.match(page, /Laporan HD \/ H5 \/ SRT Belum Terisi per Lokasi/);
+  assert.match(page, /BD — Tidak Dihitung SLA/);
+  // Card lokasi tampil sesudah KPI, sebelum grafik.
+  assert.ok(page.indexOf("cardLokasi+breakdownCard") > page.indexOf("Unit Kritis"));
+  assert.ok(page.indexOf("cardLokasi+breakdownCard") < page.indexOf("Grafik Total Pengisian Tiap Hari"));
 });
 
 test("upload pagi ini tanggal 27 tidak hilang saat dashboard membuka 26, fallback tetap tampil", () => {

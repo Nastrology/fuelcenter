@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { slahdCleanRows, slahdCompute, slahdDecodeRow, slahdEncodeRow, slahdEstimasi, slahdIsUnit, slahdPickSnapshot, SLAHD_LOKASI6 } from "../src/sla_hd.js";
+import { slahdArr, slahdCleanRows, slahdCompute, slahdDecodeRow, slahdEncodeRow, slahdEstimasi, slahdIsUnit, slahdPickSnapshot, SLAHD_LOKASI6 } from "../src/sla_hd.js";
 
 const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
@@ -79,7 +79,7 @@ test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah"
   assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
   assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
   assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
-  assert.match(html, /fc-slahd\.js\?v=20261227u/);
+  assert.match(html, /fc-slahd\.js\?v=20261227v/);
   assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
   assert.match(server, /app\.get\("\/fc-slahd\.js"/);
 });
@@ -142,16 +142,36 @@ test("template baru RFU/BD: 6 lokasi, BD terpisah tidak dihitung SLA, konflik RF
   ];
   const d = slahdCompute({ assignments: rows.map(slahdEncodeRow), txns, tanggal: "2026-12-28", shift: 2 });
   assert.equal(d.formatBaru, true);
-  assert.deepEqual(d.lokasi.map((c) => c.nama), SLAHD_LOKASI6);
+  assert.deepEqual(d.lokasiDetail.map((c) => c.nama), SLAHD_LOKASI6);
   assert.equal(d.total, 2);          // HD78191 + HD78123 saja
   assert.equal(d.bdTotal, 2);        // HD78272 + SRT016, tidak masuk total SLA
-  const selatan = d.lokasi.find((c) => c.nama === "PITSTOP SELATAN");
+  const selatan = d.lokasiDetail.find((c) => c.nama === "PITSTOP SELATAN");
   assert.equal(selatan.belumDetail.length, 1);
   const det = selatan.belumDetail[0];
   assert.deepEqual([det.terakhirIsi.tanggal, det.terakhirIsi.shift, det.terakhirIsi.liter], ["2026-12-26", 1, 560]);
   assert.ok(det.sisaPersen != null && det.ketahananJam != null && det.habis.tanggal >= "2026-12-28");
   assert.ok(["KRITIS", "WASPADA", "AMAN"].includes(det.status));
-  const rangkong = d.lokasi.find((c) => c.nama === "RANGKONG");
+  const rangkong = d.lokasiDetail.find((c) => c.nama === "RANGKONG");
   assert.equal(rangkong.belumDetail[0].status, "CEK DATA");   // belum ada data isi, tidak dikarang
   assert.equal(rangkong.belumDetail[0].sisaPersen, null);
+});
+
+test("regresi .map bukan fungsi: lokasi meta objek vs lokasiDetail array, data lama/kosong", () => {
+  // Respons route: {...compute, lokasi:{tanggal,shift,unit}} — dulu frontend
+  // (d.lokasi||d.clusters).map meledak karena d.lokasi objek meta.
+  const d = slahdCompute({ assignments: [{ cluster: "Camar", unit: "HD78228" }], txns: [], tanggal: "2026-12-29", shift: 1 });
+  const resp = { ...d, lokasi: { tanggal: "2026-12-29", shift: 1, unit: 1 } };
+  assert.equal(Array.isArray(resp.lokasi), false);
+  assert.ok(Array.isArray(resp.lokasiDetail) && Array.isArray(resp.clusters) && Array.isArray(resp.kritis)
+    && Array.isArray(resp.bd) && Array.isArray(resp.grafik));
+  assert.match(page, /Array\.isArray\(d\.lokasiDetail\)/);
+  assert.doesNotMatch(page, /\(d\.lokasi\|\|d\.clusters\)\.map/);
+  // Data lama bentuk objek + kosong/rusak tetap terbaca, tidak meledak.
+  assert.deepEqual(slahdArr(null), []); assert.deepEqual(slahdArr("x"), []); assert.deepEqual(slahdArr(0), []);
+  const lama = slahdCompute({ assignments: { Camar: ["HD78228"], HD78191: "Falcon" }, txns: null, tanggal: "2026-12-29", shift: 1 });
+  assert.equal(lama.total, 2);
+  const kosong = slahdCompute({ assignments: null, txns: undefined, tanggal: "2026-12-29", shift: 2 });
+  assert.deepEqual([kosong.total, kosong.bdTotal, kosong.lokasiDetail.length], [0, 0, 0]);
+  const snap = slahdPickSnapshot([{ tanggal: "2026-12-29", shift: 1, rows: { Camar: ["HD78228"] }, source: "settings" }], "2026-12-29", 1);
+  assert.equal(snap.snap.rows.length, 1);
 });

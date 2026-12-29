@@ -9,6 +9,7 @@ function slahdApi(path,opt){ opt=opt||{};
     body:opt.body?JSON.stringify(opt.body):undefined})
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); }); }
+function slahdArr(v){ return Array.isArray(v)?v:[]; }
 function slahdToday(){ var d=new Date(Date.now()+8*3600e3); return d.toISOString().slice(0,10); }
 function pgSlaHd(){
   var el=$('#page'); if(!el) return;
@@ -22,9 +23,11 @@ function slahdLoad(){
     .then(function(d){ if(S.page!=='fu-sla-hd') return; SLAHD.data=d; slahdRender(); })
     .catch(function(e){ var b=$('#slahdBody'); if(b) b.innerHTML='<div class="empty">Gagal memuat SLA Pengisian HD: '+esc(e.message)+'</div>'; });
 }
-function slahdChart(g){
+function slahdChart(g0){
+  var g=slahdArr(g0);
   var W=640,H=220,pad=34,max=1;
   g.forEach(function(x){ if(x.terisi>max) max=x.terisi; });
+  if(!g.length) return '<div class="empty">Belum ada data grafik</div>';
   var bw=(W-pad*2)/g.length, pts=[];
   var bars=g.map(function(x,i){
     var h=Math.round((H-70)*x.terisi/max), bx=pad+i*bw+bw*0.18, by=H-34-h;
@@ -61,14 +64,14 @@ function slahdRender(){
       '</div></div>';
     slahdBind(); return;
   }
-  var clusterBars=d.clusters.map(function(c){
+  var clusterBars=slahdArr(d.clusters).map(function(c){
     var warna=c.persen>=45?'#16a34a':c.persen>=33?'#f97316':'#dc2626';
     return '<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(c.nama)+'</b>'+
       '<span class="mu">'+c.sudah+'/'+c.total+' · <b>'+c.persen+'%</b></span></div>'+
       '<div style="height:10px;border-radius:99px;background:rgba(100,116,139,.25);overflow:hidden;margin-top:4px">'+
       '<div style="height:100%;width:'+c.persen+'%;background:'+warna+';border-radius:99px"></div></div></div>';
   }).join('');
-  var kritisRows=d.kritis.map(function(k){
+  var kritisRows=slahdArr(d.kritis).map(function(k){
     var cls=k.status==='KRITIS'?'bad':k.status==='WASPADA'||k.status==='CEK DATA'?'warn':'ok';
     return '<tr><td><b>'+esc(k.unit)+'</b></td><td>'+esc(k.cluster)+'</td>'+
       '<td>'+(k.terakhirIsi?fdate(k.terakhirIsi.tanggal)+' · Shift '+esc(k.terakhirIsi.shift):'-')+'</td>'+
@@ -87,6 +90,7 @@ function slahdRender(){
       '<b>'+k.sisaPersen+'%</b> · ±'+n0(k.sisa)+' L'; };
   var statusChip=function(st){ return '<span class="bq '+(st==='KRITIS'?'bad':st==='AMAN'?'ok':'warn')+'">'+esc(st)+'</span>'; };
   var detailRows=function(list){
+    list=slahdArr(list);
     return list.length?list.map(function(k){
       return '<tr><td><b>'+esc(k.unit)+'</b><br>'+statusChip(k.status)+'</td>'+
         '<td>'+(k.terakhirIsi?fdate(k.terakhirIsi.tanggal)+'<br>Shift '+esc(k.terakhirIsi.shift):'Belum ada data')+'</td>'+
@@ -95,17 +99,18 @@ function slahdRender(){
         '<td>'+(k.ketahananJam==null?'-':'±'+n0(k.ketahananJam)+' jam')+
         (k.habis?'<br><span class="mu">habis '+fdate(k.habis.tanggal)+' S'+k.habis.shift+'</span>':'')+'</td></tr>';
     }).join(''):'<tr><td class="empty" colspan="5">Semua sudah terisi</td></tr>'; };
-  var laporan=(d.lokasi||d.clusters).map(function(c){
+  var laporan=(Array.isArray(d.lokasiDetail)?d.lokasiDetail:slahdArr(d.clusters)).map(function(c){
     return '<div class="card" style="padding:0;overflow:hidden">'+
       '<div style="background:#17365d;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center">'+
       '<b style="letter-spacing:.04em">'+esc(String(c.nama).toUpperCase())+'</b><span class="bq" style="background:#f2c200;color:#111">'+c.belum+' belum</span></div>'+
       '<div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Terakhir Isi</th><th>Liter</th><th>Estimasi Sisa</th><th>Ketahanan</th></tr></thead><tbody>'+
-      detailRows(c.belumDetail||[])+'</tbody></table></div></div>';
+      detailRows(c.belumDetail)+'</tbody></table></div></div>';
   }).join('');
-  var bdHtml=(d.bd&&d.bd.length)?
+  var bdList=slahdArr(d.bd);
+  var bdHtml=bdList.length?
     '<div style="margin:18px 0 10px"><h3 style="margin:0">BD — Tidak Dihitung SLA ('+n0(d.bdTotal)+' unit)</h3></div>'+
     '<div class="card tc"><div class="tbl-wrap"><table class="dense"><thead><tr><th>Unit</th><th>Lokasi Unit</th><th>Terakhir Isi</th><th>Liter Terakhir</th><th>Estimasi Sisa</th></tr></thead><tbody>'+
-    d.bd.map(function(k){ return '<tr><td><b>'+esc(k.unit)+'</b></td><td>'+esc(k.lokasi||'-')+'</td>'+
+    bdList.map(function(k){ return '<tr><td><b>'+esc(k.unit)+'</b></td><td>'+esc(k.lokasi||'-')+'</td>'+
       '<td>'+(k.terakhirIsi?fdate(k.terakhirIsi.tanggal)+' · Shift '+esc(k.terakhirIsi.shift):'Belum ada data')+'</td>'+
       '<td>'+(k.terakhirIsi?n0(k.terakhirIsi.liter)+' L':'-')+'</td><td>'+sisaCell(k)+'</td></tr>'; }).join('')+
     '</tbody></table></div></div>':'';
@@ -144,12 +149,12 @@ function slahdBind(){
     var lines=['LAPORAN SLA PENGISIAN HD','HD/H5/SRT yang Belum di Refueling',
       fdate(d.tanggal)+' · Shift '+d.shift,
       'Total belum terisi '+d.belum+' dari '+d.total+' unit ('+d.persenTidakIsi+'%)',''];
-    d.clusters.forEach(function(x){
+    slahdArr(d.clusters).forEach(function(x){
       lines.push(x.nama.toUpperCase()+' ('+x.belum+' unit)');
-      lines.push(x.belumUnits.length?x.belumUnits.join(', '):'Semua sudah terisi');
+      var bu=slahdArr(x.belumUnits); lines.push(bu.length?bu.join(', '):'Semua sudah terisi');
       lines.push('');
     });
-    if(d.bd&&d.bd.length){ lines.push('BD (tidak dihitung SLA): '+d.bd.map(function(k){return k.unit;}).join(', ')); lines.push(''); }
+    if(slahdArr(d.bd).length){ lines.push('BD (tidak dihitung SLA): '+slahdArr(d.bd).map(function(k){return k.unit;}).join(', ')); lines.push(''); }
     lines.push('Catatan: unit di atas belum terinput refueling pada Shift '+d.shift+'.');
     lines.push('Mohon menjadi acuan pengisian shift berikutnya. Terima kasih.');
     var txt=lines.join('\n');

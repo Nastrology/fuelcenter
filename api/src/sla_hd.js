@@ -24,6 +24,22 @@ const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const r1 = (v) => Math.round(v * 10) / 10;
 const addDays = (k, n) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+/** Normalisasi defensif: data lama/kosong/rusak tidak boleh bikin .map
+ *  meledak. Array lolos; objek lama {cluster:[unit]} / {unit:cluster} /
+ *  {unit:{...}} diubah jadi baris; selain itu []. */
+export function slahdArr(v) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === "object") {
+    const out = [];
+    for (const [k, val] of Object.entries(v)) {
+      if (Array.isArray(val)) val.forEach((u) => out.push(typeof u === "object" && u ? { cluster: k, ...u } : { cluster: k, unit: u }));
+      else if (val && typeof val === "object") out.push({ unit: k, ...val });
+      else if (typeof val === "string") out.push({ unit: k, cluster: val });
+    }
+    return out;
+  }
+  return [];
+}
 
 /** Baris upload lokasi dibersihkan: cluster harus 6 nama resmi, unit
  *  HD/H5/SRT, satu unit satu cluster (baris terakhir menang). */
@@ -45,7 +61,7 @@ export function slahdPickSnapshot(snaps, tanggal, shift) {
     if (!s || !isDate(s.tanggal) || ![1, 2].includes(Number(s.shift))) continue;
     const cur = byKey.get(key(s));
     if (!cur || (s.source === "table" && cur.source !== "table"))
-      byKey.set(key(s), { tanggal: s.tanggal, shift: Number(s.shift), rows: Array.isArray(s.rows) ? s.rows : [], source: s.source });
+      byKey.set(key(s), { tanggal: s.tanggal, shift: Number(s.shift), rows: slahdArr(s.rows), source: s.source });
   }
   const all = [...byKey.values()].sort((a, b) => key(a).localeCompare(key(b)));
   const eligible = all.filter((s) => s.tanggal < tanggal || (s.tanggal === tanggal && s.shift <= Number(shift)));
@@ -95,7 +111,7 @@ export function slahdCleanRows(raw) {
  *  dari kapasitas 1.130 dikurangi pemakaian sejak isi terakhir
  *  (HM per hari dari riwayat × hari berlalu × liter/HM). */
 export function slahdEstimasi(txns, tanggal, shift) {
-  const rows = [...(txns || [])].sort((a, b) =>
+  const rows = [...slahdArr(txns)].sort((a, b) =>
     (a.tanggal + " " + (a.jam || "")).localeCompare(b.tanggal + " " + (b.jam || "")));
   const last = rows[rows.length - 1] || null;
   const lhmList = [], hmPerHariList = [];
@@ -135,7 +151,7 @@ export function slahdEstimasi(txns, tanggal, shift) {
 /** Hitung dashboard satu tanggal+shift dari snapshot lokasi + transaksi SS6
  *  (60 hari terakhir untuk estimasi, 7 hari untuk grafik). */
 export function slahdCompute({ assignments, txns, tanggal, shift }) {
-  const decoded = (assignments || []).map(slahdDecodeRow);
+  const decoded = slahdArr(assignments).map(slahdDecodeRow);
   const bdUnits = decoded.filter((a) => a.status === "BD")
     .map((a) => ({ cluster: a.cluster, lokasi: a.lokasi, unit: a.unit, norm: slahdNorm(a.unit), status: "BD" }));
   const units = decoded.filter((a) => a.status !== "BD")
@@ -145,7 +161,7 @@ export function slahdCompute({ assignments, txns, tanggal, shift }) {
   const hist = new Map();   // norm -> [txn]
   const filledShift = new Set();
   const filledDay = new Map();   // tanggal -> Set(norm)
-  for (const t of txns || []) {
+  for (const t of slahdArr(txns)) {
     const norm = slahdNorm(t.unit_raw);
     if (!byNorm.has(norm) || !(Number(t.volume) > 0)) continue;
     if (!hist.has(norm)) hist.set(norm, []);
@@ -185,7 +201,7 @@ export function slahdCompute({ assignments, txns, tanggal, shift }) {
   const urutKritis = (a, b) => (a.sisaPersen == null ? 999 : a.sisaPersen) - (b.sisaPersen == null ? 999 : b.sisaPersen)
     || a.unit.localeCompare(b.unit);
   const kritis = units.filter((u) => !filledShift.has(u.norm)).map(detail).sort(urutKritis);
-  const lokasi = clusters.map((c) => ({ ...c,
+  const lokasiDetail = clusters.map((c) => ({ ...c,
     belumDetail: kritis.filter((k) => k.cluster === c.nama) }));
   const bd = bdUnits.map(detail).sort((a, b) => a.unit.localeCompare(b.unit));
   return { tanggal, shift: Number(shift), kapasitas: SLAHD_KAPASITAS, formatBaru,
@@ -193,7 +209,7 @@ export function slahdCompute({ assignments, txns, tanggal, shift }) {
     persenTidakIsi: total ? Math.round((belum / total) * 100) : 0,
     persenTerisi: total ? Math.round((sudah / total) * 100) : 0,
     unitKritis: kritis.filter((k) => k.status === "KRITIS").length,
-    clusters, lokasi, bd, grafik, kritis: kritis.slice(0, 30) };
+    clusters, lokasiDetail, bd, grafik, kritis: kritis.slice(0, 30) };
 }
 
 export function slaHdRouter({ pool, auth, wrap }) {
@@ -243,7 +259,7 @@ export function slaHdRouter({ pool, auth, wrap }) {
       const saved = row && row.value && typeof row.value === "object" ? row.value : {};
       for (const [k, rows] of Object.entries(saved)) {
         const [t, sh] = k.split("|");
-        snaps.push({ tanggal: t, shift: Number(sh), rows: Array.isArray(rows) ? rows : [], source: "settings" });
+        snaps.push({ tanggal: t, shift: Number(sh), rows: slahdArr(rows), source: "settings" });
       }
     } catch (e) { console.error("sla_hd snapshot settings gagal:", e.message); }
     return slahdPickSnapshot(snaps, tanggal, shift);

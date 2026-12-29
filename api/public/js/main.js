@@ -4957,15 +4957,15 @@ function tgRenderBody(){
     kpiU('Sisa kosong sekarang',K.skN?n0(K.sk):'-',K.skN?'L':'',K.skN+' dari '+list.length+' maintank terhitung')+
     kpiU('Terisi total',K.kp?tgPct(K.sa/K.kp*100):'-','',K.kp?'stock acuan '+n0(K.sa)+' dari '+n0(K.kp)+' L':'kapasitas belum resmi')+
     kpiU('Perlu dicek',String(K.chk),'tangki',K.chk?'ada catatan sounding / kapasitas':'semua tangki tanpa catatan',K.chk?'warn':'ok')+'</div>';
-  /* Penerima lapangan juga melihat Monitoring Intank 3D sensor live di bawah
-     dashboard tangkinya (izin Ocep 29 Des); tampilan receiver lain tidak diubah.
+  /* Penerima lapangan juga melihat Monitoring Intank 3D sensor live di atas
+     Posisi per maintank (izin Ocep 29 Des); tampilan receiver lain tidak diubah.
      Field sensor dibaca apa adanya dari respons tangki (per tangki atau daftar
      intank/sensor), kapasitas dari kapasitas resmi tangki yang sama. */
   var intankH=tgFieldReceiver()&&typeof FCintankHTML==='function'
     ? FCintankHTML(list.map(function(t){ return Object.assign({},t,{cap:t.kapasitas||t.cap||0}); }),D) : '';
-  body.innerHTML=kp+(tgFieldReceiver()?'':tgRecvBlock(D.penerimaan,tgPeriodeLabel(st)))+'<div class="sec-l">Posisi per maintank</div>'+
+  body.innerHTML=kp+(tgFieldReceiver()?'':tgRecvBlock(D.penerimaan,tgPeriodeLabel(st)))+intankH+'<div class="sec-l">Posisi per maintank</div>'+
     '<div class="gauges">'+list.map(function(t){return tgCard(t,st);}).join('')+'</div>'+
-    tgTable(list,st)+intankH;
+    tgTable(list,st);
 }
 function tgLoad(keep,silent){
   var st=tgState(), seq=++TG.seq;

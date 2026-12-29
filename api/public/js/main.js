@@ -195,7 +195,7 @@ function roleHide(){
 var NAV_GENERAL=[
   ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash']],
   ['Penerimaan',['fu-recv','fu-nonpo','fu-monpo']],
-  ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-simulasi']],
+  ['Transfer & Stok',['fu-trf','fu-trf-fs10','fu-stock','fu-jalur','fu-simulasi']],
   ['Pengeluaran',['tg:Laporan Fuel','fu-refuel-report','fu-belum-terkirim','fu-ft','fu-cleanliness','fu-discrepancy']],
   ['Presisi',['tg:Presisi Laporan vs SAP']],
   ['Unit & Manpower',['fu-peta-hd','fu-manpower','fu-kelengkapan']],
@@ -2654,7 +2654,7 @@ function fuRender(p){
   if(p==='fu-peta-hd'){ pgPetaHd(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -3610,15 +3610,16 @@ function rekapanHtml(r,qr){ qr=qr||{};
 }
 
 function pgTrfM(){
+  var rcv=S.mode==='RECEIVING'; if(rcv&&FCrcvDeny('Transfer Stock')) return;   // web Receiving: form dan daftar yang sama, tab penerima di atas
   var d=F.mtDay||fuToday(), all=!!F.mtAll, me=String(S.user.name);
   $('#crumb').innerHTML='<b>TRANSFER STOCK</b>';
-  $('#page').innerHTML='<div class="mt-bar"><input type="date" id="mtD" value="'+d+'"><div class="mt-tg" id="mtTg"><button data-v="0"'+(all?'':' class="on"')+'>Punya saya</button><button data-v="1"'+(all?' class="on"':'')+'>Semua</button></div></div>'+
-    FCtandonTransferHtml()+'<button class="mt-new" id="mtNew"><i>+</i>TRANSFER BARU</button><button class="btn ghost" id="mtRekap" style="width:100%;margin-top:8px">Print Rekapan</button><div id="mtSum"></div><div id="mtList"><div class="empty">Memuat…</div></div>';
+  $('#page').innerHTML=(rcv?FCrcvTabs('fu-trf'):'')+'<div class="mt-bar"><input type="date" id="mtD" value="'+d+'"><div class="mt-tg" id="mtTg"><button data-v="0"'+(all?'':' class="on"')+'>Punya saya</button><button data-v="1"'+(all?' class="on"':'')+'>Semua</button></div></div>'+
+    FCtandonTransferHtml()+'<button class="mt-new" id="mtNew"><i>+</i>TRANSFER BARU</button>'+(rcv?'':'<button class="btn ghost" id="mtRekap" style="width:100%;margin-top:8px">Print Rekapan</button>')+'<div id="mtSum"></div><div id="mtList"><div class="empty">Memuat…</div></div>';
   $('#mtD').onchange=function(){ if(this.value){F.mtDay=this.value; pgTrfM();} };
   $('#mtTg').onclick=function(e){var b=e.target.closest('button'); if(!b) return; F.mtAll=b.dataset.v==='1'; pgTrfM();};
   FCtandonAktifBind();
   $('#mtNew').onclick=function(){ trfForm({TANGGAL:d,SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1}); };
-  $('#mtRekap').onclick=trfRekapDialog;
+  if($('#mtRekap')) $('#mtRekap').onclick=trfRekapDialog;
   runC('apiFuelList',S.token,'TRANSFER',d,d).then(function(rows){ if(S.page!=='fu-trf') return;
     rows=rows.filter(function(r){return all||String(r.CREATED_BY)===me;})
       .sort(function(a,b){return b.SHIFT-a.SHIFT||b.PENGISIAN-a.PENGISIAN||String(b.CREATED_AT).localeCompare(String(a.CREATED_AT));});
@@ -3631,7 +3632,7 @@ function pgTrfM(){
         (r.KE&&!/^FS/i.test(r.KE)?'<div><dt>Stock awal</dt><dd>'+sd(r.SND_AWAL,r.QTY_AWAL)+'</dd></div><div><dt>Stock akhir</dt><dd>'+sd(r.SND_AKHIR,r.QTY_AKHIR)+'</dd></div><div><dt>Deviasi</dt><dd>'+fdev(dx)+'</dd></div>':'')+'</dl>'+
         (r.REV_ALASAN?'<div class="mt-x warn">Revisi flow awal (sebelumnya '+n0(r.FLOW_PREV)+') · '+esc(r.REV_ALASAN)+' · '+esc(r.REV_GL||'')+'</div>':'')+
         (r.APPROVAL_GL?'<div class="mt-x bad">Approval GL '+esc(r.APPROVAL_GL)+(r.ALASAN_GL?' · '+esc(r.ALASAN_GL):'')+'</div>':'')+
-        '<div class="fo"><span>'+esc(r.CREATED_BY||'')+(r.KETERANGAN?' · '+esc(r.KETERANGAN):'')+'</span>'+(mine?'<button class="btn ghost sm" data-e="'+i+'">Edit</button>':'')+'</div></div>';}).join('');
+        '<div class="fo"><span>'+esc(r.CREATED_BY||'')+(r.KETERANGAN?' · '+esc(r.KETERANGAN):'')+'</span>'+(mine&&(!rcv||d>=FCaddDays(fuToday(),-1))?'<button class="btn ghost sm" data-e="'+i+'">Edit</button>':'')+'</div></div>';}).join('');
     $('#mtSum').innerHTML='<div class="mt-sum"><div><small>Transfer</small><b>'+rows.length+'</b></div><div><small>Total flow</small><b>'+n0(tot)+'</b></div><div><small>Deviasi</small><b>'+(nd?dev(dv):'-')+'</b></div></div>';
     $('#mtList').innerHTML=h||'<div class="empty">Belum ada transfer '+(all?'':'kamu ')+'di tanggal ini</div>';
     $('#mtList').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){trfForm(F.mtRows[+b.dataset.e]);};});
@@ -3650,7 +3651,7 @@ function trfSortJalur(a,b){
     || String(a.KE||'').localeCompare(String(b.KE||''),'id',{numeric:true});
 }
 function pgTrf(){
-  if(S.mode==='TRANSFER'){ pgTrfM(); return; }
+  if(S.mode==='TRANSFER'||S.mode==='RECEIVING'){ pgTrfM(); return; }
   var r0=F.trfRng||[fuToday(),fuToday()];
   $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
     uiFilter({aria:'Filter transfer',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="tfA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="tfB" value="'+r0[1]+'">'),
@@ -4132,6 +4133,40 @@ function svgDevLine(labels,series,lim){
       o+='<circle class="ch-dot '+(bad?'ch-lbad':s.cls)+'" cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="'+(bad?4:3)+'" stroke-width="2"><title>'+esc(s.name)+' · '+esc(labels[i])+': '+pc(v)+'</title></circle>'; }); });
   labels.forEach(function(l,i){ o+='<text class="ch-ax" x="'+x(i).toFixed(1)+'" y="'+(top+H+14)+'" text-anchor="middle" font-size="9">'+esc(l)+'</text>'; });
   return '<svg viewBox="0 0 '+W+' '+(H+top+22)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>'; }
+/* Transfer FS10 (30 Des 2026): menu sendiri di bawah Transfer Stock, khusus transfer masuk
+   maintank FS11-FS15 ke FS10 (Jalur 4). Bukan penerimaan PO; pengeluaran FS10 tidak ditampilkan. */
+function pgTrfFs10(){
+  var rg=F.trfFs10Rng||[fuMonth()+'-01',fuToday()];
+  $('#page').innerHTML=pageH('Transfer FS10','Transfer masuk maintank FS11–FS15 ke FS10','')+
+    uiFilter({aria:'Filter transfer FS10',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="fs10A" value="'+rg[0]+'">'),uiFld('Sampai','<input type="date" id="fs10B" value="'+rg[1]+'">')]})+
+    '<div id="fs10Kpi"></div><div class="card tc"><h3><span>Transfer masuk FS10 · '+fdate(rg[0])+' – '+fdate(rg[1])+'</span><span class="tools"><span class="mu u-plain u-fs12">flow berurut, loncat ditandai merah</span></span></h3>'+
+    '<div class="tbl-wrap u-hnone" id="fs10Tbl"><div class="empty">Memuat…</div></div></div>';
+  var ch=function(){ var a=$('#fs10A').value,b=$('#fs10B').value||a; if(!a) return; if(b<a) b=a; F.trfFs10Rng=[a,b]; pgTrfFs10(); };
+  $('#fs10A').onchange=ch; $('#fs10B').onchange=ch;
+  runC('apiFuelList',S.token,'TRANSFER',rg[0],rg[1]).then(function(rows){ if(S.page!=='fu-trf-fs10') return;
+    var tx=(rows||[]).filter(function(r){ return String(r.KE||'').trim().toUpperCase()==='FS10'&&/^FS1[1-5]$/.test(String(r.DARI||'').trim().toUpperCase()); })
+      .sort(function(a,b){ return String(a.TANGGAL).localeCompare(String(b.TANGGAL))||(+a.SHIFT||0)-(+b.SHIFT||0)||(+a.PENGISIAN||0)-(+b.PENGISIAN||0)||((Number(a.START_FLOW)||0)-(Number(b.START_FLOW)||0))||String(a.CREATED_AT||'').localeCompare(String(b.CREATED_AT||'')); });
+    var pe=null,tot=0,jmp=0,dari={};
+    tx.forEach(function(r){ var s=r.START_FLOW,e=r.END_FLOW;
+      r._jump=(s===''||s==null||pe==null)?null:Number(s)-pe;
+      if(r._jump) jmp++;
+      if(e!==''&&e!=null) pe=Number(e);
+      tot+=trfQty(r)||0; dari[r.DARI]=(dari[r.DARI]||0)+1; });
+    var dariTxt=Object.keys(dari).sort().map(function(k){return k+' '+dari[k]+'×';}).join(' · ')||'FS11–FS15';
+    $('#fs10Kpi').innerHTML='<div class="kpis k4">'+
+      kpiU('Total transfer masuk FS10',n0(tot),'L','rentang '+sdate(rg[0])+' – '+sdate(rg[1]))+
+      kpiU('Jumlah transfer',String(tx.length),'','transfer masuk saja')+
+      kpiU('Dari maintank',String(Object.keys(dari).length),'',dariTxt)+
+      kpiU('Loncat flow',String(jmp),'',jmp?'flow awal tidak nyambung flow akhir sebelumnya':'flow berurut',jmp?'bad':'')+'</div>';
+    var mon=tx.slice(-300);
+    $('#fs10Tbl').innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Dari</th><th>Ke</th><th>Jalur</th><th class="r">Flow awal</th><th class="c">Loncat</th><th class="r">Flow akhir</th><th class="r">Qty (L)</th></tr></thead><tbody>'+
+      (mon.map(function(r){ return '<tr'+(r._jump?' class="jl-bad"':'')+'><td>'+fdate(r.TANGGAL)+'</td><td class="c">'+(r.SHIFT||'-')+'</td><td><b>'+esc(r.DARI||'-')+'</b></td><td>FS10</td><td>'+esc(r.JALUR||'-')+'</td>'+
+        '<td class="r num">'+fn0(r.START_FLOW)+'</td><td class="c">'+(r._jump==null?'<span class="mu">-</span>':r._jump===0?'<span class="bq ok">✓</span>':'<span class="bq bad">'+(r._jump>0?'+':'')+n0(r._jump)+'</span>')+'</td>'+
+        '<td class="r num">'+fn0(r.END_FLOW)+'</td><td class="r num"><b>'+n0(trfQty(r))+'</b></td></tr>'; }).join('')||
+        '<tr><td colspan="9" class="empty">Belum ada transfer masuk FS11–FS15 ke FS10 di rentang ini</td></tr>')+
+      '</tbody></table>'+(tx.length>mon.length?'<div class="mu u-plain u-fs12">Menampilkan '+mon.length+' terakhir dari '+tx.length+'</div>':'');
+  }).catch(fail);
+}
 function pgJalur(){
   var J=F.jlSel||FCjalurDefault(), rg=F.jlRng||[fuMonth()+'-01',fuToday()];
   /* phase 3: same controls (jlSeg, jlA, jlB) in the filter bar; 4 KPI; a % deviasi chart; the same table */
@@ -4236,6 +4271,7 @@ function trfForm(r){
       fldH('tAL','Alasan',r.ALASAN_GL,{ph:'ketik alasan deviasi'})+'</div></div>'+
     '<div class="tf-sec"><div class="field"><label>Keterangan</label><input id="tK" placeholder="opsional" value="'+esc(fv(r.KETERANGAN))+'"></div></div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span>'+(r.ID?'':'<button class="btn ghost" id="tSave2">Simpan &amp; isi lagi</button>')+'<button class="btn" id="tSave">Simpan</button>');
+  if(S.mode==='RECEIVING'){ $('#tD').max=fuToday(); $('#tD').min=FCaddDays(fuToday(),-1); }   // penerima lapangan: hari ini / kemarin (server menolak selain itu)
   $('#modalRoot .modal').classList.add('m-lg'); FCtrfPhotoBind($('#modalRoot'),r);   // same width as Form Penerimaan / Fuel Truck; grids fold on small screens
   $('#modalRoot').querySelectorAll('.seg').forEach(function(sg){sg.onclick=function(e){var bt=e.target.closest('button'); if(!bt) return; sg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===bt);});};});
   var segV=function(id){var x=$('#'+id+' .on'); return x?x.dataset.v:'1';};
@@ -4284,7 +4320,7 @@ function trfForm(r){
       if(perr) toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan, tetapi foto flowmeter akhir GAGAL diunggah: '+perr.message+' (buka lagi lewat Edit untuk mengulang)',8000);
       else toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan');
       var rg=F.trfRng||[fuToday(),fuToday()]; if(rec.TANGGAL<rg[0]||rec.TANGGAL>rg[1]) F.trfRng=[rec.TANGGAL,rec.TANGGAL];
-      if(S.mode==='TRANSFER') F.mtDay=rec.TANGGAL;
+      if(S.mode!=='GENERAL') F.mtDay=rec.TANGGAL;
       pgTrf(); if(again) trfForm({TANGGAL:rec.TANGGAL,SHIFT:rec.SHIFT,PENGISIAN:rec.PENGISIAN,DARI:rec.DARI}); else closeModal(); }).catch(fail); };
   $('#tSave').onclick=function(){save(false);}; var s2=$('#tSave2'); if(s2) s2.onclick=function(){save(true);};
 }

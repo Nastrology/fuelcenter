@@ -3,7 +3,7 @@ import { Router } from "express";
 import { ledger, MAINTANK } from "./ledger.js";
 import { Bad, isDate, toNum, uuidRe, makassarToday, STORAGE_CODE_RE, blockReceivingMode } from "./util.js";
 import { teraFill, teraTable } from "./tera.js";
-import { receivingRouter } from "./receiving.js";
+import { receivingRouter, fieldReceiver } from "./receiving.js";
 import { nonpoRouter } from "./nonpo.js";
 import { resolveJalur, fmAwalFor } from "./jalur.js";
 import { transferPrep, transferEnforce, TRANSFER_META } from "./transfer.js";
@@ -73,8 +73,15 @@ export function clean(name, rec) {
 const FLOWMETER_TABLES = ["TRANSFER", "FT", "LOKASI"];
 export function modeAllows(mode, name, isDelete) {
   if (mode === "TRANSFER") return !isDelete && FLOWMETER_TABLES.includes(name);
-  if (mode === "RECEIVING") return false;   // receiving is not ported yet
+  if (mode === "RECEIVING") return false;   // penerima lapangan: lihat receiverTransfer
   return true;
+}
+/** Form Transfer di web Receiving (30 Des 2026): hanya penerima lapangan, hanya TRANSFER, tanpa hapus. */
+export const receiverTransfer = (u, name) => fieldReceiver(u) && name === "TRANSFER";
+/** Daftar transfer untuk penerima lapangan: rentang wajib diisi, maksimal 30 hari ke belakang. */
+export function receiverRangeError(from, to, today = makassarToday()) {
+  if (!from || !to) return "Pilih tanggal transfer dulu.";
+  return from < keyAdd(today, -30) || to > today || from > to ? "Daftar transfer di Mode Receiving maksimal 30 hari ke belakang." : null;
 }
 
 /** Account-level limit: VIEWER (incl. the APK-SYNC system account) reads only; fuelmen may only enter transfers and flowmeter
@@ -146,6 +153,8 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
   const saved = [];
   try {
     const tmode = user.mode === "TRANSFER";                      // Transfer-mode session (all fuelmen; staff may choose it)
+    const rmode = receiverTransfer(user, name);                  // penerima lapangan: form lengkap, tapi data sendiri + hari ini/kemarin saja
+    if (rmode) upload = false;
     const uploadTransfer = upload && name === "TRANSFER" && !tmode; // spreadsheet upload only; manual form keeps old key
     const tftTable = tmode && (name === "FT" || name === "LOKASI");   // the FT the login picked is the only FT it may write
     for (const rec0 of recs) {
@@ -163,6 +172,7 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       if (meta && meta.waktu) o.waktu_input = meta.waktu;          // the real moment of entry (not typed by the user)
       if (meta && meta.manualShift) o.keterangan = ("[shift dipilih manual] " + (o.keterangan || "")).trim();
       if (tftTable && !transferModeDateOk(o.tanggal)) throw new Bad("Mode Transfer hanya bisa mengisi data hari ini atau kemarin.");
+      if (rmode && !transferModeDateOk(o.tanggal)) throw new Bad("Mode Receiving hanya bisa mengisi transfer hari ini atau kemarin.");
       // same jalur spelling as the master before matching the natural key (resolveJalur below still validates it)
       if (name === "TRANSFER" && o.jalur) { const j = (await client.query("SELECT kode FROM jalur WHERE lower(kode) = lower($1)", [o.jalur])).rows[0]; if (j) o.jalur = j.kode; }
       // find existing: by id/pk, else upload-transfer replace key, else natural key (empty optional part = new row).
@@ -183,12 +193,15 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
         }
       }
       const nullable = t.keyNullable || [];
-      if (!old && !uploadTransfer && t.key && !(name === "TRANSFER" && tmode) && !(t.keyOptional && t.key.some((k) => o[k] === null && !nullable.includes(k)))) {
+      if (!old && !uploadTransfer && t.key && !(name === "TRANSFER" && (tmode || rmode)) && !(t.keyOptional && t.key.some((k) => o[k] === null && !nullable.includes(k)))) {
         const vals = [];
         const cond = t.key.map((k) => (o[k] === null ? `${k} IS NULL` : (vals.push(o[k]), `${k}=$${vals.length}`))).join(" AND ");
         old = (await client.query(`SELECT * FROM ${t.table} WHERE ${cond} ${t.soft ? "AND deleted_at IS NULL" : ""}`, vals)).rows[0];
       }
       if (tftTable && old && (canonFt(old.ft) !== canonFt(user.ft) || !transferModeDateOk(old.tanggal))) throw new Bad(`Mode Transfer hanya bisa mengubah data FT ${user.ft} hari ini atau kemarin.`);
+      if (rmode && rec.id && !old) throw new Bad("Transfer tidak ditemukan (mungkin sudah dihapus). Muat ulang data.");
+      if (rmode && old && old.created_by !== user.id) throw new Bad("Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");
+      if (rmode && old && !transferModeDateOk(String(old.tanggal).slice(0, 10))) throw new Bad("Mode Receiving hanya bisa mengubah transfer hari ini atau kemarin.");
       // columns not sent by the client keep their old value (e.g. imported TERIMA_LAIN)
       if (old) for (const c of Object.keys(t.cols)) if (!(c in rec)) o[c] = old[c];
       if (name === "PO" && old && !o.supplier) o.supplier = old.supplier;
@@ -202,7 +215,7 @@ export async function saveFuelBatch(client, user, name, recs, { upload = false }
       if (name === "TRANSFER") o.jalur = await resolveJalur(client, o.jalur, "transfer", old ? old.jalur : null);   // only the admin's registered, active jalur
       // Non-upload paths keep the old duplicate key (tanggal+dari+jalur+flow_awal). Upload may create a
       // different-key row beside it; manual new entries and edits may not collide with another active row.
-      if (name === "TRANSFER" && !uploadTransfer && (tmode || old)) {
+      if (name === "TRANSFER" && !uploadTransfer && (tmode || rmode || old)) {
         const keyChanged = !old || String(old.tanggal).slice(0, 10) !== o.tanggal || old.dari !== o.dari ||
           (old.jalur || null) !== (o.jalur || null) || round2(old.flow_awal ?? NaN) !== round2(o.flow_awal ?? NaN);
         const dup = keyChanged ? await findTransferNaturalKeyMatch(client, o, old ? old.id : null) : null;
@@ -413,7 +426,7 @@ export function fuelRouter({ pool, auth, wrap }) {
   const r = Router();
   r.use(receivingRouter({ pool, auth, wrap }));   // PENERIMAAN (must come before the generic /:table routes)
   r.use(nonpoRouter({ pool, auth, wrap }));        // NON-PO (same: before the generic /:table routes)
-  r.get("/tera/:code", auth(), wrap(async (req, res) => { if (blockReceivingMode(req, res)) return; res.json(await teraTable(pool, req.params.code)); }));
+  r.get("/tera/:code", auth(), wrap(async (req, res) => { if (!fieldReceiver(req.user) && blockReceivingMode(req, res)) return; res.json(await teraTable(pool, req.params.code)); }));
   // last flow-akhir on the same jalur (transfer or receiving): becomes the next entry's flow-awal (port of apiJalurLast)
   r.get("/jalur-last", auth(), wrap(async (req, res) => {
     const ex = uuidRe.test(String(req.query.exclude || "")) ? req.query.exclude : null;
@@ -532,10 +545,14 @@ export function fuelRouter({ pool, auth, wrap }) {
   }));
   r.get("/:table", auth(), wrap(async (req, res) => {
     // PENERIMAAN/NONPO ditangani router khusus sebelum rute generik ini; tabel lain menu tersembunyi untuk RECEIVING.
-    if (blockReceivingMode(req, res)) return;
+    // Pengecualian: penerima lapangan boleh melihat TRANSFER (form Transfer di web Receiving).
+    const rcv = receiverTransfer(req.user, String(req.params.table).toUpperCase());
+    if (!rcv && blockReceivingMode(req, res)) return;
     const name = String(req.params.table).toUpperCase(), t = tableOr404(req, res); if (!t) return;
     const { from, to } = req.query;
     if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: "from/to harus YYYY-MM-DD" });
+    const rngErr = rcv ? receiverRangeError(from, to) : null;
+    if (rngErr) return res.status(400).json({ error: rngErr });
     const hasDate = "tanggal" in t.cols, w = [], p = [];
     if (t.soft) w.push("deleted_at IS NULL");
     if (hasDate && from) { p.push(from); w.push(`tanggal >= $${p.length}`); }
@@ -549,7 +566,7 @@ export function fuelRouter({ pool, auth, wrap }) {
   r.post("/:table", auth(), wrap(async (req, res) => {
     const name = String(req.params.table).toUpperCase(), t = tableOr404(req, res); if (!t) return;
     if (!roleAllows(req.user.role, name, false)) return res.status(403).json({ error: roleDenied(req.user.role) });
-    if (!modeAllows(req.user.mode, name, false)) return res.status(403).json({ error: `Mode ${req.user.mode} tidak boleh input ${name}.` });
+    if (!modeAllows(req.user.mode, name, false) && !receiverTransfer(req.user, name)) return res.status(403).json({ error: `Mode ${req.user.mode} tidak boleh input ${name}.` });
     const recs = Array.isArray(req.body) ? req.body : [req.body];
     if (!recs.length || recs.length > 500) return res.status(400).json({ error: "1-500 record per kiriman" });
     if (name === "PO") await ensurePoCols(pool);

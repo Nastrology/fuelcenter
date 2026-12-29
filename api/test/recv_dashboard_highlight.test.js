@@ -31,7 +31,7 @@ test("backend: tren harian per jalur + pembanding per PO/jalur", () => {
   assert.match(be, /transportir_label/);
 });
 
-test("cache dashboard highlight 20261227t", () => {
-  assert.match(src("public/index.html"), /main\.js\?v=20261227t/);
-  assert.match(src("public/index.html"), /theme\.css\?v=20261227t/);
+test("cache dashboard highlight 20261227u", () => {
+  assert.match(src("public/index.html"), /main\.js\?v=20261227u/);
+  assert.match(src("public/index.html"), /theme\.css\?v=20261227u/);
 });

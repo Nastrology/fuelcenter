@@ -2,6 +2,7 @@
 // The old sheets _REKAP_UNIT/_FT/_HARIAN/_BELUM are not stored: they are aggregated from ss6_transactions / sap_movements
 // (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
 import { Router } from "express";
+import crypto from "node:crypto";
 import { SIMULASI_SEED } from "./simulasi_seed.js";
 import { RKB_SEED } from "./rkb_seed.js";
 import * as P from "./presisi_core.js";
@@ -772,6 +773,141 @@ export function presisiRouter({ pool, auth, wrap }) {
       "UPDATE rekapan_forms SET status='APPROVE', approved_by=$2, approved_at=now(), hist=$3::jsonb WHERE id=$1 RETURNING *",
       [f.id, req.user.nama, JSON.stringify(rekHist(f, "APPROVE GL", req.user.nama))])).rows[0];
     res.json(rekOut(out, await rekLengkap(out)));
+  }));
+
+
+  /* ---------- Download laporan APK (menu Data) ----------
+     Teman lihat form sendiri + status; setelah GL ACC tombol Download aktif.
+     Download = file HTML laporan yang sama isinya dengan Download/Print web,
+     dibuka browser HP lewat token unduh sekali pakai 5 menit (JWT user tidak
+     masuk URL). Token terikat satu form, ditandatangani JWT_SECRET server. */
+  const rekBolehLihat = (u, f) => ["ADMIN", "SCM"].includes(u.role)
+    || (isGlUser(u) && namaNorm(f.gl) === namaNorm(u.nama))
+    || namaNorm(f.created_by) === namaNorm(u.nama);
+  const rekDlSign = (id) => {
+    const exp = Date.now() + 5 * 60e3;
+    const mac = crypto.createHmac("sha256", process.env.JWT_SECRET || "")
+      .update(`rek-dl|${id}|${exp}`).digest("base64url");
+    return `${exp}.${mac}`;
+  };
+  const rekDlOk = (id, tok) => {
+    const [exp, mac] = String(tok || "").split(".");
+    if (!exp || !mac || Number(exp) < Date.now()) return false;
+    const want = crypto.createHmac("sha256", process.env.JWT_SECRET || "")
+      .update(`rek-dl|${id}|${exp}`).digest("base64url");
+    return mac.length === want.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want));
+  };
+  const escH = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const n0H = (v) => v === null || v === undefined || v === "" ? "—"
+    : Math.round(Number(v)).toLocaleString("id-ID");
+  // Data rincian FT yang sama dengan /rekapan-ft, untuk file download.
+  const rekFtData = async (ft, tanggal, shift) => {
+    let trf;
+    try {
+      trf = (await pool.query(
+        `SELECT dari, pengisian, flow_awal::float fa, flow_akhir::float fb, qty::float q, snd_awal::float sa, qty_awal::float qa,
+                snd_akhir::float sb, qty_akhir::float qb
+           FROM transfers WHERE deleted_at IS NULL AND upper(ke)=$1 AND tanggal=$2 AND shift=$3
+          ORDER BY pengisian, created_at`, [ft, tanggal, shift])).rows;
+    } catch (e) {
+      if (!tableNotReady(e)) throw e;
+      trf = [];
+    }
+    let pasokNonPo = 0;
+    try {
+      pasokNonPo = Number((await pool.query(
+        `SELECT coalesce(sum(qty),0)::float q FROM non_po_movements
+          WHERE deleted_at IS NULL AND jenis='PASOK' AND upper(ke)=$1 AND tanggal=$2 AND shift=$3`,
+        [ft, tanggal, shift])).rows[0].q) || 0;
+    } catch (e) { if (!tableNotReady(e)) throw e; }
+    const rep = (await pool.query(
+      `SELECT pengisian, flow_awal::float fa, flow_akhir::float fb, sounding::float snd, sounding_qty::float sq
+         FROM ft_reports WHERE deleted_at IS NULL AND upper(ft)=$1 AND tanggal=$2 AND shift=$3
+        ORDER BY pengisian`, [ft, tanggal, shift])).rows;
+    const ss6 = (await pool.query(
+      `SELECT unit_raw unit, hm::float hm, volume::float v, fuelman
+         FROM ss6_transactions
+        WHERE coalesce(volume,0) <> 0 AND tanggal=$1 AND shift=$2
+          AND regexp_replace(upper(gas_station),'[^A-Z0-9]','','g') IN ($3, 'FT' || $3)
+        ORDER BY jam NULLS LAST, transaction_id`,
+      [tanggal, shift, ft.replace(/[^A-Z0-9]/g, "")])).rows;
+    const first = (rows, k) => { const x = rows.find((y) => y[k] !== null && y[k] !== undefined); return x ? x[k] : null; };
+    const last = (rows, k) => { const x = [...rows].reverse().find((y) => y[k] !== null && y[k] !== undefined); return x ? x[k] : null; };
+    const penerimaan = trf.reduce((a, x) =>
+      a + (x.fa !== null && x.fb !== null ? x.fb - x.fa : Number(x.q) || 0), 0) + pasokNonPo;
+    const pengeluaran = ss6.reduce((a, x) => a + (x.v || 0), 0);
+    const stockAwal = first(trf, "qa"), stockAkhir = last(trf, "qb") ?? last(rep, "sq");
+    return { penerimaan, pengeluaran, flowAwal: first(rep, "fa") ?? first(trf, "fa"),
+      flowAkhir: last(rep, "fb") ?? last(trf, "fb"),
+      sndAwal: first(trf, "sa"), stockAwal, sndAkhir: last(trf, "sb") ?? last(rep, "snd"), stockAkhir,
+      deviasi: stockAwal !== null && stockAkhir !== null
+        ? Math.round(stockAwal + penerimaan - pengeluaran - stockAkhir) : null,
+      rows: ss6.map((x) => ({ unit: x.unit, hm: x.hm, liter: x.v })) };
+  };
+  const rekDownloadHtml = async (f) => {
+    const tanggal = String(f.tanggal).slice(0, 10);
+    const d = await rekFtData(f.ft, tanggal, f.shift);
+    const pairs = Math.max(40, Math.ceil(d.rows.length / 2));
+    const cell = (i) => { const x = d.rows[i];
+      return `<td class="c">${i + 1}</td><td>${x ? escH(x.unit) : ""}</td>` +
+        `<td class="r">${x && x.hm !== null ? n0H(x.hm) : ""}</td><td class="r">${x ? n0H(x.liter) : ""}</td>`; };
+    let trs = "";
+    for (let i = 0; i < pairs; i++) trs += `<tr>${cell(i)}${cell(i + pairs)}</tr>`;
+    const kv = (lab, val) => `<div class="kv"><span>${lab}</span><span>:</span><b>${val}</b></div>`;
+    const L = (v) => v === null || v === undefined ? "—" : n0H(v) + " L";
+    const snd = (s2, q) => q === null || q === undefined ? "—" : n0H(q) + " L" + (s2 === null || s2 === undefined ? "" : ` (${String(s2).replace(".", ",")} cm)`);
+    const stamp = (t) => `<span class="stamp">${t}</span>`;
+    return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">` +
+      `<title>Form Refueling ${escH(f.ft)} ${tanggal} Shift ${f.shift}</title><style>` +
+      `body{font-family:Arial,sans-serif;margin:28px;color:#111}h1{text-align:center;font-size:18px;margin:0}` +
+      `.sub{text-align:center;color:#555;font-size:12px}.no{text-align:center;margin:8px 0 14px}` +
+      `.grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 28px;font-size:13px;margin-bottom:14px}` +
+      `.kv{display:grid;grid-template-columns:160px 10px 1fr}table{border-collapse:collapse;width:100%;font-size:11.5px}` +
+      `th,td{border:1px solid #999;padding:2px 5px}th{background:#eef2f7}.c{text-align:center}.r{text-align:right}` +
+      `.sig{display:flex;justify-content:space-between;gap:24px;font-size:13px;margin-top:26px}.sig>div{flex:1}` +
+      `.stamp{display:inline-block;border:2px solid #15803d;color:#15803d;font-weight:800;padding:1px 8px;letter-spacing:1px}` +
+      `@media print{body{margin:12mm}}</style></head><body>` +
+      `<h1>REKAPITULASI PENGELUARAN SOLAR</h1><div class="sub">PPA-LAC-F-FALOG-01A</div>` +
+      `<div class="no">Nomor : <b>${escH(rekNo(f))}</b></div><div class="grid">` +
+      kv("Fuel Truck", escH(f.ft)) + kv("Tanggal &amp; Shift", `${tanggal} · Shift ${f.shift}`) +
+      kv("Penerimaan Solar", L(d.penerimaan)) + kv("Flow Meter Awal", n0H(d.flowAwal)) +
+      kv("Sounding/Stock Awal", snd(d.sndAwal, d.stockAwal)) + kv("Flow Meter Akhir", n0H(d.flowAkhir)) +
+      kv("Sounding/Stock Akhir", snd(d.sndAkhir, d.stockAkhir)) + kv("Total Pengeluaran", L(d.pengeluaran)) +
+      kv("Deviasi", d.deviasi === null ? "—" : n0H(d.deviasi) + " L") +
+      kv("Status", "Sudah GL ACC") + `</div>` +
+      `<table><thead><tr><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th>` +
+      `<th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th></tr></thead><tbody>${trs}</tbody></table>` +
+      `<div class="sig"><div>Diserahkan Oleh,<div style="text-align:center;margin-top:8px">${stamp("CREATED")}` +
+      `<div>(${escH(f.created_by || "-")})</div>` +
+      (f.operator ? `<div style="font-size:11px">Operator: ${escH(f.operator)}</div>` : "") +
+      (f.fuelman_pendamping ? `<div style="font-size:11px">Fuelman pendamping: ${escH(f.fuelman_pendamping)}</div>` : "") +
+      `</div><br>Fuelman</div>` +
+      `<div>Dicek Oleh,<div style="text-align:center;margin-top:8px">${stamp("DONE CHECK")}` +
+      `<div>(${escH(f.checked_by || "-")})</div></div><br>Admin Fuel</div>` +
+      `<div>Diketahui,<div style="text-align:center;margin-top:8px">${stamp("APPROVE")}` +
+      `<div>(${escH(f.approved_by || f.gl || "-")})</div></div><br>Group Leader Fuel</div></div>` +
+      `</body></html>`;
+  };
+  r.post("/rekapan-form/:id/download-token", auth(), rekWrap(async (req, res) => {
+    if (!(await rekEnsure())) return rekNotReady(res);
+    const f = await rekGet(req.params.id);
+    if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (!rekBolehLihat(req.user, f)) return bad(res, "Form ini bukan laporan kamu.", 403);
+    if (f.status !== "APPROVE") return bad(res, "Download aktif setelah GL ACC.", 403);
+    const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
+    res.json({ url: `/api/presisi/rekapan-form/${encodeURIComponent(f.id)}/download?dt=${rekDlSign(f.id)}`, nama });
+  }));
+  r.get("/rekapan-form/:id/download", rekWrap(async (req, res) => {
+    if (!rekDlOk(req.params.id, req.query.dt)) return bad(res, "Tautan download kedaluwarsa. Klik Download lagi di aplikasi.", 403);
+    if (!(await rekEnsure())) return rekNotReady(res);
+    const f = await rekGet(req.params.id);
+    if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (f.status !== "APPROVE") return bad(res, "Download aktif setelah GL ACC.", 403);
+    const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${nama}"`);
+    res.send(await rekDownloadHtml(f));
   }));
 
   r.post("/rekapan-form/:id/print", auth(), rekWrap(async (req, res) => {

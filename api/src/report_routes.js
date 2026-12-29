@@ -7,6 +7,7 @@ import * as SLA from "./sla.js";
 import { buildMaster } from "./presisi_core.js";
 import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js";
 import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from "./tangki_dashboard.js";
+import { pasangSensorTangki } from "./intank.js";
 import { computeRingkas, ringkasQueryError } from "./recv_ringkas.js";
 import { sapGrSheet, materialMap } from "./recv_sap.js";
 import { fieldReceiver } from "./receiving.js";
@@ -96,7 +97,7 @@ function refPairScore(a, b) {
   if (a.fuelman && b.fuelman && refNorm(a.fuelman) !== refNorm(b.fuelman)) score += 300;
   return score;
 }
-export function matchRefuelTransactions(apkRows, ss6Rows) {
+export function matchRefuelTransactions(apkRows, ss6Rows, voidRows, nowMs) {
   const byKey = new Map();
   for (const b of ss6Rows || []) {
     const k = `${canonicalFtCode(b.ft)}|${Math.round(Number(b.volume) * 100)}`;
@@ -115,17 +116,75 @@ export function matchRefuelTransactions(apkRows, ss6Rows) {
   const usedApk = new Set(), usedSs6 = new Set(), matched = new Map();
   for (const p of pairs) {
     if (usedApk.has(p.ai) || usedSs6.has(p.b.transaction_id)) continue;
-    usedApk.add(p.ai); usedSs6.add(p.b.transaction_id); matched.set(p.ai, p.b);
+    usedApk.add(p.ai); usedSs6.add(p.b.transaction_id); matched.set(p.ai, { b: p.b, edit: false });
   }
+  // Tahap 2, hanya untuk sisa yang belum berpasangan. Indeks per unit supaya tetap cepat.
+  const jd = (a, b) => { const sa = refSec(a.jam), sb = refSec(b.jam); return sa === null || sb === null ? null : Math.abs(sa - sb); };
+  const dayOk = (a, b) => new Set([a.tanggal, a.tanggal_kalender, refDayAdd(a.tanggal, 1)]).has(b.tanggal);
+  const shiftOk = (a, b) => !(a.shift && b.shift) || Number(a.shift) === Number(b.shift);
+  const indexUnit = (list) => {
+    const byN = new Map(), byI = new Map();
+    for (const b of list) {
+      const n = refNorm(b.unit); if (!byN.has(n)) byN.set(n, []); byN.get(n).push(b);
+      if (b.unit_id) { const i = String(b.unit_id); if (!byI.has(i)) byI.set(i, []); byI.get(i).push(b); }
+    }
+    return (a) => [...new Set([...(byN.get(refNorm(a.unit)) || []), ...(a.unit_id ? byI.get(String(a.unit_id)) || [] : [])])];
+  };
+  const freeOf = indexUnit((ss6Rows || []).filter((b) => !usedSs6.has(b.transaction_id)));
+  const stage2 = (kind) => {
+    const ps = [];
+    (apkRows || []).forEach((a, ai) => {
+      if (usedApk.has(ai)) return;
+      for (const b of freeOf(a)) {
+        if (usedSs6.has(b.transaction_id) || !shiftOk(a, b) || !dayOk(a, b)) continue;
+        const d = jd(a, b);
+        if (kind === "portal") {
+          // Input lewat tombol Portal: portal tidak menyimpan HM dan jamnya jam pengiriman, tetapi unit, volume, FT sama.
+          if (b.hm !== null && b.hm !== undefined) continue;
+          if (Math.abs(Number(a.volume) - Number(b.volume)) > 0.01 || canonicalFtCode(a.ft) !== canonicalFtCode(b.ft)) continue;
+          ps.push({ ai, b, score: d === null ? 86400 : d });
+        } else {
+          // Diedit admin di portal (volume/FT berubah): jam tetap hampir sama (<= 2 menit).
+          if (d === null || d > 120) continue;
+          ps.push({ ai, b, score: d });
+        }
+      }
+    });
+    ps.sort((x, y) => x.score - y.score || String(x.b.transaction_id).localeCompare(String(y.b.transaction_id)));
+    for (const p of ps) {
+      if (usedApk.has(p.ai) || usedSs6.has(p.b.transaction_id)) continue;
+      usedApk.add(p.ai); usedSs6.add(p.b.transaction_id); matched.set(p.ai, { b: p.b, edit: kind === "edit" });
+    }
+  };
+  stage2("portal"); stage2("edit");
+  // Tanda "belum di portal": dicatat TERINPUT di aplikasi tetapi tidak ada pasangannya di data portal hari itu.
+  // Dikecualikan: dinolkan admin di portal (baris volume 0), data baru (< 30 menit, belum sempat ditarik), dan
+  // hari yang belum punya data portal sama sekali (supaya periode lama tidak ikut terhitung).
+  const days = new Set((ss6Rows || []).map((b) => b.tanggal));
+  const voidOf = indexUnit(voidRows || []), usedVoid = new Set();
+  const now = nowMs === undefined ? Date.now() : nowMs;
   const seq = {};
   const rows = (apkRows || []).map((a, ai) => {
-    const b = matched.get(ai);
-    if (b) return { ...a, transaction_id: b.transaction_id, id_sumber: "SS6",
-      owner: a.owner || b.owner || "", lokasi: a.lokasi || b.lokasi || "",
-      fuelman: a.fuelman || b.fuelman || "", input_by: a.input_by || b.input_by || "" };
+    const m = matched.get(ai), b = m && m.b;
+    if (b) {
+      const row = { ...a, transaction_id: b.transaction_id, id_sumber: "SS6",
+        owner: a.owner || b.owner || "", lokasi: a.lokasi || b.lokasi || "",
+        fuelman: a.fuelman || b.fuelman || "", input_by: a.input_by || b.input_by || "" };
+      if (m.edit) { row.volume = Number(b.volume); row.ft = b.ft || a.ft; if (row.hm === null || row.hm === undefined) row.hm = b.hm; row.diedit_portal = true; }
+      return row;
+    }
     seq[a.tanggal] = (seq[a.tanggal] || 0) + 1;
-    return { ...a, transaction_id: `FC/FUEL/${String(a.tanggal).replace(/-/g, "")}/${String(seq[a.tanggal]).padStart(4, "0")}`,
-      id_sumber: "FC" };
+    const out = { ...a, transaction_id: `FC/FUEL/${String(a.tanggal).replace(/-/g, "")}/${String(seq[a.tanggal]).padStart(4, "0")}`,
+      id_sumber: "FC", belum_portal: false };
+    if (String(a.status || "").toUpperCase() === "TERINPUT" && days.has(a.tanggal)) {
+      const v = voidOf(a).find((x) => !usedVoid.has(x.transaction_id) && shiftOk(a, x) && dayOk(a, x) && (jd(a, x) ?? 1e9) <= 120);
+      if (v) { usedVoid.add(v.transaction_id); out.batal_portal = true; }
+      else {
+        const t = Date.parse(`${String(a.tanggal_kalender || a.tanggal)}T${a.jam || "00:00:00"}+08:00`);
+        if (!Number.isFinite(t) || now - t >= 30 * 60e3) out.belum_portal = true;
+      }
+    }
+    return out;
   });
   return { rows, ss6: matched.size, sendiri: rows.length - matched.size, matched_ss6_ids: [...usedSs6] };
 }
@@ -166,14 +225,15 @@ export function ftPengeluaranGroups(rows, code, from, to) {
 
 /** Muat input APK (ss6_transactions APK- + refuel_mirror lama) dan baris upload SS6
  * untuk rentang tanggal. Dipakai Report Transaksi dan validasi Rekap Fuel Transaksi. */
-async function loadRefuelData(pool, from, to) {
+export async function loadRefuelData(pool, from, to) {
   const toPlus = refDayAdd(to, 1);
-  const [ss6All, mirror, aliases, users] = await Promise.all([
+  const [ss6All, mirror, aliases, users, voided] = await Promise.all([
     safeRows(pool, `SELECT s.transaction_id, s.unit_raw unit, s.unit_id::text unit_id,
         to_char(s.tanggal,'YYYY-MM-DD') tanggal, s.shift, to_char(s.jam,'HH24:MI:SS') jam,
         s.volume::float volume, s.hm::float hm, s.gas_station ft, s.lokasi, s.fuelman, s.input_by,
         to_char(s.dibuat_pada AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI:SS') created,
-        s.batch_id::text batch_id, u.owner
+        s.batch_id::text batch_id, u.owner,
+        (SELECT m.status FROM refuel_mirror m WHERE s.transaction_id LIKE 'APK-%' AND m.client_id = substr(s.transaction_id,5) LIMIT 1) mstatus
       FROM ss6_transactions s LEFT JOIN units u ON u.id = s.unit_id
       WHERE coalesce(s.volume,0) <> 0 AND s.tanggal BETWEEN $1 AND $2
       ORDER BY s.tanggal, s.jam, s.transaction_id`, [from, toPlus]),
@@ -186,6 +246,10 @@ async function loadRefuelData(pool, from, to) {
     safeRows(pool, `SELECT a.alias, a.unit_id::text unit_id, u.owner
       FROM unit_aliases a JOIN units u ON u.id = a.unit_id`),
     safeRows(pool, "SELECT nrp, nama FROM users WHERE nrp IS NOT NULL"),
+    safeRows(pool, `SELECT s.transaction_id, s.unit_raw unit, s.unit_id::text unit_id, to_char(s.tanggal,'YYYY-MM-DD') tanggal,
+        s.shift, to_char(s.jam,'HH24:MI:SS') jam
+      FROM ss6_transactions s WHERE s.volume = 0 AND s.batch_id IS NOT NULL AND s.transaction_id NOT LIKE 'APK-%'
+        AND s.tanggal BETWEEN $1 AND $2`, [from, toPlus]),
   ]);
   const aliasMap = new Map(aliases.map((x) => [refNorm(x.alias), x]));
   const userMap = new Map(users.map((x) => [String(x.nrp), x.nama]));
@@ -196,7 +260,7 @@ async function loadRefuelData(pool, from, to) {
   };
   const apkSs6 = ss6All.filter((x) => String(x.transaction_id).startsWith("APK-") && x.tanggal <= to)
     .map((x) => enrich({ ...x, tanggal_kalender: String(x.created || x.tanggal).slice(0, 10),
-      sumber: "APK", source_id: String(x.transaction_id).slice(4) }));
+      sumber: "APK", status: x.mstatus || "", source_id: String(x.transaction_id).slice(4) }));
   const seen = new Set(apkSs6.map((x) => x.source_id));
   const cfg = await appCfg(pool).catch(() => undefined);
   const apkMirror = [];
@@ -208,7 +272,7 @@ async function loadRefuelData(pool, from, to) {
       tanggal_kalender: String(m.waktu).slice(0, 10), shift: when.shift,
       jam: String(m.waktu).slice(11, 19), volume: m.volume, hm: m.hm, ft: m.ft || "",
       lokasi: m.lokasi || "", fuelman: userMap.get(String(m.nrp || "")) || "",
-      input_by: m.nrp || "", created: m.waktu, owner: "", sumber: "APK",
+      input_by: m.nrp || "", created: m.waktu, owner: "", sumber: "APK", status: m.status || "",
       source_id: String(m.client_id) }));
   }
   const apk = [...apkSs6, ...apkMirror]
@@ -218,7 +282,16 @@ async function loadRefuelData(pool, from, to) {
       String(a.source_id).localeCompare(String(b.source_id)));
   const uploaded = ss6All.filter((x) => x.batch_id && !String(x.transaction_id).startsWith("APK-"))
     .map((x) => enrich(x));
-  return { apk, uploaded };
+  return { apk, uploaded, voided: voided.map(enrich) };
+}
+
+/** client_id input APK yang tercatat TERINPUT tetapi tidak ada di data portal (hari ini dan hari sebelumnya). */
+export async function refuelBelumDiPortal(pool, hari = 3) {
+  try {
+    const to = makassarToday(), from = refDayAdd(to, -(Math.max(1, hari) - 1));
+    const { apk, uploaded, voided } = await loadRefuelData(pool, from, to);
+    return matchRefuelTransactions(apk, uploaded, voided).rows.filter((x) => x.belum_portal && x.source_id).map((x) => String(x.source_id));
+  } catch { return []; }
 }
 
 /** Validate the /sla/range query (gran D/W/M, shift 1/2/empty, to >= from, max 93 days,
@@ -470,7 +543,7 @@ export function reportRouter({ pool, auth, wrap }) {
     if (vErr) return bad(res, vErr);
     const fErr = tangkiFieldRangeError(req.user, req.query);
     if (fErr) return bad(res, fErr);
-    res.json(await computeTangkiDashboard(pool, req.query));
+    res.json(await pasangSensorTangki(pool, await computeTangkiDashboard(pool, req.query)));
   }));
 
   /* ---------- Ringkasan penerimaan Mode Receiving: per jalur / PO / transportir + deviasi per PO ----------
@@ -506,16 +579,37 @@ export function reportRouter({ pool, auth, wrap }) {
     if (to < from) [from, to] = [to, from];
     if (rangeError(from, to, 31)) return bad(res, rangeError(from, to, 31));
     if (shift !== "" && !["1", "2"].includes(String(shift))) return bad(res, "shift harus 1, 2, atau kosong");
-    const { apk, uploaded } = await loadRefuelData(pool, from, to);
+    const { apk, uploaded, voided } = await loadRefuelData(pool, from, to);
     if (apk.length > 50000) return bad(res, "Data lebih dari 50.000 transaksi, persempit rentang tanggal.");
-    const out = matchRefuelTransactions(apk, uploaded);
+    const out = matchRefuelTransactions(apk, uploaded, voided);
     const rows = out.rows
       .filter((x) => !shift || Number(x.shift) === Number(shift))
       .sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) ||
         String(b.jam || "").localeCompare(String(a.jam || "")) ||
         String(b.created || "").localeCompare(String(a.created || "")))
       .map(({ source_id, tanggal_kalender, unit_id, batch_id, ...x }) => x);
-    res.json({ from, to, shift: shift ? Number(shift) : null, rows,
+    // Rekap per FT: terkirim = sudah TERINPUT di SS6; belum terkirim = masih tertahan / ditolak / edit admin
+    // (status refuel_mirror, sama dengan menu Belum Terkirim) + antrean ditahan admin (bbm_review MENUNGGU).
+    const BELUM = new Set(["BELUM TERKIRIM", "TERTAHAN", "DITOLAK SERVER", "EDIT ADMIN"]);
+    const perFt = {};
+    const put = (ftRaw, belum, vol) => {
+      const k = canonicalFtCode(ftRaw) || "-";
+      const g = perFt[k] || (perFt[k] = { ft: k, total: 0, terkirim: 0, belum: 0, liter_terkirim: 0, liter_belum: 0 });
+      g.total++; g[belum ? "belum" : "terkirim"]++; g[belum ? "liter_belum" : "liter_terkirim"] += Number(vol) || 0;
+    };
+    for (const x of rows) put(x.ft, BELUM.has(String(x.status || "").toUpperCase()) || x.belum_portal === true, x.volume);
+    const holdRows = await safeRows(pool, `SELECT ft, volume::float volume, to_char(waktu_isi AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI:SS') waktu
+        FROM bbm_review WHERE status='MENUNGGU' AND coalesce(volume,0) <> 0 AND waktu_isi IS NOT NULL
+          AND date(waktu_isi AT TIME ZONE 'Asia/Makassar') BETWEEN $1 AND $2`, [from, refDayAdd(to, 1)]);
+    const cfgRk = await appCfg(pool).catch(() => undefined);
+    for (const h of holdRows) {
+      let when; try { when = shiftOf(h.waktu, cfgRk); } catch { continue; }
+      if (when.tanggal < from || when.tanggal > to || (shift && Number(when.shift) !== Number(shift))) continue;
+      put(h.ft, true, h.volume);
+    }
+    const rekap_ft = Object.values(perFt).sort((a, b) => String(a.ft).localeCompare(String(b.ft), "id", { numeric: true }));
+    res.json({ from, to, shift: shift ? Number(shift) : null, rows, rekap_ft,
+      terkirim: rekap_ft.reduce((a, g) => a + g.terkirim, 0), belum_terkirim: rekap_ft.reduce((a, g) => a + g.belum, 0),
       total: rows.length,
       id_ss6: rows.filter((x) => x.id_sumber === "SS6").length,
       id_sendiri: rows.filter((x) => x.id_sumber === "FC").length,

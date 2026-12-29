@@ -87,11 +87,15 @@ export function computeReceiving(m) {
   let vol = null;
   if (kap !== null && !partial) vol = kd && kb ? kap + (selD / kd) * 10 + (selB / kb) * 10 : kap;
   const qty = fa === null || fk === null ? null : fk - fa;
-  const devAct = vol === null || qty === null ? null : qty - vol; // deviasi = flow diterima - tera patokan (+40 bila flow 20.040, tera 20.000)
+  /* Aturan tanda (Josep, 29 Des 2026), patokan = tera site:
+     tera vs flow = tera - flow (tera lebih besar = plus); tera vs DO = tera - DO (tera lebih besar = plus);
+     flow vs DO = flow - DO (DO lebih besar dari flow = minus). Jadi tera-DO = (tera-flow) + (flow-DO). */
+  const devAct = vol === null || qty === null ? null : vol - qty;
+  const devTeraDo = vol === null || kap === null ? null : vol - kap;
   const devDo = qty === null || kap === null ? null : qty - kap;
   const pct = (x) => (x === null || !qty ? 0 : x / qty);
   return { selisih_depan: selD, selisih_belakang: selB, selisih: selD + selB, vol_tera: vol, qty_flow: qty,
-    dev_actual: devAct, dev_do: devDo, lost_pct: pct(devAct), dev_do_pct: pct(devDo) };
+    dev_actual: devAct, dev_do: devDo, dev_tera_do: devTeraDo, lost_pct: pct(devAct), dev_do_pct: pct(devDo) };
 }
 
 const SENT = ["tanggal", "shift", "transportir", "driver", "nopol", "no_dokumen", "no_po", "kapasitas", "tera_depan", "tera_belakang",
@@ -135,7 +139,7 @@ const SELECT = `SELECT r.*, to_char(r.jam_start,'HH24:MI') AS jam_start_t, to_ch
 function decorate(r) {
   const c = computeReceiving(r);
   const { jam_start_t, jam_stop_t, ...rest } = r;
-  return { ...rest, jam_start: jam_start_t, jam_stop: jam_stop_t, selisih: c.selisih, vol_tera: c.vol_tera, qty_flow: c.qty_flow, dev_actual: c.dev_actual, dev_do: c.dev_do, lost_pct: c.lost_pct, dev_do_pct: c.dev_do_pct, analisa: analyzeReceiving(r, c) }; // hitung ulang: baris lama tersimpan tanda lama
+  return { ...rest, jam_start: jam_start_t, jam_stop: jam_stop_t, selisih: c.selisih, vol_tera: c.vol_tera, qty_flow: c.qty_flow, dev_actual: c.dev_actual, dev_do: c.dev_do, dev_tera_do: c.dev_tera_do, lost_pct: c.lost_pct, dev_do_pct: c.dev_do_pct, analisa: analyzeReceiving(r, c) }; // hitung ulang: baris lama tersimpan tanda lama
 }
 
 class Forbidden extends Bad {}

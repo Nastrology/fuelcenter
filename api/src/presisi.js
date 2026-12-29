@@ -267,6 +267,29 @@ export async function dashCfg(q) {
 /** Strip computed validity before persisting DASH_CFG (meta provenance is kept). */
 export function dashCfgForSave(c) { const { validity, ...out } = c || {}; return out; }
 
+/** Stok laporan WA Opening/Closing = aktual sounding akhir shift (Josep, 29 Des 2026).
+ *  Closing memakai sounding shift itu; Opening memakai Closing shift sebelumnya.
+ *  Tangki tanpa sounding sementara memakai stok administrasi dan kodenya
+ *  dikembalikan di tanpaSounding supaya layar bisa memberi tahu. */
+export function laporanStock(sto, L, tanggal, shift, jenis) {
+  const dari = jenis === "CLOSING" ? { tanggal, shift }
+    : shift === 2 ? { tanggal, shift: 1 } : { tanggal: keyAdd(tanggal, -1), shift: 2 };
+  const stock = { mt: 0, fs10: 0, ft: 0 }, tanpaSounding = [];
+  sto.forEach((st) => {
+    const sl = (L[st.kode] || { slots: [] }).slots.filter((o) => o.d === dari.tanggal && o.s === dari.shift);
+    if (!sl.length) return;
+    const last = sl[sl.length - 1]; let q = "";
+    sl.forEach((o) => { if (o.qty !== "" && o.qty != null) q = o.qty; });   // sama dengan posisi stok dashboard
+    const ada = q !== "";
+    if (!ada && Math.round(last.akhir || 0) !== 0) tanpaSounding.push(st.kode);
+    const val = ada ? N(q) : last.akhir || 0;
+    if (st.jenis === "MAINTANK") stock.mt += val;
+    else if (st.jenis === "FS10") stock.fs10 += val;
+    else stock.ft += val;
+  });
+  return { stock, dari, tanpaSounding };
+}
+
 const DASH_MAX_DAYS = 400;
 /** Batas status coverage utama (hari): Aman >= 5, Waspada >= 3, Kritis < 3. Satu batas untuk semua halaman. */
 export const COVERAGE_BATAS = { aman: 5, waspada: 3 };
@@ -278,7 +301,7 @@ export function coverageStatus(hari) {
  * Satu sumber hitungan utama. Murni (tanpa DB) supaya bisa dites.
  * penRows: baris penerimaan (qty_flow/vol_tera/kapasitas=qty DO/dev_actual/dev_do/transportir).
  * Basis Joseph: total penerimaan = quantity flow; tera & DO pembanding deviasi
- * (deviasi tera = flow - tera, deviasi DO = flow - DO); vendor dari quantity flow.
+ * (deviasi tera = tera - flow, deviasi DO = flow - DO); vendor dari quantity flow.
  * Stok administrasi dari ledger (snap.admin), stok aktual sounding terpisah,
  * selisih = aktual - administrasi. Coverage = stok administrasi semua storage
  * dibagi pemakaian resmi per hari (cfg.pakai), batas COVERAGE_BATAS.
@@ -1441,15 +1464,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const cfg = await dashCfg(pool);
     const D = await toLedgerInput(pool);
     const L = ledger(D, keyAdd(tanggal, -45), tanggal);
-    const stock = { mt: 0, fs10: 0, ft: 0 };
-    D.sto.forEach((st) => {
-      const sl = (L[st.kode] || { slots: [] }).slots.filter((o) => o.d === tanggal && o.s === shift);
-      if (!sl.length) return;
-      const val = (jenis === "OPENING" ? sl[0].awal : sl[sl.length - 1].akhir) || 0;
-      if (st.jenis === "MAINTANK") stock.mt += val;
-      else if (st.jenis === "FS10") stock.fs10 += val;
-      else stock.ft += val;
-    });
+    const { stock, dari, tanpaSounding } = laporanStock(D.sto, L, tanggal, shift, jenis);
     // Penerimaan yang sudah terjadi sampai titik laporan.
     const penDate = jenis === "OPENING" && shift === 1 ? yest : tanggal;
     const penShifts = jenis === "OPENING" && shift === 1 ? [1, 2]
@@ -1459,7 +1474,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       WHERE r.deleted_at IS NULL AND r.tanggal=$1::date AND r.shift = ANY($2::int[]) GROUP BY 1,2`, [penDate, penShifts]);
     const manual = await getSetting(pool, "LAPORAN_FUEL");
     res.json({ today: tanggal, tanggal, yest, shift, jenis, penDate, penShifts,
-      basis: cfg.pakai || 680000, stock, pen,
+      basis: cfg.pakai || 680000, stock, stockDari: dari, tanpaSounding, pen,
       manual: manual && typeof manual === "object" ? manual : null });
   }));
   r.post("/laporan-fuel", ...admin, wrap(async (req, res) => {
@@ -1470,7 +1485,7 @@ export function presisiRouter({ pool, auth, wrap }) {
         plan: String(k.plan || "-"), cargo: String(k.cargo || "-"), sisa: String(k.sisa || "-"),
         port: String(k.port || "-") }));
     const cleanStock = (x) => x && typeof x === "object"
-      ? { mt: N(Number(x.mt)), fs10: N(Number(x.fs10)), ft: N(Number(x.ft)) } : null;
+      ? { mt: N(Number(x.mt)), fs10: N(Number(x.fs10)), ft: N(Number(x.ft)), manual: x.manual === true } : null;
     const snapshots = {};
     if (v.snapshots && typeof v.snapshots === "object") {
       Object.keys(v.snapshots).filter((k) => /^\d{4}-\d{2}-\d{2}\|[12]\|(OPENING|CLOSING)$/.test(k))

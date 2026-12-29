@@ -6341,13 +6341,20 @@ function clApi(path,opt){ opt=opt||{};
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); }); }
 function clNilai(v){ return v?v.join('/'):'-'; }
-function clGrp(title,sub,g,total){
-  return '<div class="card"><h3><span>'+title+'</span><span class="note">Target ≤ '+g.target.join('/')+'</span></h3>'+
-  '<p class="note one">'+sub+' · sample hari ini '+g.sampleHariIni+(total?' / '+total:'')+'</p>'+
-  '<table class="dense"><thead><tr><th>Daily</th><th>Weekly</th><th>MTD</th></tr></thead><tbody><tr>'+
-  '<td><b>'+clNilai(g.daily)+'</b><br>'+esc(g.statusDaily)+'</td>'+
-  '<td><b>'+clNilai(g.weekly)+'</b><br>'+esc(g.statusWeekly)+'</td>'+
-  '<td><b>'+clNilai(g.mtd)+'</b><br>'+esc(g.statusMtd)+'</td></tr></tbody></table></div>'; }
+function cl3(v){ return v?v.join(' &nbsp; '):'- &nbsp; - &nbsp; -'; }
+function clGrp(title,sub,g,total,sampleLabel){
+  var cell=function(v,st){ return '<td><b>'+cl3(v)+'</b><br>'+esc(st)+'</td>'; };
+  return '<div class="card"><h3><span>'+title+'</span><span class="note">Target Cleanliness \u2264 '+g.target.join('/')+' \u00b7 '+sub+'</span></h3>'+
+  '<table class="dense"><thead><tr><th>DAILY rata-rata</th><th>WEEKLY rata-rata</th><th>MTD rata-rata</th><th>'+sampleLabel+'</th></tr></thead><tbody><tr>'+
+  cell(g.daily,g.statusDaily)+cell(g.weekly,g.statusWeekly)+cell(g.mtd,g.statusMtd)+
+  '<td><b>'+g.sampleHariIni+' / '+total+'</b><br>'+sampleLabel.replace(' hari ini','')+'</td>'+
+  '</tr></tbody></table></div>'; }
+function clCostCard(x){
+  var g=x.ganti||x;
+  return '<div class="card u-m0"><h3><span>'+esc(x.lokasi)+'</span></h3>'+
+  '<table class="dense"><thead><tr><th>Cost</th><th>Fuel pass (L)</th><th>Due (L)</th></tr></thead><tbody><tr>'+
+  '<td>'+(g.totalBiaya?'Rp '+n0(g.totalBiaya):'-')+'</td><td>-</td><td>-</td></tr></tbody></table>'+
+  '<p class="note one">Ganti filter '+(g.gantiTerakhir?fdate(g.gantiTerakhir)+' \u00b7 '+g.kali+' kali periode ini':'belum ada data')+'</p></div>'; }
 function pgCleanliness(){
   if(!CL.tanggal) CL.tanggal=fuToday();
   $('#page').innerHTML=pageH('Cleanliness Filter Fuel','','')+
@@ -6367,15 +6374,43 @@ function pgCleanliness(){
     if(S.page!=='fu-cleanliness') return;
     var units=d.unitUpdate||[];
     $('#clBody').innerHTML=
-      clGrp('Transportir (FS Inlet)','Before Filter · 5 sample penerimaan / hari',d.transportir,5)+
-      clGrp('Fuel Storage (Outlet Jalur)','After Filter · Jalur 1 / 2 / 3',d.jalur,3)+
-      clGrp('Fuel Truck &amp; FS10','After Filter · per unit',d.unit,26)+
-      '<div class="card"><h3><span>Cost Filter (MTD)</span><span class="note">Target jalur ≤ 36 · FT ≤ 10 Rp/L</span></h3>'+
-      '<table class="dense"><thead><tr><th></th><th>Ganti filter</th><th>Total biaya</th></tr></thead><tbody>'+
-      '<tr><td>Jalur</td><td>'+d.costJalur.kali+' kali</td><td class="r num">Rp '+n0(d.costJalur.totalBiaya)+'</td></tr>'+
-      '<tr><td>FT &amp; FS10</td><td>'+d.costFt.kali+' kali</td><td class="r num">Rp '+n0(d.costFt.totalBiaya)+'</td></tr>'+
-      '</tbody></table><p class="note one">Rp/L tampil setelah fuel pass tercatat; tidak dikarang.</p></div>'+
-      '<div class="card"><h3><span>Unit update CL · '+fdate(d.tanggal)+' Shift '+d.shift+'</span></h3>'+
+      '<div class="card"><h3><span>DASHBOARD CLEANLINESS FUEL</span><span class="note">'+fdate(d.tanggal)+'</span></h3>'+
+      '<p class="note one">Periode '+fdate(d.periode.dari)+' s/d '+fdate(d.periode.sampai)+'</p></div>'+
+      clGrp('Transportir (FS Inlet)','Before Filter \u00b7 5 sample penerimaan / hari',d.transportir,5,'Sample hari ini')+
+      clGrp('Fuel Storage (Outlet Jalur)','After Filter \u00b7 Jalur 1 / 2 / 3',d.jalur,3,'Jalur tersample')+
+      clGrp('Fuel Truck &amp; FS10','After Filter \u00b7 26 unit',d.unit,26,'Unit tersample')+
+      '<div class="card"><h3><span>Overview cost filter outlet jalur &amp; FT</span><span class="note">Target jalur \u2264 36 \u00b7 FT \u2264 10 Rp/L</span></h3>'+
+      '<table class="dense"><tbody>'+
+      '<tr><td>Cost siklus berjalan jalur</td><td><b>- Rp/L</b></td><td>Weekly cost jalur</td><td><b>- Rp/L</b></td></tr>'+
+      '</tbody></table>'+
+      '<h3><span>Cost Filter Jalur &amp; FT</span></h3>'+
+      '<table class="dense"><thead><tr><th></th><th>Cost</th><th>Fuelpass Filter</th><th>Due</th><th>Ganti Terakhir</th><th>Lifetime Filter</th><th>Fuelpass / hari</th><th>Cost Filter</th></tr></thead><tbody>'+
+      d.jalurDetail.concat([d.ftDetail]).map(function(x){ return '<tr><td><b>'+esc(x.lokasi)+'</b></td>'+
+        '<td>'+(x.totalBiaya?'Rp '+n0(x.totalBiaya):'-')+'</td><td>- Liter</td><td>-</td>'+
+        '<td>'+(x.gantiTerakhir?fdate(x.gantiTerakhir):'-')+'</td>'+
+        '<td>'+(x.lifetimeHari==null?'-':x.lifetimeHari)+' Days</td><td>-</td><td>-</td></tr>'; }).join('')+
+      '</tbody></table>'+
+      '<div class="up-grid cl-grid"><div><h3><span>Cleanliness Daily Jalur</span></h3>'+
+      '<table class="dense"><tbody>'+d.dailyJalur.map(function(v,i){
+        return '<tr><td><b>JALUR '+(i+1)+'</b></td><td>'+clNilai(v)+'</td></tr>'; }).join('')+'</tbody></table></div>'+
+      '<div><h3><span>Cleanliness Daily Supplier</span></h3>'+
+      '<table class="dense"><tbody>'+[0,1,2,3,4].map(function(i){
+        return '<tr><td><b>Sample '+(i+1)+'</b></td><td>'+clNilai(d.dailySupplier[i])+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>'+
+      '<div class="card"><h3><span>Overview Cost Filter</span><span class="note">Target jalur \u2264 36 \u00b7 FT \u2264 10 Rp/liter</span></h3>'+
+      '<table class="dense"><tbody>'+
+      '<tr><td>Total biaya ganti filter jalur periode (Rupiah)</td><td class="r num"><b>'+n0(d.costJalur.totalBiaya)+'</b></td>'+
+      '<td>Ganti filter jalur periode ini: '+d.costJalur.kali+' kali</td></tr>'+
+      '<tr><td>Total fuel pass outlet jalur periode (Liter)</td><td class="r num">-</td><td>Fuel pass belum tercatat di form</td></tr>'+
+      '<tr><td>Cost filter jalur periode (Rupiah/liter)</td><td class="r num">-</td><td></td></tr>'+
+      '<tr><td>Cost filter FT periode (Rupiah/liter)</td><td class="r num">'+(d.costFt.kali?'-':'Belum ada data')+'</td>'+
+      '<td>'+(d.costFt.kali?'Fuel pass belum tercatat':'Cost FT kosong karena belum ada catatan ganti filter FT')+'</td></tr>'+
+      '<tr><td>Cost jalur + FT (Rupiah/liter)</td><td class="r num">Belum ada data</td><td></td></tr>'+
+      '</tbody></table></div>'+
+      '<div class="up-grid cl-grid">'+d.jalurDetail.concat([d.ftDetail]).map(clCostCard).join('')+'</div>'+
+      '<div class="card"><h3><span>Cost Filter per Unit</span><span class="note">Rp/liter siklus berjalan \u00b7 hijau = sudah \u2264 target FT (bisa ganti)</span></h3>'+
+      ((d.costPerUnit||[]).length?'<div class="up-grid cl-grid">'+d.costPerUnit.map(clCostCard).join('')+'</div>'
+        :'<div class="empty">Belum ada unit update CL / ganti filter pada periode ini.</div>')+'</div>'+
+      '<div class="card"><h3><span>Unit update CL \u00b7 '+fdate(d.tanggal)+' Shift '+d.shift+'</span></h3>'+
       (units.length?'<table class="dense"><thead><tr><th>Unit</th><th>Nilai CL</th><th>Foto</th><th>Input oleh</th></tr></thead><tbody>'+
         units.map(function(u){ return '<tr><td><b>'+esc(u.lokasi)+'</b></td><td><b>'+clNilai(u.nilai)+'</b></td>'+
           '<td>'+(u.foto?'<button type="button" class="btn ghost sm" data-clfoto="'+esc(u.foto)+'">Lihat foto</button>':'-')+'</td>'+

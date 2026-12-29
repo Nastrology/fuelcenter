@@ -16,3 +16,24 @@ test("receiver tidak diubah, form upload foto ada",()=>{
   const main=fs.readFileSync(new URL("../public/js/main.js",import.meta.url),"utf8");
   assert.match(main,/Foto kebersihan solar/); assert.match(main,/Form Input CL Maintank/);
   assert.doesNotMatch(fs.readFileSync(new URL("../public/fc-recv.js",import.meta.url),"utf8"),/cleanliness/i);});
+test("dashboard urutan spreadsheet, kosong tidak dikarang, unit kosong hidden",()=>{
+  const rec=[{jenis:"TRANSPORTIR",tanggal:"2026-12-28",shift:1,lokasi:"TRANSPORTIR",nilai:[22,21,18]},
+    {jenis:"JALUR",tanggal:"2026-12-28",shift:1,lokasi:"JALUR 1",nilai:[20,18,13]},
+    {jenis:"UNIT",tanggal:"2026-12-28",shift:1,lokasi:"FT2505",nilai:[16,15,11]},
+    {jenis:"GANTI_FILTER",tanggal:"2026-12-10",shift:1,lokasi:"JALUR 1",biaya:209196048}];
+  const d=clDashboard(rec,"2026-12-28",1);
+  assert.equal(d.transportir.statusDaily,"Monitor Compartement");
+  assert.equal(d.jalur.statusDaily,"Monitor Filter"); assert.equal(d.unit.statusDaily,"Good");
+  assert.equal(d.jalur.sampleHariIni,1); assert.equal(d.unit.sampleHariIni,1);
+  assert.deepEqual(d.dailyJalur[0],[20,18,13]); assert.equal(d.dailyJalur[1],null);
+  assert.deepEqual(d.dailySupplier,[[22,21,18]]);
+  assert.equal(d.jalurDetail[0].totalBiaya,209196048);
+  assert.equal(d.jalurDetail[0].gantiTerakhir,"2026-12-10");
+  assert.equal(d.jalurDetail[0].fuelPass,null); assert.equal(d.ftDetail.gantiTerakhir,null);
+  assert.deepEqual(d.costPerUnit.map(x=>x.lokasi),["FT2505"]);
+  const main=fs.readFileSync(new URL("../public/js/main.js",import.meta.url),"utf8");
+  const urut=["DASHBOARD CLEANLINESS FUEL","Transportir (FS Inlet)","Fuel Storage (Outlet Jalur)",
+    "Fuel Truck &amp; FS10","Overview cost filter outlet jalur","Overview Cost Filter","Cost Filter per Unit"];
+  urut.reduce((pos,t)=>{ const i=main.indexOf(t,pos); assert.ok(i>pos,t); return i; },0);
+  assert.match(main,/Sample hari ini/); assert.match(main,/Jalur tersample/); assert.match(main,/Unit tersample/);
+  assert.match(main,/Cleanliness Daily Supplier/); assert.match(main,/belum ada data/);});

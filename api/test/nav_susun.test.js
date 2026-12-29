@@ -1,4 +1,4 @@
-// Sidebar General cache 20261229sb: susunan grup baru hanya memindah node menu yang sama.
+// Sidebar General cache 20261229sd: susunan grup baru hanya memindah node menu yang sama.
 // Tidak ada menu yang di-hide/dihilangkan; Receiving/Transfer/Operator memakai susunan asli.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -62,17 +62,17 @@ test("susunan baru hanya untuk General non-Operator; susunan asli dipulihkan dul
   assert.doesNotMatch(fn, /classList\.add\('hidden'\)|style\.display\s*=\s*'none'/);
 });
 
-test("cache sidebar 20261229sb, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261229sb/);
-  assert.match(html, /theme\.css\?v=20261229sbcov/);
-  assert.match(html, /fc-chat\.js\?v=20261229sbegress/);
+test("cache sidebar 20261229sd, akhiran cov/egress tetap", () => {
+  assert.match(html, /main\.js\?v=20261229sd/);
+  assert.match(html, /theme\.css\?v=20261229sdcov/);
+  assert.match(html, /fc-chat\.js\?v=20261229sdegress/);
   assert.doesNotMatch(html, /20261227n/);
 });
 
 test("nama pendek sidebar General: hanya menu yang ada, data-l asli tetap untuk memulihkan", () => {
   const i = app.indexOf("var NAV_NAMA={"), nama = Function(`return ${app.slice(i + "var NAV_NAMA=".length, app.indexOf("};", i) + 1)}`)();
   assert.deepEqual(nama, { dash: "General", "fu-dash-simulasi": "Simulasi Maintank", "fu-recv-dash": "Penerimaan",
-    "fu-jalur": "Monitoring Jalur", "fu-sla": "Peta dan Status Unit", "fu-cleanliness": "Cleanliness Filter" });
+    "fu-jalur": "Monitoring Jalur", "fu-cleanliness": "Cleanliness Filter" });
   for (const [k, asli] of [["dash", "Dashboard"], ["fu-recv-dash", "Dashboard Penerimaan"], ["fu-jalur", "Jalur"], ["fu-cleanliness", "Cleanliness Filter Fuel"]])
     assert.match(nav, new RegExp(`data-p="${k}"[^>]*data-l="${asli}"`));
   assert.match(app, /t\.textContent=general\?NAV_NAMA\[k\]:b\.dataset\.l/);

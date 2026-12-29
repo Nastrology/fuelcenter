@@ -6,6 +6,7 @@ import { makassarToday } from "./util.js";
 import { keyAdd } from "./ledger.js";
 import { photoStore } from "./filestore.js";
 import { canonFt } from "./ftalias.js";
+import { fieldReceiver } from "./receiving.js";
 const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad = (res, code, msg) => res.status(code).json({ error: msg });
@@ -13,7 +14,7 @@ const bad = (res, code, msg) => res.status(code).json({ error: msg });
 export function trfPhotoRouter({ pool, auth, wrap }) {
   const r = Router();
   r.use(auth());
-  r.use((req, res, next) => (req.user && req.user.mode === "RECEIVING" ? bad(res, 403, "Mode ini tidak boleh membuka foto flowmeter transfer.") : next()));
+  r.use((req, res, next) => (req.user && req.user.mode === "RECEIVING" && !fieldReceiver(req.user) ? bad(res, 403, "Mode ini tidak boleh membuka foto flowmeter transfer.") : next()));
 
   r.post("/:id", wrap(async (req, res) => {
     if (!UUID.test(req.params.id)) return bad(res, 400, "ID tidak valid.");
@@ -31,6 +32,11 @@ export function trfPhotoRouter({ pool, auth, wrap }) {
       if (row.t !== today && row.t !== keyAdd(today, -1)) return bad(res, 403, "Mode Transfer hanya bisa mengunggah foto untuk data hari ini atau kemarin.");
       if (row.created_by && row.created_by !== req.user.id) return bad(res, 403, "Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");
     }
+    if (fieldReceiver(req.user)) {   // sama dengan aturan simpan transfer di web Receiving (fuel.js)
+      const today = makassarToday();
+      if (row.t !== today && row.t !== keyAdd(today, -1)) return bad(res, 403, "Mode Receiving hanya bisa mengunggah foto untuk data hari ini atau kemarin.");
+      if (row.created_by !== req.user.id) return bad(res, 403, "Data ini diinput oleh user lain; hanya bisa diubah olehnya atau lewat Mode General.");
+    }
     const rel = path.join("transfer", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-akhir.jpg`);
     await store.put(rel, buf, { contentType: "image/jpeg" });
     await pool.query("UPDATE transfers SET foto_akhir=$2 WHERE id=$1", [req.params.id, rel]);
@@ -41,8 +47,9 @@ export function trfPhotoRouter({ pool, auth, wrap }) {
 
   r.get("/:id", wrap(async (req, res, next) => {
     if (!UUID.test(req.params.id)) return bad(res, 400, "ID tidak valid.");
-    const row = (await pool.query("SELECT foto_akhir AS f FROM transfers WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+    const row = (await pool.query("SELECT foto_akhir AS f, created_by FROM transfers WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
     if (!row || !row.f) return bad(res, 404, "Belum ada foto.");
+    if (fieldReceiver(req.user) && row.created_by !== req.user.id) return bad(res, 403, "Foto transfer user lain tidak bisa dibuka di Mode Receiving.");
     res.set("Cache-Control", "private, max-age=300").type(/\.png$/i.test(row.f) ? "image/png" : "image/jpeg");
     store.send(res, row.f, () => bad(res, 404, "File foto tidak ada."), next);
   }));

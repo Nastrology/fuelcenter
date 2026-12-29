@@ -63,8 +63,8 @@ test("dashboard: Posisi stock khusus administrasi, Intank di bawahnya, cache si"
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230b/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261230b/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230c/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261230c/);
   // jarak antar card dashboard konsisten: Intank tidak nempel card grafik,
   // scoped #dsHead saja supaya receiver tidak berubah
   assert.match(src("public/css/theme.css"),
@@ -92,7 +92,7 @@ test("receiving: Intank 3D di atas Posisi per maintank penerima lapangan, refres
   assert.match(tg, /if\(silent&&TG\.data\) return;/);
   // Dashboard Penerimaan General tidak dibuka untuk receiving di perubahan ini
   assert.doesNotMatch(src("public/fc-recv.js"), /DASHBOARD PENERIMAAN/);
-  assert.match(src("public/fc-recv.js"), /\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]/);
+  assert.match(src("public/fc-recv.js"), /\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-trf', 'TRANSFER STOCK'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]/);
 });
 
 test("intank render 3D Claudia: gambar tangki + solar ada, level ikut sensor", () => {

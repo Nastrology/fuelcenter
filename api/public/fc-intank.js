@@ -38,7 +38,7 @@
     if(document.getElementById("fcIntankCss")) return;
     var s=document.createElement("style"); s.id="fcIntankCss";
     s.textContent=[
-      ".intank3d{margin-top:26px}",
+      ".intank3d{margin:26px 0 22px}",
       ".intank3d .sec-l{display:flex;align-items:center;gap:9px;flex-wrap:wrap}",
       ".intank3d .live-dot{width:9px;height:9px;border-radius:50%;background:#22a35f;box-shadow:0 0 0 0 rgba(34,163,95,.5);animation:itkPulse 2.2s infinite}",
       "@keyframes itkPulse{70%{box-shadow:0 0 0 8px rgba(34,163,95,0)}100%{box-shadow:0 0 0 0 rgba(34,163,95,0)}}",

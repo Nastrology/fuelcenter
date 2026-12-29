@@ -44,9 +44,9 @@
       "@keyframes itkPulse{70%{box-shadow:0 0 0 8px rgba(34,163,95,0)}100%{box-shadow:0 0 0 0 rgba(34,163,95,0)}}",
       ".itk-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}",
       "@media(max-width:1080px){.itk-grid{grid-template-columns:repeat(3,1fr)}}",
-      "@media(max-width:640px){.itk-grid{grid-template-columns:repeat(2,1fr);gap:10px}.itk-card:last-child{grid-column:span 2}.itk-card:last-child .itk-scene{max-width:250px;margin:0 auto}}",
+      "@media(max-width:640px){.itk-grid{grid-template-columns:repeat(2,1fr);gap:10px}.itk-card:last-child{grid-column:span 2}.itk-card:last-child .itk-scene{padding:10px calc(50% - 125px) 0}}",
       ".itk-card{background:var(--card,#fff);border:1px solid var(--line,#e4e0d8);border-radius:18px;overflow:hidden;box-shadow:0 1px 3px rgba(30,25,15,.07),0 8px 24px rgba(30,25,15,.05)}",
-      ".itk-scene{display:block;width:100%;height:auto}",
+      ".itk-scene{display:block;width:100%;height:auto;box-sizing:border-box;padding:10px 6px 0;background:linear-gradient(#e6eef3,#f6f7f6 70%,#e9eae7)}.itk-scene.off image,.itk-scene.off ellipse{opacity:.72}",
       ".itk-info{padding:10px 14px 14px;text-align:center}",
       ".itk-top{display:flex;align-items:baseline;justify-content:center;gap:9px;flex-wrap:wrap}",
       ".itk-name,.itk-pct{font-size:23px;font-weight:700;letter-spacing:.03em;font-variant-numeric:tabular-nums}",
@@ -55,74 +55,36 @@
       ".itk-badge.ok{color:#177a4c;background:#e2f4ea}.itk-badge.off{color:#c62f24;background:#fbe9e7}.itk-badge.mute{color:#6f757d;background:#eef0f2}",
       ".itk-nums{margin-top:9px;display:grid;gap:3px;font-size:13px;color:var(--muted,#6f757d)}",
       ".itk-nums b{color:var(--ink,#1d2126);font-weight:600;font-variant-numeric:tabular-nums}",
-      ".itk-wave{animation:itkWave 3.4s linear infinite}",
-      ".itk-wave2{animation:itkWave 5.2s linear infinite reverse}",
-      "@keyframes itkWave{to{transform:translateX(-190px)}}",
-      ".itk-bubble{animation:itkRise linear infinite}",
-      "@keyframes itkRise{0%{transform:translateY(0);opacity:0}12%{opacity:.5}82%{opacity:.45}100%{transform:translateY(-90px);opacity:0}}",
-      "@media(prefers-reduced-motion:reduce){.itk-wave,.itk-wave2,.itk-bubble,.intank3d .live-dot{animation:none}}"
+      ".itk-wave{animation:itkWave 3.6s ease-in-out infinite alternate}",
+      ".itk-wave2{animation:itkGlow 5.4s ease-in-out infinite alternate}",
+      "@keyframes itkWave{from{transform:translateY(-3px)}to{transform:translateY(3px)}}@keyframes itkGlow{from{transform:translateX(-40px)}to{transform:translateX(110px)}}",
+      "@media(prefers-reduced-motion:reduce){.itk-wave,.itk-wave2,.intank3d .live-dot{animation:none}}"
     ].join("\n");
     document.head.appendChild(s);
   }
 
-  function wavePath(y,amp){
-    var d="M-190 "+y;
-    for(var x=-190;x<450;x+=95){ d+=" Q "+(x+24)+" "+(y-amp)+" "+(x+48)+" "+y+" T "+(x+95)+" "+y; }
-    return d+" L450 262 L-190 262 Z";
-  }
-
+  /* Gambar tangki = hasil render 3D (img/intank-kosong.webp + potongan solar penuh img/intank-solar.webp,
+     kamera sama persis). Level sensor cuma memotong gambar solar + menaruh permukaan elips di tinggi yang pas. */
+  var CX=420, RX=272, RY=65.8, Y100=239, Y0=579;
   function tankSVG(t,i){
     var pct=t.sensor!=null&&t.cap?t.sensor/t.cap*100:null;
     var p=pct==null?0:Math.max(0,Math.min(100,pct));
-    var y=246-(p/100)*(246-90);
-    var trees="",tx=[6,34,62,92,122,152,182,212,240],tr=[30,38,30,42,34,40,30,38,28];
-    for(var k=0;k<tx.length;k++) trees+='<circle cx="'+tx[k]+'" cy="'+(26-(k%3)*7)+'" r="'+tr[k]+'" fill="'+(k%2?"#2e5d3a":"#38694a")+'"/>';
-    var posts="",postsF="";
-    for(var j=0;j<16;j++){ var a=j/16*Math.PI*2,sin=Math.sin(a),x=130+92*Math.cos(a),ye=74+20*sin;
-      var line='<line x1="'+x.toFixed(1)+'" y1="'+ye.toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+(ye-36).toFixed(1)+'" stroke="#e8a90c" stroke-width="3" stroke-linecap="round"/>';
-      if(sin>0.02) postsF+=line; else if(sin<-0.02) posts+=line; }
-    var bubbles="",bx=[62,88,116,142,168,196];
-    for(var b=0;b<bx.length;b++) bubbles+='<circle class="itk-bubble" cx="'+bx[b]+'" cy="240" r="'+(2.2+(b%3))+'" fill="#fff7e0" opacity="0" style="animation-duration:'+(4.6+b*0.5)+'s;animation-delay:'+(b*0.9+i*0.4)+'s"/>';
-    var rungs=""; for(var r=0;r<9;r++) rungs+='<line x1="231" y1="'+(96+r*17)+'" x2="241" y2="'+(96+r*17)+'" stroke="#e8a90c" stroke-width="2.6"/>';
-    var seams=""; [128,172,214].forEach(function(sy){ seams+='<path d="M35 '+sy+' A95 17 0 0 0 225 '+sy+'" fill="none" stroke="rgba(90,100,110,.28)" stroke-width="1.4"/>'; });
-    return '<svg class="itk-scene" viewBox="0 0 260 300" role="img" aria-label="Tangki '+esc2(t.kode)+' level sensor '+(pct==null?"belum ada":Math.round(pct)+"%")+'">'
-      +'<defs>'
-      +'<linearGradient id="itkSky'+i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe0f2"/><stop offset=".55" stop-color="#e8f2ec"/><stop offset="1" stop-color="#dfe5da"/></linearGradient>'
-      +'<linearGradient id="itkBody'+i+'" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cdd3d9"/><stop offset=".14" stop-color="#f4f6f7"/><stop offset=".42" stop-color="#ffffff"/><stop offset=".78" stop-color="#eef1f3"/><stop offset="1" stop-color="#bcc4cc"/></linearGradient>'
-      +'<linearGradient id="itkLiq'+i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b73c"/><stop offset=".35" stop-color="#e08a12"/><stop offset="1" stop-color="#a85a06"/></linearGradient>'
-      +'<linearGradient id="itkShade'+i+'" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="rgba(60,30,0,.34)"/><stop offset=".18" stop-color="rgba(60,30,0,0)"/><stop offset=".8" stop-color="rgba(60,30,0,0)"/><stop offset="1" stop-color="rgba(60,30,0,.38)"/></linearGradient>'
-      +'<linearGradient id="itkConc'+i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9cbc6"/><stop offset="1" stop-color="#9fa29c"/></linearGradient>'
-      +'<clipPath id="itkClip'+i+'"><path d="M35 74 L35 246 A95 18 0 0 0 225 246 L225 74 A95 22 0 0 1 35 74 Z"/></clipPath>'
-      +'</defs>'
-      +'<rect width="260" height="300" fill="url(#itkSky'+i+')"/>'+trees
-      +'<rect y="238" width="260" height="62" fill="#cfd0c9"/><ellipse cx="130" cy="256" rx="112" ry="15" fill="rgba(70,70,60,.22)"/>'
-      +posts+'<path d="M38 38 A92 20 0 0 1 222 38" fill="none" stroke="#f2b705" stroke-width="3.4" stroke-linecap="round"/>'
-      +'<path d="M38 56 A92 20 0 0 1 222 56" fill="none" stroke="#f2b705" stroke-width="3.4" stroke-linecap="round"/>'
-      +'<ellipse cx="130" cy="74" rx="95" ry="22" fill="url(#itkBody'+i+')" stroke="#b9c0c8" stroke-width="1.4"/>'
-      +'<path d="M38 72 Q130 34 222 72" fill="none" stroke="rgba(120,130,140,.35)" stroke-width="1.4"/>'
-      +'<rect x="96" y="42" width="26" height="12" rx="3" fill="#e8ecee" stroke="#aeb7bf"/><ellipse cx="109" cy="42" rx="13" ry="4" fill="#f7f9fa" stroke="#aeb7bf"/>'
-      +'<line x1="172" y1="58" x2="172" y2="46" stroke="#8a4a3a" stroke-width="4"/><circle cx="172" cy="40" r="10" fill="none" stroke="#c62f24" stroke-width="3.4"/>'
-      +'<path d="M162 40 H182 M172 30 V50 M165 33 L179 47 M179 33 L165 47" stroke="#c62f24" stroke-width="2.2"/>'
-      +'<path d="M35 74 L35 246 A95 18 0 0 0 225 246 L225 74" fill="url(#itkBody'+i+')"/>'
-      +(pct==null?"":'<g clip-path="url(#itkClip'+i+')">'
-        +'<path class="itk-wave2" fill="#ffd98a" opacity=".45" d="'+wavePath(y-3,5)+'"/>'
-        +'<path class="itk-wave" fill="url(#itkLiq'+i+')" opacity=".94" d="'+wavePath(y,6)+'"/>'
-        +bubbles
-        +'<rect x="35" y="60" width="190" height="205" fill="url(#itkShade'+i+')"/>'
-        +'<rect x="52" y="60" width="20" height="205" fill="rgba(255,255,255,.20)"/></g>')
-      +seams
-      +'<path d="M35 74 L35 246 A95 18 0 0 0 225 246 L225 74" fill="none" stroke="#aeb7bf" stroke-width="1.6"/>'
-      +'<line x1="35" y1="90" x2="225" y2="90" stroke="rgba(198,47,36,.55)" stroke-width="1.6" stroke-dasharray="6 5"/>'
-      +'<text x="40" y="85" font-size="10.5" font-weight="700" fill="#c62f24">100%</text>'
-      +'<path d="M56 66 L56 248" stroke="#8a4a3a" stroke-width="5" stroke-linecap="round"/>'
-      +'<path d="M204 66 L204 248" stroke="#7d8791" stroke-width="4" stroke-linecap="round"/>'
-      +'<line x1="231" y1="88" x2="231" y2="248" stroke="#e8a90c" stroke-width="3"/><line x1="241" y1="88" x2="241" y2="248" stroke="#e8a90c" stroke-width="3"/>'+rungs
-      +postsF+'<path d="M38 38 A92 20 0 0 0 222 38" fill="none" stroke="#f2b705" stroke-width="3.4" stroke-linecap="round"/>'
-      +'<path d="M38 56 A92 20 0 0 0 222 56" fill="none" stroke="#f2b705" stroke-width="3.4" stroke-linecap="round"/>'
-      +'<path d="M8 262 L252 262 L252 292 L8 292 Z" fill="url(#itkConc'+i+')"/>'
-      +'<path d="M8 262 L252 262" stroke="#8f938e" stroke-width="3"/>'
-      +'<path d="M20 292 L240 292" stroke="rgba(90,95,90,.35)" stroke-width="2"/>'
-      +'</svg>';
+    var y=Y0-(p/100)*(Y0-Y100), L=CX-RX, R=CX+RX, marks="";
+    [0,25,50,75,100].forEach(function(m){ var my=(Y0-(m/100)*(Y0-Y100)+42).toFixed(1);
+      marks+='<line x1="188" x2="201" y1="'+my+'" y2="'+my+'" stroke="#5b6570" stroke-width="3"/>'
+        +(m&&m%50===0?'<text x="183" y="'+(Number(my)+8)+'" text-anchor="end" font-size="23" font-weight="700" fill="#4a535d">'+m+'</text>':''); });
+    var isi=pct==null||p<=0?"":'<g clip-path="url(#itkWin'+i+')"><g class="itk-wave"'+(t.offline?' style="animation:none"':'')+'>'
+      +'<g clip-path="url(#itkLvl'+i+')"><image href="/img/intank-solar.webp" x="200" y="262" width="440" height="390" preserveAspectRatio="none"/></g>'
+      +'<ellipse cx="'+CX+'" cy="'+y.toFixed(1)+'" rx="'+RX+'" ry="'+RY+'" fill="url(#itkTop'+i+')"/>'
+      +'<ellipse class="itk-wave2" cx="'+(CX-40)+'" cy="'+(y+6).toFixed(1)+'" rx="150" ry="27" fill="url(#itkGlow'+i+')"/>'
+      +'<path d="M'+L+' '+y.toFixed(1)+' A'+RX+' '+RY+' 0 0 0 '+R+' '+y.toFixed(1)+'" fill="none" stroke="#ffe0a3" stroke-width="4" opacity=".9"/>'
+      +'</g></g>';
+    return '<svg class="itk-scene'+(t.offline?" off":"")+'" viewBox="0 0 840 772" role="img" aria-label="Tangki '+esc2(t.kode)+' level sensor '+(pct==null?"belum ada":Math.round(pct)+"%")+'">'
+      +'<defs><clipPath id="itkWin'+i+'"><path d="M212 279 A280 67.7 0 0 0 628 279 L628 613 A280 67.7 0 0 1 212 613 Z"/></clipPath>'
+      +'<clipPath id="itkLvl'+i+'"><path d="M'+L+' '+y.toFixed(1)+' A'+RX+' '+RY+' 0 0 0 '+R+' '+y.toFixed(1)+' L'+R+' 772 L'+L+' 772 Z"/></clipPath>'
+      +'<linearGradient id="itkTop'+i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9640f"/><stop offset=".55" stop-color="#d98a22"/><stop offset="1" stop-color="#f6b851"/></linearGradient>'
+      +'<radialGradient id="itkGlow'+i+'"><stop offset="0" stop-color="#fff3d6" stop-opacity=".55"/><stop offset="1" stop-color="#fff3d6" stop-opacity="0"/></radialGradient></defs>'
+      +'<image href="/img/intank-kosong.webp" width="840" height="772"/>'+marks+isi+'</svg>';
   }
 
   function card(t,i){

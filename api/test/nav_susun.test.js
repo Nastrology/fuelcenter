@@ -78,3 +78,16 @@ test("nama pendek sidebar General: hanya menu yang ada, data-l asli tetap untuk 
   assert.match(app, /t\.textContent=general\?NAV_NAMA\[k\]:b\.dataset\.l/);
   assert.deepEqual(navGeneral().map(([g]) => g), ["Dashboard", "Penerimaan", "Transfer & Stok", "Pengeluaran", "Unit & Manpower", "Monitoring SLA", "Perencanaan & Dokumen"]);
 });
+
+test("ikon sidebar General tidak ada yang kembar", () => {
+  const i = app.indexOf("var NAV_IKON={"), ikon = Function(`return ${app.slice(i + "var NAV_IKON=".length, app.indexOf("\n};", i) + 2)}`)();
+  const semua = [];
+  for (const m of nav.matchAll(/<button[^>]*class="(sb-[^"]*)"([^>]*)>\s*<svg[^>]*>(.*?)<\/svg>/gs)) {
+    if (/rcv-only|nav-hide/.test(m[1])) continue;
+    const p = /data-p="([^"]*)"/.exec(m[2]);
+    const key = p ? p[1] : "tg:" + [...nav.slice(0, m.index).matchAll(/<div class="tg[^"]*" data-l="([^"]*)"/g)].at(-1)[1];
+    semua.push(ikon[key] || m[3]);
+  }
+  assert.ok(semua.length >= 33);
+  assert.equal(new Set(semua).size, semua.length);
+});

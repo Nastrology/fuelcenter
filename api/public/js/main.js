@@ -194,11 +194,35 @@ var NAV_GENERAL=[
 ];
 /* nama pendek di sidebar General saja; judul halaman, data-l, dan sidebar Receiving/Transfer/Operator tetap */
 var NAV_NAMA={'dash':'General','fu-dash-simulasi':'Simulasi Maintank','fu-recv-dash':'Penerimaan','fu-jalur':'Monitoring Jalur','fu-cleanliness':'Cleanliness Filter'};
+/* ikon sidebar General: satu menu satu ikon, tidak ada yang kembar (kunci = data-p atau tg:<grup>) */
+var NAV_IKON={
+  'fu-recv-dash':'<path d="M3 18a9 9 0 1 1 18 0M12 18l4-6M3 18h18"/>',
+  'fu-nonpo':'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  'fu-monpo':'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11h6"/>',
+  'fu-simulasi':'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  'fu-belum-terkirim':'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+  'fu-discrepancy':'<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
+  'fu-sla-a2b-track':'<rect x="2" y="14" width="20" height="7" rx="3.5"/><path d="M6 14V7h7l3 7M7 17.5h.01M12 17.5h.01M17 17.5h.01"/>',
+  'fu-sla-a2b-wheel':'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>',
+  'fu-sla-a2s':'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.6-.7-.7-2.6z"/>',
+  'fu-sla-non-a2b':'<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
+  'fu-sla-sarana':'<rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16M12 4v7M8 17v3M16 17v3"/>',
+  'fu-unit':'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/>',
+  'tg:Berita Acara':'<path d="M4 21h16M14 4l4 4-9 9H5v-4z"/>',
+  'fu-rkb-approval':'<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM9 12l2 2 4-4"/>'
+};
+var NAV_IKON_ASAL={};
 function navNama(general){
   Object.keys(NAV_NAMA).forEach(function(k){
     document.querySelectorAll('#tabs button[data-p="'+k+'"]:not(.rcv-only)').forEach(function(b){
       var t=b.querySelector('span'); if(t){ t.textContent=general?NAV_NAMA[k]:b.dataset.l; t.style.textTransform=general?'none':''; }
     });
+  });
+  Object.keys(NAV_IKON).forEach(function(k){
+    var g=document.querySelector(k.indexOf('tg:')===0?'#tabs .tg[data-l="'+k.slice(3)+'"] .tg-h svg':'#tabs button[data-p="'+k+'"]:not(.rcv-only) svg');
+    if(!g) return;
+    if(!(k in NAV_IKON_ASAL)) NAV_IKON_ASAL[k]=g.innerHTML;
+    g.innerHTML=general?NAV_IKON[k]:NAV_IKON_ASAL[k];
   });
 }
 var NAV_ASAL=null;   // susunan asli: [[grup,[isi…]]…]

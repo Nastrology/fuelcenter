@@ -14,11 +14,11 @@ const routes = fs.readFileSync(new URL("../src/report_routes.js", import.meta.ur
 const FIELD = { role: "FUELMAN", mode: "RECEIVING", boleh_terima: true };
 
 test("frontend: fu-closing masuk daftar halaman penerima lapangan saja", () => {
-  assert.match(recv, /FCmodePages\(base\) \{ return FCfieldRecv\(\) \? \['fu-recv','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd','fu-closing'\] : base; \}/);
+  assert.match(recv, /FCmodePages\(base\) \{ return FCfieldRecv\(\) \? \['fu-recv','fu-trf','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd','fu-closing'\] : base; \}/);
   // daftar RECEIVING non-penerima (MODE_PG) tidak berubah: staff/viewer receiving tetap tidak dapat menu ini
   assert.match(app, /RECEIVING:\['fu-tangki','fu-recv','fu-flow','fu-rcv-snd'\]/);
   // tab penerima tidak bertambah (tampilan receiver lain tidak diubah)
-  assert.match(recv, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]\];/);
+  assert.match(recv, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-trf', 'TRANSFER STOCK'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]\];/);
 });
 
 test("frontend: tombol Closing Stock di dashboard penerima, halaman menolak non-penerima", () => {

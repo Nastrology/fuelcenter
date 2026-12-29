@@ -29,7 +29,7 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-const RCV = ["fu-recv", "fu-nonpo", "fu-tangki", "fu-flow", "fu-rcv-snd", "fu-closing"]; // menu penerima lapangan + Closing Stock (klik dibuka 29 Des 2026)
+const RCV = ["fu-recv", "fu-trf", "fu-nonpo", "fu-tangki", "fu-flow", "fu-rcv-snd", "fu-closing"]; // menu penerima lapangan + Closing Stock (klik dibuka 29 Des 2026)
 const RCV_NON_FIELD = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"];
 test("menu RECEIVING: menu penerima lapangan + Closing Stock; /terima penerima lapangan tetap bisa Dashboard; mode lain tidak berubah", () => {
   const f = frontend("");
@@ -93,7 +93,7 @@ test("menu penerima di web utama membuka Input Penerimaan tanpa lewat /terima", 
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
   assert.match(page, /RECEIVING:\['fu-tangki','fu-recv','fu-flow','fu-rcv-snd'\]/);
-  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]\];/);
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-trf', 'TRANSFER STOCK'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]\];/);
   assert.doesNotMatch(recvSrc, /Deviasi per PO/);
   assert.doesNotMatch(recvSrc, /Data unit hanya bisa ditambah\/diubah admin/);
   assert.match(page, /data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"/);

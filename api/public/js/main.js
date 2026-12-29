@@ -3610,15 +3610,16 @@ function rekapanHtml(r,qr){ qr=qr||{};
 }
 
 function pgTrfM(){
+  var rcv=S.mode==='RECEIVING'; if(rcv&&FCrcvDeny('Transfer Stock')) return;   // web Receiving: form dan daftar yang sama, tab penerima di atas
   var d=F.mtDay||fuToday(), all=!!F.mtAll, me=String(S.user.name);
   $('#crumb').innerHTML='<b>TRANSFER STOCK</b>';
-  $('#page').innerHTML='<div class="mt-bar"><input type="date" id="mtD" value="'+d+'"><div class="mt-tg" id="mtTg"><button data-v="0"'+(all?'':' class="on"')+'>Punya saya</button><button data-v="1"'+(all?' class="on"':'')+'>Semua</button></div></div>'+
-    FCtandonTransferHtml()+'<button class="mt-new" id="mtNew"><i>+</i>TRANSFER BARU</button><button class="btn ghost" id="mtRekap" style="width:100%;margin-top:8px">Print Rekapan</button><div id="mtSum"></div><div id="mtList"><div class="empty">Memuat…</div></div>';
+  $('#page').innerHTML=(rcv?FCrcvTabs('fu-trf'):'')+'<div class="mt-bar"><input type="date" id="mtD" value="'+d+'"><div class="mt-tg" id="mtTg"><button data-v="0"'+(all?'':' class="on"')+'>Punya saya</button><button data-v="1"'+(all?' class="on"':'')+'>Semua</button></div></div>'+
+    FCtandonTransferHtml()+'<button class="mt-new" id="mtNew"><i>+</i>TRANSFER BARU</button>'+(rcv?'':'<button class="btn ghost" id="mtRekap" style="width:100%;margin-top:8px">Print Rekapan</button>')+'<div id="mtSum"></div><div id="mtList"><div class="empty">Memuat…</div></div>';
   $('#mtD').onchange=function(){ if(this.value){F.mtDay=this.value; pgTrfM();} };
   $('#mtTg').onclick=function(e){var b=e.target.closest('button'); if(!b) return; F.mtAll=b.dataset.v==='1'; pgTrfM();};
   FCtandonAktifBind();
   $('#mtNew').onclick=function(){ trfForm({TANGGAL:d,SHIFT:F.trfShift||1,PENGISIAN:F.trfP||1}); };
-  $('#mtRekap').onclick=trfRekapDialog;
+  if($('#mtRekap')) $('#mtRekap').onclick=trfRekapDialog;
   runC('apiFuelList',S.token,'TRANSFER',d,d).then(function(rows){ if(S.page!=='fu-trf') return;
     rows=rows.filter(function(r){return all||String(r.CREATED_BY)===me;})
       .sort(function(a,b){return b.SHIFT-a.SHIFT||b.PENGISIAN-a.PENGISIAN||String(b.CREATED_AT).localeCompare(String(a.CREATED_AT));});
@@ -3631,7 +3632,7 @@ function pgTrfM(){
         (r.KE&&!/^FS/i.test(r.KE)?'<div><dt>Stock awal</dt><dd>'+sd(r.SND_AWAL,r.QTY_AWAL)+'</dd></div><div><dt>Stock akhir</dt><dd>'+sd(r.SND_AKHIR,r.QTY_AKHIR)+'</dd></div><div><dt>Deviasi</dt><dd>'+fdev(dx)+'</dd></div>':'')+'</dl>'+
         (r.REV_ALASAN?'<div class="mt-x warn">Revisi flow awal (sebelumnya '+n0(r.FLOW_PREV)+') · '+esc(r.REV_ALASAN)+' · '+esc(r.REV_GL||'')+'</div>':'')+
         (r.APPROVAL_GL?'<div class="mt-x bad">Approval GL '+esc(r.APPROVAL_GL)+(r.ALASAN_GL?' · '+esc(r.ALASAN_GL):'')+'</div>':'')+
-        '<div class="fo"><span>'+esc(r.CREATED_BY||'')+(r.KETERANGAN?' · '+esc(r.KETERANGAN):'')+'</span>'+(mine?'<button class="btn ghost sm" data-e="'+i+'">Edit</button>':'')+'</div></div>';}).join('');
+        '<div class="fo"><span>'+esc(r.CREATED_BY||'')+(r.KETERANGAN?' · '+esc(r.KETERANGAN):'')+'</span>'+(mine&&(!rcv||d>=FCaddDays(fuToday(),-1))?'<button class="btn ghost sm" data-e="'+i+'">Edit</button>':'')+'</div></div>';}).join('');
     $('#mtSum').innerHTML='<div class="mt-sum"><div><small>Transfer</small><b>'+rows.length+'</b></div><div><small>Total flow</small><b>'+n0(tot)+'</b></div><div><small>Deviasi</small><b>'+(nd?dev(dv):'-')+'</b></div></div>';
     $('#mtList').innerHTML=h||'<div class="empty">Belum ada transfer '+(all?'':'kamu ')+'di tanggal ini</div>';
     $('#mtList').querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){trfForm(F.mtRows[+b.dataset.e]);};});
@@ -3650,7 +3651,7 @@ function trfSortJalur(a,b){
     || String(a.KE||'').localeCompare(String(b.KE||''),'id',{numeric:true});
 }
 function pgTrf(){
-  if(S.mode==='TRANSFER'){ pgTrfM(); return; }
+  if(S.mode==='TRANSFER'||S.mode==='RECEIVING'){ pgTrfM(); return; }
   var r0=F.trfRng||[fuToday(),fuToday()];
   $('#page').innerHTML=pageH('Transfer stock','Pengisian dari maintank (FS) ke FT','<button class="btn ghost" id="tfJalurXls" title="Export tanggal Dari: satu sheet per jalur, urut waktu/flow">⬇ Export Jalur</button> <button class="btn ghost" id="tfRekap">Print Rekapan</button> <button class="btn-add" id="tfNew"><i>+</i>Form Transfer</button>')+
     uiFilter({aria:'Filter transfer',cls:'rp-fb',fields:[uiFld('Dari','<input type="date" id="tfA" value="'+r0[0]+'">'),uiFld('Sampai','<input type="date" id="tfB" value="'+r0[1]+'">'),
@@ -4236,6 +4237,7 @@ function trfForm(r){
       fldH('tAL','Alasan',r.ALASAN_GL,{ph:'ketik alasan deviasi'})+'</div></div>'+
     '<div class="tf-sec"><div class="field"><label>Keterangan</label><input id="tK" placeholder="opsional" value="'+esc(fv(r.KETERANGAN))+'"></div></div></div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span>'+(r.ID?'':'<button class="btn ghost" id="tSave2">Simpan &amp; isi lagi</button>')+'<button class="btn" id="tSave">Simpan</button>');
+  if(S.mode==='RECEIVING'){ $('#tD').max=fuToday(); $('#tD').min=FCaddDays(fuToday(),-1); }   // penerima lapangan: hari ini / kemarin (server menolak selain itu)
   $('#modalRoot .modal').classList.add('m-lg'); FCtrfPhotoBind($('#modalRoot'),r);   // same width as Form Penerimaan / Fuel Truck; grids fold on small screens
   $('#modalRoot').querySelectorAll('.seg').forEach(function(sg){sg.onclick=function(e){var bt=e.target.closest('button'); if(!bt) return; sg.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===bt);});};});
   var segV=function(id){var x=$('#'+id+' .on'); return x?x.dataset.v:'1';};
@@ -4284,7 +4286,7 @@ function trfForm(r){
       if(perr) toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan, tetapi foto flowmeter akhir GAGAL diunggah: '+perr.message+' (buka lagi lewat Edit untuk mengulang)',8000);
       else toast('Transfer '+rec.DARI+' → '+rec.KE+' tersimpan');
       var rg=F.trfRng||[fuToday(),fuToday()]; if(rec.TANGGAL<rg[0]||rec.TANGGAL>rg[1]) F.trfRng=[rec.TANGGAL,rec.TANGGAL];
-      if(S.mode==='TRANSFER') F.mtDay=rec.TANGGAL;
+      if(S.mode!=='GENERAL') F.mtDay=rec.TANGGAL;
       pgTrf(); if(again) trfForm({TANGGAL:rec.TANGGAL,SHIFT:rec.SHIFT,PENGISIAN:rec.PENGISIAN,DARI:rec.DARI}); else closeModal(); }).catch(fail); };
   $('#tSave').onclick=function(){save(false);}; var s2=$('#tSave2'); if(s2) s2.onclick=function(){save(true);};
 }

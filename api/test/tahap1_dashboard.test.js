@@ -108,6 +108,6 @@ test("SAP tampil terpisah per tanggal: belum lengkap (kuning) atau lengkap, tida
   assert.equal(dashCut(R).d, "2026-12-26");
 });
 
-test("kartu Presisi SS6 vs SAP diberi keterangan dihitung s/d tanggal SAP", () => {
-  assert.match(app, /unit selisih · dihitung s\/d tanggal SAP'\+\(C\.sap\?' \('\+sdate\(C\.sap\)\+'\)':''\)/);
+test("kartu Presisi SS6 vs SAP hanya Gap dan persen Gap", () => {
+  assert.match(app, /'Gap '\+n0\(Math\.round\(preP\.ss6-preP\.sap\)\)\+' L '\+\(preP\.ss6\?fpct\(\(preP\.ss6-preP\.sap\)\/preP\.ss6\):'-'\)/);
 });

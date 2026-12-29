@@ -153,10 +153,10 @@ test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki 
   }
 });
 
-test("klik tab DASHBOARD penerima tidak mati diam-diam, cache 20261229sr", () => {
+test("klik tab DASHBOARD penerima tidak mati diam-diam, cache 20261229ss", () => {
   assert.match(recvSrc, /modeOk\(b\.dataset\.rcvGo\)/);
   assert.match(recvSrc, /bukan penerima lapangan, dashboard tidak bisa dibuka/);
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /main\.js\?v=20261229sr/);
-  assert.match(html, /fc-recv\.js\?v=20261229sr/);
+  assert.match(html, /main\.js\?v=20261229ss/);
+  assert.match(html, /fc-recv\.js\?v=20261229ss/);
 });

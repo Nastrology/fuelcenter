@@ -1584,14 +1584,17 @@ function svgLinePct(L){ if(!L.length) return uiEmpty('Belum ada data','');
    opt.noLegend: the chart card draws the legend in its own header (chLegend). */
 function chLegend(series){ return '<div class="lg">'+series.map(function(s){ return '<span><i'+(s.cls?' class="'+s.cls+'"':' style="background:'+s.color+'"')+'></i>'+esc(s.name)+'</span>'; }).join('')+'</div>'; }
 function svgBars(labels,series,opt){
-  var n=labels.length, gw=Math.max(18,Math.min(36,640/Math.max(n,1))), bw=(gw-6)/series.length, H=170, top=10, W=40+n*gw;
+  var n=labels.length, gw=Math.max(18,Math.min(36,640/Math.max(n,1))), bw=(gw-6)/series.length, H=170, top=10;
   var mx=1; series.forEach(function(s){ s.vals.forEach(function(v){ if(v>mx) mx=v; }); });
   var nice=Math.pow(10,Math.floor(Math.log10(mx))); mx=Math.ceil(mx/nice)*nice;
+  /* ruang angka kiri ikut panjang angka (dulu tetap 36, jadi 700.000 terpotong); label bawah dijarangkan kalau tidak muat */
+  var ax=36; for(var q=0;q<=4;q++) ax=Math.max(ax,Math.ceil(n0(mx*q/4).length*5.8)+8);
+  var lw=labels.reduce(function(a,l){ return Math.max(a,String(l).length); },0)*5.8+4, W=ax+4+n*gw+Math.max(0,Math.ceil((lw-gw)/2)), step=Math.max(1,Math.ceil(lw/gw));
   var y=function(v){ return top+H-(v/mx)*H; }, o='';
-  for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv); o+='<line class="ch-grid" x1="36" x2="'+W+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="32" y="'+(gy+3)+'" text-anchor="end" font-size="9">'+n0(gv)+'</text>'; }
-  labels.forEach(function(l,i){ var x0=40+i*gw+3;
+  for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv); o+='<line class="ch-grid" x1="'+ax+'" x2="'+W+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="'+(ax-4)+'" y="'+(gy+3)+'" text-anchor="end" font-size="9">'+n0(gv)+'</text>'; }
+  labels.forEach(function(l,i){ var x0=ax+4+i*gw+3;
     series.forEach(function(s,si){ var v=s.vals[i]||0, h=(v/mx)*H; o+='<rect'+(s.cls?' class="'+s.cls+'"':'')+' x="'+(x0+si*bw)+'" y="'+(top+H-h)+'" width="'+(bw-1)+'" height="'+h+'" rx="2"'+(s.cls?'':' fill="'+s.color+'"')+'><title>'+esc(s.name)+' '+l+': '+n0(v)+'</title></rect>'; });
-    o+='<text class="ch-ax" x="'+(x0+(gw-6)/2)+'" y="'+(top+H+13)+'" text-anchor="middle" font-size="9">'+l+'</text>'; });
+    if(i%step===0) o+='<text class="ch-ax" x="'+(x0+(gw-6)/2)+'" y="'+(top+H+13)+'" text-anchor="middle" font-size="9">'+l+'</text>'; });
   return (opt&&opt.noLegend?'':chLegend(series))+
     '<svg viewBox="0 0 '+W+' '+(H+top+20)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>'; }
 function hBars(rows,fmt,colorFn){ // rows: [{l,v,max,sub}]; colorFn returns a class ('ch-s1'..) or, on older pages, a colour
@@ -2206,7 +2209,7 @@ function dashHead(R){
       '<div class="hl-c"><small>TOTAL STOK ADMINISTRASI</small><b>'+n0(tot.a)+' <i>L</i></b><div class="hl-s">Stok aktual sounding <b>'+(tot.ns?n0(tot.sv)+' L':'-')+'</b>'+(tot.ns?' · selisih (aktual − administrasi) <b>'+(tot.s-tot.aS>0?'+':'')+n0(Math.round(tot.s-tot.aS))+'</b>':'')+'</div>'+
         '<div class="hl-sp"><span>Maintank <b>'+n0(tot.mt)+'</b></span><span>FS10 <b>'+n0(tot.fs10)+'</b></span><span>FT <b>'+n0(tot.ft)+'</b></span></div></div>'+
       '<div class="hl-c"><small>COVERAGE STOCK</small>'+(headValid?'<b class="cv-'+cc+'">'+cov.toFixed(1).replace('.',',')+' <i>hari</i></b><div class="cv-bar"><i class="cv-'+cc+'" style="width:'+Math.min(100,cov/10*100).toFixed(1)+'%"></i></div>':'<b class="cv-bad">Tidak valid</b><div class="cv-bar"><i class="cv-bad" style="width:0%"></i></div>')+
-        '<div class="hl-s">'+esc(covBasis)+'<br>Rata-rata pengeluaran FT shift 1 <b>'+(R.avg1n?n0(Math.round(R.avg1))+' L':'-')+'</b></div></div>'+
+        '<div class="hl-s">'+esc(covBasis)+'<br>Rata-rata Refueling shift 1 <b>'+(R.avg1n?n0(Math.round(R.avg1))+' L':'-')+'</b></div></div>'+
       '<div class="hl-c po"><small>ESTIMASI PLAN ORDER</small><b>'+(headValid?n0(plan)+' <i>L</i>':'Tidak valid')+'</b>'+
         '<div class="po-r"><span>Ruang kosong maintank</span><b>'+(headValid?n0(rk):'tidak valid')+'</b></div><div class="po-r"><span>Pengeluaran FT shift 1 · '+fdate(R.yest)+'</span><b>+ '+n0(R.out1)+'</b></div><div class="po-r t"><span>Total kebutuhan</span><b>'+(headValid?n0(need):'tidak valid')+'</b></div>'+
         '<div class="hl-s">'+(V.kapasitasResmi?'Kapasitas maintank '+n0(cap)+' L':'Kapasitas maintank belum resmi (default total '+n0(cap)+' L)')+'</div></div>'+
@@ -2230,7 +2233,7 @@ function dashHead(R){
         '<div><span>Kapasitas</span><b>'+n0(o.cap)+' L'+(o.capValid?'':' (default)')+'</b></div></div></details>'}); }).join('');
   var covTxt=cov.toFixed(1).replace('.',',');
   var covH='<div class="card cov" style="align-self:start;height:fit-content"><div><small>Coverage stock</small>'+(headValid?'<b class="big '+cc+'">'+covTxt+'<i>hari</i></b>':'<b class="big bad">Tidak valid</b>')+
-      '<small>'+esc(covBasis)+'<br>Rata-rata pengeluaran FT shift 1 '+(R.avg1n?'<b>'+n0(Math.round(R.avg1))+' L</b>':'-')+'</small></div>'+
+      '<small>'+esc(covBasis)+'<br>Rata-rata Refueling shift 1 '+(R.avg1n?'<b>'+n0(Math.round(R.avg1))+' L</b>':'-')+'</small></div>'+
     '<div><small>Estimasi plan order</small><b class="big">'+(headValid?n0(plan)+'<i>L</i>':'Tidak valid')+'</b></div>'+
     '<details data-keep="dsPo"'+keepOpen('dsPo')+'><summary>Rincian plan order</summary>'+
       '<div class="po-r"><span>Ruang kosong maintank</span><b>'+(headValid?n0(rk):'tidak valid')+'</b></div><div class="po-r"><span>Pengeluaran FT shift 1 · '+fdate(R.yest)+'</span><b>+ '+n0(R.out1)+'</b></div>'+
@@ -2352,16 +2355,16 @@ function dashFtStockChart(){
       return '<div class="fts-r" data-tip="'+esc(lab+' · closing '+n0(c)+' L · actual '+(a==null?'belum sounding':n0(a)+' L'))+'"><b>'+esc(lab)+'</b>'+
         '<span class="fts-t">'+(a==null?'':'<i class="fts-a" style="width:'+wa.toFixed(1)+'%"></i>')+'<i class="fts-c" style="left:'+wc.toFixed(1)+'%"></i></span>'+
         '<span class="fts-v num">'+(sv==null?'<span class="mu">belum sounding</span>':(sv>0?'+':'')+n0(Math.round(sv))+' L')+'</span></div>'; }).join('');
-    var sub=$('#dsStSub'); if(sub) sub.textContent=fdate(d)+' · Total Closing '+n0(totC)+' L · Total Actual '+n0(totA)+' L ('+nA+'/'+rows.length+' FT sounding) · urut dari selisih terbesar · skala 0–'+n0(mx)+' L';
+    var sub=$('#dsStSub'); if(sub) sub.textContent=fdate(d)+' shift '+sh;
     box.innerHTML=rows.length?'<div class="fts">'+o+'</div>':uiEmpty('Belum ada data FT','');
   }).catch(function(e){ var b=$('#dsStChart'); if(b) b.innerHTML=uiEmpty('Grafik belum bisa dimuat',esc(e&&e.message||e)); });
 }
 
 function dashBody(R){
   var lim=DEV_LIM, pen=R.pen, trf=R.trf;
-  var P={q:0,n:pen.length,da:0,qa:0,dd:0,red:0,rit:0,ritQ:0,apr:0,b60:0,sup:{},supDev:{},tdn:{}};
+  var P={q:0,n:pen.length,da:0,qa:0,dd:0,qd:0,red:0,rit:0,ritQ:0,apr:0,b60:0,sup:{},supDev:{},tdn:{}};
   pen.forEach(function(r){ var c=recvCalc(r), q=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?Number(r.QTY_FLOW):(c.qty||0), da=r.DEV_ACT!==''&&r.DEV_ACT!=null?Number(r.DEV_ACT):c.devAct, dd=r.DEV_DO!==''&&r.DEV_DO!=null?Number(r.DEV_DO):c.devDo;
-    P.q+=q; if(da!=null&&!isNaN(da)){ P.da+=da; P.qa+=q; } if(dd!=null&&!isNaN(dd)) P.dd+=dd;
+    P.q+=q; if(da!=null&&!isNaN(da)){ P.da+=da; P.qa+=q; } if(dd!=null&&!isNaN(dd)){ P.dd+=dd; P.qd+=q; }
     if((q&&da!=null&&Math.abs(da/q)>lim)||(q&&dd!=null&&Math.abs(dd/q)>lim)) P.red++;
     /* kartu ritase: rumus sama dengan Dashboard Penerimaan (merahActual): Dev. actual tersimpan / qty flow tersimpan, tanpa Dev. DO dan tanpa hitung ulang */
     var qS=Number(r.QTY_FLOW)||0, dS=r.DEV_ACT===''||r.DEV_ACT==null?null:Number(r.DEV_ACT); if(qS&&dS!=null&&isFinite(dS)&&Math.abs(dS/qS)>FAME.dev){ P.rit++; P.ritQ+=qS; } if(r.APPROVAL_GL) P.apr++; if(c.b!=null&&c.b>FAME.ok) P.b60++;
@@ -2443,15 +2446,15 @@ function dashBody(R){
   att=att.concat(al.filter(function(a){ return !a.snd||a.snd.jenis==='MAINTANK'||act[a.snd.kode]; })
     .map(function(a){ var c={}; for(var k in a) c[k]=a[k]; c.r=a.t==='bad'?(a.ap?2:0):3; return c; }));
   var C=F.dsCut=dashCut(R);
+  var pctNeg=function(v){ return '<span class="'+(v<0?'neg':'')+'">'+fpct(v)+'</span>'; };
   var kpH=dashCutH(C)+'<div class="kpis k4 k5">'+
-    kpiU('Stok administrasi akhir',n0(Sm.a||0),'L','<span title="'+esc('maintank '+n0(Sm.mt)+' · FS10 '+n0(Sm.fs10)+' · FT '+n0(Sm.ft)+' L')+'">'+(Sm.pos?'posisi '+sdate(Sm.pos.d)+' shift '+Sm.pos.s:'')+
-      (Sm.sv!=null?' · stok aktual sounding '+n0(Sm.sv)+' L (selisih '+dev(Math.round(Sm.sd))+')':'')+'</span>')+
-    kpiU('Penerimaan (quantity flow)',n0(R.utama?R.utama.penerimaan.quantityFlow:P.q),'L',P.n+' DO · vendor PPN/SADP/PPI dari quantity flow'+(R.utama?' · tera '+n0(R.utama.penerimaan.teraSounding)+' L · DO '+n0(R.utama.penerimaan.quantityDo)+' L':'')+(P.qa?' · deviasi tera '+fpct(P.da/P.qa)+' ('+dev(Math.round(P.da))+' L)':''),P.qa&&Math.abs(P.da/P.qa)>lim?'bad':'')+
-    kpiU('Ritase di luar ±0,30%',n0(P.rit),'dari '+n0(P.n),P.n?pct1(P.rit,P.n)+' ritase · '+n0(Math.round(P.ritQ))+' L · Dev. actual':'belum ada penerimaan',P.rit?'bad':P.n?'ok':'')+
-    kpiU('Pengeluaran FT (flowmeter)',n0(R.utama?R.utama.pengeluaran.flowFt:out),'L','SS6 periode '+n0(R.utama?R.utama.pengeluaran.ss6:0)+' L · transfer quantity '+n0(R.utama?R.utama.transfer.quantity:T.q)+' L'+(gt?' · groundtest '+n0(gt):''))+
-    kpiU('Presisi SS6 vs SAP',hasPre?preP.ok+' / '+preP.days:'-',hasPre?'hari':'',hasPre?'gap '+n0(Math.round(preP.ss6-preP.sap))+' L · '+preP.nUnits+' unit selisih · dihitung s/d tanggal SAP'+(C.sap?' ('+sdate(C.sap)+')':''):'belum ada data SS6/SAP',hasPre&&preP.ok===preP.days?'ok':hasPre?'bad':'')+'</div>';
+    kpiU('Stok administrasi akhir',n0(Sm.a||0)+' <small class="u">L'+(Sm.sv!=null&&Sm.a?' '+pctNeg(Sm.sd/Sm.a):'')+'</small>','',Sm.sv!=null?'Act '+n0(Sm.sv)+' L · '+dev(Math.round(Sm.sd))+' L':'')+
+    kpiU('Penerimaan (quantity flow)',n0(R.utama?R.utama.penerimaan.quantityFlow:P.q),'L','deviasi tera '+(P.qa?pctNeg(P.da/P.qa):'-')+' · Deviasi DO '+(P.qd?pctNeg(P.dd/P.qd):'-'),P.qa&&Math.abs(P.da/P.qa)>lim?'bad':'')+
+    kpiU('Ritase di luar ±0,30%',n0(P.rit),'dari '+n0(P.n),P.n?'Dev. actual '+pct1(P.rit,P.n):'belum ada penerimaan',P.rit?'bad':P.n?'ok':'')+
+    kpiU('Total Pengeluaran SS6',n0(R.utama?R.utama.pengeluaran.flowFt:out),'L','<small>by Flowmeter</small>')+
+    kpiU('Presisi SS6 vs SAP',hasPre?preP.ok+' / '+preP.days:'-',hasPre?'hari':'',hasPre?'Gap '+n0(Math.round(preP.ss6-preP.sap))+' L '+(preP.ss6?fpct((preP.ss6-preP.sap)/preP.ss6):'-'):'belum ada data SS6/SAP',hasPre&&preP.ok===preP.days?'ok':hasPre?'bad':'')+'</div>';
   var kx=$('#dsKpi'); if(kx) kx.innerHTML=kpH;
-  var c1=uiCC('Penerimaan vs pengeluaran per hari',fdate(R.from)+(R.to!==R.from?' – '+fdate(R.to):'')+(C.tmp?' · setelah '+sdate(C.d)+' shift '+C.s+' sementara':''),chS?chLegend(chS):'',ch||uiEmpty('Grafik harian butuh lebih dari satu hari','Pilih "7 hari" atau "Bulan ini".'));
+  var c1=uiCC('Penerimaan vs pengeluaran per hari',fdate(R.from)+(R.to!==R.from?' – '+fdate(R.to):''),chS?chLegend(chS):'',ch||uiEmpty('Grafik harian butuh lebih dari satu hari','Pilih "7 hari" atau "Bulan ini".'));
   var c2=uiCC('Presisi unit per hari','% unit dengan SS6 = SAP · '+(PR.lab||'bulan berjalan'),'',PR.line||uiEmpty('Data presisi belum dimuat',''));
   var devUnits=(R.devSeries||[]).filter(function(u){ return u.out.some(function(v){return v>0;})||u.dev.some(function(v){return v!=null;}); })
     .sort(function(a,b){ var ma=a.jenis==='MAINTANK'?1:0, mb=b.jenis==='MAINTANK'?1:0; return ma-mb||a.kode.localeCompare(b.kode,undefined,{numeric:true}); });
@@ -4957,15 +4960,15 @@ function tgRenderBody(){
     kpiU('Sisa kosong sekarang',K.skN?n0(K.sk):'-',K.skN?'L':'',K.skN+' dari '+list.length+' maintank terhitung')+
     kpiU('Terisi total',K.kp?tgPct(K.sa/K.kp*100):'-','',K.kp?'stock acuan '+n0(K.sa)+' dari '+n0(K.kp)+' L':'kapasitas belum resmi')+
     kpiU('Perlu dicek',String(K.chk),'tangki',K.chk?'ada catatan sounding / kapasitas':'semua tangki tanpa catatan',K.chk?'warn':'ok')+'</div>';
-  /* Penerima lapangan juga melihat Monitoring Intank 3D sensor live di bawah
-     dashboard tangkinya (izin Ocep 29 Des); tampilan receiver lain tidak diubah.
+  /* Penerima lapangan juga melihat Monitoring Intank 3D sensor live di atas
+     Posisi per maintank (izin Ocep 29 Des); tampilan receiver lain tidak diubah.
      Field sensor dibaca apa adanya dari respons tangki (per tangki atau daftar
      intank/sensor), kapasitas dari kapasitas resmi tangki yang sama. */
   var intankH=tgFieldReceiver()&&typeof FCintankHTML==='function'
     ? FCintankHTML(list.map(function(t){ return Object.assign({},t,{cap:t.kapasitas||t.cap||0}); }),D) : '';
-  body.innerHTML=kp+(tgFieldReceiver()?'':tgRecvBlock(D.penerimaan,tgPeriodeLabel(st)))+'<div class="sec-l">Posisi per maintank</div>'+
+  body.innerHTML=kp+(tgFieldReceiver()?'':tgRecvBlock(D.penerimaan,tgPeriodeLabel(st)))+intankH+'<div class="sec-l">Posisi per maintank</div>'+
     '<div class="gauges">'+list.map(function(t){return tgCard(t,st);}).join('')+'</div>'+
-    tgTable(list,st)+intankH;
+    tgTable(list,st);
 }
 function tgLoad(keep,silent){
   var st=tgState(), seq=++TG.seq;
@@ -6334,48 +6337,94 @@ function pgDiscrepancyFuel(){
     }).join('')+'</div>';
   }).catch(fail);
 }
-var CL={tanggal:'',shift:1,foto:'',tab:'dashboard'};
+var CL={tanggal:'',dari:'',sampai:'',shift:1,foto:'',tab:'dashboard'};
 function clApi(path,opt){ opt=opt||{};
   return fetch(path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},
     body:opt.body?JSON.stringify(opt.body):undefined})
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); }); }
 function clNilai(v){ return v?v.join('/'):'-'; }
-function clGrp(title,sub,g,total){
-  return '<div class="card"><h3><span>'+title+'</span><span class="note">Target ≤ '+g.target.join('/')+'</span></h3>'+
-  '<p class="note one">'+sub+' · sample hari ini '+g.sampleHariIni+(total?' / '+total:'')+'</p>'+
-  '<table class="dense"><thead><tr><th>Daily</th><th>Weekly</th><th>MTD</th></tr></thead><tbody><tr>'+
-  '<td><b>'+clNilai(g.daily)+'</b><br>'+esc(g.statusDaily)+'</td>'+
-  '<td><b>'+clNilai(g.weekly)+'</b><br>'+esc(g.statusWeekly)+'</td>'+
-  '<td><b>'+clNilai(g.mtd)+'</b><br>'+esc(g.statusMtd)+'</td></tr></tbody></table></div>'; }
+function cl3(v){ return v?v.join(' &nbsp; '):'- &nbsp; - &nbsp; -'; }
+function clGrp(title,sub,g,total,sampleLabel,periodeLabel){
+  var cell=function(v,st){ return '<td><b>'+cl3(v)+'</b><br>'+esc(st)+'</td>'; };
+  return '<div class="card"><h3><span>'+title+'</span><span class="note">Target Cleanliness \u2264 '+g.target.join('/')+' \u00b7 '+sub+'</span></h3>'+
+  '<table class="dense"><thead><tr><th>DAILY rata-rata</th><th>WEEKLY rata-rata</th><th>'+(periodeLabel||'MTD')+' rata-rata</th><th>'+sampleLabel+'</th></tr></thead><tbody><tr>'+
+  cell(g.daily,g.statusDaily)+cell(g.weekly,g.statusWeekly)+cell(g.mtd,g.statusMtd)+
+  '<td><b>'+g.sampleHariIni+' / '+total+'</b><br>'+sampleLabel.replace(' hari ini','')+'</td>'+
+  '</tr></tbody></table></div>'; }
+function clCostCard(x){
+  var g=x.ganti||x;
+  return '<div class="card u-m0"><h3><span>'+esc(x.lokasi)+'</span></h3>'+
+  '<table class="dense"><thead><tr><th>Cost</th><th>Fuel pass (L)</th><th>Due (L)</th></tr></thead><tbody><tr>'+
+  '<td>'+(g.totalBiaya?'Rp '+n0(g.totalBiaya):'-')+'</td><td>-</td><td>-</td></tr></tbody></table>'+
+  '<p class="note one">Ganti filter '+(g.gantiTerakhir?fdate(g.gantiTerakhir)+' \u00b7 '+g.kali+' kali periode ini':'belum ada data')+'</p></div>'; }
 function pgCleanliness(){
   if(!CL.tanggal) CL.tanggal=fuToday();
+  if(!CL.sampai) CL.sampai=CL.tanggal;
+  if(!CL.dari) CL.dari=CL.sampai.slice(0,7)+'-01';
+  var shiftFld=uiFld('Shift','<select id="clS"><option value="1"'+(CL.shift===1?' selected':'')+'>Shift 1</option><option value="2"'+(CL.shift===2?' selected':'')+'>Shift 2</option></select>');
   $('#page').innerHTML=pageH('Cleanliness Filter Fuel','','')+
-    uiFilter({aria:'Filter cleanliness',fields:[
-      uiFld('Tanggal','<input type="date" id="clD" value="'+CL.tanggal+'">'),
-      uiFld('Shift','<select id="clS"><option value="1"'+(CL.shift===1?' selected':'')+'>Shift 1</option><option value="2"'+(CL.shift===2?' selected':'')+'>Shift 2</option></select>')],
+    uiFilter({aria:'Filter cleanliness',fields:CL.tab==='form'
+      ? [uiFld('Tanggal','<input type="date" id="clD" value="'+CL.tanggal+'">'),shiftFld]
+      : [uiFld('Dari','<input type="date" id="clDari" value="'+CL.dari+'">'),
+         uiFld('Sampai','<input type="date" id="clSampai" value="'+CL.sampai+'">'),shiftFld],
       meta:'Input dari web saja · spreadsheet lama data awal'})+
     '<div class="tools" style="margin:8px 0"><button type="button" class="btn'+(CL.tab==='dashboard'?'':' ghost')+'" id="clTabD">Dashboard</button> '+
     '<button type="button" class="btn'+(CL.tab==='form'?'':' ghost')+'" id="clTabF">Form Input CL</button></div>'+
     '<div id="clBody"><div class="empty">Memuat…</div></div>';
-  $('#clD').onchange=function(){CL.tanggal=this.value;pgCleanliness();};
+  if(CL.tab==='form') $('#clD').onchange=function(){CL.tanggal=this.value;pgCleanliness();};
+  else{
+    $('#clDari').onchange=function(){ if(!this.value)return; CL.dari=this.value;
+      if(CL.dari>CL.sampai) CL.sampai=CL.dari; pgCleanliness(); };
+    $('#clSampai').onchange=function(){ if(!this.value)return; CL.sampai=this.value;
+      if(CL.dari>CL.sampai) CL.dari=CL.sampai; pgCleanliness(); };
+  }
   $('#clS').onchange=function(){CL.shift=+this.value;pgCleanliness();};
   $('#clTabD').onclick=function(){CL.tab='dashboard';pgCleanliness();};
   $('#clTabF').onclick=function(){CL.tab='form';pgCleanliness();};
   if(CL.tab==='form'){ clForm(); return; }
-  clApi('/api/cleanliness?tanggal='+CL.tanggal+'&shift='+CL.shift).then(function(d){
+  clApi('/api/cleanliness?dari='+CL.dari+'&sampai='+CL.sampai+'&shift='+CL.shift).then(function(d){
     if(S.page!=='fu-cleanliness') return;
     var units=d.unitUpdate||[];
+    var pl=d.periode.dari===d.periode.sampai.slice(0,7)+'-01'?'MTD':'PERIODE';
     $('#clBody').innerHTML=
-      clGrp('Transportir (FS Inlet)','Before Filter · 5 sample penerimaan / hari',d.transportir,5)+
-      clGrp('Fuel Storage (Outlet Jalur)','After Filter · Jalur 1 / 2 / 3',d.jalur,3)+
-      clGrp('Fuel Truck &amp; FS10','After Filter · per unit',d.unit,26)+
-      '<div class="card"><h3><span>Cost Filter (MTD)</span><span class="note">Target jalur ≤ 36 · FT ≤ 10 Rp/L</span></h3>'+
-      '<table class="dense"><thead><tr><th></th><th>Ganti filter</th><th>Total biaya</th></tr></thead><tbody>'+
-      '<tr><td>Jalur</td><td>'+d.costJalur.kali+' kali</td><td class="r num">Rp '+n0(d.costJalur.totalBiaya)+'</td></tr>'+
-      '<tr><td>FT &amp; FS10</td><td>'+d.costFt.kali+' kali</td><td class="r num">Rp '+n0(d.costFt.totalBiaya)+'</td></tr>'+
-      '</tbody></table><p class="note one">Rp/L tampil setelah fuel pass tercatat; tidak dikarang.</p></div>'+
-      '<div class="card"><h3><span>Unit update CL · '+fdate(d.tanggal)+' Shift '+d.shift+'</span></h3>'+
+      '<div class="card"><h3><span>DASHBOARD CLEANLINESS FUEL</span><span class="note">'+fdate(d.tanggal)+'</span></h3>'+
+      '<p class="note one">Periode '+fdate(d.periode.dari)+' s/d '+fdate(d.periode.sampai)+'</p></div>'+
+      clGrp('Transportir (FS Inlet)','Before Filter \u00b7 5 sample penerimaan / hari',d.transportir,5,'Sample hari ini',pl)+
+      clGrp('Fuel Storage (Outlet Jalur)','After Filter \u00b7 Jalur 1 / 2 / 3',d.jalur,3,'Jalur tersample',pl)+
+      clGrp('Fuel Truck &amp; FS10','After Filter \u00b7 26 unit',d.unit,26,'Unit tersample',pl)+
+      '<div class="card"><h3><span>Overview cost filter outlet jalur &amp; FT</span><span class="note">Target jalur \u2264 36 \u00b7 FT \u2264 10 Rp/L</span></h3>'+
+      '<table class="dense"><tbody>'+
+      '<tr><td>Cost siklus berjalan jalur</td><td><b>- Rp/L</b></td><td>Weekly cost jalur</td><td><b>- Rp/L</b></td></tr>'+
+      '</tbody></table>'+
+      '<h3><span>Cost Filter Jalur &amp; FT</span></h3>'+
+      '<table class="dense"><thead><tr><th></th><th>Cost</th><th>Fuelpass Filter</th><th>Due</th><th>Ganti Terakhir</th><th>Lifetime Filter</th><th>Fuelpass / hari</th><th>Cost Filter</th></tr></thead><tbody>'+
+      d.jalurDetail.concat([d.ftDetail]).map(function(x){ return '<tr><td><b>'+esc(x.lokasi)+'</b></td>'+
+        '<td>'+(x.totalBiaya?'Rp '+n0(x.totalBiaya):'-')+'</td><td>- Liter</td><td>-</td>'+
+        '<td>'+(x.gantiTerakhir?fdate(x.gantiTerakhir):'-')+'</td>'+
+        '<td>'+(x.lifetimeHari==null?'-':x.lifetimeHari)+' Days</td><td>-</td><td>-</td></tr>'; }).join('')+
+      '</tbody></table>'+
+      '<div class="up-grid cl-grid"><div><h3><span>Cleanliness Daily Jalur</span></h3>'+
+      '<table class="dense"><tbody>'+d.dailyJalur.map(function(v,i){
+        return '<tr><td><b>JALUR '+(i+1)+'</b></td><td>'+clNilai(v)+'</td></tr>'; }).join('')+'</tbody></table></div>'+
+      '<div><h3><span>Cleanliness Daily Supplier</span></h3>'+
+      '<table class="dense"><tbody>'+[0,1,2,3,4].map(function(i){
+        return '<tr><td><b>Sample '+(i+1)+'</b></td><td>'+clNilai(d.dailySupplier[i])+'</td></tr>'; }).join('')+'</tbody></table></div></div></div>'+
+      '<div class="card"><h3><span>Overview Cost Filter</span><span class="note">Target jalur \u2264 36 \u00b7 FT \u2264 10 Rp/liter</span></h3>'+
+      '<table class="dense"><tbody>'+
+      '<tr><td>Total biaya ganti filter jalur periode (Rupiah)</td><td class="r num"><b>'+n0(d.costJalur.totalBiaya)+'</b></td>'+
+      '<td>Ganti filter jalur periode ini: '+d.costJalur.kali+' kali</td></tr>'+
+      '<tr><td>Total fuel pass outlet jalur periode (Liter)</td><td class="r num">-</td><td>Fuel pass belum tercatat di form</td></tr>'+
+      '<tr><td>Cost filter jalur periode (Rupiah/liter)</td><td class="r num">-</td><td></td></tr>'+
+      '<tr><td>Cost filter FT periode (Rupiah/liter)</td><td class="r num">'+(d.costFt.kali?'-':'Belum ada data')+'</td>'+
+      '<td>'+(d.costFt.kali?'Fuel pass belum tercatat':'Cost FT kosong karena belum ada catatan ganti filter FT')+'</td></tr>'+
+      '<tr><td>Cost jalur + FT (Rupiah/liter)</td><td class="r num">Belum ada data</td><td></td></tr>'+
+      '</tbody></table></div>'+
+      '<div class="up-grid cl-grid">'+d.jalurDetail.concat([d.ftDetail]).map(clCostCard).join('')+'</div>'+
+      '<div class="card"><h3><span>Cost Filter per Unit</span><span class="note">Rp/liter siklus berjalan \u00b7 hijau = sudah \u2264 target FT (bisa ganti)</span></h3>'+
+      ((d.costPerUnit||[]).length?'<div class="up-grid cl-grid">'+d.costPerUnit.map(clCostCard).join('')+'</div>'
+        :'<div class="empty">Belum ada unit update CL / ganti filter pada periode ini.</div>')+'</div>'+
+      '<div class="card"><h3><span>Unit update CL \u00b7 '+fdate(d.tanggal)+' Shift '+d.shift+'</span></h3>'+
       (units.length?'<table class="dense"><thead><tr><th>Unit</th><th>Nilai CL</th><th>Foto</th><th>Input oleh</th></tr></thead><tbody>'+
         units.map(function(u){ return '<tr><td><b>'+esc(u.lokasi)+'</b></td><td><b>'+clNilai(u.nilai)+'</b></td>'+
           '<td>'+(u.foto?'<button type="button" class="btn ghost sm" data-clfoto="'+esc(u.foto)+'">Lihat foto</button>':'-')+'</td>'+
@@ -6721,7 +6770,7 @@ function dashSimulasi(){
     el.innerHTML='<div class="sec-l">Simulasi Maintank<small>'+monthName(m)+'</small></div>'+
       '<div class="card sim-pos"><span>Posisi per tanggal <b>'+fdate(lastA.d)+'</b></span>'+
       '<span>Closing <b>'+n0(lastA.closing)+' L</b></span>'+
-      '<span>Coverage proyeksi maintank <b>'+lastA.cov.toFixed(2).replace('.',',')+' hari</b> (closing maintank − deadstock '+n0(dead)+' L ÷ basis '+n0(simNum(p.basis))+' L/hari; KRITIS &lt;'+esc(p.kritis)+' · WASPADA &lt;'+esc(p.waspada)+' hari)</span>'+
+      '<span title="Closing maintank − deadstock '+n0(dead)+' L ÷ basis '+n0(simNum(p.basis))+' L/hari; KRITIS &lt;'+esc(p.kritis)+' · WASPADA &lt;'+esc(p.waspada)+' hari">Coverage proyeksi maintank <b>'+lastA.cov.toFixed(2).replace('.',',')+' hari</b></span>'+
       '<span>Status '+simStatusChip(lastA.status)+'</span>'+
       '<span>Stok kapal PPN <b>'+n0(lastA.kapal)+' L</b></span></div>'+
       '<div class="kpis k4">'+
@@ -7516,8 +7565,10 @@ function rkbEmail(x){
     '</table><p>LINK REFERENCE :<br><a href="https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0">https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0</a></p>'+
     '<p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
   confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
-    run('apiRkbEmailSend',S.token,{rkbId:x.id,subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),
-      filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'})
+    /* PDF email sama seperti print web: QR Dibuat/Diperiksa sesuai status,
+       bukan stempel hijau. Diketahui tetap kosong (tidak ada status approval). */
+    rkbQrs(x,72).then(function(q){ return run('apiRkbEmailSend',S.token,{rkbId:x.id,subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x,0,q.qr),
+      filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'}); })
       .then(function(v){ var n=(x.hist||[]).filter(function(h){return h.aksi.indexOf('Kirim Email')===0;}).length+1;
         rkbHist(x,'Kirim Email ke-'+n,v.to+(v.cc?' · CC '+v.cc:''));
         return rkbSave(F.rkb,'Email terkirim ke '+v.to); }).catch(fail); });

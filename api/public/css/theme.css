@@ -1623,3 +1623,7 @@ svg.ftch{width:100%;height:auto;display:block}
 .tflt-note{padding:8px 4px;color:var(--muted,#66707c);font-size:12px}
 .tflt-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:9px}
 @media print{.tflt-btn,.tflt-status,.tflt-pop{display:none!important}.tflt-hide{display:table-row!important}}
+
+/* Dashboard: jarak antar card konsisten 16px; Monitoring Intank tidak nempel
+   card grafik di bawahnya. Scoped #dsHead, receiver tidak berubah. */
+#dsHead .intank3d{margin-top:var(--s2);margin-bottom:var(--s2)}

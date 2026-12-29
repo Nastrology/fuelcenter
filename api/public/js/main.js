@@ -7490,8 +7490,10 @@ function rkbEmail(x){
     '</table><p>LINK REFERENCE :<br><a href="https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0">https://docs.google.com/spreadsheets/d/1yj9Y4AZe9qyp8zazUahd5gB4nIRzLdiP9s2y3OjH1ZM/edit?gid=0#gid=0</a></p>'+
     '<p>Mohon untuk dapat di ajukan dan diproses di SS6<br>PDF RKB terlampir. Terima kasih.</p></div>';
   confirmBox('Kirim Email RKB','Kirim '+rkbNo(x)+' ke To/CC di Pengaturan > EMAIL RKB?',function(){
-    run('apiRkbEmailSend',S.token,{rkbId:x.id,subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x),
-      filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'})
+    /* PDF email sama seperti print web: QR Dibuat/Diperiksa sesuai status,
+       bukan stempel hijau. Diketahui tetap kosong (tidak ada status approval). */
+    rkbQrs(x,72).then(function(q){ return run('apiRkbEmailSend',S.token,{rkbId:x.id,subject:subject,body:body,htmlBody:htmlBody,html:rkbPrintHtml(x,0,q.qr),
+      filename:'RKB-'+String(x.no).padStart(5,'0')+'.pdf'}); })
       .then(function(v){ var n=(x.hist||[]).filter(function(h){return h.aksi.indexOf('Kirim Email')===0;}).length+1;
         rkbHist(x,'Kirim Email ke-'+n,v.to+(v.cc?' · CC '+v.cc:''));
         return rkbSave(F.rkb,'Email terkirim ke '+v.to); }).catch(fail); });

@@ -17,6 +17,6 @@ test("Dashboard Tangki general admin/GL juga dapat Laporan, penerima tetap sama"
   assert.match(app, /var lp=\$\('#tgLaporan'\); if\(lp\) lp\.onclick=lapRcvOpen;/);
 });
 
-test("cache laporan dashboard general 20261229so", () => {
-  assert.match(html, /main\.js\?v=20261229so/);
+test("cache laporan dashboard general 20261229sp", () => {
+  assert.match(html, /main\.js\?v=20261229sp/);
 });

@@ -1,4 +1,4 @@
-// Refresh global cache 20261229sq: satu tombol header samping notifikasi,
+// Refresh global cache 20261229sr: satu tombol header samping notifikasi,
 // hanya web General; refresh halaman aktif tanpa reload / balik Dashboard.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,9 +9,9 @@ const css = fs.readFileSync(new URL("../public/css/main.css", import.meta.url), 
 const slahd = fs.readFileSync(new URL("../public/fc-slahd.js", import.meta.url), "utf8");
 const fn = app.slice(app.indexOf("function fcRefreshPage(){"), app.indexOf("/* Pengingat update APK"));
 
-test("cache refresh global 20261229sq, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261229sq/);
-  assert.match(html, /theme\.css\?v=20261229sqcov/);
+test("cache refresh global 20261229sr, akhiran cov/egress tetap", () => {
+  assert.match(html, /main\.js\?v=20261229sr/);
+  assert.match(html, /theme\.css\?v=20261229srcov/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227n/);
 });

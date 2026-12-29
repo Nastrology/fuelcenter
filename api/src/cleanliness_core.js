@@ -2,9 +2,9 @@
 import { cleanRel } from "./filestore.js";
 export const CL_TARGET = { TRANSPORTIR: [20, 18, 17], JALUR: [18, 16, 13], UNIT: [18, 16, 13] };
 export const CL_JENIS = ["TRANSPORTIR", "JALUR", "UNIT", "GANTI_FILTER"];
-const KEY = "CLEANLINESS_RECORDS";
-const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
-const bad = (res, m, c = 400) => res.status(c).json({ error: m });
+export const KEY = "CLEANLINESS_RECORDS";
+export const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+export const bad = (res, m, c = 400) => res.status(c).json({ error: m });
 
 export function clClean(raw) {
   const jenis = String(raw?.jenis || "").toUpperCase();
@@ -30,9 +30,14 @@ const status = (avg, target, jenis) => !avg ? "Belum sample"
   : jenis === "TRANSPORTIR" ? "Monitor Compartement" : "Monitor Filter";
 const addDays = (d, n) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
-export function clDashboard(records, tanggal, shift) {
+// tanggal = sampai (hari terakhir periode, DAILY/sample hari ini).
+// dari = awal periode terpilih (filter tanggal); kosong = tanggal 1 bulan
+// sampai (MTD seperti spreadsheet). Angka periode (rata-rata kolom ketiga,
+// cost/ganti filter, cost per unit) ikut dari..sampai.
+export function clDashboard(records, tanggal, shift, dari) {
   const rec = (records || []).filter((r) => r && isDate(r.tanggal));
-  const mtdFrom = tanggal.slice(0, 7) + "-01", weekFrom = addDays(tanggal, -6);
+  const mtdFrom = isDate(dari) && dari <= tanggal ? dari : tanggal.slice(0, 7) + "-01";
+  const weekFrom = addDays(tanggal, -6);
   const grp = (jenis) => {
     const rows = rec.filter((r) => r.jenis === jenis && r.nilai);
     const daily = avg3(rows.filter((r) => r.tanggal === tanggal));

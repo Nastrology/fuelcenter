@@ -90,3 +90,12 @@ test("alasan Belum Terkirim dari keterangan HP (bukan '-'), cadangan teks umum p
   assert.match(review, /SELECT payload->'record' AS rec FROM sync_events/);
   assert.match(review, /alasan: alasanApk\(r\.status, recApk\[String\(r\.client_id\)\]\)/);
 });
+
+test("Waktu isi tampil WITA, kolom Alasan tidak kegencet", () => {
+  const i = main.indexOf("function btWaktu(v)"), fn = new Function(main.slice(i, main.indexOf("function pgBelumTerkirim()", i)) + ";return btWaktu;")();
+  assert.equal(fn("2026-12-29T00:59:00.000Z"), "2026-12-29 08:59");
+  assert.equal(fn("2026-12-28T16:30:00.000Z"), "2026-12-29 00:30");
+  assert.equal(fn("2026-12-29 08:59"), "2026-12-29 08:59");
+  assert.equal(fn(null), "-");
+  assert.match(read("../public/css/theme.css"), /#btTbl :is\(th,td\):nth-child\(10\)\{min-width:250px/);
+});

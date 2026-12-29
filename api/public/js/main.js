@@ -4296,6 +4296,9 @@ function refuelReportAoa(rows){
   return aoa;
 }
 /* ================== BELUM TERKIRIM (kontrol admin) ================== */
+/* Server mengirim waktu UTC; ditampilkan dalam WITA (dulu tampil 8 jam lebih awal). */
+function btWaktu(v){ var s=String(v||''); if(!/(Z|[+-]\d\d:?\d\d)$/.test(s)) return s?s.slice(0,16).replace('T',' '):'-';
+  var d=new Date(s); return isNaN(d)?'-':new Date(d.getTime()+8*3600e3).toISOString().slice(0,16).replace('T',' '); }
 function pgBelumTerkirim(){
   $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Edit, hapus, dan sinkronisasi lewat web bisa.','')+
     '<div class="kpis k3" id="btKpi"></div>'+
@@ -4328,7 +4331,7 @@ function pgBelumTerkirim(){
       var semuaDipilih=shown.length&&shown.every(function(x){ return dipilih[x.client_id]; });
       $('#btTbl').innerHTML='<table class="dense"><thead><tr><th><input type="checkbox" id="btPilihSemua"'+(semuaDipilih?' checked':'')+' title="Pilih semua yang tampil"></th><th>Waktu isi</th><th>Unit</th><th>FT</th><th>Volume (L)</th><th>HM</th><th>Lokasi</th><th>Fuelman</th><th>Sumber / Status</th><th>Alasan</th><th></th></tr></thead><tbody>'+
         (shown.map(function(x){ return '<tr><td><input type="checkbox" data-bt-pilih="'+esc(x.client_id)+'"'+(dipilih[x.client_id]?' checked':'')+'></td>'+
-          '<td>'+esc(String(x.waktu_isi||'-').slice(0,16).replace('T',' '))+'</td><td><b>'+esc(x.cn||'-')+'</b></td><td>'+esc(x.ft||'-')+
+          '<td>'+esc(btWaktu(x.waktu_isi))+'</td><td><b>'+esc(x.cn||'-')+'</b></td><td>'+esc(x.ft||'-')+
           '</td><td class="r num">'+fn0(x.volume)+'</td><td class="r num">'+(x.hm==null?'-':esc(x.hm))+'</td><td>'+esc(x.lokasi||'-')+'</td><td>'+esc(x.nama||x.nrp||'-')+
           '</td><td>'+esc(x.sumber||'')+'<br>'+esc(x.status||'')+(x.edit_admin?' · Diedit admin':'')+'</td><td>'+esc(x.alasan||'-')+
           '</td><td style="white-space:nowrap"><button class="btn sm" data-bt-sinkron="'+rows.indexOf(x)+'">Sinkronisasi Sekarang</button> '+

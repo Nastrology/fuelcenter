@@ -39,15 +39,20 @@ function manpowerTabs() {
   });
 }
 function manpowerLoad(force) {
-  if (!MANPOWER.cur) return;
-  var b = $('#mpBody'); if (b && !MANPOWER.data[MANPOWER.cur]) b.innerHTML = '<div class="empty">Memuat…</div>';
-  manpowerApi('/api/manpower/view/' + encodeURIComponent(MANPOWER.cur) + (force ? '?refresh=1' : ''))
+  var key = MANPOWER.cur;
+  if (!key) return;
+  var b = $('#mpBody'), m = $('#mpMeta');
+  if (MANPOWER.data[key]) manpowerRender(MANPOWER.data[key]);
+  else { if (b) b.innerHTML = '<div class="empty">Memuat…</div>'; if (m) m.innerHTML = ''; }
+  manpowerApi('/api/manpower/view/' + encodeURIComponent(key) + (force ? '?refresh=1' : ''))
     .then(function (d) {
-      if (S.page !== 'fu-manpower') return;
-      MANPOWER.data[MANPOWER.cur] = d;
+      MANPOWER.data[key] = d;
+      // balasan yang telat dari tab lain tidak boleh menimpa tab yang sedang dibuka
+      if (S.page !== 'fu-manpower' || MANPOWER.cur !== key) return;
       manpowerRender(d);
     })
     .catch(function (e) {
+      if (S.page !== 'fu-manpower' || MANPOWER.cur !== key) return;
       var bb = $('#mpBody'); if (bb) bb.innerHTML = '<div class="empty">Gagal memuat: ' + esc(e.message) + '</div>';
     });
 }
@@ -69,10 +74,11 @@ function manpowerRender(d) {
     c.onclick = function () { manpowerContact(c.dataset.mpName); };
   });
 }
+// Kata label di sheet (bukan nama orang). Nama satu kata tetap bisa diklik.
+var MANPOWER_LABEL = /^(READY|BD|STB|STANDBY|SERVICE|SHIFT|PITSTOP|WORKSHOP|TANGGAL|DATE|MONTH|DRIVER|FUELMAN|OPERATOR|MANPOWER|LOKASI|ADMIN|RADIO|TRAINING|ANALOG|DIGITAL|UNIT|STATUS|FLOWMETER|SENIN|SELASA|RABU|KAMIS|JUMAT|SABTU|MINGGU|OPERASIONAL|KET|NAMA KARYAWAN|FRONT|FUEL TRUCK|LIST|PIKET|SETTINGAN|REFUELING|CLEANLINESS)(?![A-Z])|^(MERAK|RANGKONG|GARUDA|RAJAWALI|MURAI|ELANG|KASUARI)$/i;
 function manpowerNameLike(s) {
   s = String(s || '').trim();
-  return s.length >= 5 && /^[A-Za-zÀ-ÿ' .-]+$/.test(s) && s.split(/\s+/).length >= 2 &&
-    !/^(READY|BD|STANDBY|SERVICE|SHIFT|PITSTOP|WORKSHOP)/i.test(s);
+  return s.length >= 3 && s.length <= 45 && /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' .,-]*$/.test(s) && !MANPOWER_LABEL.test(s);
 }
 function manpowerTable(blk, bi) {
   var vals = blk.v || [], merges = blk.merges || [];
@@ -103,18 +109,23 @@ function manpowerTable(blk, bi) {
   });
   return html + '</table>';
 }
+// 08xx, 8xx (nol depan hilang di sheet), +62xx -> 62xx
+function manpowerWa(hp) {
+  var d = String(hp || '').replace(/\D/g, '');
+  return d.charAt(0) === '0' ? '62' + d.slice(1) : d.charAt(0) === '8' ? '62' + d : d;
+}
 function manpowerContact(name) {
+  var seq = MANPOWER.seq = (MANPOWER.seq || 0) + 1;
   modal('Kontak ' + name, '<div class="empty">Memuat…</div>',
     '<button class="btn ghost" data-close>Tutup</button>');
   manpowerApi('/api/manpower/contact', { method: 'POST', body: { name: name } })
     .then(function (d) {
+      if (seq !== MANPOWER.seq || S.page !== 'fu-manpower') return;
       var list = d.contacts || [];
       var body = list.length ? list.map(function (c) {
-        var digits = String(c.hp || '').replace(/\D/g, '');
-        var wa = digits.indexOf('0') === 0 ? '62' + digits.slice(1) : digits;
+        var wa = manpowerWa(c.hp);   // nomor tidak ditulis di layar, cukup tombol
         return '<div style="margin-bottom:14px"><b>' + esc(c.n) + '</b>' +
           (c.p ? '<div class="mu">' + esc(c.p) + '</div>' : '') +
-          '<div>' + esc(c.hp) + '</div>' +
           '<div style="display:flex;gap:8px;margin-top:6px">' +
           '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '">Chat WhatsApp</a>' +
           '<a class="btn ghost" href="tel:+' + esc(wa) + '">Telepon</a></div></div>';
@@ -122,6 +133,7 @@ function manpowerContact(name) {
       modal('Kontak ' + name, body, '<button class="btn ghost" data-close>Tutup</button>');
     })
     .catch(function (e) {
+      if (seq !== MANPOWER.seq || S.page !== 'fu-manpower') return;
       modal('Kontak ' + name, '<div class="empty">' + esc(e.message) + '</div>',
         '<button class="btn ghost" data-close>Tutup</button>');
     });

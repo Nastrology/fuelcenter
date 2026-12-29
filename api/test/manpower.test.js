@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 import { manpowerAllowed, manpowerEnabled, scrubPhones, callManpowerScript, manpowerRouter } from "../src/manpower.js";
 
 test("hanya ADMIN/SCM/GL Mode General; Viewer/Receiving/Transfer/Fuelman/Operator ditolak", () => {
@@ -108,4 +109,46 @@ test("sidebar satu menu Setting Manpower gen-only admU, routing terdaftar, pener
   const gs = fs.readFileSync(new URL("../../tools/apps-script-manpower-api.gs", import.meta.url), "utf8");
   assert.match(gs, /MANPOWER_SECRET/);
   assert.doesNotMatch(gs, /AKUN.*return|readAkun_|apiLogin/);
+});
+
+// Halaman web dijalankan dengan DOM palsu.
+function page(fetchFn) {
+  const els = {}, modals = [];
+  for (const k of ["#page", "#mpTabs", "#mpMeta", "#mpBody", "#mpRefresh"]) els[k] = { innerHTML: "", querySelectorAll: () => [] };
+  const ctx = vm.createContext({ S: { token: "t", page: "fu-manpower" }, $: (s) => els[s], esc: (v) => String(v), pageH: () => "",
+    modal: (t, b) => modals.push(t + "|" + b), fetch: fetchFn });
+  vm.runInContext(fs.readFileSync(new URL("../public/fc-manpower.js", import.meta.url), "utf8"), ctx);
+  return { ctx, els, modals };
+}
+const balas = (j, ms) => new Promise((r) => setTimeout(() => r({ ok: true, json: async () => j }), ms));
+const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("pindah tab cepat: balasan telat tab lama tidak menimpa tab yang dibuka", async () => {
+  const { ctx, els } = page((p) => { const k = p.split("/").pop(); return balas({ view: { blocks: [{ v: [["DATA_" + k]] }] } }, k === "a" ? 40 : 5); });
+  ctx.MANPOWER.cur = "a"; ctx.manpowerLoad(false);
+  ctx.MANPOWER.cur = "b"; ctx.manpowerLoad(false);
+  await tunggu(80);
+  assert.match(els["#mpBody"].innerHTML, /DATA_b/);
+  assert.doesNotMatch(els["#mpBody"].innerHTML, /DATA_a/);
+  assert.equal(ctx.MANPOWER.data.a.view.blocks[0].v[0][0], "DATA_a");
+  assert.equal(ctx.MANPOWER.data.b.view.blocks[0].v[0][0], "DATA_b");
+});
+
+test("kontak: nomor tidak ditulis di layar, tombol WA/telepon benar, klik terakhir yang tampil", async () => {
+  const { ctx, modals } = page((p, o) => { const n = JSON.parse(o.body).name;
+    return balas({ contacts: [{ n, p: "Driver", hp: n === "LAMA" ? "0811-1111-1111" : "81222223333" }] }, n === "LAMA" ? 40 : 5); });
+  ctx.manpowerContact("LAMA"); ctx.manpowerContact("BARU");
+  await tunggu(80);
+  const last = modals.at(-1);
+  assert.match(last, /^Kontak BARU/);
+  assert.match(last, /wa\.me\/6281222223333/); assert.match(last, /tel:\+6281222223333/);
+  assert.doesNotMatch(last.replace(/<[^>]*>/g, ""), /\d{6}/);
+  assert.equal(ctx.manpowerWa("0812-3456-7890"), "6281234567890");
+  assert.equal(ctx.manpowerWa("+62 812 3456 7890"), "6281234567890");
+});
+
+test("nama satu kata bisa diklik, label sheet tidak", () => {
+  const { ctx } = page(() => balas({}, 0));
+  for (const n of ["SUPARNO", "M RIZKY", "Budi Santoso", "ADMINTO", "ELANG SAPUTRA"]) assert.equal(ctx.manpowerNameLike(n), true, n);
+  for (const n of ["READY", "BD", "STB", "SENIN", "DRIVER", "FUELMAN", "SHIFT", "FUEL TRUCK", "ELANG", "2505", ""]) assert.equal(ctx.manpowerNameLike(n), false, n);
 });

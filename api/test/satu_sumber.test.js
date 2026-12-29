@@ -13,9 +13,9 @@ const main = readFileSync(new URL("../public/js/main.js", import.meta.url), "utf
 test("utama: quantity flow fokus, tera/DO pembanding, vendor PPN/SADP/PPI dari flow", () => {
   const u = utamaHitung({
     penRows: [
-      { transportir: "ppn", qty_flow: 20040, vol_tera: 20000, kapasitas: 20000, dev_actual: 40, dev_do: 40 },
-      { transportir: "SADP", qty_flow: 10000, vol_tera: 10100, kapasitas: 10000, dev_actual: -100, dev_do: 0 },
-      { transportir: "PPI", flow_awal: 500, flow_akhir: 5500, vol_tera: 4900, kapasitas: 5000, dev_actual: 100, dev_do: 0 },
+      { transportir: "ppn", qty_flow: 20040, vol_tera: 20000, kapasitas: 20000, dev_actual: -40, dev_do: 40 },
+      { transportir: "SADP", qty_flow: 10000, vol_tera: 10100, kapasitas: 10000, dev_actual: 100, dev_do: 0 },
+      { transportir: "PPI", flow_awal: 500, flow_akhir: 5500, vol_tera: 4900, kapasitas: 5000, dev_actual: -100, dev_do: 0 },
     ],
     trf: [{ START_FLOW: 1000, END_FLOW: 16000 }, { START_FLOW: 2000, END_FLOW: 7000 }],
     perFt: [{ flow: 12000 }, { flow: 3000 }],
@@ -31,7 +31,7 @@ test("utama: quantity flow fokus, tera/DO pembanding, vendor PPN/SADP/PPI dari f
   assert.equal(u.penerimaan.quantityFlow, 35040);
   assert.equal(u.penerimaan.teraSounding, 35000);
   assert.equal(u.penerimaan.quantityDo, 35000);
-  assert.equal(u.penerimaan.deviasiTera, 40);
+  assert.equal(u.penerimaan.deviasiTera, -40);
   assert.equal(u.penerimaan.deviasiDo, 40);
   assert.deepEqual(u.penerimaan.vendor, { PPN: 20040, SADP: 10000, PPI: 5000, LAINNYA: 0 });
   assert.equal(u.transfer.quantity, 20000);

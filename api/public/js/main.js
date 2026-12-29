@@ -2679,7 +2679,7 @@ function recvCalc(r,u){ var n=function(v){var x=num(v);return x===''?null:x;};
   var o={}; o.selD=td!=null&&t2d!=null?td-t2d:null; o.selB=tb!=null&&t2b!=null?tb-t2b:null; o.sel=o.selD!=null||o.selB!=null?(o.selD||0)+(o.selB||0):null;
   if(kap!=null){ o.vol=(kd&&kb&&o.selD!=null&&o.selB!=null)?kap+(o.selD/kd)*10+(o.selB/kb)*10:kap; }
   o.qty=sf!=null&&ef!=null?ef-sf:null;
-  o.devAct=o.vol!=null&&o.qty!=null?o.qty-o.vol:null; o.devDo=o.qty!=null&&kap!=null?o.qty-kap:null;
+  /* tanda ikut server: tera - flow, flow - DO, tera - DO */ o.devAct=o.vol!=null&&o.qty!=null?o.vol-o.qty:null; o.devTeraDo=o.vol!=null&&kap!=null?o.vol-kap:null; o.devDo=o.qty!=null&&kap!=null?o.qty-kap:null;
   o.lost=o.devAct!=null&&o.qty?o.devAct/o.qty:null; o.devDoP=o.devDo!=null&&o.qty?o.devDo/o.qty:null;
   var d=n(r.DENSITY), t=n(r.TEMP);
   if(d!=null&&t!=null){ var g=d<2; o.d15=g?(d+0.00072*(t-15))*1000:d+0.72*(t-15); o.b=Math.round((o.d15-FAME.b0)/(FAME.b100-FAME.b0)*100); }
@@ -2791,7 +2791,7 @@ function recvFSel(rows){
    baris mengikuti rentang tanggal halaman Penerimaan dan hasil cari yang tampil. */
 function recvDetail(r){
   if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty, da=r.DEV_ACT!==''&&r.DEV_ACT!=null?r.DEV_ACT:c.devAct;
-  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Foto bukti',Number(r.FOTO_COUNT||0)+'/3'+(recvStaff()?'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'+[[1,'Foto Flow'],[2,'Foto Sample Solar'],[3,'Foto Actual BA']].map(function(x){return '<button type="button" data-rvd-foto="'+x[0]+'" title="Klik '+x[1]+' untuk lihat besar / edit" style="border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--surface);cursor:pointer;text-align:left"><span id="rvdFoto'+x[0]+'" style="display:flex;width:92px;height:64px;align-items:center;justify-content:center;color:var(--muted);font-size:11px">Memuat…</span><small style="display:block;margin-top:5px">'+x[1]+'</small></button>';}).join('')+'</div>':' (Flow, Sample Solar, Actual BA)')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
+  var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],['Dev. actual (tera − flow)',(da==null||da===''?'-':dev(Math.round(da))+' L')],['Dev. DO (flow − DO)',r.DEV_DO!==''&&r.DEV_DO!=null?dev(Math.round(r.DEV_DO))+' L':'-'],['Tera vs DO (tera − DO)',r.DEV_TERA_DO!==''&&r.DEV_TERA_DO!=null?dev(Math.round(r.DEV_TERA_DO))+' L':'-'],['Approval GL',esc(r.APPROVAL_GL||'-')+(aprStatus(r)?' · '+esc(aprStatus(r)):'')],['Foto bukti',Number(r.FOTO_COUNT||0)+'/3'+(recvStaff()?'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'+[[1,'Foto Flow'],[2,'Foto Sample Solar'],[3,'Foto Actual BA']].map(function(x){return '<button type="button" data-rvd-foto="'+x[0]+'" title="Klik '+x[1]+' untuk lihat besar / edit" style="border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--surface);cursor:pointer;text-align:left"><span id="rvdFoto'+x[0]+'" style="display:flex;width:92px;height:64px;align-items:center;justify-content:center;color:var(--muted);font-size:11px">Memuat…</span><small style="display:block;margin-top:5px">'+x[1]+'</small></button>';}).join('')+'</div>':' (Flow, Sample Solar, Actual BA)')],['Keterangan',esc(r.KETERANGAN||'-')],['Input oleh',esc(r.UPDATED_BY||r.CREATED_BY||'-')]];
   modal('Detail penerimaan','<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',
     recvStaff()?'<button class="btn ghost" id="rvdB">Bukti / Print BA</button><button class="btn ghost" id="rvdF">Foto</button><span class="sp"></span><button class="btn ghost" id="rvdD">Hapus</button><button class="btn" id="rvdE">Edit</button>':'<button class="btn ghost" data-close>Tutup</button>');
   if(!recvStaff()) return;
@@ -3190,7 +3190,7 @@ function recvForm(r){
     var box=function(lab,val,p){ return '<div class="an'+(bad(p)?' bad':'')+'"><small>'+lab+'</small><b>'+val+'</b>'+(p==null?'':'<i>'+fpct(p)+'</i>')+'</div>'; };
     $('#pAna').innerHTML='<div class="an-h">ANALISA PENERIMAAN</div><div class="an-g">'+
       box('Volume sounding tera',c.vol==null?'-':n0(Math.round(c.vol))+' L')+box('Total qty flow',c.qty==null?'-':n0(Math.round(c.qty))+' L')+
-      box('Deviasi actual (tera − flow)',c.devAct==null?'-':dev(Math.round(c.devAct))+' L',c.lost)+box('Deviasi DO (flow − DO)',c.devDo==null?'-':dev(c.devDo)+' L',c.devDoP)+'</div>'+
+      box('Deviasi actual (tera − flow)',c.devAct==null?'-':dev(Math.round(c.devAct))+' L',c.lost)+box('Deviasi DO (flow − DO)',c.devDo==null?'-':dev(c.devDo)+' L',c.devDoP)+box('Tera vs DO (tera − DO)',c.devTeraDo==null?'-':dev(Math.round(c.devTeraDo))+' L')+'</div>'+
       '<div class="an-b '+B.c+'"><div><small>Densitas @15°C</small><b>'+(c.d15==null?'-':fx(c.d15,1)+' kg/m³')+'</b></div><div class="an-s">'+esc(B.s)+'</div></div>'+
       ((bad(c.lost)||bad(c.devDoP))?'<div class="an-w">⚠ Deviasi di atas '+fpct(FAME.dev)+', cek sounding, flowmeter & dokumen</div>':'');
     var red=bad(c.lost)||bad(c.devDoP)||B.c==='bad'; $('#pApr').classList.toggle('hidden',!red); $('#pAna').dataset.red=red?'1':'';
@@ -5680,7 +5680,7 @@ function rdRender(D){
     html+='<div class="card">'+uiEmpty('Belum ada penerimaan pada rentang dan filter ini',
       D.meta.dataMin?'Data tersedia '+rdDay(D.meta.dataMin)+' – '+rdDay(D.meta.dataMax)+'.':'')+'</div>';
   }
-  html+=uiCC('Tren selisih per hari (%)','Garis putus-putus = batas 0,30% · di bawah nol = flow lebih kecil dari tera','',rdJalurTrendChart(D));
+  html+=uiCC('Tren selisih per hari (%)','Garis putus-putus = batas 0,30% · di bawah nol = tera lebih kecil dari flow','',rdJalurTrendChart(D));
   html+=rdTrendTables(D);
   var main=html; html='';
   html+=rdCompareHtml(D);
@@ -7040,7 +7040,8 @@ function recvApprovalDetail(r){
   if(!r) return; var c=recvCalc(r), qf=r.QTY_FLOW!==''&&r.QTY_FLOW!=null?r.QTY_FLOW:c.qty;
   var kv=[['Tanggal',fdate(r.TANGGAL)+' · Shift '+esc(r.SHIFT)],['Transportir',esc(r.TRANSPORTIR||'-')],['No. BA / dokumen',esc(r.NO_DOKUMEN||'-')],['No PO',esc(r.NO_PO||'-')],
     ['Jalur → tandon',esc(r.JALUR||'-')+' → '+esc(r.STORAGE||'-')],['Qty flow',fn0(qf)+' L'],
-    ['Dev. actual',(r.DEV_ACT!==''&&r.DEV_ACT!=null?dev(Math.round(r.DEV_ACT))+' L':'-')],['Dev. DO',(r.DEV_DO!==''&&r.DEV_DO!=null?dev(r.DEV_DO)+' L':'-')],
+    ['Dev. actual (tera − flow)',(r.DEV_ACT!==''&&r.DEV_ACT!=null?dev(Math.round(r.DEV_ACT))+' L':'-')],['Dev. DO (flow − DO)',(r.DEV_DO!==''&&r.DEV_DO!=null?dev(r.DEV_DO)+' L':'-')],
+    ['Tera vs DO (tera − DO)',(r.DEV_TERA_DO!==''&&r.DEV_TERA_DO!=null?dev(Math.round(r.DEV_TERA_DO))+' L':'-')],
     ['Catatan approval',esc(r.CATATAN_APPROVAL||'-')],['Input oleh',esc(r.CREATED_BY||'-')]];
   modal('Approval Dokumen · Deviasi Penerimaan '+esc(r.NO_DOKUMEN||''),
     '<table class="kv-t">'+kv.map(function(x){return '<tr><td>'+x[0]+'</td><td>'+x[1]+'</td></tr>';}).join('')+'</table>',

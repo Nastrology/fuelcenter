@@ -12,8 +12,20 @@ test("receiving formulas match the UNLOADING sheet", () => {
   near(c.selisih_depan, 0.2); near(c.selisih_belakang, -0.1); near(c.selisih, 0.1);
   near(c.vol_tera, 32006);                    // 32000 + (0.2/0.2)*10 + (-0.1/0.25)*10
   assert.equal(c.qty_flow, 32000);
-  near(c.dev_actual, -6); // flow 32.000 - tera 32.006 assert.equal(c.dev_do, 0);
-  near(c.lost_pct, -6 / 32000); assert.equal(c.dev_do_pct, 0);
+  near(c.dev_actual, 6); // tera 32.006 - flow 32.000
+  assert.equal(c.dev_do, 0); near(c.dev_tera_do, 6);
+  near(c.lost_pct, 6 / 32000); assert.equal(c.dev_do_pct, 0);
+});
+
+test("tanda deviasi, patokan tera site: enam aturan Josep", () => {
+  const h = (tera, flow, DO) => computeReceiving({ kapasitas: DO, tera_depan: 100 + (tera - DO) / 100, t2_depan: 100, kepekaan_depan: 0.1,
+    tera_belakang: 100, t2_belakang: 100, kepekaan_belakang: 0.1, flow_awal: 0, flow_akhir: flow });
+  near(h(20040, 20000, 20000).dev_actual, 40, 1e-3);    // tera > flow = plus
+  near(h(19960, 20000, 20000).dev_actual, -40, 1e-3);   // tera < flow = minus
+  near(h(20040, 20000, 20000).dev_tera_do, 40, 1e-3);   // tera > DO = plus
+  near(h(19960, 20000, 20000).dev_tera_do, -40, 1e-3);  // tera < DO = minus
+  assert.equal(h(20000, 19970, 20000).dev_do, -30);     // DO > flow = minus
+  assert.equal(h(20000, 20030, 20000).dev_do, 30);      // DO < flow = plus
 });
 
 test("zero/missing sensitivity falls back to capacity (sheet IFERROR); missing flow gives null", () => {

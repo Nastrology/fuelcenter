@@ -278,7 +278,7 @@ export function coverageStatus(hari) {
  * Satu sumber hitungan utama. Murni (tanpa DB) supaya bisa dites.
  * penRows: baris penerimaan (qty_flow/vol_tera/kapasitas=qty DO/dev_actual/dev_do/transportir).
  * Basis Joseph: total penerimaan = quantity flow; tera & DO pembanding deviasi
- * (deviasi tera = flow - tera, deviasi DO = flow - DO); vendor dari quantity flow.
+ * (deviasi tera = tera - flow, deviasi DO = flow - DO); vendor dari quantity flow.
  * Stok administrasi dari ledger (snap.admin), stok aktual sounding terpisah,
  * selisih = aktual - administrasi. Coverage = stok administrasi semua storage
  * dibagi pemakaian resmi per hari (cfg.pakai), batas COVERAGE_BATAS.

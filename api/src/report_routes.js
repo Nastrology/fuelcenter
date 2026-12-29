@@ -35,6 +35,9 @@ export const generalOnly = (req, res) => {
   if (req.user.mode !== "GENERAL") { res.status(403).json({ error: "Menu ini hanya untuk Mode General." }); return false; }
   return true;
 };
+/** Dashboard Penerimaan: penerima lapangan (fieldReceiver) atau Mode General; mode lain tetap 403.
+ *  Pola sama dengan /penerimaan-sap: fieldReceiver lolos, selain itu generalOnly yang memutuskan. */
+export const recvDashGuard = (req, res) => fieldReceiver(req.user) ? true : generalOnly(req, res);
 const S1_SQL = `SELECT transaction_id, unit_raw, unit_id, to_char(tanggal,'YYYY-MM-DD') tanggal, shift,
   jam::text jam, volume::float volume, hm::float hm, gas_station, lokasi, fuelman
   FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 ORDER BY unit_raw, tanggal, jam, transaction_id`;
@@ -424,9 +427,9 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json({ unit: row.unit, tipe: row.tipe, model: row.model, owner: row.owner, kat: row.kat,
       kat1: row.kat1, kat2: row.kat2, std: row.std, status: row.status, terdaftar: row.terdaftar, daily, monthly });
   }));
-  /* ---------- Dashboard Penerimaan: agregat penerimaan + kualitas (GENERAL saja) ---------- */
+  /* ---------- Dashboard Penerimaan: agregat penerimaan + kualitas (GENERAL + penerima lapangan) ---------- */
   r.get("/penerimaan", auth(), wrap(async (req, res) => {
-    if (!generalOnly(req, res)) return;
+    if (!recvDashGuard(req, res)) return;
     const vErr = validateRecvDashQuery(req.query);
     if (vErr) return bad(res, vErr);
     res.json(await computeRecvDashboard(pool, req.query));

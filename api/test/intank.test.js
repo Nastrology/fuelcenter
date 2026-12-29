@@ -44,6 +44,6 @@ test("dashboard: Posisi stock khusus administrasi, Intank di bawahnya, cache sf"
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261229sf/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261229sf/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261229sg/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261229sg/);
 });

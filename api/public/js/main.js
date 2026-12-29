@@ -5126,6 +5126,7 @@ function pgRecvDash(){
   var sel=function(id,key,all){ return '<select id="'+id+'">'+optList(key,all)+'</select>'; };
   var nMore=['transportir','jalur','storage','po','shift'].filter(function(k){ return st[k]; }).length;
   $('#page').innerHTML=
+    (typeof FCrcvTabs==='function'?FCrcvTabs('fu-recv-dash'):'')+
     pageH('Dashboard Penerimaan','',
       '<button type="button" class="btn ghost" id="rdReload">Muat ulang</button><button type="button" class="btn acc" id="rdExport">Export Excel</button>')+
     uiFilter({aria:'Filter dashboard penerimaan',

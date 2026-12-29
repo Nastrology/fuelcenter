@@ -13,10 +13,13 @@ FCTERIMA = FCterimaUrl();
 
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
-/** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
-function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd'] : base; }
+/** penerima lapangan yang dicentang boleh_terima (sama persis fieldReceiver backend + tgFieldReceiver) */
+function FCbolehTerima() { var u = window.S && S.user; if (!u) return false; return u.boleh_terima != null ? u.boleh_terima === true : u.terima === true; }
+/** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only.
+ *  Dashboard Penerimaan hanya untuk yang dicentang boleh_terima, sama guard backend. */
+function FCmodePages(base) { if (!FCfieldRecv()) return base; var p = ['fu-recv','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd']; if (FCbolehTerima()) p.push('fu-recv-dash'); return p; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-nonpo', 'NON-PO'], ['fu-tangki', 'DASHBOARD']];
+var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-nonpo', 'NON-PO'], ['fu-tangki', 'DASHBOARD'], ['fu-recv-dash', 'DASHBOARD PENERIMAAN']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }
@@ -259,7 +262,7 @@ function FCrecvForm(r) {
 /* ---------- Mode Receiving: tab antar menu penerima (sidebar disembunyikan di layout HP penerima lapangan) ---------- */
 function FCrcvTabs(cur) {
   if (!FCfieldRecv()) return '';
-  return '<div class="seg rcv-tabs" role="tablist" aria-label="Menu penerima" style="display:flex;margin:0 0 12px">' + FCRCV_PAGES.map(function (x) {
+  return '<div class="seg rcv-tabs" role="tablist" aria-label="Menu penerima" style="display:flex;margin:0 0 12px">' + FCRCV_PAGES.filter(function (x) { return x[0] !== 'fu-recv-dash' || FCbolehTerima(); }).map(function (x) {
     return '<button type="button" role="tab" data-rcv-go="' + x[0] + '" aria-selected="' + (x[0] === cur) + '"' + (x[0] === cur ? ' class="on"' : '') + ' style="flex:1">' + esc(x[1]) + '</button>';
   }).join('') + '</div>';
 }

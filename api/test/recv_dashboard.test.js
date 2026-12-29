@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateRecvDashQuery, percentDelta, summarizeRawRows, MAX_RAW_ROWS, completeDayShift, comparisonSummary, dailyMetricSeries } from "../src/recv_dashboard.js";
 import { chainFlowEvents, summarizeJumps, jalurN } from "../src/flowchain.js";
-import { generalOnly } from "../src/report_routes.js";
+import { generalOnly, recvDashGuard } from "../src/report_routes.js";
+import { readFileSync } from "node:fs";
 
 test("validateRecvDashQuery: tanggal, urutan, batas 366 hari, shift", () => {
   assert.equal(validateRecvDashQuery({ from: "2026-12-01", to: "2026-12-05" }), null);
@@ -32,6 +33,42 @@ test("generalOnly: hanya mode GENERAL yang lolos", () => {
     assert.equal(r.ok, false);
     assert.equal(r.status, 403);
   }
+});
+
+test("recvDashGuard: fieldReceiver + GENERAL lolos, mode lain tetap 403 (pola penerimaan-sap)", () => {
+  const mk = (user) => {
+    let status = null, body = null;
+    const res = { status(s) { status = s; return this; }, json(b) { body = b; } };
+    return { ok: recvDashGuard({ user }, res), status, body };
+  };
+  assert.equal(mk({ role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }).ok, true);   // penerima lapangan
+  assert.equal(mk({ role: "SCM", mode: "GENERAL" }).ok, true);
+  assert.equal(mk({ role: "VIEWER", mode: "GENERAL" }).ok, true);
+  for (const u of [
+    { role: "FUELMAN", mode: "RECEIVING", boleh_terima: false },  // belum dicentang
+    { role: "FUELMAN", mode: "TRANSFER", boleh_terima: true },
+    { role: "SCM", mode: "RECEIVING", boleh_terima: true },       // staff mode receiving bukan fieldReceiver
+    { role: "VIEWER", mode: "RECEIVING" },
+  ]) {
+    const r = mk(u);
+    assert.equal(r.ok, false, JSON.stringify(u));
+    assert.equal(r.status, 403, JSON.stringify(u));
+  }
+  // route memakai guard ini, generalOnly tidak dihapus
+  const routes = readFileSync(new URL("../src/report_routes.js", import.meta.url), "utf8");
+  assert.match(routes, /r\.get\("\/penerimaan", auth\(\), wrap\(async \(req, res\) => \{\s*if \(!recvDashGuard\(req, res\)\) return;/);
+  assert.match(routes, /export const generalOnly/);
+});
+
+test("frontend receiving: tab Dashboard Penerimaan hanya penerima lapangan dicentang", () => {
+  const recv = readFileSync(new URL("../public/fc-recv.js", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
+  assert.match(recv, /\['fu-recv-dash', 'DASHBOARD PENERIMAAN'\]/);
+  assert.match(recv, /if \(FCbolehTerima\(\)\) p\.push\('fu-recv-dash'\)/);
+  assert.match(recv, /x\[0\] !== 'fu-recv-dash' \|\| FCbolehTerima\(\)/);
+  assert.match(main, /FCrcvTabs\('fu-recv-dash'\)/);
+  // tab lama receiver tetap, urutan tidak berubah
+  assert.match(recv, /\[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\], \['fu-recv-dash'/);
 });
 
 test("chainFlowEvents meniru jalRows: gabung R+T+N, urut shift/flow awal, FLOW_PREV event pertama", () => {

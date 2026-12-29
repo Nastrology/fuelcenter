@@ -29,15 +29,18 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-const RCV = ["fu-recv", "fu-nonpo", "fu-tangki", "fu-flow", "fu-rcv-snd"]; // 4 menu: Dashboard, Penerimaan Solar, Monitoring Jalur, Sounding Akhir
+const RCV = ["fu-recv", "fu-nonpo", "fu-tangki", "fu-flow", "fu-rcv-snd", "fu-recv-dash"]; // penerima dicentang: + Dashboard Penerimaan
 const RCV_NON_FIELD = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"];
-test("menu RECEIVING: 4 menu; /terima input saja; mode lain tidak berubah", () => {
+test("menu RECEIVING: penerima dicentang + Dashboard Penerimaan; /terima input saja; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.deepEqual(f.tgModePages(), RCV);
   assert.equal(f.modeOk("dash"), false);
   assert.equal(f.modeOk("fu-recv"), true);
   assert.equal(f.modeOk("fu-unit"), false);
+  f.setUser("FUELMAN", "RECEIVING", false);
+  assert.deepEqual(f.tgModePages(), RCV.slice(0, 5)); // belum dicentang: tanpa Dashboard Penerimaan
+  assert.equal(f.modeOk("fu-recv-dash"), false);
   f.setUser("SCM", "RECEIVING", false);
   assert.deepEqual(f.tgModePages(), RCV_NON_FIELD);
   f.setUser("VIEWER", "RECEIVING", false);
@@ -91,7 +94,7 @@ test("menu penerima di web utama membuka Input Penerimaan tanpa lewat /terima", 
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
   assert.match(page, /RECEIVING:\['fu-tangki','fu-recv','fu-flow','fu-rcv-snd'\]/);
-  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]\];/);
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\], \['fu-recv-dash', 'DASHBOARD PENERIMAAN'\]\];/);
   assert.doesNotMatch(recvSrc, /Deviasi per PO/);
   assert.doesNotMatch(recvSrc, /Data unit hanya bisa ditambah\/diubah admin/);
   assert.match(page, /data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"/);

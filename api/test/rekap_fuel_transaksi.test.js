@@ -87,5 +87,5 @@ test("klik total pengeluaran muncul rincian, sama hijau beda merah, groundtest d
   assert.match(rpc, /apiFtPengeluaran/);
   assert.match(css, /\.ft-val\.ok\{color:/);
   assert.match(css, /\.ft-val\.bad\{color:/);
-  assert.match(html, /main\.js\?v=20261229sd/);
+  assert.match(html, /main\.js\?v=20261229se/);
 });

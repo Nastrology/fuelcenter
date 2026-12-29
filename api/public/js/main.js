@@ -6311,30 +6311,96 @@ function pgDiscrepancyFuel(){
     }).join('')+'</div>';
   }).catch(fail);
 }
+var CL={tanggal:'',shift:1,foto:'',tab:'dashboard'};
+function clApi(path,opt){ opt=opt||{};
+  return fetch(path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},
+    body:opt.body?JSON.stringify(opt.body):undefined})
+    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
+      if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); }); }
+function clNilai(v){ return v?v.join('/'):'-'; }
+function clGrp(title,sub,g,total){
+  return '<div class="card"><h3><span>'+title+'</span><span class="note">Target ≤ '+g.target.join('/')+'</span></h3>'+
+  '<p class="note one">'+sub+' · sample hari ini '+g.sampleHariIni+(total?' / '+total:'')+'</p>'+
+  '<table class="dense"><thead><tr><th>Daily</th><th>Weekly</th><th>MTD</th></tr></thead><tbody><tr>'+
+  '<td><b>'+clNilai(g.daily)+'</b><br>'+esc(g.statusDaily)+'</td>'+
+  '<td><b>'+clNilai(g.weekly)+'</b><br>'+esc(g.statusWeekly)+'</td>'+
+  '<td><b>'+clNilai(g.mtd)+'</b><br>'+esc(g.statusMtd)+'</td></tr></tbody></table></div>'; }
 function pgCleanliness(){
+  if(!CL.tanggal) CL.tanggal=fuToday();
   $('#page').innerHTML=pageH('Cleanliness Filter Fuel','','')+
-    '<div class="card"><h3><span>Upload spreadsheet cleanliness</span></h3>'+
-    '<p class="note one">Pilih file Excel/CSV cleanliness. Isinya ditampilkan sebagai preview dulu, belum tersimpan. Kolom final dikunci setelah spreadsheet aslinya dicek.</p>'+
-    '<input type="file" id="r7File" accept=".xlsx,.xls,.csv"></div><div id="r7Body"></div>';
-  $('#r7File').onchange=function(){
+    uiFilter({aria:'Filter cleanliness',fields:[
+      uiFld('Tanggal','<input type="date" id="clD" value="'+CL.tanggal+'">'),
+      uiFld('Shift','<select id="clS"><option value="1"'+(CL.shift===1?' selected':'')+'>Shift 1</option><option value="2"'+(CL.shift===2?' selected':'')+'>Shift 2</option></select>')],
+      meta:'Input dari web saja · spreadsheet lama data awal'})+
+    '<div class="tools" style="margin:8px 0"><button type="button" class="btn'+(CL.tab==='dashboard'?'':' ghost')+'" id="clTabD">Dashboard</button> '+
+    '<button type="button" class="btn'+(CL.tab==='form'?'':' ghost')+'" id="clTabF">Form Input CL</button></div>'+
+    '<div id="clBody"><div class="empty">Memuat…</div></div>';
+  $('#clD').onchange=function(){CL.tanggal=this.value;pgCleanliness();};
+  $('#clS').onchange=function(){CL.shift=+this.value;pgCleanliness();};
+  $('#clTabD').onclick=function(){CL.tab='dashboard';pgCleanliness();};
+  $('#clTabF').onclick=function(){CL.tab='form';pgCleanliness();};
+  if(CL.tab==='form'){ clForm(); return; }
+  clApi('/api/cleanliness?tanggal='+CL.tanggal+'&shift='+CL.shift).then(function(d){
+    if(S.page!=='fu-cleanliness') return;
+    var units=d.unitUpdate||[];
+    $('#clBody').innerHTML=
+      clGrp('Transportir (FS Inlet)','Before Filter · 5 sample penerimaan / hari',d.transportir,5)+
+      clGrp('Fuel Storage (Outlet Jalur)','After Filter · Jalur 1 / 2 / 3',d.jalur,3)+
+      clGrp('Fuel Truck &amp; FS10','After Filter · per unit',d.unit,26)+
+      '<div class="card"><h3><span>Cost Filter (MTD)</span><span class="note">Target jalur ≤ 36 · FT ≤ 10 Rp/L</span></h3>'+
+      '<table class="dense"><thead><tr><th></th><th>Ganti filter</th><th>Total biaya</th></tr></thead><tbody>'+
+      '<tr><td>Jalur</td><td>'+d.costJalur.kali+' kali</td><td class="r num">Rp '+n0(d.costJalur.totalBiaya)+'</td></tr>'+
+      '<tr><td>FT &amp; FS10</td><td>'+d.costFt.kali+' kali</td><td class="r num">Rp '+n0(d.costFt.totalBiaya)+'</td></tr>'+
+      '</tbody></table><p class="note one">Rp/L tampil setelah fuel pass tercatat; tidak dikarang.</p></div>'+
+      '<div class="card"><h3><span>Unit update CL · '+fdate(d.tanggal)+' Shift '+d.shift+'</span></h3>'+
+      (units.length?'<table class="dense"><thead><tr><th>Unit</th><th>Nilai CL</th><th>Foto</th><th>Input oleh</th></tr></thead><tbody>'+
+        units.map(function(u){ return '<tr><td><b>'+esc(u.lokasi)+'</b></td><td><b>'+clNilai(u.nilai)+'</b></td>'+
+          '<td>'+(u.foto?'<button type="button" class="btn ghost sm" data-clfoto="'+esc(u.foto)+'">Lihat foto</button>':'-')+'</td>'+
+          '<td>'+esc(u.by||'')+'</td></tr>'; }).join('')+'</tbody></table>'
+        :'<div class="empty">Belum ada update CL pada shift ini.</div>')+'</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-clfoto]'),function(b){
+      b.onclick=function(){ fetch('/api/cleanliness/foto?f='+encodeURIComponent(b.dataset.clfoto),
+        {headers:{Authorization:'Bearer '+S.token}}).then(function(r){return r.blob();})
+        .then(function(bl){ window.open(URL.createObjectURL(bl),'_blank'); }).catch(fail); }; });
+  }).catch(fail);
+}
+function clForm(){
+  var nilai=function(id){ return '<span><input type="number" min="0" max="30" id="'+id+'1" style="width:56px"> / '+
+    '<input type="number" min="0" max="30" id="'+id+'2" style="width:56px"> / '+
+    '<input type="number" min="0" max="30" id="'+id+'3" style="width:56px"></span>'; };
+  $('#clBody').innerHTML=
+    '<div class="card"><h3><span>Form Input CL Maintank &amp; FT</span></h3>'+
+    '<p class="note one">Tanggal '+fdate(CL.tanggal)+' · Shift '+CL.shift+' · nilai tiga angka, contoh 20/18/13</p>'+
+    '<table class="dense"><tbody>'+
+    '<tr><td><b>Transportir FS Inlet</b> (5 sample/hari, target ≤20/18/17)</td><td>'+nilai('clT')+'</td>'+
+    '<td><button type="button" class="btn sm" data-clsave="TRANSPORTIR">Simpan</button></td></tr>'+
+    [1,2,3].map(function(j){ return '<tr><td><b>Outlet Jalur '+j+'</b> (target ≤18/16/13)</td><td>'+nilai('clJ'+j)+'</td>'+
+      '<td><button type="button" class="btn sm" data-clsave="JALUR" data-lok="JALUR '+j+'" data-pre="clJ'+j+'">Simpan</button></td></tr>'; }).join('')+
+    '<tr><td><b>FT / FS10 per unit</b> (target ≤18/16/13)<br><input id="clUnit" placeholder="Kode unit, contoh FT2505"></td><td>'+nilai('clU')+'</td>'+
+    '<td><button type="button" class="btn sm" data-clsave="UNIT">Simpan</button></td></tr>'+
+    '<tr><td><b>Ganti Filter</b><br><input id="clGantiLok" placeholder="JALUR 1 / FT2505"> <input id="clBiaya" type="number" min="0" placeholder="Biaya Rp"></td>'+
+    '<td><input id="clKet" placeholder="Keterangan"></td>'+
+    '<td><button type="button" class="btn sm" data-clsave="GANTI_FILTER">Simpan</button></td></tr>'+
+    '</tbody></table>'+
+    '<p class="note one">Foto kebersihan solar: <input type="file" id="clFoto" accept="image/jpeg,image/png"> <span id="clFotoSt"></span></p></div>';
+  $('#clFoto').onchange=function(){
     var f=this.files&&this.files[0]; if(!f) return;
     var rd=new FileReader();
-    rd.onload=function(e){
-      try{
-        var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
-        var sn=wb.SheetNames[0];
-        var aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
-        R7.clean={file:f.name,sheets:wb.SheetNames,rows:aoa.length};
-        var head=aoa[0]||[], body=aoa.slice(1,51);
-        $('#r7Body').innerHTML='<div class="card tc"><h3><span>Preview '+esc(f.name)+' — sheet '+esc(sn)+'</span></h3>'+
-        '<p class="note one">Sheet: '+wb.SheetNames.map(esc).join(', ')+' · '+n0(aoa.length)+' baris · menampilkan 50 baris pertama · belum tersimpan</p>'+
-        '<div class="tbl-wrap u-h520"><table class="dense"><thead><tr>'+head.map(function(x){return '<th>'+esc(x)+'</th>';}).join('')+'</tr></thead><tbody>'+
-        body.map(function(r){return '<tr>'+head.map(function(_,i){return '<td>'+esc(r[i]==null?'':r[i])+'</td>';}).join('')+'</tr>';}).join('')+
-        '</tbody></table></div></div>';
-      }catch(err){ $('#r7Body').innerHTML='<div class="empty">File tidak bisa dibaca: '+esc(err.message)+'</div>'; }
-    };
-    rd.readAsArrayBuffer(f);
-  };
+    rd.onload=function(){ $('#clFotoSt').textContent='Mengupload…';
+      clApi('/api/cleanliness/foto',{method:'POST',body:{data:rd.result}})
+        .then(function(r){ CL.foto=r.foto; $('#clFotoSt').textContent='Foto terupload, ikut tersimpan saat Simpan.'; })
+        .catch(function(e){ $('#clFotoSt').textContent='Gagal upload: '+e.message; }); };
+    rd.readAsDataURL(f); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-clsave]'),function(b){
+    b.onclick=function(){
+      var jenis=b.dataset.clsave, pre=b.dataset.pre||(jenis==='TRANSPORTIR'?'clT':'clU');
+      var body={jenis:jenis,tanggal:CL.tanggal,shift:CL.shift,foto:CL.foto,
+        lokasi:b.dataset.lok||(jenis==='UNIT'?$('#clUnit').value:jenis==='GANTI_FILTER'?$('#clGantiLok').value:'TRANSPORTIR')};
+      if(jenis==='GANTI_FILTER'){ body.biaya=+$('#clBiaya').value||0; body.ket=$('#clKet').value; }
+      else body.nilai=[1,2,3].map(function(i){ return +document.getElementById(pre+i).value; });
+      clApi('/api/cleanliness',{method:'POST',body:body}).then(function(){
+        CL.foto=''; toast('Cleanliness tersimpan'); CL.tab='dashboard'; pgCleanliness();
+      }).catch(fail); }; });
 }
 
 function pgFClosing(){

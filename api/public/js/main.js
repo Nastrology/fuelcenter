@@ -2190,7 +2190,6 @@ function dashHead(R){
   S0.forEach(function(o){ tot.a+=o.admin; tot.n++; var hs=o.snd!==''&&o.snd!=null; if(hs){ tot.s+=Number(o.snd); tot.aS+=o.admin; tot.ns++; } tot.sv+=hs?Number(o.snd):o.admin; if(o.jenis==='MAINTANK') tot.mt+=o.admin; else if(o.jenis==='FS10') tot.fs10+=o.admin; else tot.ft+=o.admin; });
   /* satu sumber: coverage dari server (R.utama) — stok administrasi semua storage / pemakaian resmi; batas Aman >=5, Waspada >=3, Kritis <3 hari */
   var U=R.utama||null, cov=U&&U.coverage&&U.coverage.hari!=null?U.coverage.hari:(cfg.pakai?tot.a/cfg.pakai:0), cc=cov>=5?'ok':cov>=3?'warn':'bad';
-  var covBasis='Stok administrasi semua storage ÷ pemakaian '+(cfg.pakai?n0(cfg.pakai):'-')+' L/hari · Aman ≥5 · Waspada ≥3 · Kritis <3 hari';
   var MT=S0.filter(function(o){return o.jenis==='MAINTANK';}).sort(function(a,b){return a.kode.localeCompare(b.kode);});
   var rk=0, rkS=0, cap=0; MT.forEach(function(o){ cap+=o.cap; rk+=Math.max(0,o.cap-o.admin); rkS+=Math.max(0,o.cap-(o.snd===''||o.snd==null?o.admin:Number(o.snd))); });
   var need=rk+R.out1, plan=rib(need);
@@ -2209,7 +2208,7 @@ function dashHead(R){
       '<div class="hl-c"><small>TOTAL STOK ADMINISTRASI</small><b>'+n0(tot.a)+' <i>L</i></b><div class="hl-s">Stok aktual sounding <b>'+(tot.ns?n0(tot.sv)+' L':'-')+'</b>'+(tot.ns?' · selisih (aktual − administrasi) <b>'+(tot.s-tot.aS>0?'+':'')+n0(Math.round(tot.s-tot.aS))+'</b>':'')+'</div>'+
         '<div class="hl-sp"><span>Maintank <b>'+n0(tot.mt)+'</b></span><span>FS10 <b>'+n0(tot.fs10)+'</b></span><span>FT <b>'+n0(tot.ft)+'</b></span></div></div>'+
       '<div class="hl-c"><small>COVERAGE STOCK</small>'+(headValid?'<b class="cv-'+cc+'">'+cov.toFixed(1).replace('.',',')+' <i>hari</i></b><div class="cv-bar"><i class="cv-'+cc+'" style="width:'+Math.min(100,cov/10*100).toFixed(1)+'%"></i></div>':'<b class="cv-bad">Tidak valid</b><div class="cv-bar"><i class="cv-bad" style="width:0%"></i></div>')+
-        '<div class="hl-s">'+esc(covBasis)+'<br>Rata-rata Refueling shift 1 <b>'+(R.avg1n?n0(Math.round(R.avg1))+' L':'-')+'</b></div></div>'+
+        '<div class="hl-s">Rata-rata Refueling shift 1 <b>'+(R.avg1n?n0(Math.round(R.avg1))+' L':'-')+'</b></div></div>'+
       '<div class="hl-c po"><small>ESTIMASI PLAN ORDER</small><b>'+(headValid?n0(plan)+' <i>L</i>':'Tidak valid')+'</b>'+
         '<div class="po-r"><span>Ruang kosong maintank</span><b>'+(headValid?n0(rk):'tidak valid')+'</b></div><div class="po-r"><span>Pengeluaran FT shift 1 · '+fdate(R.yest)+'</span><b>+ '+n0(R.out1)+'</b></div><div class="po-r t"><span>Total kebutuhan</span><b>'+(headValid?n0(need):'tidak valid')+'</b></div>'+
         '<div class="hl-s">'+(V.kapasitasResmi?'Kapasitas maintank '+n0(cap)+' L':'Kapasitas maintank belum resmi (default total '+n0(cap)+' L)')+'</div></div>'+
@@ -2233,7 +2232,7 @@ function dashHead(R){
         '<div><span>Kapasitas</span><b>'+n0(o.cap)+' L'+(o.capValid?'':' (default)')+'</b></div></div></details>'}); }).join('');
   var covTxt=cov.toFixed(1).replace('.',',');
   var covH='<div class="card cov" style="align-self:start;height:fit-content"><div><small>Coverage stock</small>'+(headValid?'<b class="big '+cc+'">'+covTxt+'<i>hari</i></b>':'<b class="big bad">Tidak valid</b>')+
-      '<small>'+esc(covBasis)+'<br>Rata-rata Refueling shift 1 '+(R.avg1n?'<b>'+n0(Math.round(R.avg1))+' L</b>':'-')+'</small></div>'+
+      '<small>Rata-rata Refueling shift 1 '+(R.avg1n?'<b>'+n0(Math.round(R.avg1))+' L</b>':'-')+'</small></div>'+
     '<div><small>Estimasi plan order</small><b class="big">'+(headValid?n0(plan)+'<i>L</i>':'Tidak valid')+'</b></div>'+
     '<details data-keep="dsPo"'+keepOpen('dsPo')+'><summary>Rincian plan order</summary>'+
       '<div class="po-r"><span>Ruang kosong maintank</span><b>'+(headValid?n0(rk):'tidak valid')+'</b></div><div class="po-r"><span>Pengeluaran FT shift 1 · '+fdate(R.yest)+'</span><b>+ '+n0(R.out1)+'</b></div>'+

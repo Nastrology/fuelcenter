@@ -1,4 +1,4 @@
-// Satu sumber hitungan kritikal (cache 20261229su): basis Joseph —
+// Satu sumber hitungan kritikal (cache 20261229sv): basis Joseph —
 // penerimaan quantity flow, tera/DO pembanding, vendor dari quantity flow,
 // transfer flow awal/akhir, stok administrasi vs aktual sounding terpisah,
 // coverage satu stok + satu pemakaian + batas tertulis, over-capacity perlu dicek.
@@ -78,8 +78,9 @@ test("monthly: total terima vendor tanpa Non-PO, Non-PO terpisah, stok akhir tet
 test("frontend: gauge over-capacity perlu dicek, label administrasi/aktual/selisih, simulasi aktual vs rencana", () => {
   assert.match(main, /Perlu dicek — stok administrasi melebihi kapasitas/);
   assert.match(main, /stok administrasi melebihi kapasitas — perlu dicek/);
-  assert.match(main, /Stok administrasi semua storage ÷ pemakaian/);
-  assert.match(main, /Aman ≥5 · Waspada ≥3 · Kritis <3 hari/);
+  assert.doesNotMatch(main, /Stok administrasi semua storage ÷ pemakaian/);
+  assert.doesNotMatch(main, /Aman ≥5 · Waspada ≥3 · Kritis <3 hari/);
+  assert.match(main, /Rata-rata Refueling shift 1/);
   assert.match(main, /Penerimaan \(quantity flow\)/);
   assert.match(main, /R\.utama\.penerimaan\.quantityFlow/);
   assert.match(main, /Penerimaan aktual s\/d/);

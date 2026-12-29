@@ -1,4 +1,4 @@
-// Dashboard General kata sederhana (cache 20261229su): angka dan rumus lama,
+// Dashboard General kata sederhana (cache 20261229sv): angka dan rumus lama,
 // hanya keterangan kartu yang dipendekkan. Receiver tidak disentuh.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,8 +28,9 @@ test("presisi hanya Gap liter dan persen Gap dari SS6", () => {
   assert.match(app, /'Gap '\+n0\(Math\.round\(preP\.ss6-preP\.sap\)\)\+' L '\+\(preP\.ss6\?fpct\(\(preP\.ss6-preP\.sap\)\/preP\.ss6\):'-'\)/);
 });
 
-test("coverage dan rata-rata Refueling shift 1", () => {
-  assert.match(app, /var covBasis='Stok administrasi semua storage ÷ pemakaian '\+\(cfg\.pakai\?n0\(cfg\.pakai\):'-'\)\+' L\/hari · Aman ≥5 · Waspada ≥3 · Kritis <3 hari';/);
+test("coverage tanpa baris basis, rata-rata Refueling shift 1 dipertahankan", () => {
+  assert.doesNotMatch(app, /Stok administrasi semua storage ÷ pemakaian/);
+  assert.doesNotMatch(app, /Aman ≥5 · Waspada ≥3 · Kritis <3 hari/);
   assert.equal((app.match(/Rata-rata Refueling shift 1/g) || []).length, 2);
   assert.doesNotMatch(app, /Rata-rata pengeluaran FT shift 1/);
 });
@@ -41,7 +42,7 @@ test("periode grafik tanpa sementara dan closing FT tanggal shift saja", () => {
   assert.doesNotMatch(app, /Total Closing '\+n0\(totC\)/);
 });
 
-test("cache dashboard sederhana 20261229su", () => {
-  assert.match(html, /main\.js\?v=20261229su/);
-  assert.match(html, /theme\.css\?v=20261229sucov/);
+test("cache dashboard sederhana 20261229sv", () => {
+  assert.match(html, /main\.js\?v=20261229sv/);
+  assert.match(html, /theme\.css\?v=20261229svcov/);
 });

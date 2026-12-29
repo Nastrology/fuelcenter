@@ -27,6 +27,8 @@ test("ringkasan: total per jalur, per PO, per transportir dan deviasi per PO", (
   assert.equal(d.total.volume, 17090);
   assert.equal(d.total.qtyDo, 20000);
   assert.equal(d.total.devDo, 90);
+  assert.equal(d.total.devTera, -10); // tera 7.980 - flow 7.990
+  assert.equal(d.total.volume + d.total.devTera, 17080); // volume tera di laporan ringkas = flow + (tera - flow)
   assert.equal(d.total.lewatBatas, 1); // 100/5100 = 1,96% > 0,30%
   // jalur urut angka, (kosong) terakhir
   assert.deepEqual(d.perJalur.map((x) => x.label), ["JALUR 5", "JALUR 6", "JALUR 10", "(kosong)"]);

@@ -54,3 +54,12 @@ test("Rekapan Transfer masuk Approval Dokumen dan tetap tampil setelah approve",
   // bukan form refueling: disaring dari halaman Form Refueling
   assert.match(app, /filter\(function\(f\)\{ return !isTrfRekF\(f\); \}\)/);
 });
+
+test("tombol Approve/Tolak di tiap baris hanya GL, Approve Semua menulis alasan gagal", () => {
+  assert.match(app, /admin\?'':apDokAksiHtml\(r,i\)/);
+  assert.match(app, /data-ap-ok=/);
+  assert.match(app, /approve:admin\?null:function\(\)\{ return run\('apiRecvApprovalSave',S\.token,r\.ID,'APPROVE'\)/);
+  assert.match(app, /tolak:admin\?null:function\(\)\{ return run\('apiRecvApprovalSave',S\.token,r\.ID,'REJECT'\)/);
+  assert.match(app, /if\(gagal\) apDokGagal\(ok,alasan\)/);
+  assert.doesNotMatch(app, /catch\(function\(\)\{gagal\+\+;\}\)/);
+});

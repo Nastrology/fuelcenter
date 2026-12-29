@@ -19,6 +19,7 @@ import { kelengkapanRouter } from "./kelengkapan.js";
 import { slaHdRouter } from "./sla_hd.js";
 import { manpowerRouter } from "./manpower.js";
 import { ofaRouter } from "./ofa.js";
+import { cleanlinessRouter } from "./cleanliness.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { trfPhotoRouter } from "./trfphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
@@ -129,6 +130,7 @@ const BIG_ROUTES = [
   ["/api/recv-draft/:id/foto/:slot", "9mb"],   // foto draft penerimaan (JPEG base64)
   ["/api/presisi/rkb", "2mb"],
   ["/api/kelengkapan/foto", "9mb"],
+  ["/api/cleanliness/foto", "9mb"],
   ["/api/sla-hd/lokasi", "2mb"],                                     // upload lokasi HD per cluster (card Upload)                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));
@@ -414,6 +416,7 @@ app.use("/api/kelengkapan", kelengkapanRouter({ pool, auth, wrap }));
 app.use("/api/sla-hd", slaHdRouter({ pool, auth, wrap }));
 app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/ofa", ofaRouter({ auth, wrap }));
+app.use("/api/cleanliness", cleanlinessRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 

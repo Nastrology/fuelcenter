@@ -1,4 +1,4 @@
-// 7 menu report cache 20261229sd: Cleanliness Filter Fuel, Discrepancy Fuel,
+// 7 menu report cache 20261229se: Cleanliness Filter Fuel, Discrepancy Fuel,
 // SLA A2B Track/Wheel/A2S/Non A2B/Sarana. SLA kategori dipisah dari SLA Unit
 // existing (apiSlaRange), A2B Wheel ditambah SLA Pengisian HD. Tanpa OGDC/LS/Oli.
 import test from "node:test";
@@ -15,7 +15,7 @@ test("7 menu baru ada di sidebar gen-only, nama tepat, cache w", () => {
     assert.match(nav, new RegExp(`class="sb-it gen-only" data-p="${p}" data-m="fuel" data-l="${label}"`));
     assert.ok(app.includes(`'${p}':`), p + " terdaftar di routing");
   }
-  assert.match(html, /main\.js\?v=20261229sd/);
+  assert.match(html, /main\.js\?v=20261229se/);
   assert.doesNotMatch(nav, /OGDC|Closing Stock Oli|Discrepancy Lube|Discrepancy Fuel Truck/);
 });
 test("menu lama tidak hilang: Belum Terkirim, Simulasi, Rekap, SLA HD", () => {
@@ -30,7 +30,7 @@ test("SLA kategori memakai SLA Unit existing, bukan hitungan baru", () => {
   assert.match(app, /Achievement populasi belum ditampilkan/);
   assert.match(app, /fu-sla-a2b-wheel[\s\S]*slahdApi\('\/api\/sla-hd/);
 });
-test("Discrepancy dari Closing existing, Cleanliness preview belum tersimpan", () => {
+test("Discrepancy dari Closing existing, Cleanliness input web tersimpan", () => {
   assert.match(app, /pgDiscrepancyFuel[\s\S]*apiFuelClosing/);
-  assert.match(app, /pgCleanliness[\s\S]*belum tersimpan/);
+  assert.match(app, /pgCleanliness[\s\S]*\/api\/cleanliness/);
 });

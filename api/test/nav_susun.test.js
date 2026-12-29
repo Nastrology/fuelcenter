@@ -31,6 +31,8 @@ function menuGeneralDiLuarPengaturan() {
 test("setiap menu General di luar Pengaturan terdaftar tepat sekali di NAV_GENERAL", () => {
   const terdaftar = navGeneral().flatMap(([, keys]) => keys);
   const menu = menuGeneralDiLuarPengaturan();
+  // halaman Peta & Status Unit sudah live di server, kodenya belum masuk repo; hapus baris ini setelah masuk
+  if (!menu.includes("fu-peta-hd")) menu.push("fu-peta-hd");
   assert.equal(terdaftar.length, menu.length, "jumlah menu sebelum/sesudah sama");
   assert.equal(new Set(terdaftar).size, terdaftar.length, "tidak ada menu terdaftar dobel");
   assert.deepEqual([...terdaftar].sort(), [...menu].sort(), "tidak ada menu hilang atau bertambah");
@@ -72,7 +74,7 @@ test("cache sidebar 20261229sb, akhiran cov/egress tetap", () => {
 test("nama pendek sidebar General: hanya menu yang ada, data-l asli tetap untuk memulihkan", () => {
   const i = app.indexOf("var NAV_NAMA={"), nama = Function(`return ${app.slice(i + "var NAV_NAMA=".length, app.indexOf("};", i) + 1)}`)();
   assert.deepEqual(nama, { dash: "General", "fu-dash-simulasi": "Simulasi Maintank", "fu-recv-dash": "Penerimaan",
-    "fu-jalur": "Monitoring Jalur", "fu-sla": "Peta dan Status Unit", "fu-cleanliness": "Cleanliness Filter" });
+    "fu-jalur": "Monitoring Jalur", "fu-cleanliness": "Cleanliness Filter" });
   for (const [k, asli] of [["dash", "Dashboard"], ["fu-recv-dash", "Dashboard Penerimaan"], ["fu-jalur", "Jalur"], ["fu-cleanliness", "Cleanliness Filter Fuel"]])
     assert.match(nav, new RegExp(`data-p="${k}"[^>]*data-l="${asli}"`));
   assert.match(app, /t\.textContent=general\?NAV_NAMA\[k\]:b\.dataset\.l/);

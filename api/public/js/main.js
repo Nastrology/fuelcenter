@@ -1584,14 +1584,17 @@ function svgLinePct(L){ if(!L.length) return uiEmpty('Belum ada data','');
    opt.noLegend: the chart card draws the legend in its own header (chLegend). */
 function chLegend(series){ return '<div class="lg">'+series.map(function(s){ return '<span><i'+(s.cls?' class="'+s.cls+'"':' style="background:'+s.color+'"')+'></i>'+esc(s.name)+'</span>'; }).join('')+'</div>'; }
 function svgBars(labels,series,opt){
-  var n=labels.length, gw=Math.max(18,Math.min(36,640/Math.max(n,1))), bw=(gw-6)/series.length, H=170, top=10, W=40+n*gw;
+  var n=labels.length, gw=Math.max(18,Math.min(36,640/Math.max(n,1))), bw=(gw-6)/series.length, H=170, top=10;
   var mx=1; series.forEach(function(s){ s.vals.forEach(function(v){ if(v>mx) mx=v; }); });
   var nice=Math.pow(10,Math.floor(Math.log10(mx))); mx=Math.ceil(mx/nice)*nice;
+  /* ruang angka kiri ikut panjang angka (dulu tetap 36, jadi 700.000 terpotong); label bawah dijarangkan kalau tidak muat */
+  var ax=36; for(var q=0;q<=4;q++) ax=Math.max(ax,Math.ceil(n0(mx*q/4).length*5.8)+8);
+  var lw=labels.reduce(function(a,l){ return Math.max(a,String(l).length); },0)*5.8+4, W=ax+4+n*gw+Math.max(0,Math.ceil((lw-gw)/2)), step=Math.max(1,Math.ceil(lw/gw));
   var y=function(v){ return top+H-(v/mx)*H; }, o='';
-  for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv); o+='<line class="ch-grid" x1="36" x2="'+W+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="32" y="'+(gy+3)+'" text-anchor="end" font-size="9">'+n0(gv)+'</text>'; }
-  labels.forEach(function(l,i){ var x0=40+i*gw+3;
+  for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv); o+='<line class="ch-grid" x1="'+ax+'" x2="'+W+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="'+(ax-4)+'" y="'+(gy+3)+'" text-anchor="end" font-size="9">'+n0(gv)+'</text>'; }
+  labels.forEach(function(l,i){ var x0=ax+4+i*gw+3;
     series.forEach(function(s,si){ var v=s.vals[i]||0, h=(v/mx)*H; o+='<rect'+(s.cls?' class="'+s.cls+'"':'')+' x="'+(x0+si*bw)+'" y="'+(top+H-h)+'" width="'+(bw-1)+'" height="'+h+'" rx="2"'+(s.cls?'':' fill="'+s.color+'"')+'><title>'+esc(s.name)+' '+l+': '+n0(v)+'</title></rect>'; });
-    o+='<text class="ch-ax" x="'+(x0+(gw-6)/2)+'" y="'+(top+H+13)+'" text-anchor="middle" font-size="9">'+l+'</text>'; });
+    if(i%step===0) o+='<text class="ch-ax" x="'+(x0+(gw-6)/2)+'" y="'+(top+H+13)+'" text-anchor="middle" font-size="9">'+l+'</text>'; });
   return (opt&&opt.noLegend?'':chLegend(series))+
     '<svg viewBox="0 0 '+W+' '+(H+top+20)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>'; }
 function hBars(rows,fmt,colorFn){ // rows: [{l,v,max,sub}]; colorFn returns a class ('ch-s1'..) or, on older pages, a colour
@@ -6767,7 +6770,7 @@ function dashSimulasi(){
     el.innerHTML='<div class="sec-l">Simulasi Maintank<small>'+monthName(m)+'</small></div>'+
       '<div class="card sim-pos"><span>Posisi per tanggal <b>'+fdate(lastA.d)+'</b></span>'+
       '<span>Closing <b>'+n0(lastA.closing)+' L</b></span>'+
-      '<span>Coverage proyeksi maintank <b>'+lastA.cov.toFixed(2).replace('.',',')+' hari</b> (closing maintank − deadstock '+n0(dead)+' L ÷ basis '+n0(simNum(p.basis))+' L/hari; KRITIS &lt;'+esc(p.kritis)+' · WASPADA &lt;'+esc(p.waspada)+' hari)</span>'+
+      '<span title="Closing maintank − deadstock '+n0(dead)+' L ÷ basis '+n0(simNum(p.basis))+' L/hari; KRITIS &lt;'+esc(p.kritis)+' · WASPADA &lt;'+esc(p.waspada)+' hari">Coverage proyeksi maintank <b>'+lastA.cov.toFixed(2).replace('.',',')+' hari</b></span>'+
       '<span>Status '+simStatusChip(lastA.status)+'</span>'+
       '<span>Stok kapal PPN <b>'+n0(lastA.kapal)+' L</b></span></div>'+
       '<div class="kpis k4">'+

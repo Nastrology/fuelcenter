@@ -94,3 +94,16 @@ test("receiving: Intank 3D di atas Posisi per maintank penerima lapangan, refres
   assert.doesNotMatch(src("public/fc-recv.js"), /DASHBOARD PENERIMAAN/);
   assert.match(src("public/fc-recv.js"), /\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]/);
 });
+
+test("intank render 3D Claudia: gambar tangki + solar ada, level ikut sensor", () => {
+  const w = load();
+  const html = w.FCintankHTML([{ kode: "FS12", cap: 545000, sensor: 510923.97, sensorWaktu: "15.46" }], {});
+  assert.match(html, /\/img\/intank-kosong\.webp/);
+  assert.match(html, /\/img\/intank-solar\.webp/);
+  assert.match(html, /93,7%/);
+  for (const f of ["public/img/intank-kosong.webp", "public/img/intank-solar.webp"]) {
+    const b = fs.readFileSync(new URL("../" + f, import.meta.url));
+    assert.equal(b.subarray(0, 4).toString(), "RIFF", f);
+    assert.ok(b.length > 1000, f);
+  }
+});

@@ -1627,3 +1627,14 @@ svg.ftch{width:100%;height:auto;display:block}
 /* Dashboard: jarak antar card konsisten 16px; Monitoring Intank tidak nempel
    card grafik di bawahnya. Scoped #dsHead, receiver tidak berubah. */
 #dsHead .intank3d{margin-top:var(--s2);margin-bottom:var(--s2)}
+
+/* Belum Terkirim: kolom Alasan dulu kegencet jadi satu kata per baris. Hanya #btTbl. */
+#btBulk{padding:10px 16px!important}
+#btTbl table{min-width:1240px}
+#btTbl td{vertical-align:middle;line-height:1.35}
+#btTbl tbody td:nth-child(2){white-space:nowrap}
+#btTbl :is(th,td):nth-child(8){min-width:130px;max-width:170px;white-space:normal}
+#btTbl :is(th,td):nth-child(9){min-width:120px;max-width:150px;white-space:normal}
+#btTbl :is(th,td):nth-child(10){min-width:250px;width:34%;white-space:normal;text-align:left}
+#btTbl td:last-child .btn{padding-left:10px;padding-right:10px}
+@media (min-width:900px){#btTbl tbody td:last-child:not(.empty){position:sticky;right:0;z-index:1;background:var(--surface);box-shadow:inset 1px 0 0 var(--border,#e3e7ec)}}

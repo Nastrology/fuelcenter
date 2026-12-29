@@ -2,7 +2,7 @@ import { Router } from "express";
 import { toLedgerInput } from "./fuel.js";
 import { ledger, keyAdd } from "./ledger.js";
 import * as R from "./reports.js";
-import { isDate, rangeError, makassarToday, blockReceivingMode } from "./util.js";
+import { isDate, rangeError, makassarToday, blockReceivingMode, closingFieldDayError } from "./util.js";
 import * as SLA from "./sla.js";
 import { buildMaster } from "./presisi_core.js";
 import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js";
@@ -288,8 +288,12 @@ export function reportRouter({ pool, auth, wrap }) {
     res.json(R.daily(D, L, req.query.day));
   }));
   r.get("/closing", auth(), wrap(async (req, res) => {
-    if (blockReceivingMode(req, res)) return;
+    // Closing Stock dibuka untuk penerima lapangan saja (anak receiving klik menu/report closing);
+    // RECEIVING lain (staff/viewer/belum dicentang) tetap 403, mode lain tidak berubah.
+    if (!fieldReceiver(req.user) && blockReceivingMode(req, res)) return;
     if (!isDate(req.query.day)) return bad(res, "day (YYYY-MM-DD) required");
+    const cErr = closingFieldDayError(req.user, req.query.day);
+    if (cErr) return bad(res, cErr);
     if (rangeError(req.query.day, req.query.day)) return bad(res, rangeError(req.query.day, req.query.day));
     const { D, L } = await withLedger(req.query.day, req.query.day);
     res.json(R.closing(D, L, req.query.day));

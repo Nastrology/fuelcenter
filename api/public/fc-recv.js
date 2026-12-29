@@ -14,7 +14,7 @@ FCTERIMA = FCterimaUrl();
 /** a ticked fuelman in Receiving mode (not ADMIN/SCM/GL) */
 function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMAN' && S.mode === 'RECEIVING'); }
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
-function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd'] : base; }
+function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd','fu-closing'] : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
 var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-nonpo', 'NON-PO'], ['fu-tangki', 'DASHBOARD']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
@@ -266,7 +266,9 @@ function FCrcvTabs(cur) {
 if (typeof document !== 'undefined') document.addEventListener('click', function (e) {
   var b = e.target && e.target.closest && e.target.closest('[data-rcv-go]');
   if (!b || b.classList.contains('on')) return;
-  e.preventDefault(); goPage(b.dataset.rcvGo);
+  e.preventDefault();
+  if (typeof modeOk === 'function' && !modeOk(b.dataset.rcvGo)) { toast('⚠ Akun ini bukan penerima lapangan, dashboard tidak bisa dibuka. Minta admin mencentang boleh terima di menu PENGGUNA.', 5000); return; }
+  goPage(b.dataset.rcvGo);
 });
 /** STAFF/VIEWER yang login Mode Receiving: menu penerima hanya untuk penerima lapangan (guard backend sama) */
 function FCrcvDeny(title) {
@@ -610,7 +612,7 @@ function FCrcvLaporan() {
       var nm = 'Laporan-Penerimaan-' + tgl + '-' + (sh === 'all' ? 'All-Shift' : 'Shift' + sh) + '.png';
       cv.toBlob(function (b) {
         if (my !== seq || !hidup()) return;
-        if (!b) { elPrev.innerHTML = '<div class="empty">Gambar laporan gagal dibuat.</div>'; return; }
+        if (!b) { elPrev.innerHTML = '<div class="empty">Gambar laporan gagal dibuat.</div>'; sibuk(false); return; }
         blob = b; nama = nm;
         if (prevUrl) URL.revokeObjectURL(prevUrl);
         prevUrl = URL.createObjectURL(b);
@@ -620,6 +622,7 @@ function FCrcvLaporan() {
     }).catch(function (e) {
       if (my !== seq || !hidup()) return;
       elPrev.innerHTML = '<div class="empty">Laporan tidak bisa dibuat: ' + esc(e.message || e) + '</div>';
+      sibuk(false);   // jangan kunci Download/Bagikan selamanya sesudah error
       fail(e);
     });
   };
@@ -631,9 +634,9 @@ function FCrcvLaporan() {
     buat();
   }).catch(function () { buat(); });
   if (elTgl) elTgl.onchange = buat; if (elShift) elShift.onchange = buat; if (elGL) elGL.onchange = buat;
-  if (elDl) elDl.onclick = function () { if (!blob) return; var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; a.click(); };
+  if (elDl) elDl.onclick = function () { if (!blob) { toast('Laporan belum jadi. Ganti tanggal/shift atau coba lagi.',4000); return; } var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; a.click(); };
   if (elShare) elShare.onclick = function () {
-    if (!blob) return;
+    if (!blob) { toast('Laporan belum jadi. Ganti tanggal/shift atau coba lagi.',4000); return; }
     var f = new File([blob], nama, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: nama }).catch(function () {});
     else toast('Bagikan tidak tersedia di browser ini. Pakai Download PNG.');

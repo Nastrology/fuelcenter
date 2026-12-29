@@ -29,9 +29,9 @@ function frontend(search) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-const RCV = ["fu-recv", "fu-nonpo", "fu-tangki", "fu-flow", "fu-rcv-snd"]; // 4 menu: Dashboard, Penerimaan Solar, Monitoring Jalur, Sounding Akhir
+const RCV = ["fu-recv", "fu-nonpo", "fu-tangki", "fu-flow", "fu-rcv-snd", "fu-closing"]; // menu penerima lapangan + Closing Stock (klik dibuka 29 Des 2026)
 const RCV_NON_FIELD = ["fu-tangki", "fu-recv", "fu-flow", "fu-rcv-snd"];
-test("menu RECEIVING: 4 menu; /terima input saja; mode lain tidak berubah", () => {
+test("menu RECEIVING: menu penerima lapangan + Closing Stock; /terima penerima lapangan tetap bisa Dashboard; mode lain tidak berubah", () => {
   const f = frontend("");
   f.setUser("FUELMAN", "RECEIVING", true);
   assert.deepEqual(f.tgModePages(), RCV);
@@ -55,7 +55,9 @@ test("menu RECEIVING: 4 menu; /terima input saja; mode lain tidak berubah", () =
 
   const t = frontend("?terima=1");
   t.setUser("FUELMAN", "RECEIVING", true);
-  assert.deepEqual(t.tgModePages(), ["fu-recv"]); // pintu lama /terima: input saja
+  assert.deepEqual(t.tgModePages(), RCV); // pintu lama /terima mendarat input, tab DASHBOARD/NON-PO tetap bisa diklik penerima lapangan
+  assert.equal(t.modeOk("fu-tangki"), true);
+  assert.equal(t.modeOk("fu-nonpo"), true);
   t.setUser("SCM", "RECEIVING", false);
   assert.deepEqual(t.tgModePages(), ["fu-recv"]);
   t.setUser("SCM", "GENERAL", false);
@@ -117,7 +119,7 @@ test("backend: blockReceivingMode hanya menolak mode RECEIVING", () => {
 
 test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki + /terima tetap terbuka", () => {
   const count = (f) => (src(f).match(/blockReceivingMode\(req, res\)/g) || []).length;
-  assert.equal(count("report_routes.js"), 9); // grid, ft, daily, closing, stock, monthly, flow, refuel-report, ft-pengeluaran
+  assert.equal(count("report_routes.js"), 9); // grid, ft, daily, closing (pengecualian penerima lapangan), stock, monthly, flow, refuel-report, ft-pengeluaran
   assert.equal(count("presisi.js"), 13); // endpoint presisi/menu tersembunyi (hitung ulang 2026-12-24)
   assert.equal(count("fuel.js"), 4); // tera + tabel generik + monitoring PO (hitung ulang 2026-12-24)
   assert.equal(count("nonpo.js"), 0); // Non-PO kini terbuka untuk penerima lapangan (guard blockNonPoRead sendiri)
@@ -149,4 +151,12 @@ test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki 
     const seg = fuel.slice(fuel.indexOf(`r.get(${route}`), fuel.indexOf(`r.get(${route}`) + 400);
     assert.ok(!seg.includes("blockReceivingMode"), route);
   }
+});
+
+test("klik tab DASHBOARD penerima tidak mati diam-diam, cache 20261229sl", () => {
+  assert.match(recvSrc, /modeOk\(b\.dataset\.rcvGo\)/);
+  assert.match(recvSrc, /bukan penerima lapangan, dashboard tidak bisa dibuka/);
+  const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /main\.js\?v=20261229sl/);
+  assert.match(html, /fc-recv\.js\?v=20261229sl/);
 });

@@ -1,4 +1,4 @@
-// Satu sumber hitungan kritikal (cache 20261229si): basis Joseph —
+// Satu sumber hitungan kritikal (cache 20261229sl): basis Joseph —
 // penerimaan quantity flow, tera/DO pembanding, vendor dari quantity flow,
 // transfer flow awal/akhir, stok administrasi vs aktual sounding terpisah,
 // coverage satu stok + satu pemakaian + batas tertulis, over-capacity perlu dicek.

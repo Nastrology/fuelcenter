@@ -67,6 +67,20 @@ export function blockReceivingMode(req, res) {
   return true;
 }
 
+/** Penerima lapangan (FUELMAN + RECEIVING + boleh_terima): bentuk user sama dengan fieldReceiver di receiving.js,
+ *  disalin di sini supaya util tidak mengimpor receiving (cycle). */
+export const isFieldReceiverUser = (u) => !!u && u.role === "FUELMAN" && u.mode === "RECEIVING" && u.boleh_terima === true;
+
+/** Batas tanggal Closing Stock penerima lapangan: maksimal 30 hari ke belakang, tidak melewati hari ini (WITA),
+ *  sama dengan batas Dashboard Tangki. User lain tidak dibatasi di sini. Null = lolos. */
+export function closingFieldDayError(u, day, today = makassarToday()) {
+  if (!isFieldReceiverUser(u)) return null;
+  const min = new Date(Date.parse(`${today}T00:00:00Z`) - 30 * 86400000).toISOString().slice(0, 10);
+  if (day < min) return `Closing Stock untuk penerima lapangan maksimal 30 hari ke belakang (dari ${min}).`;
+  if (day > today) return "Tanggal closing tidak boleh melewati hari ini (WITA).";
+  return null;
+}
+
 /** Storage (tandon / FT) codes: same rule as the JALUR & TANDON screen. */
 export const STORAGE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,11}$/;
 

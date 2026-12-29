@@ -159,7 +159,9 @@ var MODE_PG={TRANSFER:['fu-trf','fu-ft'],RECEIVING:['fu-tangki','fu-recv','fu-fl
 var RCV_ONLY=['fu-rcv-sum','fu-rcv-snd'];   // menu khusus Mode Receiving: tidak dibuka di mode lain
 /* Mode RECEIVING khusus penerima lapangan: Tangki, Input Penerimaan, Ringkasan, Sounding.
    Menu lain (Dashboard, Unit Transportir) tidak ditampilkan. Pintu lama /terima (?terima=1)
-   tetap membuka halaman Penerimaan saja untuk kompatibilitas. Data tangki sendiri hanya
+   tetap mendarat di halaman Penerimaan untuk kompatibilitas, tetapi penerima lapangan
+   tetap boleh klik tab DASHBOARD/NON-PO dari sana (29 Des 2026: tab tampil di halaman
+   ringkas ?terima=1, kliknya dulu ditolak diam-diam karena daftar halamannya fu-recv saja). Data tangki sendiri hanya
    untuk fieldReceiver (FUELMAN+RECEIVING+boleh_terima) atau mode GENERAL (ADMIN/SCM/GL/
    VIEWER), sama persis guard backend; STAFF/VIEWER mode RECEIVING melihat menu yang sama
    tetapi halaman menampilkan pemberitahuan login Mode General, tanpa memanggil endpoint. */
@@ -170,7 +172,7 @@ function tgFieldReceiver(){
   return u.terima===true;
 }
 function tgModePages(){
-  if(S.mode==='RECEIVING'&&FCterimaUrl()) return ['fu-recv'];   // pintu input /terima saja
+  if(S.mode==='RECEIVING'&&FCterimaUrl()&&!tgFieldReceiver()) return ['fu-recv'];   // pintu /terima: bukan penerima lapangan input saja; penerima lapangan tetap menu penerima penuh
   var L=FCmodePages(MODE_PG[S.mode]);
   if(!L) return null;   // GENERAL: semua menu, termasuk fu-tangki
   return L.slice();
@@ -2151,7 +2153,7 @@ function dashRender(){
   if($('#dsCfg')) $('#dsCfg').onclick=function(){ if(F.dsR) dashCfg(F.dsR.cfg); };
   $('#dsTv').onclick=tvOpen;
   $('#dsLap').onclick=lapFuel;
-  if($('#dsLapRcv')) $('#dsLapRcv').onclick=function(){ if(typeof FCrcvLaporan==='function') FCrcvLaporan(); };
+  if($('#dsLapRcv')) $('#dsLapRcv').onclick=lapRcvOpen;
   runC('apiDashboard',S.token,rg[0],rg[1]).then(function(R){ if(S.page!=='dash') return; F.dsR=R; dashHead(R); dashBody(R); liveStamp('dsLive'); })
     .catch(function(e){ var x=$('#dsHead'); if(x) x.innerHTML=uiEmpty('Dashboard belum bisa dimuat',esc(e&&e.message||e)); $('#dsBody').innerHTML=''; var l=$('#dsLead'); if(l) l.textContent=''; });
 }
@@ -4997,7 +4999,7 @@ function pgTangki(){
   var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
   $('#page').innerHTML=FCrcvTabs('fu-tangki')+
     pageH(field?'Dashboard':'Dashboard Tangki','',
-      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+((field||lapBolehGeneral())?'<button type="button" class="btn acc" id="tgLaporan">Laporan</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
+      (!field&&tgBolehClosing()?'<button type="button" class="btn" id="tgClose">Stok akhir shift</button> ':'')+(field?'<button type="button" class="btn" id="tgClosingStock">Closing Stock</button> ':'')+((field||lapBolehGeneral())?'<button type="button" class="btn acc" id="tgLaporan">Laporan</button> ':'')+'<button type="button" class="btn ghost" id="tgReload">Muat ulang</button>')+
     uiFilter({aria:'Filter dashboard tangki',
       presets:'<div class="seg rd-presets" role="group" aria-label="Preset rentang tanggal">'+presets.map(function(p){
         return '<button type="button" data-tg-preset="'+p[0]+'" class="'+(st.preset===p[0]?'on':'')+'" aria-pressed="'+(st.preset===p[0])+'">'+p[1]+'</button>';
@@ -5010,7 +5012,8 @@ function pgTangki(){
     '<div id="tgBody"></div>'+(field?'<div class="sec-l">Ringkasan penerimaan</div><div id="rsBody"><div class="empty">Memuat…</div></div>':'');
   if(typeof FCtandonAktifBind==='function') FCtandonAktifBind();
   $('#tgReload').onclick=function(){ tgLoad(true); };
-  var lp=$('#tgLaporan'); if(lp) lp.onclick=function(){ if(typeof FCrcvLaporan==='function') FCrcvLaporan(); };
+  var lp=$('#tgLaporan'); if(lp) lp.onclick=lapRcvOpen;
+  var cs=$('#tgClosingStock'); if(cs) cs.onclick=function(){ goPage('fu-closing'); };
   if($('#tgClose')) $('#tgClose').onclick=function(){ tgClosingForm(function(){ tgLoad(true); }); };
   $('#page').querySelectorAll('[data-tg-preset]').forEach(function(b){
     b.onclick=function(){
@@ -5052,6 +5055,12 @@ function tgRecvBlock(P,label){
    qty manual hanya dipakai bila tera belum ada. Penerima lapangan: shift sekarang atau shift sebelumnya saja. */
 function tgBolehClosing(){ return tgFieldReceiver()||(S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0); }
 /* Laporan penerimaan (modal penerima) juga untuk admin/SCM/GL mode GENERAL: bisa pilih tanggal/shift lama lalu simpan PNG. Akun penerima tidak berubah. */
+/* Klik Laporan tidak boleh mati diam-diam di akun penerima: fungsi laporan
+   gagal dimuat / error saat membuka = toast jelas, bukan tombol tak bereaksi. */
+function lapRcvOpen(){
+  if(typeof FCrcvLaporan!=='function'){ toast('⚠ Laporan belum termuat. Muat ulang halaman lalu coba lagi.',5000); return; }
+  try{ FCrcvLaporan(); }catch(e){ fail(e); }
+}
 function lapBolehGeneral(){ return S.mode==='GENERAL'&&!!S.user&&(['ADMIN','SCM','GL'].indexOf(String(roleAsli()||S.user.role||'').toUpperCase())>=0||isGlUser()); }
 function tgClosingForm(after){
   loading(true,'Memuat closing maintank…');
@@ -6418,9 +6427,11 @@ function clForm(){
 }
 
 function pgFClosing(){
-  var d=F.cDay||fuToday();
-  $('#page').innerHTML=pageH('Closing stock','',rpPrintBtn('cPrint'))+
-    uiFilter({aria:'Filter closing stock',cls:'rp-fb',fields:[uiFld('Tanggal','<input type="date" id="cD" value="'+d+'" aria-label="Tanggal closing">')],metaId:'cMeta',meta:'Tanggal '+fdate(d)+' · shift 1 dan 2 · sumber ledger stok'})+
+  if(typeof FCrcvDeny==='function'&&FCrcvDeny('Closing Stock')) return;   // RECEIVING bukan penerima lapangan: pemberitahuan, endpoint tidak dipanggil
+  var d=F.cDay||fuToday(), field=tgFieldReceiver();
+  var lim=field?' min="'+tgAddDays(fuToday(),-30)+'" max="'+fuToday()+'"':'';
+  $('#page').innerHTML=(typeof FCrcvTabs==='function'?FCrcvTabs('fu-closing'):'')+pageH('Closing stock','',rpPrintBtn('cPrint'))+
+    uiFilter({aria:'Filter closing stock',cls:'rp-fb',fields:[uiFld('Tanggal','<input type="date" id="cD" value="'+d+'"'+lim+' aria-label="Tanggal closing">')],metaId:'cMeta',meta:'Tanggal '+fdate(d)+' · shift 1 dan 2 · sumber ledger stok'})+
     '<div id="cBody"><div class="empty">Memuat…</div></div>';
   $('#cD').onchange=function(){F.cDay=this.value;pgFClosing();};
   $('#cPrint').onclick=function(){ rpKopPrint('CLOSING STOCK','Tanggal '+fdate(d)+' · shift 1 dan 2',$('#cBody')); };

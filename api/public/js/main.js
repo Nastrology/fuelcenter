@@ -2195,12 +2195,12 @@ function dashHead(R){
   var need=rk+R.out1, plan=rib(need);
   var V=R.validity||{valid:true,reasons:[]}, headValid=V.valid!==false;
   var invalidNote='tidak valid, stok & kapasitas belum resmi'+(V.reasons&&V.reasons.length?' ('+V.reasons.join('; ')+')':'');
-  var tank=function(o){ var capOk=o.capValid&&o.admin>=0, pRaw=capOk&&o.cap?o.admin/o.cap:0, over=capOk&&o.cap&&o.admin>o.cap, p=Math.max(0,Math.min(1,pRaw)), ps=capOk&&o.cap&&o.snd!==''&&o.snd!=null?Math.max(0,Math.min(1,Number(o.snd)/o.cap)):null, H=118, col=over?'ch-lbad':p>=.85?'ch-sok':p>=.4?'ch-s1':'ch-swarn';
+  var tank=function(o){ var capOk=o.capValid&&o.admin>=0, snd=o.snd===''||o.snd==null?null:Number(o.snd), pRaw=capOk&&o.cap&&snd!=null?snd/o.cap:0, over=capOk&&o.cap&&snd!=null&&snd>o.cap, p=Math.max(0,Math.min(1,pRaw)), ps=capOk&&o.cap?Math.max(0,Math.min(1,o.admin/o.cap)):null, H=118, col=over?'ch-lbad':p>=.85?'ch-sok':p>=.4?'ch-s1':'ch-swarn';
     return '<div class="tk"><svg viewBox="0 0 70 136" class="tk-s"><rect x="6" y="6" width="58" height="'+(H+6)+'" rx="10" class="tk-bg"/>'+
       '<rect x="9" y="'+(9+H*(1-p))+'" width="52" height="'+(H*p)+'" rx="7" class="'+col+'" opacity=".9"/>'+(ps!=null?'<line x1="4" x2="66" y1="'+(9+H*(1-ps))+'" y2="'+(9+H*(1-ps))+'" class="ch-lbad" stroke-width="2" stroke-dasharray="4 3"/>':'')+
-      '<text x="35" y="'+Math.min(126,Math.max(24,9+H*(1-p)+16))+'" text-anchor="middle" font-size="13" font-weight="700" class="'+(p>0.15?'tk-on':'ch-lbl')+'">'+(capOk?Math.round(pRaw*100)+'%':'—')+'</text></svg>'+
-      '<div class="tk-i"><b>'+esc(o.kode)+'</b><div><small>Stok administrasi</small>'+n0(o.admin)+'</div><div><small>Stok aktual sounding</small>'+(o.snd===''||o.snd==null?'<span class="mu">-</span>':n0(o.snd))+'</div>'+
-      '<div><small>'+(over?'Melebihi kapasitas':'Ruang kosong')+'</small><span class="rk">'+(capOk?n0(o.cap-o.admin):'tidak valid')+'</span></div><div class="mu u-fs11">'+(o.capValid?'kapasitas '+n0(o.cap):'kapasitas belum resmi (default '+n0(o.cap)+')')+'</div></div></div>'; };
+      '<text x="35" y="'+Math.min(126,Math.max(24,9+H*(1-p)+16))+'" text-anchor="middle" font-size="13" font-weight="700" class="'+(p>0.15?'tk-on':'ch-lbl')+'">'+(capOk&&snd!=null?Math.round(pRaw*100)+'%':'—')+'</text></svg>'+
+      '<div class="tk-i"><b>'+esc(o.kode)+'</b><div><small>Stok administrasi</small><b class="g-admin">'+n0(o.admin)+'</b></div><div><small>Actual Stock</small>'+(snd==null?'<span class="mu">-</span>':n0(snd))+'</div><div><small>Deviasi</small>'+(snd==null?'<span class="mu">-</span>':(snd-o.admin>0?'+':'')+n0(Math.round(snd-o.admin)))+'</div>'+
+      '<div><small>'+(over?'Melebihi kapasitas':'Ruang kosong')+'</small><span class="rk">'+(!capOk?'tidak valid':snd==null?'-':n0(o.cap-snd))+'</span></div><div class="mu u-fs11">'+(o.capValid?'kapasitas '+n0(o.cap):'kapasitas belum resmi (default '+n0(o.cap)+')')+'</div></div></div>'; };
   var FTs=S0.filter(function(o){return o.jenis!=='MAINTANK';}).sort(function(a,b){return a.kode.localeCompare(b.kode,undefined,{numeric:true});});
   var hH='<div class="dhl"><div class="hl-pos"><span class="dot"></span>POSISI STOCK · '+fdate(R.pos.d).toUpperCase()+' · SHIFT '+R.pos.s+'</div>'+
     (headValid?'':'<div class="note"><b>Coverage, ruang kosong, persen kapasitas, dan plan order '+esc(invalidNote)+'.</b></div>')+
@@ -2223,11 +2223,11 @@ function dashHead(R){
   var hx=$('#dsHead'); if(!hx||S.tv) return;
   /* phase 3 screen: one gauge per maintank + coverage / plan order card (TV keeps hH above) */
   var low=null;
-  var gs=MT.map(function(o){ var capOk=o.capValid&&o.admin>=0&&o.cap>0, p=capOk?o.admin/o.cap*100:null, over=p!=null&&o.admin>o.cap, snd=o.snd===''||o.snd==null?null:Number(o.snd);
+  var gs=MT.map(function(o){ var capOk=o.capValid&&o.admin>=0&&o.cap>0, snd=o.snd===''||o.snd==null?null:Number(o.snd), p=capOk&&snd!=null?snd/o.cap*100:null, over=p!=null&&snd>o.cap, dv=snd==null?null:snd-o.admin;
     if(p!=null&&(!low||p<low.p)) low={k:o.kode,p:p};
     return uiGauge({name:o.kode,p:p==null?null:Math.min(100,p),label:p==null?'—':Math.round(p)+'%',tone:over?'bad':p!=null&&p<40?'warn':'',
-      chips:(p==null?chip('kapasitas belum resmi','mute'):over?chip('Melebihi kapasitas','bad'):p<40?chip('Rendah','warn'):chip('Aman','ok')),
-      rows:[['Stok administrasi',n0(o.admin)+' L'],[over?'Melebihi kapasitas':'Ruang kosong',capOk?n0(o.cap-o.admin)+' L':'tidak valid']],
+      chips:(p==null?chip(snd==null?'Belum sounding':'kapasitas belum resmi','mute'):over?chip('Melebihi kapasitas','bad'):p<40?chip('Rendah','warn'):chip('Aman','ok')),
+      rows:[['Stok administrasi','<b class="g-admin">'+n0(o.admin)+' L</b>'],['Actual Stock',snd==null?'-':n0(snd)+' L'],['Deviasi',dv==null?'-':(dv>0?'+':'')+n0(Math.round(dv))+' L'],[over?'Melebihi kapasitas':'Ruang kosong',!capOk?'tidak valid':snd==null?'-':n0(o.cap-snd)+' L']],
       more:'<details data-keep="dsG-'+esc(o.kode)+'"'+keepOpen('dsG-'+o.kode)+'><summary>Rincian</summary><div class="g-rows">'+
         '<div><span>Kapasitas</span><b>'+n0(o.cap)+' L'+(o.capValid?'':' (default)')+'</b></div></div></details>'}); }).join('');
   var covTxt=cov.toFixed(1).replace('.',',');
@@ -2238,7 +2238,7 @@ function dashHead(R){
       '<div class="po-r"><span>Ruang kosong maintank</span><b>'+(headValid?n0(rk):'tidak valid')+'</b></div><div class="po-r"><span>Pengeluaran FT shift 1 · '+fdate(R.yest)+'</span><b>+ '+n0(R.out1)+'</b></div>'+
       '<div class="po-r t"><span>Total kebutuhan</span><b>'+(headValid?n0(need):'tidak valid')+'</b></div>'+
       '<small>'+(V.kapasitasResmi?'Kapasitas maintank '+n0(cap)+' L':'Kapasitas maintank belum resmi (default total '+n0(cap)+' L)')+'</small></details></div>';
-  hx.innerHTML=(headValid&&cov<3?'<div class="note" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px 14px;margin-bottom:12px"><b>STOK KRITIS</b> · coverage '+covTxt+' hari · total stock '+n0(tot.a)+' L</div>':'')+'<div class="sec-l">Posisi stock<small>khusus administrasi · '+fdate(R.pos.d)+' · shift '+R.pos.s+'</small></div>'+
+  hx.innerHTML=(headValid&&cov<3?'<div class="note" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px 14px;margin-bottom:12px"><b>STOK KRITIS</b> · coverage '+covTxt+' hari · total stock '+n0(tot.a)+' L</div>':'')+'<div class="sec-l">Posisi stock<small>bar Actual Stock · angka sorot administrasi · '+fdate(R.pos.d)+' · shift '+R.pos.s+'</small></div>'+
     (headValid?'':'<div class="note"><b>Coverage, ruang kosong, persen kapasitas, dan plan order '+esc(invalidNote)+'.</b></div>')+
     '<div class="gauges g-cov" style="align-items:start;--gn:'+Math.max(1,MT.length)+'">'+gs+covH+'</div>'+
     (typeof FCintankHTML==='function'?FCintankHTML(MT,R):'');

@@ -57,14 +57,14 @@ test("intank: desimal titik sensor tidak jadi 100x lipat", () => {
   assert.doesNotMatch(html, /51\.092\.397|9374/);
 });
 
-test("dashboard: Posisi stock khusus administrasi, Intank di bawahnya, cache si", () => {
+test("dashboard: Posisi stock bar Actual Stock, Intank di bawahnya, cache si", () => {
   const main = src("public/js/main.js");
-  assert.match(main, /Posisi stock<small>khusus administrasi/);
+  assert.match(main, /Posisi stock<small>bar Actual Stock/);
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230c/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261230c/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230d/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261230d/);
   // jarak antar card dashboard konsisten: Intank tidak nempel card grafik,
   // scoped #dsHead saja supaya receiver tidak berubah
   assert.match(src("public/css/theme.css"),

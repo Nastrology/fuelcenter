@@ -1540,6 +1540,11 @@ export function presisiRouter({ pool, auth, wrap }) {
         html = html.split(`/img/${name}.jpg`).join(`data:image/jpeg;base64,${b64}`);
       } catch (e) { /* gambar tidak ketemu: kirim apa adanya */ }
     }
+    /* logo tengah QR tanda tangan: path relatif tidak terbaca pembuat PDF */
+    try {
+      const b64 = readFileSync(new URL("../public/img/qr-logo.svg", import.meta.url)).toString("base64");
+      html = html.split("/img/qr-logo.svg").join(`data:image/svg+xml;base64,${b64}`);
+    } catch (e) { /* logo tidak ketemu: QR tetap tampil tanpa logo */ }
     const resp = await fetch(RKB_SHEET_URL, { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "email", to, cc, subject: String(b.subject || ""),

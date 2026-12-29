@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<script src="/fc-adapter.js?v=20261227v"></script><script src="/fc-admin.js?v=20261227v"></script><script src="/fc-adminmenu.js?v=20261227v"></script><script src="/fc-ftphoto.js?v=20261227v"></script><script src="/fc-recv.js?v=20261227v"></script>
+<script src="/fc-adapter.js?v=20261227w"></script><script src="/fc-admin.js?v=20261227w"></script><script src="/fc-adminmenu.js?v=20261227w"></script><script src="/fc-ftphoto.js?v=20261227w"></script><script src="/fc-recv.js?v=20261227w"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FuelCenter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="/vendor/xlsx.full.min.js?v=20261227v"></script>
+<script src="/vendor/xlsx.full.min.js?v=20261227w"></script>
 <link rel="preload" as="image" href="/img/ba-header.jpg"><link rel="preload" as="image" href="/img/ba-footer.jpg">
-<link rel="stylesheet" href="/css/main.css?v=20261227v">
+<link rel="stylesheet" href="/css/main.css?v=20261227w">
 <meta name="theme-color" content="#F1F0EE"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="/css/theme.css?v=20261227vcov">
-<script src="/js/theme.js?v=20261227v"></script>
+<link rel="stylesheet" href="/css/theme.css?v=20261227wcov">
+<script src="/js/theme.js?v=20261227w"></script>
 </head>
 <body>
 
@@ -77,10 +77,17 @@
 </div>
 <div class="ng" data-l="Laporan"><button type="button" class="lb ng-h" aria-expanded="true">Laporan</button>
 <div class="tg" data-l="Laporan Fuel"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><span>Laporan Fuel</span></button><div class="tg-pages"><button data-p="fu-daily" data-m="fuel" data-t="Harian">DAILY REPORT</button><button data-p="fu-closing" data-m="fuel" data-t="Closing Stock">CLOSING STOCK</button><button data-p="fu-monthly" data-m="fuel" data-t="Bulanan">BULANAN</button></div></div>
+<button class="sb-it gen-only" data-p="fu-cleanliness" data-m="fuel" data-l="Cleanliness Filter Fuel"><svg viewBox="0 0 24 24"><path d="M4 5h16l-6 7v5l-4 2v-7z"/></svg><span>Cleanliness Filter Fuel</span></button>
+<button class="sb-it gen-only" data-p="fu-discrepancy" data-m="fuel" data-l="Discrepancy Fuel"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8"/></svg><span>Discrepancy Fuel</span></button>
 <button class="sb-it" data-p="fu-stock" data-m="fuel" data-l="Stock Tangki"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M6 13h12"/></svg><span>Stock Tangki</span></button>
 <button class="sb-it" data-p="fu-jalur" data-m="fuel" data-l="Jalur"><svg viewBox="0 0 24 24"><path d="M4 19c4 0 4-14 8-14s4 14 8 14"/></svg><span>Jalur</span></button>
 <button class="sb-it" data-p="fu-sla" data-m="fuel" data-l="SLA Unit"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA Unit</span></button>
 <button class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"><svg viewBox="0 0 24 24"><path d="M3 22V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v17"/><path d="M2 22h13"/><path d="M14 10h2a2 2 0 0 1 2 2v4a2 2 0 0 0 4 0V8l-3-3"/><rect x="6" y="6" width="5" height="4"/></svg><span>SLA Pengisian HD</span></button>
+<button class="sb-it gen-only" data-p="fu-sla-a2b-track" data-m="fuel" data-l="SLA A2B Track"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA A2B Track</span></button>
+<button class="sb-it gen-only" data-p="fu-sla-a2b-wheel" data-m="fuel" data-l="SLA A2B Wheel"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA A2B Wheel</span></button>
+<button class="sb-it gen-only" data-p="fu-sla-a2s" data-m="fuel" data-l="SLA A2S"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA A2S</span></button>
+<button class="sb-it gen-only" data-p="fu-sla-non-a2b" data-m="fuel" data-l="SLA Non A2B"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA Non A2B</span></button>
+<button class="sb-it gen-only" data-p="fu-sla-sarana" data-m="fuel" data-l="SLA Sarana"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>SLA Sarana</span></button>
 </div>
 <div class="ng" data-l="Pengeluaran"><button type="button" class="lb ng-h" aria-expanded="true">Pengeluaran</button>
 <button class="sb-it" data-p="fu-refuel-report" data-m="fuel" data-l="Report Transaksi"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M8 5v14M16 5v14"/></svg><span>Report Transaksi</span></button>
@@ -124,10 +131,10 @@
 <div id="loading" class="hidden"><div><div class="spin" style="margin:auto"></div><div class="t" id="loadingTxt">Memuat…</div></div></div>
 <div class="bar hidden" id="dirtyBar"><span id="dirtyTxt"></span><button class="btn acc sm" id="rebuildBtn">Hitung Ulang Sekarang</button></div>
 
-<script src="/js/qrcode.js?v=20261227v"></script>
-<script src="/js/main.js?v=20261227v"></script>
-<script src="/fc-kelengkapan.js?v=20261227v"></script>
-<script src="/fc-slahd.js?v=20261227v"></script>
-<script src="/fc-chat.js?v=20261227vegress"></script>
+<script src="/js/qrcode.js?v=20261227w"></script>
+<script src="/js/main.js?v=20261227w"></script>
+<script src="/fc-kelengkapan.js?v=20261227w"></script>
+<script src="/fc-slahd.js?v=20261227w"></script>
+<script src="/fc-chat.js?v=20261227wegress"></script>
 </body>
 </html>

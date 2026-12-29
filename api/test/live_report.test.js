@@ -30,6 +30,6 @@ test("dashboard live ambil data baru tanpa reload halaman; selisih sounding-adm 
   assert.match(app, /Selisih \(aktual − administrasi\)/);
 });
 
-test("cache live report 20261227v", () => {
-  assert.match(html, /main\.js\?v=20261227v/);
+test("cache live report 20261227w", () => {
+  assert.match(html, /main\.js\?v=20261227w/);
 });

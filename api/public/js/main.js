@@ -187,10 +187,10 @@ var NAV_GENERAL=[
   ['Dashboard',['dash','fu-dash-simulasi']],
   ['Penerimaan',['fu-recv-dash','fu-recv','fu-nonpo','fu-monpo']],
   ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-kelengkapan']],
-  ['Pengeluaran',['fu-refuel-report','fu-belum-terkirim','fu-ft','fu-sla','fu-sla-hd']],
+  ['Pengeluaran',['fu-refuel-report','fu-belum-terkirim','fu-ft','fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
   ['Presisi SS6 vs SAP',['tg:Presisi Laporan vs SAP']],
   ['Perencanaan',['fu-simulasi','fu-rkb']],
-  ['Laporan & Dokumen',['tg:Laporan Fuel','tg:Berita Acara','fu-rkb-approval']]
+  ['Laporan & Dokumen',['tg:Laporan Fuel','fu-cleanliness','fu-discrepancy','tg:Berita Acara','fu-rkb-approval']]
 ];
 var NAV_ASAL=null;   // susunan asli: [[grup,[isi…]]…]
 function navSusun(general){
@@ -2607,7 +2607,7 @@ function fuRender(p){
   if(p==='fu-sla-hd'){ pgSlaHd(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -6189,6 +6189,117 @@ function slaDetTxLoad(pg){
 }
 
 /* ================== REPORT: CLOSING STOCK ================== */
+
+/* ===== 7 menu report: Cleanliness Filter Fuel, Discrepancy Fuel, SLA per kategori =====
+   SLA kategori BUKAN hitungan baru: barisnya dipisah dari SLA Unit existing
+   (apiSlaRange, konsumsi/boros L/HM yang sama). SLA A2B Wheel ditambah ringkasan
+   SLA Pengisian HD existing. Achievement populasi tidak ditampilkan sampai
+   populasi aktif per kategori dikunci. */
+var R7={from:'',to:'',day:'',clean:null};
+var R7CAT={
+ 'fu-sla-a2b-track':{t:'SLA A2B Track',re:/A2B ?TRACK|TRACK|PC ?3400|PC ?2000|PC ?1250|CAT ?395/},
+ 'fu-sla-a2b-wheel':{t:'SLA A2B Wheel',re:/A2B ?WHEEL|WHEEL|\bHD\b|\bDT\b|\bH5\b|\bSRT\b/},
+ 'fu-sla-a2s':{t:'SLA A2S',re:/\bA2S\b|DOZER|GRADER/},
+ 'fu-sla-non-a2b':{t:'SLA Non A2B',re:/NON ?A2B|TOWER|GENSET|MULTI ?FLOW|LIGHTING/},
+ 'fu-sla-sarana':{t:'SLA Sarana',re:/SARANA|\bBUS\b|\bELF\b/}};
+function r7Match(r,cat){
+  var txt=[r.kat,r.kat1,r.kat2,r.model].join(' ').toUpperCase();
+  if(R7CAT[cat].re.test(txt)) return true;
+  var pre=String(r.tipe||'').toUpperCase(), unit=String(r.unit||'').toUpperCase();
+  if(cat==='fu-sla-a2b-wheel') return /^(HD|DT|H5|SRT)[\s\-]?\d/.test(unit);
+  if(cat==='fu-sla-sarana') return pre==='LV'||pre==='MH'||/^(LV|MH|BUS|ELF)[\s\-]?\d/.test(unit);
+  return false;
+}
+function pgSlaKategori(cat){
+  var c=R7CAT[cat], el=$('#page'); el.onclick=null;
+  el.innerHTML=pageH(c.t,'','')+'<div id="r7Body"><div class="empty">Memuat…</div></div>';
+  var load=function(){
+    runC('apiSlaRange',S.token,R7.from,R7.to,'D',{}).then(function(b){
+      if(S.page!==cat) return;
+      var rows=(b.rows||[]).filter(function(r){return r7Match(r,cat);});
+      var liter=0,n=0,hm=0; rows.forEach(function(r){liter+=r.liter||0;n+=r.n||0;hm+=r.totalHm||0;});
+      var boros=rows.filter(function(r){return r.lhm!=null;}).slice().sort(function(a,b){return b.lhm-a.lhm;});
+      var tr=rows.slice().sort(function(a,b){return (b.lhm||0)-(a.lhm||0);}).map(function(r){
+        return '<tr><td><b>'+esc(r.unit)+'</b></td><td>'+esc(r.model||'-')+'</td><td>'+esc(r.kat1||r.kat||'-')+'</td>'+
+        '<td class="r num">'+n0(r.n)+'</td><td class="r num">'+n0(r.liter)+'</td><td class="r num">'+slaF1(r.totalHm)+'</td>'+
+        '<td class="r num"><b>'+slaF2(r.lhm)+'</b></td><td class="c">'+slaSt(r.status)+'</td></tr>';}).join('');
+      $('#r7Body').innerHTML=
+        uiFilter({aria:'Filter '+c.t,fields:[uiFld('Dari','<input type="date" id="r7From" value="'+R7.from+'">'),
+          uiFld('Sampai','<input type="date" id="r7To" value="'+R7.to+'">')],
+          meta:'Dipisah dari SLA Unit berdasarkan kategori/model Master Unit · konsumsi L/HM sama dengan SLA Unit'})+
+        '<div class="kpis k4">'+kpiU('Unit terisi',n0(rows.length),'unit','yang punya transaksi di rentang ini')+
+        kpiU('Qty total',n0(liter),'L',n0(n)+' kali pengisian')+
+        kpiU('Rata-rata konsumsi',hm>0?slaF2(liter/hm):'-','L/HM','total HM '+slaF1(hm)+' jam mesin')+
+        kpiU('Paling boros',boros.length?esc(boros[0].unit):'-','',boros.length?slaF2(boros[0].lhm)+' L/HM':'belum ada HM')+'</div>'+
+        (cat==='fu-sla-a2b-wheel'?'<div id="r7Hd"></div>':'')+
+        (rows.length?'':'<div class="note" style="margin-bottom:12px">Belum ada unit yang cocok dengan kategori ini di Master Unit pada rentang ini. Isi kategori/model unit di Master Unit dulu, halaman ini terisi sendiri dari SLA Unit. Achievement populasi belum ditampilkan karena populasi aktif belum dikunci.</div>')+
+        '<div class="card tc"><h3><span>Konsumsi per unit — urut paling boros</span></h3><div class="tbl-wrap u-h520">'+
+        '<table class="dense"><thead><tr><th>Unit</th><th>Model</th><th>Kategori</th><th>Pengisian</th><th>Qty (L)</th><th>Total HM</th><th>L/HM</th><th>Status</th></tr></thead><tbody>'+
+        (tr||'<tr><td colspan="8" class="empty">Tidak ada unit kategori ini</td></tr>')+'</tbody></table></div></div>';
+      var ch=function(){var a=$('#r7From').value,b2=$('#r7To').value; if(!a||!b2)return; if(b2<a)b2=a; R7.from=a;R7.to=b2; load();};
+      $('#r7From').onchange=ch; $('#r7To').onchange=ch;
+      if(cat==='fu-sla-a2b-wheel'&&typeof slahdApi==='function'){
+        Promise.all([1,2].map(function(sh){return slahdApi('/api/sla-hd?tanggal='+fuToday()+'&shift='+sh).catch(function(){return null;});}))
+        .then(function(ds){ var x=$('#r7Hd'); if(!x||S.page!==cat)return;
+          x.innerHTML='<div class="card"><h3><span>SLA Pengisian HD hari ini</span><span class="tools"><button type="button" class="btn ghost sm" id="r7HdGo">Buka SLA Pengisian HD</button></span></h3>'+
+          ds.map(function(d,i){ return '<p class="note one">Shift '+(i+1)+': '+(d&&d.total?'<b>'+n0(d.sudah)+'/'+n0(d.total)+' terisi ('+d.persen+'%)</b> · '+n0(d.belum)+' belum · BD '+n0(d.bdTotal||0)+' unit tidak dihitung':'belum ada upload lokasi HD')+'</p>';}).join('')+'</div>';
+          $('#r7HdGo').onclick=function(){goPage('fu-sla-hd');};
+        });
+      }
+    }).catch(fail);
+  };
+  if(R7.from&&R7.to){ load(); return; }
+  runC('apiSlaMeta',S.token).then(function(m){
+    if(!m||!m.max){ $('#r7Body').innerHTML='<div class="empty">Belum ada data SS6.</div>'; return; }
+    R7.to=m.max; R7.from=m.max.slice(0,7)+'-01'; load();
+  }).catch(fail);
+}
+function pgDiscrepancyFuel(){
+  var d=R7.day||fuToday(); R7.day=d;
+  $('#page').innerHTML=pageH('Discrepancy Fuel','','')+
+    uiFilter({aria:'Filter discrepancy fuel',fields:[uiFld('Tanggal','<input type="date" id="r7Day" value="'+d+'">')],
+      meta:'Stok administrasi vs aktual sounding, dari ledger Closing Stock yang sama'})+
+    '<div id="r7Body"><div class="empty">Memuat…</div></div>';
+  $('#r7Day').onchange=function(){R7.day=this.value; pgDiscrepancyFuel();};
+  runC('apiFuelClosing',S.token,d).then(function(r){
+    if(S.page!=='fu-discrepancy') return;
+    $('#r7Body').innerHTML='<div class="up-grid cl-grid">'+(r.shifts||[]).map(function(sh){
+      var T={akhir:0,qty:0,sd:0,ak:0};
+      var h=(sh.rows||[]).map(function(x){ T.akhir+=x.akhir||0; if(x.qty!=='')T.qty+=x.qty; if(x.shiftDev!=='')T.sd+=x.shiftDev; if(x.akum!=='')T.ak+=x.akum;
+        return '<tr><td><b>'+esc(x.kode)+'</b></td><td class="r num">'+n0(x.akhir)+'</td><td class="r num">'+bfQtyLabel(x.qty,x.qtyDate,x.qtyShift,x.qtyCarried)+'</td>'+
+        '<td class="r">'+fdev(x.shiftDev)+'</td><td class="r">'+fdev(x.akum)+'</td><td class="c">'+(x.shiftDev===''||!x.qty?'-':fpct(x.shiftDev/x.qty))+'</td></tr>';}).join('');
+      return '<div class="card u-m0 tc"><h3><span>SHIFT-0'+sh.shift+' · '+fdate(d)+'</span></h3><div class="tbl-wrap">'+
+      '<table class="dense"><thead><tr><th>Storage</th><th>ADM akhir</th><th>Aktual sounding</th><th>Dev. shift</th><th>Dev. akumulasi</th><th>% dev. shift</th></tr></thead><tbody>'+h+
+      '</tbody><tfoot><tr><td>TOTAL</td><td class="r num">'+n0(T.akhir)+'</td><td class="r num">'+n0(T.qty)+'</td><td class="r">'+dev(T.sd)+'</td><td class="r">'+dev(T.ak)+'</td><td class="c">'+(T.qty?fpct(T.sd/T.qty):'-')+'</td></tr></tfoot></table></div></div>';
+    }).join('')+'</div>';
+  }).catch(fail);
+}
+function pgCleanliness(){
+  $('#page').innerHTML=pageH('Cleanliness Filter Fuel','','')+
+    '<div class="card"><h3><span>Upload spreadsheet cleanliness</span></h3>'+
+    '<p class="note one">Pilih file Excel/CSV cleanliness. Isinya ditampilkan sebagai preview dulu, belum tersimpan. Kolom final dikunci setelah spreadsheet aslinya dicek.</p>'+
+    '<input type="file" id="r7File" accept=".xlsx,.xls,.csv"></div><div id="r7Body"></div>';
+  $('#r7File').onchange=function(){
+    var f=this.files&&this.files[0]; if(!f) return;
+    var rd=new FileReader();
+    rd.onload=function(e){
+      try{
+        var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+        var sn=wb.SheetNames[0];
+        var aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
+        R7.clean={file:f.name,sheets:wb.SheetNames,rows:aoa.length};
+        var head=aoa[0]||[], body=aoa.slice(1,51);
+        $('#r7Body').innerHTML='<div class="card tc"><h3><span>Preview '+esc(f.name)+' — sheet '+esc(sn)+'</span></h3>'+
+        '<p class="note one">Sheet: '+wb.SheetNames.map(esc).join(', ')+' · '+n0(aoa.length)+' baris · menampilkan 50 baris pertama · belum tersimpan</p>'+
+        '<div class="tbl-wrap u-h520"><table class="dense"><thead><tr>'+head.map(function(x){return '<th>'+esc(x)+'</th>';}).join('')+'</tr></thead><tbody>'+
+        body.map(function(r){return '<tr>'+head.map(function(_,i){return '<td>'+esc(r[i]==null?'':r[i])+'</td>';}).join('')+'</tr>';}).join('')+
+        '</tbody></table></div></div>';
+      }catch(err){ $('#r7Body').innerHTML='<div class="empty">File tidak bisa dibaca: '+esc(err.message)+'</div>'; }
+    };
+    rd.readAsArrayBuffer(f);
+  };
+}
+
 function pgFClosing(){
   var d=F.cDay||fuToday();
   $('#page').innerHTML=pageH('Closing stock','',rpPrintBtn('cPrint'))+

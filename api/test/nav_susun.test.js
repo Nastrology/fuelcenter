@@ -72,11 +72,11 @@ test("cache sidebar 20261227w, akhiran cov/egress tetap", () => {
 test("nama pendek sidebar General: hanya menu yang ada, data-l asli tetap untuk memulihkan", () => {
   const i = app.indexOf("var NAV_NAMA={"), nama = Function(`return ${app.slice(i + "var NAV_NAMA=".length, app.indexOf("};", i) + 1)}`)();
   assert.deepEqual(nama, { dash: "General", "fu-dash-simulasi": "Simulasi Maintank", "fu-recv-dash": "Penerimaan",
-    "fu-jalur": "Monitoring Jalur", "fu-cleanliness": "Cleanliness Filter" });
+    "fu-jalur": "Monitoring Jalur", "fu-sla": "Peta dan Status Unit", "fu-cleanliness": "Cleanliness Filter" });
   for (const [k, asli] of [["dash", "Dashboard"], ["fu-recv-dash", "Dashboard Penerimaan"], ["fu-jalur", "Jalur"], ["fu-cleanliness", "Cleanliness Filter Fuel"]])
     assert.match(nav, new RegExp(`data-p="${k}"[^>]*data-l="${asli}"`));
   assert.match(app, /t\.textContent=general\?NAV_NAMA\[k\]:b\.dataset\.l/);
-  assert.deepEqual(navGeneral().map(([g]) => g), ["Dashboard", "Penerimaan", "Transfer & Stok", "Pengeluaran", "Unit & Manpower", "Monitoring SLA", "Perencanaan & Dokumen"]);
+  assert.deepEqual(navGeneral().map(([g]) => g), ["Dashboard", "Penerimaan", "Transfer & Stok", "Pengeluaran", "Presisi", "SLA Unit", "Monitoring SLA All", "Perencanaan"]);
 });
 
 test("ikon sidebar General tidak ada yang kembar", () => {

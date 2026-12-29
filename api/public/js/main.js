@@ -184,17 +184,27 @@ function roleHide(){
   document.querySelectorAll('.rekApOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
 }
 var NAV_GENERAL=[
-  ['Dashboard',['dash','fu-dash-simulasi']],
-  ['Penerimaan',['fu-recv-dash','fu-recv','fu-nonpo','fu-monpo']],
-  ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-kelengkapan','fu-manpower']],
-  ['Pengeluaran',['fu-refuel-report','fu-belum-terkirim','fu-ft','fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
-  ['Presisi SS6 vs SAP',['tg:Presisi Laporan vs SAP']],
-  ['Perencanaan',['fu-simulasi','fu-rkb']],
-  ['Laporan & Dokumen',['tg:Laporan Fuel','fu-cleanliness','fu-discrepancy','tg:Berita Acara','fu-rkb-approval']]
+  ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash']],
+  ['Penerimaan',['fu-recv','fu-nonpo','fu-monpo']],
+  ['Transfer & Stok',['fu-trf','fu-stock','fu-jalur','fu-simulasi']],
+  ['Pengeluaran',['tg:Laporan Fuel','fu-refuel-report','fu-belum-terkirim','fu-ft','fu-cleanliness','fu-discrepancy','tg:Presisi Laporan vs SAP']],
+  ['Unit & Manpower',['fu-manpower','fu-kelengkapan']],
+  ['Monitoring SLA',['fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
+  ['Perencanaan & Dokumen',['fu-rkb','tg:Berita Acara','fu-rkb-approval']]
 ];
+/* nama pendek di sidebar General saja; judul halaman, data-l, dan sidebar Receiving/Transfer/Operator tetap */
+var NAV_NAMA={'dash':'General','fu-dash-simulasi':'Simulasi Maintank','fu-recv-dash':'Penerimaan','fu-jalur':'Monitoring Jalur','fu-cleanliness':'Cleanliness Filter'};
+function navNama(general){
+  Object.keys(NAV_NAMA).forEach(function(k){
+    document.querySelectorAll('#tabs button[data-p="'+k+'"]:not(.rcv-only)').forEach(function(b){
+      var t=b.querySelector('span'); if(t){ t.textContent=general?NAV_NAMA[k]:b.dataset.l; t.style.textTransform=general?'none':''; }
+    });
+  });
+}
 var NAV_ASAL=null;   // susunan asli: [[grup,[isi…]]…]
 function navSusun(general){
   var nav=$('#tabs'); if(!nav) return;
+  navNama(general);
   if(!NAV_ASAL) NAV_ASAL=[].slice.call(nav.children).map(function(g){ return [g,[].slice.call(g.children)]; });
   [].slice.call(nav.children).forEach(function(g){ if(!NAV_ASAL.some(function(x){return x[0]===g;})) nav.removeChild(g); });
   NAV_ASAL.forEach(function(x){ nav.appendChild(x[0]); x[1].forEach(function(c){ x[0].appendChild(c); }); });

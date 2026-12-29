@@ -57,6 +57,6 @@ test("Penerimaan lewat global tetap muat daftar, draft, unit, dan Validasi GR SA
 });
 
 test("menu tidak berubah: Belum Terkirim tetap di Pengeluaran", () => {
-  assert.match(app, /\['Pengeluaran',\['fu-refuel-report','fu-belum-terkirim'/);
+  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-refuel-report','fu-belum-terkirim'/);
   assert.match(html, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
 });

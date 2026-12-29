@@ -68,7 +68,7 @@ test("filter bertahan saat tabel sama dirender ulang dan filter atas tidak disen
 });
 
 test("tidak ada yang dihapus: menu dan nama kolom FT tetap", () => {
-  assert.match(app, /\['Pengeluaran',\['fu-refuel-report','fu-belum-terkirim'/);
+  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-refuel-report','fu-belum-terkirim'/);
   assert.match(html, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
   assert.doesNotMatch(code, /No\. lambung truk/);
   assert.match(app, /NAV_GENERAL/);

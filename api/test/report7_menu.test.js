@@ -21,7 +21,8 @@ test("7 menu baru ada di sidebar gen-only, nama tepat, cache w", () => {
 test("menu lama tidak hilang: Belum Terkirim, Simulasi, Rekap, SLA HD", () => {
   for (const p of ["fu-belum-terkirim","fu-simulasi","fu-dash-simulasi","fu-ft","fu-sla","fu-sla-hd","fu-closing"])
     assert.ok(nav.includes(`data-p="${p}"`), p);
-  assert.match(app, /\['Pengeluaran',\[.*'fu-belum-terkirim'.*'fu-sla-sarana'\]\]/);
+  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-belum-terkirim'/);
+  assert.match(app, /\['Monitoring SLA',\['fu-sla','fu-sla-hd'[^\]]*'fu-sla-sarana'\]\]/);
 });
 test("SLA kategori memakai SLA Unit existing, bukan hitungan baru", () => {
   assert.match(app, /pgSlaKategori[\s\S]*apiSlaRange/);

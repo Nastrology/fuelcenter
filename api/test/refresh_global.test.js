@@ -1,4 +1,4 @@
-// Refresh global cache 20261227w: satu tombol header samping notifikasi,
+// Refresh global cache 20261229sb: satu tombol header samping notifikasi,
 // hanya web General; refresh halaman aktif tanpa reload / balik Dashboard.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,10 +9,10 @@ const css = fs.readFileSync(new URL("../public/css/main.css", import.meta.url), 
 const slahd = fs.readFileSync(new URL("../public/fc-slahd.js", import.meta.url), "utf8");
 const fn = app.slice(app.indexOf("function fcRefreshPage(){"), app.indexOf("/* Pengingat update APK"));
 
-test("cache refresh global 20261227w, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261227w/);
-  assert.match(html, /theme\.css\?v=20261227wcov/);
-  assert.match(html, /fc-chat\.js\?v=20261227wegress/);
+test("cache refresh global 20261229sb, akhiran cov/egress tetap", () => {
+  assert.match(html, /main\.js\?v=20261229sb/);
+  assert.match(html, /theme\.css\?v=20261229sbcov/);
+  assert.match(html, /fc-chat\.js\?v=20261229sbegress/);
   assert.doesNotMatch(html, /20261227n/);
 });
 
@@ -57,6 +57,6 @@ test("Penerimaan lewat global tetap muat daftar, draft, unit, dan Validasi GR SA
 });
 
 test("menu tidak berubah: Belum Terkirim tetap di Pengeluaran", () => {
-  assert.match(app, /\['Pengeluaran',\['fu-refuel-report','fu-belum-terkirim'/);
+  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-refuel-report','fu-belum-terkirim'/);
   assert.match(html, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
 });

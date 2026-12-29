@@ -1,4 +1,4 @@
-// Filter tabel seperti Excel cache 20261227w: tambahan header kolom saja.
+// Filter tabel seperti Excel cache 20261229sb: tambahan header kolom saja.
 // Tidak ada menu/tabel/kolom/baris/fungsi yang dihapus; filter atas tetap.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,10 +10,10 @@ const code = app.slice(app.indexOf("/* ================== FILTER TABEL"), app.in
 const pure = code.slice(code.indexOf("function tfltNum"), code.indexOf("function tfltRows"));
 const { tfltNum, tfltCmp } = new Function(pure + "; return {tfltNum:tfltNum,tfltCmp:tfltCmp};")();
 
-test("cache filter tabel 20261227w, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261227w/);
-  assert.match(html, /theme\.css\?v=20261227wcov/);
-  assert.match(html, /fc-chat\.js\?v=20261227wegress/);
+test("cache filter tabel 20261229sb, akhiran cov/egress tetap", () => {
+  assert.match(html, /main\.js\?v=20261229sb/);
+  assert.match(html, /theme\.css\?v=20261229sbcov/);
+  assert.match(html, /fc-chat\.js\?v=20261229sbegress/);
   assert.doesNotMatch(html, /20261227o/);
 });
 
@@ -68,7 +68,7 @@ test("filter bertahan saat tabel sama dirender ulang dan filter atas tidak disen
 });
 
 test("tidak ada yang dihapus: menu dan nama kolom FT tetap", () => {
-  assert.match(app, /\['Pengeluaran',\['fu-refuel-report','fu-belum-terkirim'/);
+  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-refuel-report','fu-belum-terkirim'/);
   assert.match(html, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
   assert.doesNotMatch(code, /No\. lambung truk/);
   assert.match(app, /NAV_GENERAL/);

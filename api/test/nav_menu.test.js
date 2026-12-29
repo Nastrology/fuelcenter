@@ -25,7 +25,7 @@ test("sidebar 2026-12-26: 24 entri web (Dashboard Tangki/Monitoring Jalur/Soundi
   const navHide = (nav.match(/nav-hide hidden" data-p="/g) || []).length;
   assert.equal(navHide, 1);
   const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly - navHide;
-  assert.equal(direct + groups, 33); // 25 lama + 7 menu report + Setting Manpower 29 Des
+  assert.equal(direct + groups, 34); // 25 lama + 7 menu report + Setting Manpower + Peta & Status Unit 29 Des
 });
 
 test("Input Simulasi Maintank tampil di grup Input dan membuka halaman input lama", () => {

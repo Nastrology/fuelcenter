@@ -39,6 +39,8 @@ services:
       REVIEW_KEY: ${REVIEW_KEY:-}
       MANPOWER_SCRIPT_URL: ${MANPOWER_SCRIPT_URL:-}
       MANPOWER_SCRIPT_SECRET: ${MANPOWER_SCRIPT_SECRET:-}
+      OFA_NRP: ${OFA_NRP:-}
+      OFA_PASS: ${OFA_PASS:-}
       PHOTO_DIR: /data/photos
       NODE_OPTIONS: --max-old-space-size=96
     ports:

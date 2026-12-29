@@ -1575,14 +1575,17 @@ function svgLinePct(L){ if(!L.length) return uiEmpty('Belum ada data','');
    opt.noLegend: the chart card draws the legend in its own header (chLegend). */
 function chLegend(series){ return '<div class="lg">'+series.map(function(s){ return '<span><i'+(s.cls?' class="'+s.cls+'"':' style="background:'+s.color+'"')+'></i>'+esc(s.name)+'</span>'; }).join('')+'</div>'; }
 function svgBars(labels,series,opt){
-  var n=labels.length, gw=Math.max(18,Math.min(36,640/Math.max(n,1))), bw=(gw-6)/series.length, H=170, top=10, W=40+n*gw;
+  var n=labels.length, gw=Math.max(18,Math.min(36,640/Math.max(n,1))), bw=(gw-6)/series.length, H=170, top=10;
   var mx=1; series.forEach(function(s){ s.vals.forEach(function(v){ if(v>mx) mx=v; }); });
   var nice=Math.pow(10,Math.floor(Math.log10(mx))); mx=Math.ceil(mx/nice)*nice;
+  /* ruang angka kiri ikut panjang angka (dulu tetap 36, jadi 700.000 terpotong); label bawah dijarangkan kalau tidak muat */
+  var ax=36; for(var q=0;q<=4;q++) ax=Math.max(ax,Math.ceil(n0(mx*q/4).length*5.8)+8);
+  var W=ax+4+n*gw, lw=labels.reduce(function(a,l){ return Math.max(a,String(l).length); },0)*5.8+4, step=Math.max(1,Math.ceil(lw/gw));
   var y=function(v){ return top+H-(v/mx)*H; }, o='';
-  for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv); o+='<line class="ch-grid" x1="36" x2="'+W+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="32" y="'+(gy+3)+'" text-anchor="end" font-size="9">'+n0(gv)+'</text>'; }
-  labels.forEach(function(l,i){ var x0=40+i*gw+3;
+  for(var g=0;g<=4;g++){ var gv=mx*g/4, gy=y(gv); o+='<line class="ch-grid" x1="'+ax+'" x2="'+W+'" y1="'+gy+'" y2="'+gy+'"/><text class="ch-ax" x="'+(ax-4)+'" y="'+(gy+3)+'" text-anchor="end" font-size="9">'+n0(gv)+'</text>'; }
+  labels.forEach(function(l,i){ var x0=ax+4+i*gw+3;
     series.forEach(function(s,si){ var v=s.vals[i]||0, h=(v/mx)*H; o+='<rect'+(s.cls?' class="'+s.cls+'"':'')+' x="'+(x0+si*bw)+'" y="'+(top+H-h)+'" width="'+(bw-1)+'" height="'+h+'" rx="2"'+(s.cls?'':' fill="'+s.color+'"')+'><title>'+esc(s.name)+' '+l+': '+n0(v)+'</title></rect>'; });
-    o+='<text class="ch-ax" x="'+(x0+(gw-6)/2)+'" y="'+(top+H+13)+'" text-anchor="middle" font-size="9">'+l+'</text>'; });
+    if(i%step===0) o+='<text class="ch-ax" x="'+(x0+(gw-6)/2)+'" y="'+(top+H+13)+'" text-anchor="middle" font-size="9">'+l+'</text>'; });
   return (opt&&opt.noLegend?'':chLegend(series))+
     '<svg viewBox="0 0 '+W+' '+(H+top+20)+'" class="bars" preserveAspectRatio="xMinYMin meet">'+o+'</svg>'; }
 function hBars(rows,fmt,colorFn){ // rows: [{l,v,max,sub}]; colorFn returns a class ('ch-s1'..) or, on older pages, a colour
@@ -2640,6 +2643,7 @@ function fuRender(p){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   if(p==='fu-kelengkapan'){ pgKelengkapan(); return; }
   if(p==='fu-sla-hd'){ pgSlaHd(); return; }
+  if(p==='fu-peta-hd'){ pgPetaHd(); return; }
   if(p==='fu-manpower'){ pgManpower(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
@@ -8016,6 +8020,8 @@ function fcRefreshPage(){
     pgFStock(); kerja=fcRefreshWait(page,snap);
   }else if(page==='fu-sla-hd'&&typeof slahdLoad==='function'){
     slahdLoad(); kerja=fcRefreshWait(page,snap);
+  }else if(page==='fu-peta-hd'&&typeof ofaLoad==='function'){
+    kerja=ofaLoad();
   }else if(page.indexOf('fu-')!==0&&page.indexOf('tp-')!==0&&S.data&&S.data.month){
     kerja=loadMonth(S.data.month).then(function(){ return fcRefreshWait(page,snap); });
   }else{

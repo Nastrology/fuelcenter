@@ -31,8 +31,6 @@ function menuGeneralDiLuarPengaturan() {
 test("setiap menu General di luar Pengaturan terdaftar tepat sekali di NAV_GENERAL", () => {
   const terdaftar = navGeneral().flatMap(([, keys]) => keys);
   const menu = menuGeneralDiLuarPengaturan();
-  // halaman Peta & Status Unit sudah live di server, kodenya belum masuk repo; hapus baris ini setelah masuk
-  if (!menu.includes("fu-peta-hd")) menu.push("fu-peta-hd");
   assert.equal(terdaftar.length, menu.length, "jumlah menu sebelum/sesudah sama");
   assert.equal(new Set(terdaftar).size, terdaftar.length, "tidak ada menu terdaftar dobel");
   assert.deepEqual([...terdaftar].sort(), [...menu].sort(), "tidak ada menu hilang atau bertambah");

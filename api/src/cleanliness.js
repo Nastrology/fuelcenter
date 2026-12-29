@@ -7,7 +7,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { photoStore, cleanRel } from "./filestore.js";
-import { clClean, clDashboard } from "./cleanliness_core.js";
+import { clClean, clDashboard, KEY, isDate, bad } from "./cleanliness_core.js";
 export { clClean, clDashboard };
 
 export function cleanlinessRouter({ pool, auth, wrap }) {
@@ -19,10 +19,13 @@ export function cleanlinessRouter({ pool, auth, wrap }) {
     return row && Array.isArray(row.value) ? row.value : [];
   }
   r.get("/", read, wrap(async (req, res) => {
-    const tanggal = isDate(req.query.tanggal) ? req.query.tanggal
+    // Filter tanggal dashboard: dari..sampai. tanggal lama = sampai.
+    const sampai = isDate(req.query.sampai) ? req.query.sampai
+      : isDate(req.query.tanggal) ? req.query.tanggal
       : new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const dari = isDate(req.query.dari) && req.query.dari <= sampai ? req.query.dari : undefined;
     const shift = [1, 2].includes(+req.query.shift) ? +req.query.shift : 1;
-    res.json(clDashboard(await list(), tanggal, shift));
+    res.json(clDashboard(await list(), sampai, shift, dari));
   }));
   r.post("/", write, wrap(async (req, res) => {
     const clean = clClean(req.body || {});

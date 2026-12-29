@@ -6334,7 +6334,7 @@ function pgDiscrepancyFuel(){
     }).join('')+'</div>';
   }).catch(fail);
 }
-var CL={tanggal:'',shift:1,foto:'',tab:'dashboard'};
+var CL={tanggal:'',dari:'',sampai:'',shift:1,foto:'',tab:'dashboard'};
 function clApi(path,opt){ opt=opt||{};
   return fetch(path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},
     body:opt.body?JSON.stringify(opt.body):undefined})
@@ -6342,10 +6342,10 @@ function clApi(path,opt){ opt=opt||{};
       if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); }); }
 function clNilai(v){ return v?v.join('/'):'-'; }
 function cl3(v){ return v?v.join(' &nbsp; '):'- &nbsp; - &nbsp; -'; }
-function clGrp(title,sub,g,total,sampleLabel){
+function clGrp(title,sub,g,total,sampleLabel,periodeLabel){
   var cell=function(v,st){ return '<td><b>'+cl3(v)+'</b><br>'+esc(st)+'</td>'; };
   return '<div class="card"><h3><span>'+title+'</span><span class="note">Target Cleanliness \u2264 '+g.target.join('/')+' \u00b7 '+sub+'</span></h3>'+
-  '<table class="dense"><thead><tr><th>DAILY rata-rata</th><th>WEEKLY rata-rata</th><th>MTD rata-rata</th><th>'+sampleLabel+'</th></tr></thead><tbody><tr>'+
+  '<table class="dense"><thead><tr><th>DAILY rata-rata</th><th>WEEKLY rata-rata</th><th>'+(periodeLabel||'MTD')+' rata-rata</th><th>'+sampleLabel+'</th></tr></thead><tbody><tr>'+
   cell(g.daily,g.statusDaily)+cell(g.weekly,g.statusWeekly)+cell(g.mtd,g.statusMtd)+
   '<td><b>'+g.sampleHariIni+' / '+total+'</b><br>'+sampleLabel.replace(' hari ini','')+'</td>'+
   '</tr></tbody></table></div>'; }
@@ -6357,28 +6357,39 @@ function clCostCard(x){
   '<p class="note one">Ganti filter '+(g.gantiTerakhir?fdate(g.gantiTerakhir)+' \u00b7 '+g.kali+' kali periode ini':'belum ada data')+'</p></div>'; }
 function pgCleanliness(){
   if(!CL.tanggal) CL.tanggal=fuToday();
+  if(!CL.sampai) CL.sampai=CL.tanggal;
+  if(!CL.dari) CL.dari=CL.sampai.slice(0,7)+'-01';
+  var shiftFld=uiFld('Shift','<select id="clS"><option value="1"'+(CL.shift===1?' selected':'')+'>Shift 1</option><option value="2"'+(CL.shift===2?' selected':'')+'>Shift 2</option></select>');
   $('#page').innerHTML=pageH('Cleanliness Filter Fuel','','')+
-    uiFilter({aria:'Filter cleanliness',fields:[
-      uiFld('Tanggal','<input type="date" id="clD" value="'+CL.tanggal+'">'),
-      uiFld('Shift','<select id="clS"><option value="1"'+(CL.shift===1?' selected':'')+'>Shift 1</option><option value="2"'+(CL.shift===2?' selected':'')+'>Shift 2</option></select>')],
+    uiFilter({aria:'Filter cleanliness',fields:CL.tab==='form'
+      ? [uiFld('Tanggal','<input type="date" id="clD" value="'+CL.tanggal+'">'),shiftFld]
+      : [uiFld('Dari','<input type="date" id="clDari" value="'+CL.dari+'">'),
+         uiFld('Sampai','<input type="date" id="clSampai" value="'+CL.sampai+'">'),shiftFld],
       meta:'Input dari web saja · spreadsheet lama data awal'})+
     '<div class="tools" style="margin:8px 0"><button type="button" class="btn'+(CL.tab==='dashboard'?'':' ghost')+'" id="clTabD">Dashboard</button> '+
     '<button type="button" class="btn'+(CL.tab==='form'?'':' ghost')+'" id="clTabF">Form Input CL</button></div>'+
     '<div id="clBody"><div class="empty">Memuat…</div></div>';
-  $('#clD').onchange=function(){CL.tanggal=this.value;pgCleanliness();};
+  if(CL.tab==='form') $('#clD').onchange=function(){CL.tanggal=this.value;pgCleanliness();};
+  else{
+    $('#clDari').onchange=function(){ if(!this.value)return; CL.dari=this.value;
+      if(CL.dari>CL.sampai) CL.sampai=CL.dari; pgCleanliness(); };
+    $('#clSampai').onchange=function(){ if(!this.value)return; CL.sampai=this.value;
+      if(CL.dari>CL.sampai) CL.dari=CL.sampai; pgCleanliness(); };
+  }
   $('#clS').onchange=function(){CL.shift=+this.value;pgCleanliness();};
   $('#clTabD').onclick=function(){CL.tab='dashboard';pgCleanliness();};
   $('#clTabF').onclick=function(){CL.tab='form';pgCleanliness();};
   if(CL.tab==='form'){ clForm(); return; }
-  clApi('/api/cleanliness?tanggal='+CL.tanggal+'&shift='+CL.shift).then(function(d){
+  clApi('/api/cleanliness?dari='+CL.dari+'&sampai='+CL.sampai+'&shift='+CL.shift).then(function(d){
     if(S.page!=='fu-cleanliness') return;
     var units=d.unitUpdate||[];
+    var pl=d.periode.dari===d.periode.sampai.slice(0,7)+'-01'?'MTD':'PERIODE';
     $('#clBody').innerHTML=
       '<div class="card"><h3><span>DASHBOARD CLEANLINESS FUEL</span><span class="note">'+fdate(d.tanggal)+'</span></h3>'+
       '<p class="note one">Periode '+fdate(d.periode.dari)+' s/d '+fdate(d.periode.sampai)+'</p></div>'+
-      clGrp('Transportir (FS Inlet)','Before Filter \u00b7 5 sample penerimaan / hari',d.transportir,5,'Sample hari ini')+
-      clGrp('Fuel Storage (Outlet Jalur)','After Filter \u00b7 Jalur 1 / 2 / 3',d.jalur,3,'Jalur tersample')+
-      clGrp('Fuel Truck &amp; FS10','After Filter \u00b7 26 unit',d.unit,26,'Unit tersample')+
+      clGrp('Transportir (FS Inlet)','Before Filter \u00b7 5 sample penerimaan / hari',d.transportir,5,'Sample hari ini',pl)+
+      clGrp('Fuel Storage (Outlet Jalur)','After Filter \u00b7 Jalur 1 / 2 / 3',d.jalur,3,'Jalur tersample',pl)+
+      clGrp('Fuel Truck &amp; FS10','After Filter \u00b7 26 unit',d.unit,26,'Unit tersample',pl)+
       '<div class="card"><h3><span>Overview cost filter outlet jalur &amp; FT</span><span class="note">Target jalur \u2264 36 \u00b7 FT \u2264 10 Rp/L</span></h3>'+
       '<table class="dense"><tbody>'+
       '<tr><td>Cost siklus berjalan jalur</td><td><b>- Rp/L</b></td><td>Weekly cost jalur</td><td><b>- Rp/L</b></td></tr>'+

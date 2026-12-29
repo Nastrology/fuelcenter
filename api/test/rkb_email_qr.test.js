@@ -1,4 +1,4 @@
-// RKB email PDF sama seperti print web (cache 20261229sq): QR Dibuat/Diperiksa
+// RKB email PDF sama seperti print web (cache 20261229sr): QR Dibuat/Diperiksa
 // sesuai status, bukan stempel hijau CREATED/APPROVE. Diketahui tetap kosong,
 // tidak ada status approval yang dikarang. Receiver tidak disentuh.
 import test from "node:test";
@@ -26,5 +26,5 @@ test("server inline logo QR supaya terbaca pembuat PDF email", () => {
 });
 
 test("cache sp di index", () => {
-  assert.match(html, /\/js\/main\.js\?v=20261229sq/);
+  assert.match(html, /\/js\/main\.js\?v=20261229sr/);
 });

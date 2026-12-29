@@ -37,3 +37,25 @@ test("dashboard urutan spreadsheet, kosong tidak dikarang, unit kosong hidden",(
   urut.reduce((pos,t)=>{ const i=main.indexOf(t,pos); assert.ok(i>pos,t); return i; },0);
   assert.match(main,/Sample hari ini/); assert.match(main,/Jalur tersample/); assert.match(main,/Unit tersample/);
   assert.match(main,/Cleanliness Daily Supplier/); assert.match(main,/belum ada data/);});
+test("filter tanggal dari-sampai: angka periode ikut terpilih, form tetap",()=>{
+  const rec=[{jenis:"TRANSPORTIR",tanggal:"2026-12-05",shift:1,lokasi:"TRANSPORTIR",nilai:[30,30,30]},
+    {jenis:"TRANSPORTIR",tanggal:"2026-12-20",shift:1,lokasi:"TRANSPORTIR",nilai:[20,18,17]},
+    {jenis:"TRANSPORTIR",tanggal:"2026-12-28",shift:1,lokasi:"TRANSPORTIR",nilai:[22,21,18]},
+    {jenis:"GANTI_FILTER",tanggal:"2026-12-05",shift:1,lokasi:"JALUR 1",biaya:111},
+    {jenis:"GANTI_FILTER",tanggal:"2026-12-20",shift:1,lokasi:"JALUR 1",biaya:222},
+    {jenis:"UNIT",tanggal:"2026-12-20",shift:1,lokasi:"FT2505",nilai:[16,15,11]},
+    {jenis:"UNIT",tanggal:"2026-12-28",shift:1,lokasi:"FT2506",nilai:[19,17,13]}];
+  const d=clDashboard(rec,"2026-12-28",1,"2026-12-15");
+  assert.deepEqual(d.periode,{dari:"2026-12-15",sampai:"2026-12-28"});
+  assert.deepEqual(d.transportir.mtd,[21,20,18]); // 05 Des di luar periode
+  assert.deepEqual(d.transportir.daily,[22,21,18]);
+  assert.equal(d.costJalur.totalBiaya,222); assert.equal(d.costJalur.kali,1);
+  assert.equal(d.jalurDetail[0].gantiTerakhir,"2026-12-20");
+  assert.deepEqual(d.unitUpdate.map(x=>x.lokasi),["FT2506"]);
+  const d0=clDashboard(rec,"2026-12-28",1); // tanpa dari = MTD tanggal 1
+  assert.equal(d0.periode.dari,"2026-12-01"); assert.equal(d0.costJalur.totalBiaya,333);
+  const main=fs.readFileSync(new URL("../public/js/main.js",import.meta.url),"utf8");
+  assert.match(main,/id="clDari"/); assert.match(main,/id="clSampai"/);
+  assert.match(main,/\/api\/cleanliness\?dari=/);
+  assert.match(main,/Form Input CL Maintank/); // form tetap
+  assert.doesNotMatch(fs.readFileSync(new URL("../public/fc-recv.js",import.meta.url),"utf8"),/cleanliness/i);});

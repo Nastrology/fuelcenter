@@ -457,6 +457,7 @@ app.get("/fc-chat.js", sendPage("fc-chat.js"));
 app.get("/fc-kelengkapan.js", sendPage("fc-kelengkapan.js"));
 app.get("/fc-slahd.js", sendPage("fc-slahd.js"));
 app.get("/fc-discrepancy.js", sendPage("fc-discrepancy.js"));
+app.get("/fc-ny27.js", sendPage("fc-ny27.js"));   // tema tahun baru, boleh dihapus setelah 2 Jan 2027
 app.get("/fc-manpower.js", sendPage("fc-manpower.js"));
 app.get("/fc-ofa.js", sendPage("fc-ofa.js"));
 app.get("/fc-intank.js", sendPage("fc-intank.js"));

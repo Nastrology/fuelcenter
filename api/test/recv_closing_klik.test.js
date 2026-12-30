@@ -54,7 +54,7 @@ test("backend: batas tanggal closing penerima lapangan 30 hari, user lain bebas"
   assert.equal(closingFieldDayError({ role: "FUELMAN", mode: "TRANSFER", boleh_terima: true }, "2020-01-01", today), null);
 });
 
-test("cache fix closing klik 20261230c", () => {
-  assert.match(html, /main\.js\?v=20261230c/);
-  assert.match(html, /fc-recv\.js\?v=20261230c/);
+test("cache fix closing klik 20261230d", () => {
+  assert.match(html, /main\.js\?v=20261230d/);
+  assert.match(html, /fc-recv\.js\?v=20261230d/);
 });

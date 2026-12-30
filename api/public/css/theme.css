@@ -1647,6 +1647,9 @@ svg.ftch{width:100%;height:auto;display:block}
 body.md-rcv .mt-bar{margin-bottom:10px}
 body.md-rcv .mt-bar input[type=date]{border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:inherit;padding:0 12px}
 
+.gauge dd b.g-admin{font-size:16px;font-weight:750;color:var(--ink)}
+.tk-i b.g-admin{font-size:15px;font-weight:750}
+
 /* Discrepancy Fuel: laporan Discrepancy + ITO (fc-discrepancy.js). Semua kelas di-*. */
 .di-lama{margin-top:28px}.di-lama>h3{margin:0 0 12px;font-size:17px;font-weight:600}
 .di-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:16px}

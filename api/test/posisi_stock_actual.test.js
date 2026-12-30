@@ -37,7 +37,7 @@ test("tanggal+shift sounding tampil di Actual Stock gauge dan TV", () => {
   assert.match(head, /o\.sndD\?'<br><small class="mu">snd '\+fdate\(o\.sndD\)\+' shift '\+o\.sndS/);
 });
 
-test("cache posisi stock actual 20261230i", () => {
-  assert.match(html, /main\.js\?v=20261230i/);
-  assert.match(html, /theme\.css\?v=20261230icov/);
+test("cache posisi stock actual 20261230j", () => {
+  assert.match(html, /main\.js\?v=20261230j/);
+  assert.match(html, /theme\.css\?v=20261230jcov/);
 });

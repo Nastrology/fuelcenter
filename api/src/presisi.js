@@ -561,7 +561,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       sndAkhir: last(trf, "sb") ?? last(rep, "snd"), stockAkhir,
       pengeluaran, lengkap, pengeluaran_sementara: !lengkap,
       deviasi: lengkap && stockAwal !== null && stockAkhir !== null
-        ? Math.round(stockAwal + penerimaan - pengeluaran - stockAkhir) : null,
+        ? Math.round(stockAkhir - (stockAwal + penerimaan - pengeluaran)) : null,
       lokasi: (lok && lok.lokasi) || (ss6.find((r) => r.lokasi) || {}).lokasi || "",
       fuelman: (ss6.find((r) => r.fuelman) || {}).fuelman || "",
       fuelmen: [...new Set(ss6.map((r) => String(r.fuelman || "").trim()).filter(Boolean))],
@@ -893,7 +893,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       flowAkhir: last(rep, "fb") ?? last(trf, "fb"),
       sndAwal: first(trf, "sa"), stockAwal, sndAkhir: last(trf, "sb") ?? last(rep, "snd"), stockAkhir,
       deviasi: stockAwal !== null && stockAkhir !== null
-        ? Math.round(stockAwal + penerimaan - pengeluaran - stockAkhir) : null,
+        ? Math.round(stockAkhir - (stockAwal + penerimaan - pengeluaran)) : null,
       rows: ss6.map((x) => ({ unit: x.unit, hm: x.hm, liter: x.v })) };
   };
   const rekDownloadHtml = async (f) => {

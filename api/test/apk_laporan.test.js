@@ -51,3 +51,15 @@ test("daftar laporan: pembuat+pendamping+operator+GL tujuan, nama singkatan coco
   assert.match(presisi, /rows\.filter\(\(f\) => rekBolehLihat\(req\.user, f\)\)/);
   assert.match(patch, /fcLapAcc\(f\)\{return f\.status==='APPROVE'\|\|f\.status==='APPROVED'\}/);
 });
+test("isi form = inputan hari ini (APK+mirror dedupe SS6), download QR barcode TTD bukan stamp", () => {
+  assert.match(presisi, /loadRefuelData\(pool, tanggal, tanggal\)/);
+  assert.match(presisi, /dedupeRefuelTransactions\(ref\.apk, ref\.uploaded\)/);
+  assert.match(presisi, /canonicalFtCode\(x\.ft\) === canonicalFtCode\(ft\)/);
+  assert.doesNotMatch(presisi, /FROM ss6_transactions\n        WHERE coalesce\(volume,0\) <> 0 AND tanggal=\$1 AND shift=\$2/);
+  assert.match(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|fuelman\|/);
+  assert.match(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|admin`/);
+  assert.match(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|gl`/);
+  assert.match(presisi, /\/verifikasi\/\$\{tok\}/);
+  assert.doesNotMatch(presisi, /\$\{stamp\("APPROVE"\)\}/);
+  assert.doesNotMatch(presisi, /\$\{stamp\("CREATED"\)\}/);
+});

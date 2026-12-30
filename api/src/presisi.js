@@ -9,7 +9,7 @@ import * as P from "./presisi_core.js";
 import { Bad, isDate, uuidRe, rangeError, blockReceivingMode } from "./util.js";
 import { toLedgerInput } from "./fuel.js";
 import { ledger, keyAdd } from "./ledger.js";
-import { flowReport } from "./report_routes.js";
+import { flowReport, loadRefuelData, dedupeRefuelTransactions, canonicalFtCode } from "./report_routes.js";
 import { listReceivings, STAFF } from "./receiving.js";
 import { toSheet } from "./rpc.js";
 import { canonFt, isFtAlias } from "./ftalias.js";
@@ -533,13 +533,17 @@ export function presisiRouter({ pool, auth, wrap }) {
               sounding::float snd, sounding_qty::float sq
          FROM ft_reports WHERE deleted_at IS NULL AND upper(ft)=$1 AND tanggal=$2 AND shift=$3
         ORDER BY pengisian`, [ft, tanggal, shift])).rows;
-    const ss6 = (await pool.query(
-      `SELECT unit_raw unit, hm::float hm, volume::float v, to_char(jam,'HH24:MI') jam, lokasi, fuelman
-         FROM ss6_transactions
-        WHERE coalesce(volume,0) <> 0 AND tanggal=$1 AND shift=$2
-          AND regexp_replace(upper(gas_station),'[^A-Z0-9]','','g') IN ($3, 'FT' || $3)
-        ORDER BY jam NULLS LAST, transaction_id`,
-      [tanggal, shift, ft.replace(/[^A-Z0-9]/g, "")])).rows;
+    // Isi form = pengeluaran INPUTAN hari ini (APK fuelman: ss6 APK- +
+    // refuel_mirror) dicocokkan upload SS6 tanpa dobel — sama persis rincian
+    // Report Transaksi. Query ss6 mentah lama melewatkan input mirror yang
+    // belum jadi baris SS6 dan bisa dobel APK+upload.
+    const ref = await loadRefuelData(pool, tanggal, tanggal).catch((e) => {
+      console.error("rekapan-ft degrade refuel", e.message); return { apk: [], uploaded: [] }; });
+    const ss6 = dedupeRefuelTransactions(ref.apk, ref.uploaded)
+      .filter((x) => x.tanggal === tanggal && Number(x.shift) === shift
+        && canonicalFtCode(x.ft) === canonicalFtCode(ft))
+      .map((x) => ({ unit: x.unit, hm: x.hm, v: Number(x.volume) || 0,
+        jam: String(x.jam || "").slice(0, 5), lokasi: x.lokasi || "", fuelman: x.fuelman || "" }));
     const first = (rows, k) => { const r = rows.find((x) => x[k] !== null && x[k] !== undefined); return r ? r[k] : null; };
     const last = (rows, k) => { const r = [...rows].reverse().find((x) => x[k] !== null && x[k] !== undefined); return r ? r[k] : null; };
     const penerimaan = trf.reduce((a, r) => a +
@@ -898,7 +902,38 @@ export function presisiRouter({ pool, auth, wrap }) {
     : Math.round(Number(v)).toLocaleString("id-ID");
   // Data download/print/APK = hitungan yang sama persis dengan preview.
   const rekFtData = rekFtHitung;
-  const rekDownloadHtml = async (f) => {
+  // QR barcode TTD asli di file download APK (dulu cuma stamp tulisan
+  // CREATED/DONE CHECK/APPROVE). Token sama persis QR web (/ttd-qr):
+  // deriveTtd+ttdEnsure didefinisikan di bawah, dipanggil saat download saja.
+  let qrLib = null;
+  const qrSvg = async (url) => {
+    const { readFileSync } = await import("node:fs");
+    if (!qrLib) {
+      const code = readFileSync(new URL("../public/js/qrcode.js", import.meta.url), "utf8");
+      qrLib = new Function(code + ";return qrcode;")();
+    }
+    const q = qrLib(0, "H"); q.addData(url); q.make();
+    const logo = readFileSync(new URL("../public/img/qr-logo.svg", import.meta.url)).toString("base64");
+    return `<span style="position:relative;display:inline-block;width:84px;height:84px;background:#fff;line-height:0">`
+      + q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }).replace("<svg ", '<svg width="100%" height="100%" ')
+      + `<img src="data:image/svg+xml;base64,${logo}" alt="" style="position:absolute;left:50%;top:50%;width:24%;transform:translate(-50%,-50%);background:#fff;padding:2px;border-radius:3px"/></span>`;
+  };
+  const ttdToken = async (kunci) => {
+    try {
+      const d = await deriveTtd(kunci);
+      if (d.error || !(await ttdEnsure())) return null;
+      const row = (await pool.query(`INSERT INTO ttd_qr (token,kunci,no,perihal,nama,jabatan,waktu,operator,fuelman_pendamping)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT (kunci) DO UPDATE SET no=EXCLUDED.no, perihal=EXCLUDED.perihal,
+          nama=EXCLUDED.nama, jabatan=EXCLUDED.jabatan, waktu=EXCLUDED.waktu,
+          operator=EXCLUDED.operator, fuelman_pendamping=EXCLUDED.fuelman_pendamping
+        RETURNING token`,
+        [crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "").slice(0, 16),
+         kunci, d.no, d.perihal, d.nama, d.jabatan, ttdWaktu(d.waktu), d.operator ?? null, d.fuelman_pendamping ?? null])).rows[0];
+      return row.token;
+    } catch (e) { console.error("rek download ttd qr", e.message); return null; }
+  };
+  const rekDownloadHtml = async (f, origin) => {
     const tanggal = String(f.tanggal).slice(0, 10);
     const d = await rekFtData(f.ft, tanggal, f.shift);
     const pairs = Math.max(40, Math.ceil(d.rows.length / 2));
@@ -911,6 +946,14 @@ export function presisiRouter({ pool, auth, wrap }) {
     const L = (v) => v === null || v === undefined ? "—" : n0H(v) + " L";
     const snd = (s2, q) => q === null || q === undefined ? "—" : n0H(q) + " L" + (s2 === null || s2 === undefined ? "" : ` (${String(s2).replace(".", ",")} cm)`);
     const stamp = (t) => `<span class="stamp">${t}</span>`;
+    const base = origin || "https://fuelppabib.web.id";
+    const qrTtd = async (kunci, fallback) => {
+      const tok = await ttdToken(kunci);
+      return tok ? qrSvg(`${base}/verifikasi/${tok}`) : stamp(fallback);
+    };
+    const qrFuel = await qrTtd(`REK|${f.id}|fuelman|${f.created_by || ""}`, "CREATED");
+    const qrAdmin = await qrTtd(`REK|${f.id}|admin`, "DONE CHECK");
+    const qrGl = await qrTtd(`REK|${f.id}|gl`, "APPROVE");
     return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">` +
       `<title>Form Refueling ${escH(f.ft)} ${tanggal} Shift ${f.shift}</title><style>` +
       `body{font-family:Arial,sans-serif;margin:28px;color:#111}h1{text-align:center;font-size:18px;margin:0}` +
@@ -931,14 +974,14 @@ export function presisiRouter({ pool, auth, wrap }) {
       kv("Status", "Sudah GL ACC") + `</div>` +
       `<table><thead><tr><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th>` +
       `<th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th></tr></thead><tbody>${trs}</tbody></table>` +
-      `<div class="sig"><div>Diserahkan Oleh,<div style="text-align:center;margin-top:8px">${stamp("CREATED")}` +
+      `<div class="sig"><div>Diserahkan Oleh,<div style="text-align:center;margin-top:8px">${qrFuel}` +
       `<div>(${escH(f.created_by || "-")})</div>` +
       (f.operator ? `<div style="font-size:11px">Operator: ${escH(f.operator)}</div>` : "") +
       (f.fuelman_pendamping ? `<div style="font-size:11px">Fuelman pendamping: ${escH(f.fuelman_pendamping)}</div>` : "") +
       `</div><br>Fuelman</div>` +
-      `<div>Dicek Oleh,<div style="text-align:center;margin-top:8px">${stamp("DONE CHECK")}` +
+      `<div>Dicek Oleh,<div style="text-align:center;margin-top:8px">${qrAdmin}` +
       `<div>(${escH(f.checked_by || "-")})</div></div><br>Admin Fuel</div>` +
-      `<div>Diketahui,<div style="text-align:center;margin-top:8px">${stamp("APPROVE")}` +
+      `<div>Diketahui,<div style="text-align:center;margin-top:8px">${qrGl}` +
       `<div>(${escH(f.approved_by || f.gl || "-")})</div></div><br>Group Leader Fuel</div></div>` +
       `</body></html>`;
   };
@@ -960,7 +1003,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${nama}"`);
-    res.send(await rekDownloadHtml(f));
+    res.send(await rekDownloadHtml(f, `https://${req.get("host") || "fuelppabib.web.id"}`));
   }));
 
   r.post("/rekapan-form/:id/print", auth(), rekWrap(async (req, res) => {

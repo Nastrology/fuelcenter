@@ -47,9 +47,9 @@ test("Print Rekapan Transfer: dialog tanggal+shift+GL, BA nomor otomatis, print 
   assert.match(rpc, /apiRekapanTransfer/);
 });
 
-test("Rekapan Transfer masuk Approval Dokumen dan tetap tampil setelah approve", () => {
+test("Rekapan Transfer masuk Approval Dokumen hanya saat menunggu, APPROVE pindah Arsip BA", () => {
   assert.match(app, /jenis:'Rekapan Transfer'/);
-  assert.match(app, /isTrfRekF\(f\)&&\(admin\|\|rkbMine\(f\)\)/);
+  assert.match(app, /isTrfRekF\(f\)&&f\.status!=='APPROVE'&&\(admin\|\|rkbMine\(f\)\)/);
   assert.match(app, /buka:function\(\)\{ trfRekapDetail\(f\); \}/);
   // bukan form refueling: disaring dari halaman Form Refueling
   assert.match(app, /filter\(function\(f\)\{ return !isTrfRekF\(f\); \}\)/);

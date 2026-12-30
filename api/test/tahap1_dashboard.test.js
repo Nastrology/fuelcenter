@@ -83,8 +83,8 @@ test("stok tangki FT: batang horizontal diurutkan, shift berjalan diberi label s
 
 test("yang dikunci tetap: posisi stock, tombol header, tabel dashboard", () => {
   // Posisi stock (gauge + coverage + plan order) tidak diubah
-  assert.match(app, /'<div class="sec-l">Posisi stock<small>'\+fdate\(R\.pos\.d\)\+' · shift '\+R\.pos\.s\+'<\/small><\/div>'/);
-  assert.match(app, /over\?chip\('Perlu dicek — stok administrasi melebihi kapasitas','bad'\):p<40\?chip\('Rendah','warn'\):chip\('Aman','ok'\)/);
+  assert.match(app, /'<div class="sec-l">Posisi stock<small>bar Actual Stock · angka sorot administrasi · '\+fdate\(R\.pos\.d\)\+' · shift '\+R\.pos\.s\+'<\/small><\/div>'/);
+  assert.match(app, /over\?chip\('Melebihi kapasitas','bad'\):p<40\?chip\('Rendah','warn'\):chip\('Aman','ok'\)/);
   // tombol header
   assert.match(app, /id="dsLapRcv">Laporan<\/button>/);
   assert.match(app, /id="dsLap">Laporan Fuel<\/button>/);

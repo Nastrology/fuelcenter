@@ -18,6 +18,7 @@ import { fieldReceiver, refuseReceiving, saveReceiving } from "./receiving.js";
 import { tableCode, teraQty } from "./tera.js";
 import { appCfg, shiftOf, parseWaktu, nowWaktu } from "./appcfg.js";
 import { queueBbm, forwardToSheet, adminUpdatesFor } from "./review.js";
+import { sudahDihapusAdmin } from "./tombstone.js";
 import { findTransferNaturalKeyMatch } from "./fuel.js";
 import { canonFt, isFtAlias } from "./ftalias.js";
 
@@ -516,6 +517,11 @@ async function applyRefuel(client, type, rec, ctx) {   // mirror only: the offic
   if (lama && String(lama.status || "").toUpperCase() === "DIHAPUS ADMIN") return "sudah dihapus admin, tidak dimasukkan lagi";
   if (lama && String(lama.status || "").toUpperCase() === "EDIT ADMIN" && type !== "hapus") return "sudah diedit admin, nilai admin dipertahankan";
   let waktu = null; try { waktu = parseWaktu(rec.waktuIsi).iso + "+08"; } catch { /* keep null */ }
+  // Unit+FT+volume+tanggal yang sama dengan baris yang sudah dihapus admin: id baru tidak boleh menghidupkannya lagi.
+  if (type !== "hapus" && waktu) {
+    const bekas = await sudahDihapusAdmin(client, { cn: str(rec.cn), ft: str(rec.ft), volume: rec.volume, tanggal: parseWaktu(rec.waktuIsi).date });
+    if (bekas) return "sama dengan data yang sudah dihapus admin, tidak dimasukkan lagi";
+  }
   const status = type === "hapus" ? "DIHAPUS DI HP" : str(rec.status) || null;
   const keep = `${STATUS_RANK_SQL("EXCLUDED.status")} >= ${STATUS_RANK_SQL("refuel_mirror.status")}`;
   await client.query(

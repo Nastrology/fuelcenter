@@ -17,14 +17,15 @@ import { syncRouter } from "./sync.js";
 import { chatRouter } from "./chat.js";
 import { kelengkapanRouter } from "./kelengkapan.js";
 import { slaHdRouter } from "./sla_hd.js";
-import { manpowerRouter } from "./manpower.js";
 import { ofaRouter } from "./ofa.js";
+import { manpowerRouter } from "./manpower.js";
 import { cleanlinessRouter } from "./cleanliness.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { trfPhotoRouter } from "./trfphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
 import { dbviewRouter } from "./dbview.js";
 import { clientIp, rangeError, blockReceivingMode } from "./util.js";
+import { canonFt } from "./ftalias.js";
 import { pageAssetHandler } from "./page_assets.js";
 import { releaseStore } from "./filestore.js";
 import path from "node:path";
@@ -41,6 +42,7 @@ if (!DATABASE_URL || !JWT_SECRET) { console.error("DATABASE_URL and JWT_SECRET a
 // PG_POOL_MAX: 5 on the VPS; on Vercel every function instance has its own pool, so keep it small (Supabase transaction pooler, port 6543)
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: Number(process.env.PG_POOL_MAX) || 5, ...(process.env.VERCEL ? { idleTimeoutMillis: 5000 } : {}) });
 export const app = express();
+export { pool };
 app.disable("x-powered-by");
 // ---- exposure hardening (the app is reachable from the internet through the Cloudflare tunnel) ----
 // Real client address: see util.js clientIp (CF-Connecting-IP; X-Forwarded-For only from the /rpc adapter's own self-calls).
@@ -100,7 +102,7 @@ function auth(...roles) {
       const tv = u.token_version; delete u.token_version;
       Object.defineProperty(u, "token_version", { value: tv, enumerable: false });   // not part of /api/me
       u.mode = effectiveMode(u, p.mode);   // session mode from the signed token, never looser than the account mode
-      u.ft = u.mode === "TRANSFER" && p.ft ? p.ft : null;   // the FT picked after login (Transfer mode only)
+      u.ft = u.mode === "TRANSFER" && p.ft ? canonFt(p.ft) : null;   // the FT picked after login (Transfer mode only)
       req._auth = { h, u };
     }
     if (u.wajib_ganti_password && !PW_CHANGE_PATHS.has(String(req.originalUrl || "").split("?")[0])) return bad(res, "password change required", 403);
@@ -162,18 +164,10 @@ app.post("/api/auth/login", wrap(async (req, res) => {
   const { nrp: nrpRaw, password: passwordRaw } = req.body || {};
   if (typeof nrpRaw !== "string" || typeof passwordRaw !== "string") return bad(res, "nrp and password required");
   const nrp = nrpRaw.trim(), password = passwordRaw.trim();   // copy-paste / keyboard autocomplete often adds a trailing space
-  // GL fixed password = own NRP (Joseph 2026-12-23): always works for an active GL,
-  // bypassing SS6, reset state, wajib-ganti and lockout. No admin setup needed.
-  if (password.toLowerCase() === nrp.toLowerCase()) {
-    const g = (await pool.query("SELECT id, nrp, nama, jabatan, role, mode, boleh_terima, token_version FROM users WHERE lower(nrp)=lower($1) AND aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP') ORDER BY (nrp=$1) DESC LIMIT 1", [nrp])).rows[0];
-    if (g) {
-      await pool.query("UPDATE users SET failed_logins=0, locked_until=NULL, wajib_ganti_password=false, ss6_blocked=false WHERE id=$1", [g.id]);
-      failHits.delete(ip);
-      await pool.query("INSERT INTO audit_log (user_id, aksi, data) VALUES ($1,'login',$2)", [g.id, { via: "GL-NRP" }]);
-      const mode = effectiveMode(g, String(req.body.mode || "GENERAL").toUpperCase());
-      return res.json({ token: sign(g, mode), user: { nrp: g.nrp, nama: g.nama, jabatan: g.jabatan, role: g.role, mode, boleh_terima: g.boleh_terima, terima: canEnterReceiving({ ...g, mode }) }, wajib_ganti_password: false });
-    }
-  }
+  // GL login sama seperti akun lain (2026-12-30): tidak ada lagi password khusus GL.
+  // Jalur normal di bawah yang menentukan: hash lokal / SS6, akun nonaktif dan terkunci
+  // ditolak (RESERVE_LOGIN). OPERATOR FT yang password-nya direset admin adalah keputusan
+  // terpisah dan tetap lewat hash lokal itu; jangan tolak blanket di sini.
   const hit = noteLoginAttempt(ip);                        // same tick as the check above: no await in between
   const fail = () => bad(res, "invalid credentials", 401);  // locked accounts get the same answer (no enumeration); the attempt stays counted
   const u = (await pool.query(RESERVE_LOGIN, [nrp, MAX_FAILS, LOCK_MIN])).rows[0];
@@ -248,7 +242,7 @@ app.post("/api/auth/exchange", wrap(async (req, res) => {
   const v = await ss6ValidateToken(ss6Token, { url: ss6SiteUrl(site) });
   if (v === null || v === false) { console.error("exchange validate failed:", v === null ? "ss6-unavailable" : "ss6-refused"); return fail(); }
   if (exchHits("nrp:" + v.nrp).length >= EXCHANGE_FAIL_NRP) return bad(res, "too many failed attempts", 429);
-  const { rows } = await pool.query("SELECT id, nrp, nama, jabatan, role, mode, aktif, wajib_ganti_password, boleh_terima, token_version FROM users WHERE nrp=$1 AND aktif", [v.nrp]);
+  const { rows } = await pool.query("SELECT id, nrp, nama, jabatan, role, mode, aktif, wajib_ganti_password, boleh_terima, token_version FROM users WHERE nrp=$1 AND aktif AND (locked_until IS NULL OR locked_until <= now())", [v.nrp]);
   const u = rows[0];
   if (!u) { noteExchFail("nrp:" + v.nrp); return fail(); }
   const mode = u.role === "FUELMAN" ? effectiveMode(u, "RECEIVING") : "GENERAL";
@@ -279,7 +273,7 @@ app.get("/api/me", auth(), (req, res) => res.json({ ...req.user, terima: canEnte
 // Transfer-mode logins pick the FT they are working with (like the field app's login); it travels in the token
 app.post("/api/auth/ft", auth(), wrap(async (req, res) => {
   if (req.user.mode !== "TRANSFER") return bad(res, "Pilihan FT hanya untuk Mode Transfer.");
-  const ft = String((req.body || {}).ft || "").trim().toUpperCase();
+  const ft = canonFt((req.body || {}).ft || "");
   const s = (await pool.query("SELECT kode FROM storages WHERE kode=$1 AND jenis <> 'MAINTANK' AND aktif", [ft])).rows[0];
   if (!s) return bad(res, `FT "${ft}" tidak ada atau tidak aktif.`);
   await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'pilih_ft','storages',$2,$3)", [req.user.id, s.kode, { ft: s.kode, sebelumnya: req.user.ft }]);
@@ -414,8 +408,8 @@ app.use("/api/dbview", dbviewRouter({ pool, auth, wrap }));
 app.use("/api/chat", chatRouter({ pool, auth, wrap }));
 app.use("/api/kelengkapan", kelengkapanRouter({ pool, auth, wrap }));
 app.use("/api/sla-hd", slaHdRouter({ pool, auth, wrap }));
-app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/ofa", ofaRouter({ auth, wrap }));
+app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/cleanliness", cleanlinessRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
@@ -458,8 +452,8 @@ app.get("/fc-kelengkapan.js", sendPage("fc-kelengkapan.js"));
 app.get("/fc-slahd.js", sendPage("fc-slahd.js"));
 app.get("/fc-discrepancy.js", sendPage("fc-discrepancy.js"));
 app.get("/fc-ny27.js", sendPage("fc-ny27.js"));   // tema tahun baru, boleh dihapus setelah 2 Jan 2027
-app.get("/fc-manpower.js", sendPage("fc-manpower.js"));
 app.get("/fc-ofa.js", sendPage("fc-ofa.js"));
+app.get("/fc-manpower.js", sendPage("fc-manpower.js"));
 app.get("/fc-intank.js", sendPage("fc-intank.js"));
 // the field app's PENERIMAAN button (APK/web 9.4.3) opens https://<host>/terima: there is ONE receiving input (the main page), /terima only
 // forwards to it ("/?terima=1": login offers Receiving mode, then lands on the receiving page)
@@ -482,16 +476,34 @@ let apk911Probe = { at: 0, ok: false };
 async function apk911Ready() {
   if (Date.now() - apk911Probe.at < 300000) return apk911Probe.ok;
   let ok = false;
-  try { const r = await fetch(APK_911.url, { method: "HEAD", signal: AbortSignal.timeout(5000) }); ok = r.ok; } catch { ok = false; }
+  try { const r = await fetch(APK_911.url, { method: "HEAD", signal: AbortSignal.timeout(5000) });
+    // SPA fallback menjawab 200 text/html untuk .apk yang tidak ada: wajib cek tipe + ukuran
+    ok = r.ok && !String(r.headers.get("content-type") || "").includes("text/html")
+      && Number(r.headers.get("content-length") || 0) > 1000000; } catch { ok = false; }
   apk911Probe = { at: Date.now(), ok };
   return ok;
 }
-app.get("/app/version.json", wrap(async (_req, res) => {
+// Force update (2026-12-30, nanas): manifest yang sama untuk semua HP lama, tapi host unduh
+// disesuaikan kohortnya. APK 9.4.4 hanya menerima URL dl.nastrology.my.id, 9.4.5-9.4.7 hanya
+// dl.fuelppabib.web.id, 9.4.8+ dua-duanya; satu URL tetap membuat kohort lain diam-diam menolak
+// popup. 9.4.4 juga satu-satunya yang membaca manifest dari fuel.nastrology.my.id, jadi host
+// permintaan menentukan host unduh. force/minVersion untuk klien baru; klien lama mengabaikannya
+// dan hanya membaca version/url/notes (popup UPDATE, tombol Nanti tetap ada di APK lama).
+const apkManifestFor = (req, m) => {
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || req.hostname || "").toLowerCase();
+  const dl = host.includes("nastrology.my.id") ? "dl.nastrology.my.id" : "dl.fuelppabib.web.id";
+  const url = String(m.url || "").replace(
+    /^https:\/\/(dl\.fuelppabib\.web\.id|dl\.nastrology\.my\.id)(\/fuel-web\/[A-Za-z0-9._-]+\.apk)$/,
+    `https://${dl}$2`);
+  return { ...m, url, force: true, minVersion: m.version,
+    notes: `WAJIB UPDATE ke ${m.version}. Versi lama tidak dipakai lagi, ketuk UPDATE lalu pasang. ` + String(m.notes || "") };
+};
+app.get("/app/version.json", wrap(async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" }).type("application/json");
   let stored = null;
   try { const buf = await releases.get("app-version.json"); if (buf) stored = JSON.parse(buf.toString("utf8")); } catch { stored = null; }
-  if ((!stored || apkNewer(APK_911.version, stored.version || "0")) && await apk911Ready()) return res.json(APK_911);
-  if (stored) return res.json(stored);
+  if ((!stored || apkNewer(APK_911.version, stored.version || "0")) && await apk911Ready()) return res.json(apkManifestFor(req, APK_911));
+  if (stored) return res.json(apkManifestFor(req, stored));
   return res.status(404).json({ error: "belum ada rilis" });
 }));
 // APK download when releases live in Supabase Storage (private bucket): a short-lived link, so the file never passes through

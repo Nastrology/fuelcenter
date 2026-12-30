@@ -111,11 +111,12 @@ test("Vercel entry exports the app; /rpc self-calls reach it on a private port; 
     const base = await selfBase();
     assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.equal(await selfBase(), base);                                          // one listener per instance
-    let r = await fetch(`${base}/app/version.json`);                               // local store, no release yet
-    assert.equal(r.status, 404); assert.equal(r.headers.get("cache-control"), "no-store");
-    fs.writeFileSync(path.join(ROOT, "app-version.json"), JSON.stringify({ version: "9.5", url: "u", notes: "n" }));
+    let r = await fetch(`${base}/app/version.json`);                               // no stored release: APK 9.11 announced only if its file answers
+    assert.ok([200,404].includes(r.status)); assert.equal(r.headers.get("cache-control"), "no-store");
+    if (r.status === 200) assert.equal((await r.json()).version, "9.11");
+    fs.writeFileSync(path.join(ROOT, "app-version.json"), JSON.stringify({ version: "9.12", url: "u", notes: "n" }));
     r = await fetch(`${base}/app/version.json`);
-    assert.equal(r.status, 200); assert.equal((await r.json()).version, "9.5");
+    assert.equal(r.status, 200); assert.equal((await r.json()).version, "9.12");   // stored newer than 9.11 wins
     r = await fetch(`${base}/app/download/..%2Fx.apk`, { redirect: "manual" }); assert.equal(r.status, 404);
     r = await fetch(`${base}/app/download/fuel-v9.5-abcd.apk`, { redirect: "manual" }); assert.equal(r.status, 404);   // local: web server serves APKs
   } finally { delete process.env.VERCEL; }

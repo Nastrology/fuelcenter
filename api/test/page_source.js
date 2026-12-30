@@ -21,9 +21,9 @@ export function pageSource() {
   // BA print-image preloads exist only in the split shell.
   once('<link rel="preload" as="image" href="/img/ba-header.jpg">' +
        '<link rel="preload" as="image" href="/img/ba-footer.jpg">\n', "", "preload");
-  once('<link rel="stylesheet" href="/css/main.css?v=20261230l">',
+  once('<link rel="stylesheet" href="/css/main.css?v=20261230x">',
        `<style>${read("css/main.css")}</style>`, "css/main.css");
-  once('<link rel="stylesheet" href="/css/theme.css?v=20261230lcov">',
+  once('<link rel="stylesheet" href="/css/theme.css?v=20261230ycov">',
        `<style id="fc-theme">\n${read("css/theme.css")}</style>`, "css/theme.css");
   once('<script src="/js/theme.js?v=20261230l"></script>',
        `<script>\n${read("js/theme.js")}</script>`, "js/theme.js");
@@ -38,6 +38,6 @@ export function pageSource() {
     main = main.replace(old, () => `${key}:"${dataUri(f, "image/jpeg")}"`);
   }
   once('<script src="/js/qrcode.js?v=20261230l"></script>', `<script>${read("js/qrcode.js")}</script>`, "js/qrcode.js");
-  once('<script src="/js/main.js?v=20261230l"></script>', `<script>${main}</script>`, "js/main.js");
+  once('<script src="/js/main.js?v=20261230zb"></script>', `<script>${main}</script>`, "js/main.js");
   return s;
 }

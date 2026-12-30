@@ -564,3 +564,68 @@ body.tv-on{overflow:hidden}
 @media (max-width:760px){.tf-gjl{grid-template-columns:1fr 1fr}.sto-row{grid-template-columns:1fr 1fr 1fr}}
 
 .ft-val{background:none;border:0;padding:0;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.ft-val.ok{color:var(--ok,#15803d)}.ft-val.bad{color:var(--bad,#b91c1c)}
+
+/* Input Admin seperti APK */
+.modal.bt-apk{max-width:540px;overflow:hidden;border-radius:14px}
+.modal.bt-apk .mh{display:none}
+.modal.bt-apk .mb{padding:0}
+.bt-apk-head{background:#13235B;color:#fff;padding:16px 20px}
+.bt-apk-head h3{margin:0;font-size:19px}
+.bt-apk-head p{margin:4px 0 0;font-size:12.5px;opacity:.85}
+.bt-apk-body{padding:16px 20px 6px;background:var(--card)}
+.bt-apk-f{margin-bottom:14px}
+.bt-apk-f>label{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
+.bt-apk-f>label span{color:var(--muted)}
+.bt-apk-f>label span:empty{display:none}
+.bt-apk-f small{display:block;margin-top:4px;color:var(--muted);font-size:11.5px}
+.bt-apk-f input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;padding:11px 12px;font-size:16px;font-weight:600;background:var(--card);color:inherit}
+.bt-apk-f input:focus{outline:2px solid var(--acc);outline-offset:-1px;border-color:transparent}
+.bt-apk-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.bt-apk-auto{font-style:normal;background:#1d9e57;color:#fff;border-radius:99px;padding:1px 8px;font-size:10px;letter-spacing:.06em}
+.bt-apk-unit{display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;padding-right:12px}
+.bt-apk-unit input{border:0;background:transparent;flex:1;min-width:0}
+.bt-apk-unit input:focus{outline:none}
+.bt-apk-unit span{color:var(--muted);font-size:12.5px}
+.bt-apk-unit.hm{background:#e2f2e8}
+.bt-apk-unit.vol{background:#fff3b0}
+.bt-apk-hint{color:var(--muted);font-size:11.5px;margin:-6px 0 14px}
+.bt-apk-shift{display:flex;gap:8px}
+.bt-apk-shift button{flex:1;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:15px;font-weight:700;cursor:pointer;color:inherit}
+.bt-apk-shift button.on{background:#13235B;color:#fff;border-color:#13235B}
+.bt-apk-fuelman{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:9px;padding:11px 12px;font-size:15px}
+.bt-apk-fuelman span{color:var(--muted);font-size:12px}
+.bt-apk-note{color:var(--muted);font-size:11.5px;margin:4px 0 10px}
+.modal.bt-apk .mf{border-top:0;padding:4px 20px 18px}
+.modal.bt-apk .mf .btn{padding:13px 18px;border-radius:10px;font-weight:700}
+.modal.bt-apk .bt-apk-kirim{flex:1;background:#E3141B;border-color:#E3141B;color:#fff;letter-spacing:.03em}
+@media(max-width:560px){.bt-apk-2{grid-template-columns:1fr 1fr}}
+
+/* Presisi/Monitoring PO: flow per jalur, tidak terpotong */
+.pr-tbl{min-width:760px}
+.pr-tbl td{vertical-align:top;white-space:normal}
+.pr-tbl td.pr-flows{min-width:340px}
+.pr-flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:3px 0;border-bottom:1px dashed var(--line)}
+.pr-flow:last-child{border-bottom:0}
+.pr-jl{flex:0 0 74px;font-weight:700;font-size:12px;color:var(--nv,#13235B);background:var(--soft);border-radius:6px;padding:2px 6px;text-align:center;white-space:nowrap}
+.pr-nums{font-family:'JetBrains Mono',monospace;font-size:12.5px;white-space:nowrap}
+.pr-ar{margin:0 6px;color:var(--muted)}
+.pr-q{margin-left:auto;font-weight:700;white-space:nowrap}
+.pr-none{color:var(--muted)}
+
+.pr-tgl{white-space:nowrap;font-weight:600}
+.pr-sum{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.pr-rit{min-width:640px}
+.pr-rit td{white-space:nowrap}
+.pr-h3{margin:14px 0 8px}
+
+/* Monitoring PO: semua kolom berjudul, Qty Flow sejajar nilai, scroll jelas */
+.mpo-tbl{min-width:980px}
+.mpo-tbl th,.mpo-tbl td{white-space:nowrap}
+.mpo-det{min-width:760px}
+.mpo-det th,.mpo-det td{white-space:nowrap}
+.mpo-det th.r,.mpo-det td.r{text-align:right}
+#mpoTbl{overflow-x:auto;overflow-y:auto;scrollbar-gutter:stable}
+#mpoDet{overflow-x:auto;overflow-y:auto;scrollbar-gutter:auto}
+.mpo-det thead{background:var(--strong)}
+.mpo-det thead th{background:var(--strong)}
+.mpo-det thead th:last-child{padding-right:14px}

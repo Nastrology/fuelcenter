@@ -41,19 +41,21 @@ test("every BA print template paginates into fixed sheets, none flows free", () 
   for (const name of ["trfRekapHtml", "rekapanHtml", "bastPoHtml"]) {
     const body = fnBody(MAIN, name);
     assert.match(body, /baDoc\(/, name + " must use baDoc");
-    assert.match(body, /baPaginate\(blocks\)/, name + " must paginate blocks");
+    assert.match(body, /baPaginate\(blocks[,)]/, name + " must paginate blocks");
     assert.doesNotMatch(body, /@page\{size:A4 portrait;margin:10mm\}/, name + " still free-flow");
     assert.doesNotMatch(body, /<img src="\/img\/ba-(header|footer)\.jpg" style="width:100%/, name + " header/footer only once");
   }
   // templates that already used .pg sheets keep header+footer per sheet
-  for (const name of ["baHtml", "bauHtml", "recvBuktiHtml", "nonpoLimbahPrint", "rkbPrintHtml"]) {
+  for (const name of ["baHtml", "bauHtml", "recvBuktiHtml", "nonpoLimbahRender", "rkbPrintHtml"]) {
     const body = fnBody(MAIN, name);
     assert.match(body, /class="pg"/, name);
     assert.match(body, /BA_LH\.h/, name + " header");
     assert.match(body, /BA_LH\.f/, name + " footer");
   }
+  // BA Limbah: QR tanda tangan diambil dulu, render tetap lembar .pg header/footer
+  assert.match(fnBody(MAIN, "nonpoLimbahPrint"), /ttdQrs\(qrList,68\)/);
   const kel = fnBody(KEL, "kelPrint");
-  assert.match(kel, /baDoc\(/); assert.match(kel, /baPaginate\(blocks\)/);
+  assert.match(kel, /baDoc\(/); assert.match(kel, /baPaginate\(blocks,212\)/);
   assert.doesNotMatch(kel, /@page\{size:A4;margin:12mm\}/);
 });
 
@@ -68,4 +70,17 @@ test("long tables repeat their head on continuation sheets", () => {
   const rkb = fnBody(MAIN, "rkbPrintHtml");
   assert.match(rkb, /CAPR=150/);
   assert.match(rkb, /\.pg:last-child\{page-break-after:auto[;}]/);
+});
+
+test("rekapan table adjusts to units present, max 50 per sheet, header/footer repeat", () => {
+  const body = fnBody(MAIN, "rekapanHtml");
+  assert.doesNotMatch(body, /Math\.max\(20/, "no fixed 40 empty rows");
+  assert.match(body, /gi\+=50/, "50 units per sheet");
+  const presisi = fs.readFileSync(path.join(here, "..", "src", "presisi.js"), "utf8");
+  const dl = presisi.slice(presisi.indexOf("const rekDownloadHtml"), presisi.indexOf("/rekapan-form/:id/download-token"));
+  assert.match(dl, /ba-header/); assert.match(dl, /ba-footer/);
+  assert.match(dl, /data:image\/jpeg;base64/);
+  assert.match(dl, /g \+= 50/);
+  assert.doesNotMatch(dl, /Math\.max\(20/);
+  assert.match(MAIN, /function baPrintWin\(w\)/);
 });

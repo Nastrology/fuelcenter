@@ -13,7 +13,10 @@ import { flowReport, loadRefuelData, dedupeRefuelTransactions, canonicalFtCode }
 import { listReceivings, STAFF } from "./receiving.js";
 import { toSheet } from "./rpc.js";
 import { canonFt, isFtAlias } from "./ftalias.js";
+import { pasangSensorSnap } from "./intank.js";
 import { photoStore, cleanRel } from "./filestore.js";
+import { rkbScriptCfg, rkbScriptEnabled, rkbScriptBody } from "./rkb_script.js";
+import { teraQty } from "./tera.js";
 const rkbFotoStore = photoStore();
 
 const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -391,6 +394,7 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
       sndCarried: q !== "" && (qd !== pd || qs !== ps), cap: MT[st.kode] ? cfg.cap[st.kode] || 0 : 0,
       capValid: MT[st.kode] ? !!(cfg.validity && cfg.validity.capResmi[st.kode]) : false });
   });
+  await pasangSensorSnap(pool, snap, D);   // pembanding saja, tidak masuk hitungan di bawah
   /* period */
   const Lp = ledger(D, fromKey, toKey), days = [];
   for (let d = fromKey; d <= toKey && days.length < 400; d = keyAdd(d, 1)) days.push(d);
@@ -720,11 +724,29 @@ export function presisiRouter({ pool, auth, wrap }) {
     const ft = canonFt(req.body.ft || ""), tanggal = String(req.body.tanggal || "");
     const shift = Number(req.body.shift) === 2 ? 2 : 1, gl = String(req.body.gl || "").trim();
     if (!ft || !isDate(tanggal)) return bad(res, "FT dan tanggal wajib diisi.");
+    if (String(req.user.role || "").toUpperCase() === "VIEWER")
+      return bad(res, "Akun VIEWER hanya bisa melihat, tidak membuat form refueling.", 403);
+    // Sounding akhir fuelman (cm) -> liter dihitung server dari tabel tera FT.
+    // Web hanya mengirim cm; tanpa ini sounding_qty kosong, stock akhir/deviasi
+    // dan sounding awal shift berikutnya putus. APK yang mengirim qty tetap
+    // diterima, nilai tera server yang dipakai bila cm ada.
+    let sndCm = req.body.sounding_closing ?? null;
+    let sndQty = req.body.sounding_qty ?? null;
+    if (ft !== "TRANSFER" && sndCm !== null && sndCm !== "") {
+      sndCm = Number(sndCm);
+      if (!Number.isFinite(sndCm) || sndCm < 0) return bad(res, "Sounding akhir (cm) tidak valid.");
+      const q = await teraQty(pool, ft, sndCm, null).catch(() => null);
+      if (q !== null) sndQty = q;
+      else if (sndQty === null || sndQty === "")
+        return bad(res, `Sounding akhir ${sndCm} cm di luar tabel tera FT ${ft}. Periksa sounding-nya.`);
+    }
     // GL boleh kosong saat buat form: admin memilih GL saat DONE CHECK.
     if (!(await rekEnsure())) return rekNotReady(res);
     const id = `${ft}|${tanggal}|${shift}`;
     let f = await rekGet(id);
     if (ft === "TRANSFER") {
+      if (!["ADMIN", "SCM"].includes(String(req.user.role || "").toUpperCase()) && !isGlUser(req.user))
+        return bad(res, "Rekapan Transfer dibuat Admin/SCM/GL.", 403);
       // GL wajib dipilih saat buat; nomor urut dokumen transfer saja, dikunci advisory
       // supaya dua admin bersamaan tidak dapat nomor sama. Dokumen yang sudah ada
       // dikembalikan apa adanya (GL hanya bisa diganti sebelum DONE CHECK).
@@ -794,16 +816,22 @@ export function presisiRouter({ pool, auth, wrap }) {
          ON CONFLICT (id) DO NOTHING RETURNING *`,
         [id, no, ft, tanggal, shift, gl, req.user.nama, String(req.body.operator || "").trim(),
          String(req.body.fuelman_pendamping || req.body.fuelmanPendamping || "").trim(),
-         req.body.sounding_closing ?? null, req.body.sounding_qty ?? null,
+         sndCm, sndQty,
          JSON.stringify([{ t: new Date().toISOString(), aksi: gl ? "Form dibuat & dikirim ke GL " + gl : "Form dibuat, menunggu cek admin + pilih GL", oleh: req.user.nama }])])).rows[0] || await rekGet(id);
     } else if (f.status === "MENUNGGU CHECK") {
+      // Yang boleh memperbarui form menunggu: pembuat, pendamping, operator,
+      // GL tujuan, Admin/SCM. Orang lain tidak menimpa form fuelman.
+      if (!rekBolehLihat(req.user, f))
+        return bad(res, "Form ini bukan laporan kamu, tidak bisa diperbarui.", 403);
       if (!glOk) return bad(res, `GL ${gl} tidak terdaftar.`);
       f = (await pool.query(`UPDATE rekapan_forms SET gl=CASE WHEN $2<>'' THEN $2 ELSE gl END,
-          operator=$3, fuelman_pendamping=$4, sounding_closing=COALESCE($5,sounding_closing),
-          sounding_qty=COALESCE($6,sounding_qty), hist=$7::jsonb WHERE id=$1 RETURNING *`,
+          operator=$3, fuelman_pendamping=$4,
+          sounding_closing=CASE WHEN $5::numeric IS NULL THEN sounding_closing ELSE $5 END,
+          sounding_qty=CASE WHEN $5::numeric IS NULL THEN sounding_qty ELSE $6 END,
+          hist=$7::jsonb WHERE id=$1 RETURNING *`,
         [id, gl, String(req.body.operator || "").trim(),
          String(req.body.fuelman_pendamping || req.body.fuelmanPendamping || "").trim(),
-         req.body.sounding_closing ?? null, req.body.sounding_qty ?? null,
+         sndCm, sndQty,
          JSON.stringify(rekHist(f, gl && f.gl !== gl ? "GL diganti ke " + gl : "Form diperbarui", req.user.nama))])).rows[0];
     }
     res.json(rekOut(f, await rekLengkap(f)));
@@ -849,11 +877,14 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
 
   r.post("/rekapan-form/:id/check", auth("ADMIN", "SCM"), rekWrap(async (req, res) => {
+    if (req.user.mode !== "GENERAL") return bad(res, "Login dengan Mode General untuk DONE CHECK.", 403);
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (f.status !== "MENUNGGU CHECK") return bad(res, "Form sudah " + f.status + ".");
     if (!(await rekLengkap(f))) return bad(res, "Belum lengkap: flow akhir FT shift ini belum masuk.");
+    if (!isTrfRek(f) && (f.sounding_qty === null || f.sounding_qty === undefined))
+      return bad(res, "Belum lengkap: sounding akhir FT belum diisi fuelman.");
     const glPilih = String((req.body || {}).gl || f.gl || "").trim();
     if (!glPilih) return bad(res, "Pilih GL dulu sebelum DONE CHECK.");
     const out = (await pool.query(
@@ -864,6 +895,7 @@ export function presisiRouter({ pool, auth, wrap }) {
 
   r.post("/rekapan-form/:id/approve", auth(), rekWrap(async (req, res) => {
     if (!isGlUser(req.user)) return bad(res, "Hanya GL Fuel yang bisa approve form ini.", 403);
+    if (req.user.mode !== "GENERAL") return bad(res, "Login dengan Mode General untuk APPROVE.", 403);
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
@@ -936,12 +968,25 @@ export function presisiRouter({ pool, auth, wrap }) {
   const rekDownloadHtml = async (f, origin) => {
     const tanggal = String(f.tanggal).slice(0, 10);
     const d = await rekFtData(f.ft, tanggal, f.shift);
-    const pairs = Math.max(40, Math.ceil(d.rows.length / 2));
+    const lok = (await pool.query(
+      "SELECT lokasi FROM ft_locations WHERE deleted_at IS NULL AND upper(ft)=$1 AND tanggal=$2 AND shift=$3",
+      [f.ft, tanggal, f.shift])).rows[0];
+    const lokasi = (lok && lok.lokasi) || (d.ss6 && (d.ss6.find((r) => r.lokasi) || {}).lokasi) || "";
+    // Sama persis lembar web (baDoc/baPaginate): kop header+footer tiap
+    // halaman, isi dipecah blok utuh, tanda tangan QR tidak terbelah.
+    // Gambar kop ditanam base64: file download dibuka offline/di APK,
+    // path /img/... tidak terbaca di sana (kop hilang, laporan Ocep).
+    const { readFileSync } = await import("node:fs");
+    const lh = (name) => { try {
+      return "data:image/jpeg;base64," + readFileSync(new URL(`../public/img/${name}.jpg`, import.meta.url)).toString("base64");
+    } catch (e) { return ""; } };
+    const hdImg = lh("ba-header"), ftImg = lh("ba-footer");
+    // Tabel menyesuaikan unit yang ada saja, maks 50 unit per lembar.
     const cell = (i) => { const x = d.rows[i];
-      return `<td class="c">${i + 1}</td><td>${x ? escH(x.unit) : ""}</td>` +
-        `<td class="r">${x && x.hm !== null ? n0H(x.hm) : ""}</td><td class="r">${x ? n0H(x.liter) : ""}</td>`; };
-    let trs = "";
-    for (let i = 0; i < pairs; i++) trs += `<tr>${cell(i)}${cell(i + pairs)}</tr>`;
+      return `<td class="c" style="width:34px">${x ? i + 1 : ""}</td><td>${x ? escH(x.unit) : ""}</td>` +
+        `<td class="r" style="width:76px">${x && x.hm !== null ? n0H(x.hm) : ""}</td><td class="r" style="width:64px">${x ? n0H(x.liter) : ""}</td>`; };
+    const groups = [];
+    for (let g = 0; g < Math.max(d.rows.length, 1); g += 50) groups.push(g);
     const kv = (lab, val) => `<div class="kv"><span>${lab}</span><span>:</span><b>${val}</b></div>`;
     const L = (v) => v === null || v === undefined ? "—" : n0H(v) + " L";
     const snd = (s2, q) => q === null || q === undefined ? "—" : n0H(q) + " L" + (s2 === null || s2 === undefined ? "" : ` (${String(s2).replace(".", ",")} cm)`);
@@ -954,26 +999,28 @@ export function presisiRouter({ pool, auth, wrap }) {
     const qrFuel = await qrTtd(`REK|${f.id}|fuelman|${f.created_by || ""}`, "CREATED");
     const qrAdmin = await qrTtd(`REK|${f.id}|admin`, "DONE CHECK");
     const qrGl = await qrTtd(`REK|${f.id}|gl`, "APPROVE");
-    return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">` +
-      `<title>Form Refueling ${escH(f.ft)} ${tanggal} Shift ${f.shift}</title><style>` +
-      `body{font-family:Arial,sans-serif;margin:28px;color:#111}h1{text-align:center;font-size:18px;margin:0}` +
-      `.sub{text-align:center;color:#555;font-size:12px}.no{text-align:center;margin:8px 0 14px}` +
-      `.grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 28px;font-size:13px;margin-bottom:14px}` +
-      `.kv{display:grid;grid-template-columns:160px 10px 1fr}table{border-collapse:collapse;width:100%;font-size:11.5px}` +
-      `th,td{border:1px solid #999;padding:2px 5px}th{background:#eef2f7}.c{text-align:center}.r{text-align:right}` +
-      `.sig{display:flex;justify-content:space-between;gap:24px;font-size:13px;margin-top:26px}.sig>div{flex:1}` +
-      `.stamp{display:inline-block;border:2px solid #15803d;color:#15803d;font-weight:800;padding:1px 8px;letter-spacing:1px}` +
-      `@media print{body{margin:12mm}}</style></head><body>` +
-      `<h1>REKAPITULASI PENGELUARAN SOLAR</h1><div class="sub">PPA-LAC-F-FALOG-01A</div>` +
-      `<div class="no">Nomor : <b>${escH(rekNo(f))}</b></div><div class="grid">` +
+    const blocks = [{ h: 38, html:
+      `<div style="text-align:center;font-weight:800;font-size:17px;letter-spacing:.5px">REKAPITULASI PENGELUARAN SOLAR</div>` +
+      `<div style="text-align:center;color:#555;font-size:11px">PPA-LAC-F-FALOG-01A</div>` +
+      `<div style="text-align:center;font-size:12.5px;margin-bottom:12px">Nomor : <b>${escH(rekNo(f))}</b></div>` +
+      `<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px 28px;font-size:12.5px;margin-bottom:12px">` +
       kv("Fuel Truck", escH(f.ft)) + kv("Tanggal &amp; Shift", `${tanggal} · Shift ${f.shift}`) +
       kv("Penerimaan Solar", L(d.penerimaan)) + kv("Flow Meter Awal", n0H(d.flowAwal)) +
       kv("Sounding/Stock Awal", snd(d.sndAwal, d.stockAwal)) + kv("Flow Meter Akhir", n0H(d.flowAkhir)) +
       kv("Sounding/Stock Akhir", snd(d.sndAkhir, d.stockAkhir)) + kv("Total Pengeluaran", L(d.pengeluaran)) +
       kv("Deviasi", d.deviasi === null ? "—" : n0H(d.deviasi) + " L") +
-      kv("Status", "Sudah GL ACC") + `</div>` +
-      `<table><thead><tr><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th>` +
-      `<th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th></tr></thead><tbody>${trs}</tbody></table>` +
+      kv("Lokasi", escH(lokasi || "—")) + `</div>` }];
+    const thead = `<table><thead><tr><th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th>` +
+      `<th>No</th><th>Kode Unit</th><th>KM/HM</th><th>Liter</th></tr></thead><tbody>`;
+    groups.forEach((g0, gn) => {
+      const cnt = Math.min(50, d.rows.length - g0), pr = Math.max(1, Math.ceil(cnt / 2));
+      let trs = "";
+      for (let i = 0; i < pr; i++) trs += `<tr>${cell(g0 + i)}${cell(g0 + i + pr)}</tr>`;
+      blocks.push({ h: 6 + pr * 4.1,
+        html: (gn ? `<div style="font-weight:800;margin:10px 0 4px">Rincian unit (lanjutan)</div>` : "") +
+          thead + trs + `</tbody></table>` });
+    });
+    blocks.push({ h: 44, html:
       `<div class="sig"><div>Diserahkan Oleh,<div style="text-align:center;margin-top:8px">${qrFuel}` +
       `<div>(${escH(f.created_by || "-")})</div>` +
       (f.operator ? `<div style="font-size:11px">Operator: ${escH(f.operator)}</div>` : "") +
@@ -982,7 +1029,30 @@ export function presisiRouter({ pool, auth, wrap }) {
       `<div>Dicek Oleh,<div style="text-align:center;margin-top:8px">${qrAdmin}` +
       `<div>(${escH(f.checked_by || "-")})</div></div><br>Admin Fuel</div>` +
       `<div>Diketahui,<div style="text-align:center;margin-top:8px">${qrGl}` +
-      `<div>(${escH(f.approved_by || f.gl || "-")})</div></div><br>Group Leader Fuel</div></div>` +
+      `<div>(${escH(f.approved_by || f.gl || "-")})</div></div><br>Group Leader Fuel</div></div>` });
+    const cap = 212, pages = []; let cur = "", used = 0;
+    for (const b of blocks) {
+      const h = Math.min(b.h || 0, cap);
+      if (cur && used + h > cap) { pages.push(cur); cur = ""; used = 0; }
+      cur += b.html; used += h;
+    }
+    if (cur || !pages.length) pages.push(cur);
+    return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">` +
+      `<title>Form Refueling ${escH(f.ft)} ${tanggal} Shift ${f.shift}</title><style>` +
+      `@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}` +
+      `body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}` +
+      `.pg{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff;page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}` +
+      `.hd{position:absolute;top:0;left:0;width:210mm;height:41mm;overflow:hidden}.hd img{width:210mm;height:41mm;object-fit:contain;object-position:top center;display:block}` +
+      `.ft{position:absolute;bottom:0;left:0;width:210mm;height:34mm;overflow:hidden}.ft img{position:absolute;bottom:0;left:0;width:210mm;height:34mm;object-fit:contain;object-position:bottom center;display:block}` +
+      `.bd{position:absolute;top:44mm;left:14mm;right:14mm;bottom:40mm;overflow:hidden}` +
+      `.kv{display:grid;grid-template-columns:150px 10px 1fr}table{border-collapse:collapse;width:100%;font-size:11px}` +
+      `th,td{border:1px solid #999;padding:1px 4px}th{padding:2px 4px;background:#eef2f7}.c{text-align:center}.r{text-align:right}` +
+      `tr{break-inside:avoid}.sig{display:flex;justify-content:space-between;gap:24px;font-size:12.5px;margin-top:14px;break-inside:avoid}.sig>div{flex:1}` +
+      `.stamp{display:inline-block;border:2px solid #15803d;color:#15803d;font-weight:800;padding:1px 8px;transform:rotate(-4deg);letter-spacing:1px}` +
+      `@media screen{body{background:#7d8590;padding:16px 0}.pg{margin:0 auto 16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}}` +
+      `</style></head><body>` +
+      pages.map((c) => `<div class="pg"><div class="hd">${hdImg ? `<img src="${hdImg}">` : ""}</div>` +
+        `<div class="bd">${c}</div><div class="ft">${ftImg ? `<img src="${ftImg}">` : ""}</div></div>`).join("") +
       `</body></html>`;
   };
   r.post("/rekapan-form/:id/download-token", auth(), rekWrap(async (req, res) => {
@@ -1010,6 +1080,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (!rekBolehLihat(req.user, f)) return bad(res, "Form ini bukan laporan kamu.", 403);
     if (!rekSudahApprove(f)) return bad(res, "Print terkunci sampai GL approve.", 403);
     const n = (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length + 1;
     const out = (await pool.query("UPDATE rekapan_forms SET hist=$2::jsonb WHERE id=$1 RETURNING *",
@@ -1619,13 +1690,14 @@ export function presisiRouter({ pool, auth, wrap }) {
     const cfg = await getSetting(pool, "RKB_EMAIL");
     const to = String(b.to || (cfg && cfg.to) || ""), cc = String(b.cc || (cfg && cfg.cc) || "");
     if (!to) return bad(res, "Email To belum diisi di Pengaturan > EMAIL RKB.");
-    const RKB_SHEET_URL = "https://script.google.com/macros/s/AKfycbywWOw8onUlY-D0Fs-Yf4xTLyL52pHelvEPL7tydBz6TK5RP3mR5pihayGL2fOfZMtl/exec";
+    const cfgRkb = rkbScriptCfg();
     const { readFileSync } = await import("node:fs");
     let html = String(b.html || "");
     for (const name of ["ba-header", "ba-footer"]) {
       try {
         const b64 = readFileSync(new URL(`../public/img/${name}.jpg`, import.meta.url)).toString("base64");
-        html = html.split(`/img/${name}.jpg`).join(`data:image/jpeg;base64,${b64}`);
+        html = html.split(`/img/${name}.jpg`).join(`data:image/jpeg;base64,${b64}`)
+          .replace(new RegExp(`https?://[^"'\\s]+/img/${name}\\.jpg`, "g"), `data:image/jpeg;base64,${b64}`);
       } catch (e) { /* gambar tidak ketemu: kirim apa adanya */ }
     }
     /* logo tengah QR tanda tangan: path relatif tidak terbaca pembuat PDF */
@@ -1633,9 +1705,10 @@ export function presisiRouter({ pool, auth, wrap }) {
       const b64 = readFileSync(new URL("../public/img/qr-logo.svg", import.meta.url)).toString("base64");
       html = html.split("/img/qr-logo.svg").join(`data:image/svg+xml;base64,${b64}`);
     } catch (e) { /* logo tidak ketemu: QR tetap tampil tanpa logo */ }
-    const resp = await fetch(RKB_SHEET_URL, { method: "POST",
+    if (!rkbScriptEnabled(cfgRkb)) return bad(res, "Email RKB belum diaktifkan di server (env RKB_SCRIPT_URL/RKB_SCRIPT_SECRET).", 503);
+    const resp = await fetch(cfgRkb.url, { method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "email", to, cc, subject: String(b.subject || ""),
+      body: rkbScriptBody(cfgRkb, { action: "email", to, cc, subject: String(b.subject || ""),
         body: String(b.body || ""), htmlBody: String(b.htmlBody || ""), html, filename: String(b.filename || "RKB.pdf") }) });
     if (!resp.ok) return bad(res, "Email gagal terkirim.");
     res.json({ ok: true, to, cc });
@@ -1659,7 +1732,7 @@ export function presisiRouter({ pool, auth, wrap }) {
         terima: Number(it.terima) || 0, qtyAwal: Number(it.qtyAwal) || 0, synced: !!it.synced }))
     })).filter((x) => x.id && x.items.length);
     // RKB baru dari web diteruskan ke spreadsheet RKB (Apps Script).
-    const RKB_SHEET_URL = "https://script.google.com/macros/s/AKfycbywWOw8onUlY-D0Fs-Yf4xTLyL52pHelvEPL7tydBz6TK5RP3mR5pihayGL2fOfZMtl/exec";
+    const cfgRkb = rkbScriptCfg();
     const rows = [];
     clean.forEach((x) => { if (!x.sheet || x.approval !== "APPROVED") return;
       x.items.forEach((it) => { if (it.synced) return;
@@ -1667,10 +1740,11 @@ export function presisiRouter({ pool, auth, wrap }) {
           dibuat: x.pengaju, departemen: x.dept, nama: it.barang, ukuran: it.ukuran,
           kuantitas: it.qty, satuan: it.satuan, part_number: it.part,
           keterangan: it.ket, kisaran_harga: it.harga, link: it.link }); }); });
-    if (rows.length) {
+    if (rows.length && !rkbScriptEnabled(cfgRkb)) console.error("RKB sheet dilewati: env RKB_SCRIPT_URL/RKB_SCRIPT_SECRET belum lengkap; RKB tetap tersimpan di web.");
+    if (rows.length && rkbScriptEnabled(cfgRkb)) {
       try {
-        const resp = await fetch(RKB_SHEET_URL, { method: "POST",
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+        const resp = await fetch(cfgRkb.url, { method: "POST",
+          headers: { "Content-Type": "application/json" }, body: rkbScriptBody(cfgRkb, { rows }) });
         if (resp.ok) clean.forEach((x) => { if (x.sheet && x.approval === "APPROVED") x.items.forEach((it) => { it.synced = true; }); });
       } catch (e) { /* sheet tidak terjangkau: RKB tetap tersimpan di web, dicoba lagi save berikutnya */ }
     }

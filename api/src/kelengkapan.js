@@ -40,6 +40,18 @@ const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const isAdmin = (u) => !!u && ["ADMIN", "SCM"].includes(String(u.role || "").toUpperCase());
 const isStaff = (u) => isAdmin(u) || isGlUser(u);
+/** Notifikasi lonceng FT belum inspeksi: hanya ADMIN/GL mode GENERAL.
+ *  Fuelman, Driver/OPERATOR, dan receiver (mode RECEIVING) tidak melihat. */
+export const kelNotifVisible = (u) => !!u && String(u.mode || "GENERAL").toUpperCase() === "GENERAL"
+  && (String(u.role || "").toUpperCase() === "ADMIN" || isGlUser(u));
+export const kelShiftNow = (now = Date.now()) => {
+  const h = new Date(now + 8 * 3600e3).getUTCHours(); // jam WITA
+  return h >= 6 && h < 18 ? 1 : 2;
+};
+export function kelBelumInspeksi(fts, forms, minggu) {
+  const sudah = new Set((forms || []).filter((f) => f.jenis === "INSPEKSI" && f.minggu === minggu).map((f) => f.ft));
+  return (fts || []).filter((ft) => !sudah.has(ft));
+}
 
 /** Bersihkan item kiriman operator: 11 item standar, status Ada/Hilang/Rusak,
  *  qty = jumlah yang ada (workshop) / jumlah hilang-rusak (inspeksi). */
@@ -196,6 +208,15 @@ export function kelengkapanRouter({ pool, auth, wrap }) {
       role: req.user.role, nama: req.user.nama,
       workshopTerbuka: fts.map((ft) => openMasuk(forms, ft)).filter(Boolean)
         .map((f) => ({ ft: f.ft, id: f.id, tanggal: f.tanggal, nomor: f.nomor })) });
+  }));
+
+  r.get("/notifikasi-belum-inspeksi", auth(), wrapKel(async (req, res) => {
+    if (!kelNotifVisible(req.user)) return bad(res, "Khusus ADMIN/GL mode GENERAL.", 403);
+    const [fts, forms] = await Promise.all([ftList(), listAll()]);
+    const tanggal = kelToday(), minggu = kelWeekStart(tanggal);
+    const belum = kelBelumInspeksi(fts, forms, minggu);
+    res.json({ tanggal, shift: kelShiftNow(), minggu, belum, jumlah: belum.length,
+      total: fts.length, sudah: fts.length - belum.length });
   }));
 
   r.get("/forms", auth(), wrapKel(async (req, res) => {

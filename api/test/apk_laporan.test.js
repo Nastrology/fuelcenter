@@ -63,3 +63,14 @@ test("isi form = inputan hari ini (APK+mirror dedupe SS6), download QR barcode T
   assert.doesNotMatch(presisi, /\$\{stamp\("APPROVE"\)\}/);
   assert.doesNotMatch(presisi, /\$\{stamp\("CREATED"\)\}/);
 });
+test("download print: kop header+footer tiap halaman, QR tidak terpotong", () => {
+  const seg = presisi.slice(presisi.indexOf("const rekDownloadHtml"),
+    presisi.indexOf('r.post("/rekapan-form/:id/download-token"'));
+  assert.match(seg, /ba-header/); assert.match(seg, /ba-footer/);
+  assert.match(seg, /data:image\/jpeg;base64/); // kop tanam, file offline/APK tetap tampil
+  assert.match(seg, /class="pg"/); assert.match(seg, /class="hd"/); assert.match(seg, /class="ft"/);
+  assert.match(seg, /@page\{size:A4 portrait;margin:0\}/);
+  assert.match(seg, /g \+= 50/); // maks 50 unit per lembar, bukan 80 baris kosong
+  assert.match(seg, /\{ h: 44, html:/); // blok tanda tangan utuh satu halaman
+  assert.doesNotMatch(seg, /Math\.max\(40/);
+});

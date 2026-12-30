@@ -10,8 +10,8 @@ const slahd = fs.readFileSync(new URL("../public/fc-slahd.js", import.meta.url),
 const fn = app.slice(app.indexOf("function fcRefreshPage(){"), app.indexOf("/* Pengingat update APK"));
 
 test("cache refresh global 20261230l, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261230l/);
-  assert.match(html, /theme\.css\?v=20261230lcov/);
+  assert.match(html, /main\.js\?v=20261230zg/);
+  assert.match(html, /theme\.css\?v=20261230ycov/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227n/);
 });

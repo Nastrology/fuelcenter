@@ -238,6 +238,12 @@ const H = {
   async apiBelumTerkirimHapus([t, id]) { return api("POST", "/api/review/bbm/belum/hapus", t, { client_id: id, confirm: true }); },
   async apiBelumTerkirimHapusBanyak([t, ids]) { return api("POST", "/api/review/bbm/belum/hapus-banyak", t, { client_ids: ids || [], confirm: true }); },
   async apiBelumTerkirimSinkron([t, ids]) { return api("POST", "/api/review/bbm/belum/sinkron", t, { client_ids: ids || [], confirm: true }); },
+  async apiPortalTarik([t, hari]) { return api("POST", "/api/review/portal/tarik", t, { hari: hari || 3 }); },
+  async apiPortalStatus([t]) { return api("GET", "/api/review/portal/status", t); },
+  async apiBelumInputAdminOptions([t]) { return api("GET", "/api/review/bbm/belum/input-admin/options", t); },
+  async apiBelumInputAdminHm([t, unit]) { return api("GET", "/api/review/bbm/belum/input-admin/hm?unit=" + encodeURIComponent(unit || ""), t); },
+  async apiBelumInputAdmin([t, d]) { return api("POST", "/api/review/bbm/belum/input-admin", t, d || {}); },
+  async apiBelumTerkirimPortal([t, ids]) { return api("POST", "/api/review/bbm/belum/portal", t, { client_ids: ids || [], confirm: true }); },
   async apiSettingTandonSave([t, rec]) { return (await api("POST", "/api/setting/tandon", t, rec || {})).saved; },
 
   // berita acara

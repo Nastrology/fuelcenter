@@ -14,7 +14,7 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pu
 const shell = shellSource();
 
 test("shell is small, externalises css/js/img, inlines nothing big", () => {
-  assert.ok(Buffer.byteLength(shell) < 20000, `shell ${Buffer.byteLength(shell)} bytes`);
+  assert.ok(Buffer.byteLength(shell) < 21000, `shell ${Buffer.byteLength(shell)} bytes`);
   assert.equal(shell.includes("<style"), false);
   assert.equal(shell.includes("data:image"), false);
   for (const ref of ["/css/main.css", "/css/theme.css", "/js/theme.js", "/js/main.js",

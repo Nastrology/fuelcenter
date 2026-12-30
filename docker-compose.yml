@@ -31,14 +31,24 @@ services:
     restart: unless-stopped
     working_dir: /app
     command: ["node", "src/index.js"]
+    env_file:
+      - path: ./ofa.env   # akun OFA untuk Peta & Status HD
+        format: raw
+        required: false
     environment:
-      DATABASE_URL: postgres://fuelcenter:${POSTGRES_PASSWORD}@db:5432/fuelcenter
+      DATABASE_URL: postgres://fuelcenter:${POSTGRES_PASSWORD}@db:5432/fuelcenter_local
       JWT_SECRET: ${JWT_SECRET}
       SYNC_KEYS: ${SYNC_KEYS:-}
       SYNC_ACCEPT_LEGACY: ${SYNC_ACCEPT_LEGACY:-0}
       REVIEW_KEY: ${REVIEW_KEY:-}
+      PORTAL_NRP: ${PORTAL_NRP:-}
+      PORTAL_PASS: ${PORTAL_PASS:-}
+      INTANK_USER: ${INTANK_USER:-}
+      INTANK_PASS: ${INTANK_PASS:-}
       MANPOWER_SCRIPT_URL: ${MANPOWER_SCRIPT_URL:-}
       MANPOWER_SCRIPT_SECRET: ${MANPOWER_SCRIPT_SECRET:-}
+      RKB_SCRIPT_URL: ${RKB_SCRIPT_URL:-}
+      RKB_SCRIPT_SECRET: ${RKB_SCRIPT_SECRET:-}
       PHOTO_DIR: /data/photos
       NODE_OPTIONS: --max-old-space-size=96
     ports:

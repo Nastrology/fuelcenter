@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { KEL_ITEMS, KEL_FT, kelWeekStart, kelCleanItems, kelSelisih } from "../src/kelengkapan.js";
+import { KEL_ITEMS, KEL_FT, kelWeekStart, kelCleanItems, kelSelisih, kelNotifVisible, kelBelumInspeksi, kelShiftNow } from "../src/kelengkapan.js";
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 
@@ -49,7 +49,7 @@ test("OPERATOR dibatasi server, login langsung form, menu Kelengkapan FT", () =>
   assert.match(server, /\/api\/kelengkapan/);
   assert.match(main, /OPERATOR'\)\{ goPage\('fu-kelengkapan'\)/);
   assert.match(html, /data-p="fu-kelengkapan"/);
-  assert.match(html, /fc-kelengkapan\.js\?v=20261230l/);
+  assert.match(html, /fc-kelengkapan\.js\?v=20261230zb/);
 });
 
 test("inspeksi tanpa approval, workshop DONE CHECK pilih GL lalu APPROVE, print terkunci", () => {
@@ -60,4 +60,21 @@ test("inspeksi tanpa approval, workshop DONE CHECK pilih GL lalu APPROVE, print 
   assert.match(page, /Monitor Mingguan/); assert.match(page, /Kebutuhan RKB/);
   assert.match(page, /Buat RKB/); assert.match(page, /Export Rekap/);
   assert.match(main, /jenis:'Kelengkapan FT'/);
+});
+
+test("notifikasi lonceng FT belum inspeksi: ADMIN/GL GENERAL saja", () => {
+  assert.equal(kelNotifVisible({ role: "ADMIN", mode: "GENERAL" }), true);
+  assert.equal(kelNotifVisible({ role: "GL", mode: "GENERAL" }), true);
+  assert.equal(kelNotifVisible({ role: "ADMIN", jabatan: "GL FUEL", mode: "GENERAL" }), true);
+  assert.equal(kelNotifVisible({ role: "FUELMAN", mode: "GENERAL" }), false);
+  assert.equal(kelNotifVisible({ role: "OPERATOR", mode: "GENERAL" }), false);
+  assert.equal(kelNotifVisible({ role: "ADMIN", mode: "RECEIVING" }), false);
+  assert.deepEqual(kelBelumInspeksi(["2506", "2527"],
+    [{ jenis: "INSPEKSI", ft: "2506", minggu: "2026-12-28" }], "2026-12-28"), ["2527"]);
+  assert.equal(kelShiftNow(Date.UTC(2026, 11, 30, 6, 41)), 1); // 14:41 WITA
+  assert.equal(kelShiftNow(Date.UTC(2026, 11, 30, 12, 0)), 2); // 20:00 WITA
+  const src = read("../src/kelengkapan.js"), page = read("../public/fc-kelengkapan.js");
+  assert.match(src, /notifikasi-belum-inspeksi/);
+  assert.match(page, /kelNotifBadge/);
+  assert.match(page, /FT belum inspeksi/);
 });

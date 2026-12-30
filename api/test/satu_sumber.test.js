@@ -76,7 +76,7 @@ test("monthly: total terima vendor tanpa Non-PO, Non-PO terpisah, stok akhir tet
 });
 
 test("frontend: gauge over-capacity perlu dicek, label administrasi/aktual/selisih, simulasi aktual vs rencana", () => {
-  assert.match(main, /Perlu dicek — stok administrasi melebihi kapasitas/);
+  assert.match(main, /chip..Melebihi kapasitas.,.bad../);
   assert.match(main, /stok administrasi melebihi kapasitas — perlu dicek/);
   assert.doesNotMatch(main, /Stok administrasi semua storage ÷ pemakaian/);
   assert.doesNotMatch(main, /Aman ≥5 · Waspada ≥3 · Kritis <3 hari/);
@@ -87,5 +87,5 @@ test("frontend: gauge over-capacity perlu dicek, label administrasi/aktual/selis
   assert.match(main, /total sebulan \(aktual\+rencana\)/);
   assert.match(main, /Coverage proyeksi maintank/);
   assert.match(main, /Total penerimaan \(quantity flow vendor\)/);
-  assert.match(main, /over\?chip\('Perlu dicek/);
+  assert.match(main, /over\?chip\('Melebihi kapasitas/);
 });

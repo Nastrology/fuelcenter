@@ -114,12 +114,12 @@
                 var pairs = [[META, JSON.stringify(meta)]];
                 for (var i = 0; i < meta.chunks; i++) pairs.push(['fc_ota_c' + i, code.slice(i * CHUNK, (i + 1) * CHUNK)]);
                 return mset(pairs).then(function () {
-                  RN.Alert.alert('Update aplikasi tersedia',
-                    'Versi ' + j.bundleVersion + ' (sekarang ' + g.__fcBundleVersion + ').' +
+                  RN.Alert.alert('WAJIB UPDATE',
+                    'Versi ' + j.bundleVersion + ' (sekarang ' + g.__fcBundleVersion + '). Versi lama tidak dipakai lagi.' +
                     (j.notes ? '\n' + String(j.notes).slice(0, 500) : '') +
                     '\n\nKetuk RELOAD untuk memakai versi baru. Tidak perlu install ulang, data di HP tidak hilang.',
-                    [{ text: 'Nanti', style: 'cancel' },
-                     { text: 'RELOAD', onPress: function () { applyBundle(meta, code); } }]);
+                    [{ text: 'RELOAD', onPress: function () { applyBundle(meta, code); } }],
+                    { cancelable: false });
                   return true;
                 });
               });

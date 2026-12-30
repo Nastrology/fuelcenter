@@ -30,3 +30,9 @@ test("receiver aman: Transfer FS10 tidak masuk tab/halaman penerima", () => {
   assert.doesNotMatch(recv, /fu-trf-fs10/);
   assert.match(recv, /\['fu-trf', 'TRANSFER STOCK'\]/); // tab transfer-receiving Claudia tetap
 });
+
+test("kolom persis nanas, tanpa flow", () => {
+  const seg = app.slice(app.indexOf("function pgTrfFs10()"), app.indexOf("function pgJalur()"));
+  assert.match(seg, /<th>Tanggal<\/th><th>Shift<\/th><th>Dari<\/th><th>Ke<\/th><th>Jalur<\/th><th class="r">qty penerimaan<\/th>/);
+  assert.doesNotMatch(seg, /Flow awal|Flow akhir|Loncat|START_FLOW|END_FLOW|_jump/);
+});

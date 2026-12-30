@@ -93,8 +93,8 @@ test("jalur table shows the effective flow awal and its source", () => {
 test("built page: menu entry is admin-only, page registered, init applies the lists, transfer form hooks the default tandon", () => {
   assert.match(page, /<button data-p="fu-setting" data-m="fuel" class="adm">JALUR &amp; TANDON<\/button>/);
   assert.match(page, /'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb\}\)\[/);
-  assert.match(page, /F\.init=r; try\{applyJalur\(r\);\}catch\(e\)\{\} return r;/);
-  assert.match(page, /\$\('#tJL'\)\.addEventListener\('input',fl\.load\); FCjalurTandon\(\$\('#tJL'\),\$\('#tFrom'\),!r\.ID,!!r\.DARI\);/);
+  assert.match(page, /F\.init=r; try\{applyJalur\(r\);\}catch\(e\)\{\} try\{roleHide\(\);\}catch\(e\)\{\} return r;/);   // roleHide ulang: roleAsli baru diketahui setelah init
+  assert.match(page, /\$\('#tJL'\)\.addEventListener\('input',function\(\)\{fl\.load\(\);qtyToggle\(\);\}\); FCjalurTandon\(\$\('#tJL'\),\$\('#tFrom'\),!r\.ID,!!r\.DARI\);/);
   assert.match(page, /<script src="\/fc-admin\.js(\?v=[^"]*)?"><\/script>/);
   assert.match(page, /applyMode\(\); FCftHeader\(\);/);                                 // FT shown in the header
   assert.match(page, /FCjalurTandon\(\$\('#tJL'\),\$\('#tFrom'\),!r\.ID,!!r\.DARI\); FCtrfSimple\(r\);/);   // locked Transfer form
@@ -110,7 +110,7 @@ test("jalur form: 'meter direset' checkbox, unticked by default, sends fm_awal_r
 
 test("forced password change keeps the session: the new token from apiChangePassword is stored", () => {
   const ad = fs.readFileSync(new URL("../public/fc-adapter.js", import.meta.url), "utf8");
-  assert.match(ad, /FC\.call\('apiChangePassword'[^\n]*\.then\(function \(r\) \{\s*\/\/[^\n]*\n\s*if \(r && r\.token && window\.S\) \{ S\.token = r\.token; try \{ store\('tok', r\.token\); \}/);
+  assert.match(ad, /FC\.call\('apiChangePassword'[^\n]*\.then\(function \(r\) \{\s*\/\/[^\n]*\n\s*if \(r && r\.token && window\.S\) \{ S\.token = r\.token; if \(S\.user\) S\.user\.token = r\.token; try \{ store\('tok', r\.token\); \}/);
 });
 
 /* ---- jalur parity: every list follows the admin's active / transfer / bongkar flags ---- */
@@ -134,7 +134,7 @@ test("reports/dashboard: an inactive jalur is listed only with data; the report 
   assert.equal(m.FCjalurDefault(), "Jalur 1");
 });
 test("the built page uses the jalur helpers at every place that offers a jalur", () => {
-  for (const frag of ["FCjalurOpts(JALUR_TRF,r.JALUR),FCjalurVal(JALUR_TRF,r.JALUR,F.trfJalur)", "FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR)",
-    "FCjalurShow(j,J[j].n)", "FCjalurRep(J).map", "F.jlSel||FCjalurDefault()"]) assert.ok(page.includes(frag), frag);
+  for (const frag of ["[['','Tanpa']].concat(FCjalurOpts(JALUR_TRF,r.JALUR)),r.ID?(r.JALUR||''):FCjalurVal(JALUR_TRF,r.JALUR,F.trfJalur)", "FCjalurOpts(JALUR_RCV,r.JALUR),FCjalurVal(JALUR_RCV,r.JALUR,F.lastJalurR)",
+    "FCjalurShow(j,J[j].n)", "['Jalur 1','Jalur 2','Jalur 3','Jalur 5','Jalur 6','Jalur 7'].map(cardJ)", "F.jlSel||FCjalurDefault()"]) assert.ok(page.includes(frag), frag);
   assert.ok(!/JALUR_(TRF|RCV)\.map\(function\(j\)\{return \[j,j\.replace/.test(page), "no raw JALUR_TRF/RCV lists left in the forms");
 });

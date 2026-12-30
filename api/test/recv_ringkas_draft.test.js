@@ -76,7 +76,7 @@ test("draft: hanya kolom form, draft kosong ditolak, hak ubah", () => {
   assert.deepEqual(d, { TANGGAL: "2026-12-18", SHIFT: "1", NOPOL: "KT 1" });
   assert.throws(() => cleanDraft({ TANGGAL: "2026-12-18", SHIFT: 1, VISUAL: "BERSIH" }), /kosong/);
   assert.throws(() => cleanDraft(null), /kosong/);
-  assert.equal(DRAFT_KEYS.length, 21); // + STO_ROWS baris storage pecahan
+  assert.equal(DRAFT_KEYS.length, 34); // + STO_ROWS + 13 kunci draft Non-PO
   const own = { created_by: "u1" };
   assert.equal(bolehUbahDraft({ id: "u1", role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }, own), true);
   // draft bersama: penerima lapangan lain (Alfan) boleh melanjutkan draft Yogi

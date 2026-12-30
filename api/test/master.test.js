@@ -222,8 +222,14 @@ test("pratinjau MST (layout): kartu membentang penuh + kode/badge tidak patah + 
   // Kartu MST membentang selebar penuh grid saat tabel pratinjau tampil.
   assert.ok(html.includes(".up-grid3:has(table.mst-prev) .up-card:has(#finfoMST){grid-column:1/-1}"),
     "kartu MST harus grid-column:1/-1 saat pratinjau tampil");
-  // Penyebab kata patah (overflow-wrap:anywhere) tidak boleh ada lagi di mana pun.
-  assert.ok(!html.includes("overflow-wrap:anywhere"), "overflow-wrap:anywhere harus hilang");
+  // Penyebab kata patah (overflow-wrap:anywhere) tidak boleh ada di pratinjau MST; pemakaian
+  // yang sah hanya kolom keterangan tabel transfer (.tf-t td 16/17), label foto (.foto-lb small), dan nilai highlight Dashboard Penerimaan (.rd-hl .v).
+  assert.equal((html.match(/overflow-wrap:anywhere/g) || []).length, 5,
+    "overflow-wrap:anywhere hanya boleh lima, di kolom keterangan .tf-t, .foto-lb small, .rd-hl .v, dan popup filter tabel .tflt-pop-h/.tflt-list label");
+  assert.ok(html.includes(".foto-lb small{color:var(--muted);line-height:1.3;overflow-wrap:anywhere}"),
+    "overflow-wrap:anywhere kedua harus di .foto-lb small, bukan di MST");
+  assert.ok(html.includes(".tf-t td:nth-child(16),.tf-t td:nth-child(17){white-space:normal;overflow-wrap:anywhere}"),
+    "overflow-wrap:anywhere harus di aturan .tf-t td:nth-child(16/17), bukan di MST");
   // Kode unit + badge Aksi tidak boleh membungkus di tengah kata.
   assert.ok(html.includes("#finfoMST table.mst-prev td:nth-child(2),#finfoMST table.mst-prev td:nth-child(3){white-space:nowrap}"),
     "kolom kode harus nowrap");

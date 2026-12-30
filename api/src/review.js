@@ -7,7 +7,11 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import { Bad } from "./util.js";
-import { shiftOf, parseWaktu } from "./appcfg.js";
+import { shiftOf, parseWaktu, appCfg } from "./appcfg.js";
+import { portalKirim } from "./portal.js";
+import { tarikPortal, statusTarik } from "./portal_sync.js";
+import { refuelBelumDiPortal } from "./report_routes.js";
+import { sudahDihapusAdmin } from "./tombstone.js";
 
 export const REVIEW_SCRIPT_VERSION = 21;   // Apps Script must be at least this version to accept reviewBbm events
 export const REVIEW_SEND_SCRIPT_VERSION = 22;   // v22: action reviewSend (web Sinkronisasi Sekarang -> INPUT TAHAN -> SS6)
@@ -185,15 +189,26 @@ export function reviewRouter({ pool, auth, wrap }) {
   // pernah sampai server tidak terlihat di sini (tidak ada datanya di server).
   const BELUM_MIRROR = ["BELUM TERKIRIM", "TERTAHAN", "DITOLAK SERVER", "EDIT ADMIN"];
   async function belumRows(db) {
+    // Hanya input hari ini (WITA). Besok daftar kosong untuk hari lama, dan baris yang sudah TERINPUT
+    // atau dihapus (di mirror) tidak muncul lagi walau antreannya masih MENUNGGU.
+    const HARI_INI = `((now() AT TIME ZONE 'Asia/Makassar')::date)`;
     const rev = (await db.query(
-      `SELECT client_id, ft, cn, lokasi, hm, volume, nrp, waktu_isi, status, record, created_at, tanggal, shift, sheet_sent, sheet_error
-         FROM bbm_review WHERE status='MENUNGGU' ORDER BY waktu_isi NULLS LAST, created_at`)).rows;
+      `SELECT r.client_id, r.ft, r.cn, r.lokasi, r.hm, r.volume, r.nrp, r.waktu_isi, r.status, r.record, r.created_at, r.tanggal, r.shift, r.sheet_sent, r.sheet_error
+         FROM bbm_review r
+        WHERE r.status='MENUNGGU'
+          AND (coalesce(r.waktu_isi, r.created_at) AT TIME ZONE 'Asia/Makassar')::date = ${HARI_INI}
+          AND NOT EXISTS (SELECT 1 FROM refuel_mirror x WHERE x.client_id=r.client_id
+                AND upper(coalesce(x.status,'')) IN ('TERINPUT','DIHAPUS ADMIN','DIHAPUS DI HP'))
+        ORDER BY r.waktu_isi NULLS LAST, r.created_at`)).rows;
+    // Input yang di aplikasi sudah TERINPUT tetapi tidak ada di portal (hari ini, setelah data portal ditarik).
+    const hilang = new Set(await refuelBelumDiPortal(db, 1));
     const mir = (await db.query(
       `SELECT m.client_id, m.ft, m.cn, m.lokasi, m.hm, m.volume, m.nrp, m.waktu_isi, m.status, u.nama
          FROM refuel_mirror m LEFT JOIN users u ON u.nrp = m.nrp
-        WHERE upper(coalesce(m.status,'')) = ANY($1)
+        WHERE (upper(coalesce(m.status,'')) = ANY($1) OR m.client_id = ANY($2::text[]))
+          AND (m.waktu_isi AT TIME ZONE 'Asia/Makassar')::date = ${HARI_INI}
           AND NOT EXISTS (SELECT 1 FROM bbm_review r WHERE r.client_id=m.client_id AND r.status IN ('MENUNGGU','DIBATALKAN'))
-        ORDER BY m.waktu_isi NULLS LAST`, [BELUM_MIRROR])).rows;
+        ORDER BY m.waktu_isi NULLS LAST`, [BELUM_MIRROR, [...hilang]])).rows;
     // keterangan dari HP: rekaman refuel terbaru per id di sync_events (baca saja; dibatasi 30 hari lewat index diterima)
     const recApk = {};
     if (mir.length) {
@@ -210,11 +225,42 @@ export function reviewRouter({ pool, auth, wrap }) {
         alasan: r.sheet_error ? "Belum sampai sheet INPUT TAHAN: " + r.sheet_error
           : r.sheet_sent ? "Ditahan admin, sudah di sheet INPUT TAHAN, menunggu sinkronisasi"
           : "Ditahan admin, menunggu dikirim ke sheet INPUT TAHAN" })),
-      ...mir.map((r) => ({ client_id: r.client_id, sumber: "APK", status: r.status, ft: r.ft, cn: r.cn,
+      ...mir.map((r) => ({ client_id: r.client_id, sumber: "APK", status: hilang.has(String(r.client_id)) ? "TIDAK ADA DI PORTAL" : r.status, ft: r.ft, cn: r.cn,
         lokasi: r.lokasi, hm: r.hm, volume: r.volume, nrp: r.nrp, nama: r.nama || null, waktu_isi: r.waktu_isi,
         tanggal: null, shift: null, edit_admin: String(r.status || "").toUpperCase() === "EDIT ADMIN",
-        alasan: alasanApk(r.status, recApk[String(r.client_id)]) })),
+        alasan: hilang.has(String(r.client_id)) ? "Terinput di APK tapi tidak ada di portal · klik Portal"
+          : alasanApk(r.status, recApk[String(r.client_id)]) })),
     ];
+    // Input sebelumnya unit yang sama (FT, liter, jam): dari refuel_mirror dan upload SS6, 24 jam ke belakang.
+    const cari = rows.filter((r) => r.cn && r.waktu_isi);
+    if (cari.length) {
+      const prev = (await db.query(
+        `WITH t AS (SELECT * FROM unnest($1::text[], $2::text[], $3::timestamptz[]) AS x(id, cn, waktu)),
+          m AS (SELECT t.id, p.ft, p.volume::float volume, p.waktu_isi AS waktu, 'APK'::text sumber
+                  FROM t CROSS JOIN LATERAL (SELECT ft, volume, waktu_isi FROM refuel_mirror p
+                    WHERE p.client_id<>t.id AND regexp_replace(upper(coalesce(p.cn,'')),'[^A-Z0-9]','','g')=regexp_replace(upper(t.cn),'[^A-Z0-9]','','g')
+                      AND p.waktu_isi < t.waktu AND p.waktu_isi > t.waktu - interval '24 hours'
+                      AND upper(coalesce(p.status,'')) NOT IN ('DIHAPUS DI HP','DIHAPUS ADMIN') AND coalesce(p.volume,0)<>0
+                    ORDER BY p.waktu_isi DESC LIMIT 1) p),
+          s AS (SELECT t.id, p.ft, p.volume::float volume, p.waktu, 'SS6'::text sumber
+                  FROM t CROSS JOIN LATERAL (SELECT gas_station AS ft, volume, ((tanggal + coalesce(jam,'00:00'::time)) AT TIME ZONE 'Asia/Makassar') AS waktu FROM ss6_transactions p
+                    WHERE p.tanggal BETWEEN (t.waktu AT TIME ZONE 'Asia/Makassar')::date - 1 AND (t.waktu AT TIME ZONE 'Asia/Makassar')::date
+                      AND regexp_replace(upper(p.unit_raw),'[^A-Z0-9]','','g')=regexp_replace(upper(t.cn),'[^A-Z0-9]','','g')
+                      AND ((p.tanggal + coalesce(p.jam,'00:00'::time)) AT TIME ZONE 'Asia/Makassar') < t.waktu
+                      AND ((p.tanggal + coalesce(p.jam,'00:00'::time)) AT TIME ZONE 'Asia/Makassar') > t.waktu - interval '24 hours'
+                      AND coalesce(p.volume,0)<>0 AND p.transaction_id NOT LIKE 'APK-%'
+                    ORDER BY p.tanggal DESC, p.jam DESC LIMIT 1) p)
+         SELECT DISTINCT ON (id) id, u.ft, u.volume, to_char(u.waktu AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI') waktu_txt,
+                (extract(epoch FROM (t2.waktu - u.waktu))/60)::int AS selisih_menit, u.sumber
+           FROM (SELECT * FROM m UNION ALL SELECT * FROM s) u JOIN t t2 USING (id)
+          ORDER BY id, u.waktu DESC`,
+        [cari.map((r) => String(r.client_id)), cari.map((r) => String(r.cn)), cari.map((r) => r.waktu_isi)]).catch((e) => { console.error('belum sebelumnya', e.message); return { rows: [] }; })).rows;
+      const byId = new Map(prev.map((p) => [p.id, p]));
+      for (const r of rows) {
+        const p = byId.get(String(r.client_id));
+        if (p) r.sebelumnya = { ft: p.ft, volume: p.volume, waktu: p.waktu_txt, selisih_menit: p.selisih_menit, sumber: p.sumber };
+      }
+    }
     const perFt = {};
     for (const r of rows) { const k = str(r.ft) || "-"; perFt[k] = perFt[k] || { ft: k, jumlah: 0, liter: 0 };
       perFt[k].jumlah++; perFt[k].liter += Number(r.volume) || 0; }
@@ -282,7 +328,11 @@ export function reviewRouter({ pool, auth, wrap }) {
       await client.query("BEGIN");
       const { rev, mir } = await belumLock(client, id);
       if (!rev && !mir) { await client.query("ROLLBACK"); return { client_id: id, ok: false, status: "Ditolak", alasan: "Data belum terkirim tidak ditemukan." }; }
-      if (!belumAktif(rev, mir)) { await client.query("ROLLBACK"); return { client_id: id, ok: false, status: "Sudah Ada", alasan: "Data sudah terkirim atau sudah dihapus." }; }
+      // Baris yang sudah TERINPUT di APK tapi tidak ada di portal tampil di Belum Terkirim (TIDAK ADA DI PORTAL);
+      // jika admin menghapusnya, langsung dihapus juga, tidak ditolak "Sudah Ada".
+      const terinputBelumPortal = !belumAktif(rev, mir) && !rev && mir && String(mir.status || "").toUpperCase() === "TERINPUT"
+        && (await refuelBelumDiPortal(client, 1)).includes(id);
+      if (!belumAktif(rev, mir) && !terinputBelumPortal) { await client.query("ROLLBACK"); return { client_id: id, ok: false, status: "Sudah Ada", alasan: "Data sudah terkirim atau sudah dihapus." }; }
       if (rev && rev.status === "MENUNGGU")
         await client.query("UPDATE bbm_review SET status='DIBATALKAN', decided_at=now() WHERE client_id=$1", [id]);
       if (mir) {
@@ -403,6 +453,184 @@ export function reviewRouter({ pool, auth, wrap }) {
       tertahan: hasil.filter((h) => h.status === "Tertahan" || h.status === "Mengirim").length,
       ditolak: hasil.filter((h) => h.status === "Ditolak").length });
   }));
+
+  // ---- Input Portal: kirim LANGSUNG ke portal ppa-bib.net (tanpa Apps Script) ----
+  // Jalur PORTAL seperti sheet INPUT PORTAL: tanggal + shift dari data asli, TANPA NRP/HM (form portal
+  // tidak punya), TIDAK kena lock 5 jam. Bila portal menjawab TERKIRIM atau SUDAH ADA, data langsung
+  // ditandai terinput di Fuel Center: antrean ditahan admin jadi TERKIRIM, mirror jadi TERINPUT
+  // (HP diberi tahu lewat adminUpdates, jadi tidak terkirim dobel). Gagal/Periksa: data tidak berubah.
+  async function tandaiTerinputPortal(client, id, d, rec) {
+    await client.query(`INSERT INTO refuel_mirror (client_id, waktu_isi, nrp, ft, cn, lokasi, hm, volume, status, cara_kirim, lat, lon)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'TERINPUT','PORTAL',$9,$10)
+      ON CONFLICT (client_id) DO UPDATE SET status='TERINPUT', cara_kirim='PORTAL', volume=EXCLUDED.volume, hm=EXCLUDED.hm`,
+      [id, d.waktu_isi, d.nrp, d.ft, d.cn, d.lokasi, d.hm, d.volume, num(rec.lat), num(rec.lon)]);
+    if (d.cn && d.ft && d.tanggal) await client.query(
+      `INSERT INTO ss6_transactions (transaction_id, unit_raw, tanggal, shift, jam, volume, hm, gas_station, lokasi, fuelman, input_by, dibuat_pada)
+       VALUES ($1,$2,$3,$4,$5::time,$6,$7,$8,$9,$10,$11,now())
+       ON CONFLICT (transaction_id) DO UPDATE SET volume=CASE WHEN ss6_transactions.batch_id IS NOT NULL THEN 0 ELSE EXCLUDED.volume END, hm=EXCLUDED.hm, gas_station=EXCLUDED.gas_station`,
+      ["APK-" + id, d.cn, d.tanggal, d.shift, d.jam, d.volume, d.hm, d.ft, d.lokasi, str(rec.nama) || null, d.nrp]);
+  }
+  async function belumPortalSatu(req, id, cfg, hilang) {
+    if (sinkronKunci.has(id)) return { client_id: id, ok: false, status: "Mengirim", alasan: "Data ini sedang dikirim, tunggu hasilnya." };
+    sinkronKunci.add(id);
+    try {
+      const client = await pool.connect();
+      let rev, mir;
+      try { await client.query("BEGIN"); ({ rev, mir } = await belumLock(client, id)); await client.query("COMMIT"); }
+      catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+      if (!rev && !mir) return { client_id: id, ok: false, status: "Ditolak", alasan: "Data belum terkirim tidak ditemukan." };
+      if (!belumAktif(rev, mir) && !(hilang && hilang.has(id) && mir && !rev)) return { client_id: id, ok: true, status: "Sudah Ada", alasan: "Data sudah terkirim atau sudah dihapus, tidak dikirim lagi." };
+      if (rev && rev.status !== "MENUNGGU") return { client_id: id, ok: false, status: "Ditolak", alasan: "Antrean data ini sudah ditutup (dihapus admin), tidak dikirim." };
+      const src = rev || mir;
+      let tanggal = rev ? rev.tanggal : null, shift = rev ? rev.shift : null, jam = null;
+      try {
+        const s = shiftOf(new Date(src.waktu_isi).toISOString(), cfg);
+        if (!rev) { tanggal = s.tanggal; shift = s.shift; }
+        jam = s.ts.slice(11, 19);
+      } catch { /* waktu tidak terbaca */ }
+      if (tanggal instanceof Date) tanggal = tanggal.toISOString().slice(0, 10);
+      const masalah = belumCekKirim(rev, mir);
+      if (!rev && !tanggal) masalah.push("waktu isi tidak terbaca");
+      if (masalah.length) return { client_id: id, ok: false, status: "Ditolak", alasan: "Periksa dulu: " + masalah.join(", ") + "." };
+      const h = await portalKirim({ unit: src.cn, ft: src.ft, lokasi: src.lokasi, tanggal, shift, volume: Number(src.volume) });
+      await belumAudit(pool, req, "INPUT_PORTAL", id, { status: h.status, pesan: h.pesan || null, dari: rev ? "Ditahan admin" : "APK" }).catch(() => {});
+      if (h.status === "TERKIRIM" || h.status === "SUDAH ADA") {
+        const c2 = await pool.connect();
+        try {
+          await c2.query("BEGIN");
+          const cur = await belumLock(c2, id);
+          const rec = (cur.rev && cur.rev.record) || {};
+          if (cur.rev && cur.rev.status === "MENUNGGU") await c2.query("UPDATE bbm_review SET status='TERKIRIM', decided_at=now() WHERE client_id=$1", [id]);
+          await tandaiTerinputPortal(c2, id, { waktu_isi: src.waktu_isi, nrp: src.nrp, ft: src.ft, cn: src.cn, lokasi: src.lokasi, hm: src.hm,
+            volume: src.volume, tanggal, shift, jam }, { ...rec, nama: rec.nama || (cur.mir && cur.mir.nama) });
+          await c2.query("COMMIT");
+        } catch (e) {
+          await c2.query("ROLLBACK").catch(() => {});
+          return { client_id: id, ok: false, status: "Tertahan", alasan: "Sudah masuk portal tetapi gagal menandai di Fuel Center (" + String(e.message || e).slice(0, 120) + "). Kirim ulang aman: portal mendeteksi data sudah ada." };
+        } finally { c2.release(); }
+        return h.status === "TERKIRIM" ? { client_id: id, ok: true, status: "Terkirim", alasan: h.pesan } : { client_id: id, ok: true, status: "Sudah Ada", alasan: h.pesan };
+      }
+      if (h.status === "PERIKSA") return { client_id: id, ok: false, status: "Periksa", alasan: h.pesan };
+      return { client_id: id, ok: false, status: "Tertahan", alasan: h.pesan };
+    } finally { sinkronKunci.delete(id); }
+  }
+  r.post("/bbm/belum/portal", ...admin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.client_ids) ? b.client_ids : [b.client_id]).map(str).filter(Boolean))].slice(0, 200);
+    if (!ids.length) return bad(res, "Pilih data dulu.");
+    if (b.confirm !== true) return bad(res, "Input Portal wajib konfirmasi dulu.");
+    if (!process.env.PORTAL_NRP || !process.env.PORTAL_PASS) return bad(res, "Akun portal belum diatur di server (PORTAL_NRP / PORTAL_PASS).", 503);
+    const cfg = await appCfg(pool);
+    const hasil = [];
+    const hilang = new Set(await refuelBelumDiPortal(pool, 3));
+    for (const id of ids) hasil.push(await belumPortalSatu(req, id, cfg, hilang));
+    // Setelah ada yang masuk portal, tarik ulang supaya Report Transaksi langsung memasangkannya (tidak menunggu jadwal 15 menit).
+    if (hasil.some((h) => h.status === "Terkirim" || h.status === "Sudah Ada")) await tarikPortal(pool, { hari: 2, oleh: str(req.user.nama) || str(req.user.nrp) });
+    res.json({ ok: true, hasil,
+      terkirim: hasil.filter((h) => h.status === "Terkirim").length,
+      sudah_ada: hasil.filter((h) => h.status === "Sudah Ada").length,
+      tertahan: hasil.filter((h) => h.status === "Tertahan" || h.status === "Mengirim").length,
+      ditolak: hasil.filter((h) => h.status === "Ditolak" || h.status === "Periksa").length });
+  }));
+
+
+  // ---- Input Admin di Belum Terkirim: form seperti APK (FT/unit/lokasi/HM/volume/tanggal/shift) ----
+  // Fuelman = admin yang login. Kirim lewat jalur Portal resmi yang sama (cek duplikat portal),
+  // HM/NRP tercatat di FuelCenter (form portal tidak punya). Gagal -> baris tetap di daftar
+  // Belum Terkirim hari ini, bisa diedit/hapus/Portal lagi. Tidak ada migrasi/tabel baru.
+  const normUnit = (v) => str(v).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  r.get("/bbm/belum/input-admin/options", ...admin, wrap(async (req, res) => {
+    const ft = (await pool.query("SELECT kode FROM storages WHERE aktif AND jenis IN ('FT','FS10') ORDER BY CASE WHEN kode='FS10' THEN 0 ELSE 1 END, kode")).rows.map((x) => x.kode);
+    const unit = (await pool.query("SELECT kode_standar FROM units WHERE aktif AND coalesce(kode_standar,'')<>'' ORDER BY kode_standar")).rows.map((x) => x.kode_standar);
+    const lok = (await pool.query("SELECT lokasi FROM ss6_transactions WHERE tanggal > current_date - 180 AND coalesce(lokasi,'')<>'' GROUP BY lokasi ORDER BY count(*) DESC, lokasi LIMIT 60")).rows.map((x) => x.lokasi);
+    if (!lok.includes("Fuel Storage")) lok.unshift("Fuel Storage");
+    res.json({ ok: true, ft, unit, lokasi: lok, fuelman: str(req.user.nama) || str(req.user.nrp), nrp: str(req.user.nrp) });
+  }));
+  r.get("/bbm/belum/input-admin/hm", ...admin, wrap(async (req, res) => {
+    const cn = str(req.query.unit); if (!cn) return bad(res, "Unit wajib diisi.");
+    const k = normUnit(cn);
+    const ss6 = (await pool.query(
+      `SELECT hm, tanggal, shift, gas_station AS ft, volume FROM ss6_transactions
+        WHERE regexp_replace(upper(unit_raw),'[^A-Z0-9]','','g')=$1 AND hm IS NOT NULL AND coalesce(volume,0)<>0
+        ORDER BY tanggal DESC, jam DESC NULLS LAST LIMIT 1`, [k])).rows[0] || null;
+    const mir = (await pool.query(
+      `SELECT hm, waktu_isi, ft, volume FROM refuel_mirror
+        WHERE regexp_replace(upper(coalesce(cn,'')),'[^A-Z0-9]','','g')=$1 AND hm IS NOT NULL
+          AND upper(coalesce(status,'')) NOT IN ('DIHAPUS DI HP','DIHAPUS ADMIN') AND coalesce(volume,0)<>0
+        ORDER BY waktu_isi DESC NULLS LAST LIMIT 1`, [k])).rows[0] || null;
+    const tSs6 = ss6 ? new Date(String(ss6.tanggal).slice(0,10) + "T12:00:00Z").getTime() : 0;
+    const tMir = mir && mir.waktu_isi ? new Date(mir.waktu_isi).getTime() : 0;
+    if (mir && tMir >= tSs6) return res.json({ ok: true, hm: Number(mir.hm), sumber: "input APK terakhir", ft: mir.ft, volume: Number(mir.volume) });
+    if (ss6) return res.json({ ok: true, hm: Number(ss6.hm), sumber: "data SS6 terakhir " + String(ss6.tanggal).slice(0,10) + " shift " + ss6.shift, ft: ss6.ft, volume: Number(ss6.volume) });
+    res.json({ ok: true, hm: null, sumber: "belum ada HM tercatat untuk unit ini" });
+  }));
+  r.post("/bbm/belum/input-admin", ...admin, wrap(async (req, res) => {
+    const b = req.body || {};
+    const v = belumInput(b);
+    if (!v.lokasi) return bad(res, "Lokasi wajib diisi.");
+    const tanggal = str(b.tanggal), shift = Number(b.shift);
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || isNaN(Date.parse(tanggal))) return bad(res, "Tanggal tidak valid.");
+    if (tanggal > today) return bad(res, "Tanggal tidak boleh di masa depan.");
+    if (shift !== 1 && shift !== 2) return bad(res, "Shift harus 1 atau 2.");
+    if (!process.env.PORTAL_NRP || !process.env.PORTAL_PASS) return bad(res, "Akun portal belum diatur di server (PORTAL_NRP / PORTAL_PASS).", 503);
+    const ftOk = (await pool.query("SELECT kode FROM storages WHERE aktif AND upper(kode)=upper($1) LIMIT 1", [v.ft])).rows[0];
+    if (!ftOk) return bad(res, "FT/sumber \"" + v.ft + "\" tidak ada di daftar FT aktif.");
+    v.ft = ftOk.kode;
+    const k = normUnit(v.cn);
+    // Duplikat persis yang sudah masuk SS6: jangan kirim lagi.
+    const dup = (await pool.query(
+      `SELECT transaction_id FROM ss6_transactions WHERE tanggal=$1 AND shift=$2
+         AND regexp_replace(upper(unit_raw),'[^A-Z0-9]','','g')=$3 AND upper(coalesce(gas_station,''))=upper($4)
+         AND abs(coalesce(volume,0)-$5)<0.01 LIMIT 1`, [tanggal, shift, k, v.ft, v.volume])).rows[0];
+    if (dup) return res.json({ ok: true, status: "Sudah Ada", alasan: "Sudah ada di SS6: " + dup.transaction_id + " (unit/FT/volume/tanggal/shift sama), tidak dikirim lagi.", fuelman: str(req.user.nama) });
+    const pend = (await pool.query(
+      `SELECT client_id FROM bbm_review WHERE status='MENUNGGU' AND tanggal=$1 AND shift=$2
+         AND regexp_replace(upper(coalesce(cn,'')),'[^A-Z0-9]','','g')=$3 AND upper(coalesce(ft,''))=upper($4)
+         AND abs(coalesce(volume,0)-$5)<0.01 LIMIT 1`, [tanggal, shift, k, v.ft, v.volume])).rows[0];
+    if (pend) return res.json({ ok: true, status: "Tertahan", client_id: pend.client_id, alasan: "Data sama sudah ada di daftar Belum Terkirim, tidak dibuat dobel. Kirim dari daftar itu.", fuelman: str(req.user.nama) });
+    // Sudah pernah dihapus admin (tanggal, FT, unit, volume sama): tidak boleh dikirim lagi.
+    const bekas = await sudahDihapusAdmin(pool, { cn: v.cn, ft: v.ft, volume: v.volume, tanggal });
+    if (bekas) return res.json({ ok: false, status: "Ditolak", alasan: "Unit, FT, tanggal, dan volume sama sudah pernah dihapus admin, tidak bisa dikirim lagi.", fuelman: str(req.user.nama) });
+    // Lock 5 jam seperti APK untuk input hari ini: minta konfirmasi admin, bukan blokir permanen
+    // (input susulan/banyak tanggal lampau tidak kena lock ini, sama seperti jalur Portal).
+    if (tanggal === today && b.confirm_lock !== true) {
+      const last = (await pool.query(
+        `SELECT max(waktu) AS waktu FROM (
+           SELECT ((tanggal + coalesce(jam,'00:00'::time)) AT TIME ZONE 'Asia/Makassar') AS waktu FROM ss6_transactions
+            WHERE regexp_replace(upper(unit_raw),'[^A-Z0-9]','','g')=$1 AND coalesce(volume,0)<>0 AND transaction_id NOT LIKE 'APK-%'
+           UNION ALL
+           SELECT waktu_isi FROM refuel_mirror WHERE regexp_replace(upper(coalesce(cn,'')),'[^A-Z0-9]','','g')=$1
+             AND upper(coalesce(status,''))='TERINPUT' AND coalesce(volume,0)<>0) x`, [k])).rows[0];
+      const t = last && last.waktu ? new Date(last.waktu).getTime() : 0;
+      if (t && Date.now() - t < 5 * 3600e3 && Date.now() >= t)
+        return res.json({ ok: false, status: "Periksa", lock: true,
+          alasan: "Unit " + v.cn + " baru diisi " + Math.max(1, Math.round((Date.now() - t) / 60000)) + " menit lalu (lock 5 jam seperti APK). Kirim tetap?",
+          fuelman: str(req.user.nama) });
+    }
+    const id = "ADM-" + crypto.randomUUID().slice(0, 13).toUpperCase();
+    const rec = { id, nrp: str(req.user.nrp), nama: str(req.user.nama), ft: v.ft, cn: v.cn, lokasi: v.lokasi,
+      hm: v.hm, volume: v.volume, cara: "Input Admin Belum Terkirim", status: "BELUM TERKIRIM" };
+    await pool.query(`INSERT INTO bbm_review (client_id, tipe, record, nrp, ft, cn, lokasi, hm, volume, tanggal, shift, waktu_isi)
+      VALUES ($1,'refuel',$2,$3,$4,$5,$6,$7,$8,$9,$10,now())`,
+      [id, rec, rec.nrp || null, v.ft, v.cn, v.lokasi, v.hm, v.volume, tanggal, shift]);
+    await belumAudit(pool, req, "INPUT_ADMIN", id, { ...v, tanggal, shift }).catch(() => {});
+    const cfg = await appCfg(pool);
+    const h = await belumPortalSatu(req, id, cfg, new Set());
+    if (h.status === "Terkirim" || h.status === "Sudah Ada")
+      await tarikPortal(pool, { hari: 2, oleh: str(req.user.nama) || str(req.user.nrp) }).catch(() => {});
+    res.json({ ok: h.ok, status: h.status, alasan: h.alasan, client_id: id, fuelman: str(req.user.nama), unit: v.cn, ft: v.ft, volume: v.volume, hm: v.hm });
+  }));
+
+  // ---- Tarik transaksi SS6 dari portal supaya halaman Refueling Transaction sama dengan portal (portal dianggap benar) ----
+  r.post("/portal/tarik", ...admin, wrap(async (req, res) => {
+    const hari = Math.min(31, Math.max(1, Math.floor(Number((req.body || {}).hari)) || 3));
+    const h = await tarikPortal(pool, { hari, oleh: str(req.user.nama) || str(req.user.nrp) });
+    if (h.sibuk) return bad(res, h.pesan, 409);
+    if (!h.ok) return bad(res, "Tarik dari portal gagal: " + h.pesan, 502);
+    res.json(h);
+  }));
+  r.get("/portal/status", ...admin, wrap(async (_req, res) => res.json({ ok: true, ...statusTarik })));
 
   // Called by the Apps Script (not by a logged-in user): a reviewed row was sent to SS6
   // (TERKIRIM) or rejected by SS6 (DITOLAK). Auth is REVIEW_KEY from the server .env, stored

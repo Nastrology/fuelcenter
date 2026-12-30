@@ -93,7 +93,7 @@ test("menu penerima di web utama membuka Input Penerimaan tanpa lewat /terima", 
   assert.ok(!page.includes("tgFieldNav"));
   assert.ok(!page.includes("tgBack"));
   assert.match(page, /RECEIVING:\['fu-tangki','fu-recv','fu-flow','fu-rcv-snd'\]/);
-  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-trf', 'TRANSFER STOCK'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\]\];/);
+  assert.match(recvSrc, /var FCRCV_PAGES = \[\['fu-recv', 'PENERIMAAN SOLAR'\], \['fu-trf', 'TRANSFER STOCK'\], \['fu-nonpo', 'NON-PO'\], \['fu-tangki', 'DASHBOARD'\], \['fu-rcv-snd', 'SOUNDING AKHIR'\]\];/);
   assert.doesNotMatch(recvSrc, /Deviasi per PO/);
   assert.doesNotMatch(recvSrc, /Data unit hanya bisa ditambah\/diubah admin/);
   assert.match(page, /data-p="fu-recv" data-m="fuel" data-l="Penerimaan Solar"/);
@@ -157,6 +157,6 @@ test("klik tab DASHBOARD penerima tidak mati diam-diam, cache 20261230l", () => 
   assert.match(recvSrc, /modeOk\(b\.dataset\.rcvGo\)/);
   assert.match(recvSrc, /bukan penerima lapangan, dashboard tidak bisa dibuka/);
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /main\.js\?v=20261230l/);
-  assert.match(html, /fc-recv\.js\?v=20261230l/);
+  assert.match(html, /main\.js\?v=20261230zg/);
+  assert.match(html, /fc-recv\.js\?v=20261230y/);
 });

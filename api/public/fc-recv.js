@@ -16,7 +16,7 @@ function FCfieldRecv() { return !!(window.S && S.user && S.user.role === 'FUELMA
 /** pages a mode may open: field receivers get every Receiving page in the main app; /terima stays input-only */
 function FCmodePages(base) { return FCfieldRecv() ? ['fu-recv','fu-trf','fu-nonpo','fu-tangki','fu-flow','fu-rcv-snd','fu-closing'] : base; }
 /** menu khusus Mode Receiving di aplikasi utama: Dashboard Tangki, Input Penerimaan, Ringkasan, Sounding & Stok Akhir */
-var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-trf', 'TRANSFER STOCK'], ['fu-nonpo', 'NON-PO'], ['fu-tangki', 'DASHBOARD']];
+var FCRCV_PAGES = [['fu-recv', 'PENERIMAAN SOLAR'], ['fu-trf', 'TRANSFER STOCK'], ['fu-nonpo', 'NON-PO'], ['fu-tangki', 'DASHBOARD'], ['fu-rcv-snd', 'SOUNDING AKHIR']];
 /** layar HP/tablet: sama dengan batas sidebar off-canvas di theme.css (max-width:900px) */
 var FCNARROW_MQ = '(max-width:900px)';
 function FCnarrow() { try { return !!(window.matchMedia && window.matchMedia(FCNARROW_MQ).matches); } catch (e) { return false; } }

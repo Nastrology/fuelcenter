@@ -126,11 +126,14 @@ test("tcOpt marks folded cells with the class .opt only", () => {
 });
 
 test("every tcOpt table sits in a .tc card, so print shows its folded columns", () => {
-  const calls = [...MAIN.matchAll(/tcOpt\(([^,]+),\[/g)].map((m) => m[1].trim()).filter((t) => t !== "t");
+  const calls = [...MAIN.matchAll(/tcOpt\(([^,]+),\[/g)].map((m) => m[1].trim());
   assert.ok(calls.length >= 11, "expected the round 3 tcOpt calls, found " + calls.length);
   for (const t of calls) {
     if (/querySelector\('\.tc table'\)/.test(t)) continue;
-    const id = (t.match(/^\$\('#([\w-]+) table'\)$/) || [])[1];
+    // the transfer list folds every table inside #tfTbl through a forEach loop variable
+    if (t === "t") assert.match(MAIN, /\$\('#tfTbl'\)\.querySelectorAll\('table'\)\.forEach\(function\(t\)\{ tcOpt\(t,\[/,
+      "tcOpt(t, …) must be the #tfTbl table loop");
+    const id = t === "t" ? "tfTbl" : (t.match(/^\$\('#([\w-]+) table'\)$/) || [])[1];
     assert.ok(id, "unexpected tcOpt target " + t);
     const line = MAIN.split("\n").find((l) => l.includes('id="' + id + '"'));
     assert.ok(line && /class="card tc'\+tcCls\(/.test(line.slice(0, line.indexOf('id="' + id + '"'))), "#" + id + " is not inside a .tc card");

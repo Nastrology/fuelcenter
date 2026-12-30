@@ -64,7 +64,7 @@ test("dashboard: Posisi stock bar Actual Stock, Intank di bawahnya, cache si", (
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
   assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230l/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261230l/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261230zg/);
   // jarak antar card dashboard konsisten: Intank tidak nempel card grafik,
   // scoped #dsHead saja supaya receiver tidak berubah
   assert.match(src("public/css/theme.css"),
@@ -87,7 +87,7 @@ test("receiving: Intank 3D di atas Posisi per maintank penerima lapangan, refres
   assert.doesNotMatch(tg, /tgTable\(list,st\)\+intankH/);
   // refresh live 15 detik halaman tangki penerima, gagal diam-diam data lama tetap
   assert.match(main, /var LIVE_MS=15000/);
-  assert.match(main, /S\.page==='fu-tangki'\) \{\s*if\(!tgFieldReceiver\(\)\) return false;/);
+  assert.match(main, /S\.page==='fu-tangki'\) \{\s*if\(S\.mode&&S\.mode!=='GENERAL'&&!tgFieldReceiver\(\)\) return false;/); // GENERAL + penerima lapangan
   assert.match(main, /tgLoad\(true,true\)/);
   assert.match(tg, /if\(silent&&TG\.data\) return;/);
   // Dashboard Penerimaan General tidak dibuka untuk receiving di perubahan ini

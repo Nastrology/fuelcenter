@@ -526,7 +526,7 @@ export function fuelRouter({ pool, auth, wrap }) {
     await ensurePoCols(pool);
     try {
       const { rows } = await pool.query(`SELECT no_po, to_char(tanggal_po,'YYYY-MM-DD') AS tanggal, supplier,
-        coalesce(material, keterangan) AS material, qty_po::float AS qty_po, sisa_po::float AS sisa
+        keterangan AS nama_po, coalesce(material, keterangan) AS material, qty_po::float AS qty_po, sisa_po::float AS sisa
         FROM purchase_orders WHERE qty_po IS NOT NULL AND coalesce(upper(deletion),'') <> 'L'
         ORDER BY tanggal_po DESC NULLS LAST, no_po DESC`);
       res.json({ rows });

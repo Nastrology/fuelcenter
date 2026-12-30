@@ -25,7 +25,7 @@ function harness({ stored = {}, manifest = null, bundleCode = "" } = {}) {
   };
   const RN = {
     NativeModules: { RNCAsyncStorage: store },
-    Alert: { alert: (t, m, btns) => alerts.push({ t, m, btns }) },
+    Alert: { alert: (t, m, btns, opts) => alerts.push({ t, m, btns, opts }) },
     AppRegistry: { runApplication: (k, o) => runs.push([k, o]) },
     AppState: { addEventListener() {} },
   };
@@ -54,6 +54,9 @@ test("bundle baru diunduh, divalidasi, RELOAD menerapkan tanpa install ulang", a
   assert.equal(await h.ctx.__fcOta.checkRemote(), true);
   assert.equal(h.alerts.length, 1);
   assert.match(h.alerts[0].m, /Tidak perlu install ulang/);
+  assert.equal(h.alerts[0].t, "WAJIB UPDATE");
+  assert.equal(h.alerts[0].btns.map((b) => b.text).join(","), "RELOAD"); // kunci total: tanpa Nanti
+  assert.equal(h.alerts[0].opts.cancelable, false);
   const reload = h.alerts[0].btns.find((b) => b.text === "RELOAD");
   await reload.onPress();
   // applyBundle is async through storage; give microtasks a turn

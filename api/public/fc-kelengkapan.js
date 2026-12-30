@@ -15,7 +15,7 @@ function kelIsStaff(){ return isGlUser()||['ADMIN','SCM'].indexOf(String(roleAsl
 function kelLoad(minggu){
   return Promise.all([kelApi('/api/kelengkapan/meta'),
     kelApi('/api/kelengkapan/forms'+(minggu?'?minggu='+encodeURIComponent(minggu):''))])
-    .then(function(x){ KEL.meta=x[0]; KEL.forms=x[1].forms||[]; KEL.minggu=x[1].minggu||KEL.meta.minggu; }); }
+    .then(function(x){ KEL.meta=x[0]; KEL.forms=x[1].forms||[]; KEL.minggu=x[1].minggu||KEL.meta.minggu; if(typeof kelNotifRefresh==='function') kelNotifRefresh(); }); }
 function pgKelengkapan(){
   var el=$('#page'); if(!el) return;
   el.innerHTML=pageH('Kelengkapan FT','','')+'<div id="kelBody"><div class="empty">Memuat…</div></div>';
@@ -249,40 +249,143 @@ function kelPrint(f){
   w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan print…</p>');
   kelApi('/api/kelengkapan/forms/'+encodeURIComponent(f.id)+'/print',{method:'POST',body:{}})
     .then(function(v){
+      /* QR hanya tahap yang sudah terjadi: operator selalu, Admin sesudah DONE
+         CHECK, GL sesudah APPROVE. Dibuat dulu, baru dokumen disusun (pola
+         rekQrs Form Refueling). */
+      var per='Kelengkapan Fuel Truck · '+kelJenisLb(v.jenis)+' FT '+v.ft;
+      var list=v.created_by?[{kunci:'KEL|'+v.id+'|operator',no:v.nomor||'',perihal:per,nama:v.created_by,jabatan:'Operator',waktu:v.created_at}]:[];
+      if(v.checked_by) list.push({kunci:'KEL|'+v.id+'|admin',no:v.nomor||'',perihal:per,nama:v.checked_by,jabatan:'Admin Fuel',waktu:v.checked_at});
+      if(v.approved_by) list.push({kunci:'KEL|'+v.id+'|gl',no:v.nomor||'',perihal:per,nama:v.approved_by,jabatan:'GL Fuel',waktu:v.approved_at});
+      return ttdQrs(list,84).then(function(qr){ return {v:v,qr:qr}; });
+    })
+    .then(function(o){
+      var v=o.v, qr=o.qr;
+      var td='border:1px solid #999;padding:6px;vertical-align:top;word-break:break-word';
       var rows=v.items.map(function(it,i){
         var s=(v.selisih||[]).filter(function(x){return x.kode===it.kode;})[0];
-        return '<tr><td>'+(i+1)+'</td><td>'+esc(it.nama)+'</td><td style="text-align:center">'+it.std+'</td>'+
-          '<td style="text-align:center">'+it.qty+'</td><td>'+esc(it.status)+'</td>'+
-          '<td>'+(s?('masuk '+s.masuk+' beda '+(s.beda>0?'+':'')+s.beda):'-')+'</td><td>'+esc(it.ket||'')+'</td></tr>'; }).join('');
-      var body='<h1 style="text-align:center;font-size:16px;margin:0">KELENGKAPAN FUEL TRUCK</h1>'+
-        '<p style="text-align:center;margin:4px 0 14px">'+kelJenisLb(v.jenis)+' · FT '+esc(v.ft)+'<br>'+esc(v.nomor)+' · '+fdate(v.tanggal)+'</p>'+
-        (v.alasan?'<p>Alasan masuk workshop: '+esc(v.alasan)+'</p>':'')+
-        '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'+
-        ['No','Item','Standar','Qty','Status','Beda dari masuk','Keterangan'].map(function(h){
-          return '<th style="border:1px solid #999;padding:6px;background:#eee;text-align:left">'+h+'</th>'; }).join('')+
-        '</tr></thead><tbody>'+rows.replace(/<td>/g,'<td style="border:1px solid #999;padding:6px">')
-          .replace(/<td style="text-align:center">/g,'<td style="border:1px solid #999;padding:6px;text-align:center">')+'</tbody></table>'+
-        '<table style="width:100%;margin-top:36px;font-size:12px"><tr>'+
-        '<td style="width:33%">Operator<br><br><br><b>'+esc(v.created_by||'-')+'</b></td>'+
-        '<td style="width:33%">Admin DONE CHECK<br><br><br><b>'+esc(v.checked_by||'-')+'</b></td>'+
-        '<td>GL APPROVE<br><br><br><b>'+esc(v.approved_by||v.gl||'-')+'</b></td></tr></table>';
-      w.document.open();
+        var st=String(it.status||'');
+        var stHtml=st==='ADA'?'<span style="color:#15803d;font-weight:700">ADA</span>'
+          :'<span style="color:#b91c1c;font-weight:700">'+esc(st)+'</span>';
+        return '<tr><td style="'+td+';text-align:center">'+(i+1)+'</td><td style="'+td+'">'+esc(it.nama)+'</td>'+
+          '<td style="'+td+';text-align:center">'+it.std+'</td><td style="'+td+';text-align:center">'+it.qty+'</td>'+
+          '<td style="'+td+';text-align:center">'+stHtml+'</td>'+
+          '<td style="'+td+';text-align:center">'+(s?('masuk '+s.masuk+' beda '+(s.beda>0?'+':'')+s.beda):'-')+'</td>'+
+          '<td style="'+td+'">'+esc(it.ket||'-')+'</td></tr>'; });
+      var nAda=v.items.filter(function(it){return it.status==='ADA';}).length;
+      var nHilang=v.items.filter(function(it){return it.status==='HILANG';}).length;
+      var nRusak=v.items.filter(function(it){return it.status==='RUSAK';}).length;
+      var head='<h1 style="text-align:center;font-size:16px;margin:0;letter-spacing:.4px">KELENGKAPAN FUEL TRUCK</h1>'+
+        '<p style="text-align:center;margin:4px 0 2px;font-size:12.5px">'+kelJenisLb(v.jenis)+' · FT '+esc(v.ft)+'</p>'+
+        '<p style="text-align:center;margin:0 0 12px;font-size:12px;color:#444">'+esc(v.nomor)+' · '+fdate(v.tanggal)+'</p>'+
+        (v.alasan?'<p style="font-size:12px;margin:0 0 10px">Alasan masuk workshop: '+esc(v.alasan)+'</p>':'')+
+        '<p style="font-size:12px;margin:0 0 8px">Total <b>'+v.items.length+' item</b> · Ada <b>'+nAda+'</b>'+
+        (nHilang?' · <span style="color:#b91c1c">Hilang <b>'+nHilang+'</b></span>':'')+
+        (nRusak?' · <span style="color:#b91c1c">Rusak <b>'+nRusak+'</b></span>':'')+'</p>';
+      var thead='<table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px">'+
+        '<colgroup><col style="width:5%"><col style="width:28%"><col style="width:10%"><col style="width:8%">'+
+        '<col style="width:14%"><col style="width:15%"><col style="width:20%"></colgroup><thead><tr>'+
+        ['No','Item','Standar','Qty','Status','Beda dari masuk','Keterangan'].map(function(h,hi){
+          return '<th style="border:1px solid #999;padding:6px;background:#eee;text-align:'+(hi===1||hi===6?'left':'center')+'">'+h+'</th>'; }).join('')+
+        '</tr></thead><tbody>';
+      var sigCell=function(label,nama,jabatan,kunci){
+        return '<td style="width:33.33%;text-align:center;vertical-align:top;padding:0 8px">'+
+          '<div style="font-size:12px;margin-bottom:6px">'+label+'</div>'+
+          '<div style="height:84px;line-height:84px">'+(qr[kunci]||'')+'</div>'+
+          '<div style="margin-top:6px;font-size:12.5px"><b><u>'+esc(nama||'-')+'</u></b></div>'+
+          '<div style="font-size:11px;color:#555">'+jabatan+'</div></td>'; };
+      var ttd='<table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:28px"><tr>'+
+        sigCell('Operator',v.created_by,'Operator','KEL|'+v.id+'|operator')+
+        sigCell('Admin DONE CHECK',v.checked_by,'Admin Fuel','KEL|'+v.id+'|admin')+
+        sigCell('GL APPROVE',v.approved_by||v.gl,'GL Fuel','KEL|'+v.id+'|gl')+
+        '</tr></table>';
       /* header/footer tetap tiap lembar, isi lanjut lembar berikutnya (aturan print BA) */
-      var blocks=[{h:26,html:body.split('<table')[0]}];
-      var itemRows=rows.split('</tr>').filter(Boolean).map(function(r){ return r+'</tr>'; });
-      var thead='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'+
-        ['No','Item','Standar','Qty','Status','Beda dari masuk','Keterangan'].map(function(h){
-          return '<th style="border:1px solid #999;padding:6px;background:#eee;text-align:left">'+h+'</th>'; }).join('')+'</tr></thead><tbody>';
-      for(var ci=0;ci<itemRows.length;ci+=20){
-        var chunk=itemRows.slice(ci,ci+20);
-        blocks.push({h:12+chunk.length*8,html:(ci?'<div style="font-weight:800;margin:8px 0 4px">Lanjutan</div>':'')+thead+chunk.join('')+'</tbody></table>'});
+      var blocks=[{h:30,html:head}];
+      for(var ci=0;ci<rows.length;ci+=18){
+        var chunk=rows.slice(ci,ci+18);
+        blocks.push({h:8+chunk.length*6.8,html:(ci?'<div style="font-weight:800;margin:8px 0 4px">Lanjutan</div>':'')+thead+chunk.join('')+'</tbody></table>'});
       }
-      blocks.push({h:36,html:'<table style="width:100%;margin-top:36px;font-size:12px"><tr>'+
-        '<td style="width:33%">Operator<br><br><br><b>'+esc(v.created_by||'-')+'</b></td>'+
-        '<td style="width:33%">Admin DONE CHECK<br><br><br><b>'+esc(v.checked_by||'-')+'</b></td>'+
-        '<td>GL APPROVE<br><br><br><b>'+esc(v.approved_by||v.gl||'-')+'</b></td></tr></table>'});
-      w.document.write(baDoc('Kelengkapan FT '+esc(v.ft),baPaginate(blocks),'body{font-family:Arial,sans-serif}')+
-        '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>');
-      w.document.close();
+      blocks.push({h:46,html:ttd});
+      w.document.open();
+      w.document.write(baDoc('Kelengkapan FT '+esc(v.ft),baPaginate(blocks,212),'body{font-family:Arial,sans-serif}'));
+      w.document.close(); baPrintWin(w);
     }).catch(function(e){ w.close(); fail(e); });
 }
+
+/* ---------- NOTIFIKASI LONCENG FT BELUM INSPEKSI ----------
+   Hanya ADMIN/GL mode GENERAL. Fuelman, Driver/OPERATOR, receiver tidak
+   melihat (tombol tidak dibuat + endpoint 403). Daftar = FT aktif yang belum
+   inspeksi minggu berjalan; sesudah inspeksi masuk, FT hilang dari daftar. */
+var KEL_NOTIF={data:null,open:false,timer:null};
+function kelNotifEligible(){
+  if(typeof S==='undefined'||!S.token||!S.user) return false;
+  if(String(S.mode||S.user.mode||'GENERAL').toUpperCase()!=='GENERAL') return false;
+  return String(roleAsli()||'').toUpperCase()==='ADMIN'||isGlUser();
+}
+function kelNotifInit(){
+  if(!kelNotifEligible()){ var old=document.getElementById('kelNotifWrap'); if(old) old.remove(); return; }
+  if(document.getElementById('kelNotifWrap')){ kelNotifRefresh(); return; }
+  var host=document.querySelector('header.top .user')||document.querySelector('header.top');
+  if(!host) return;
+  var st=document.createElement('style');
+  st.textContent='#kelNotifWrap{position:relative;margin-right:8px}'+
+    '#kelNotifBtn{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid var(--border,#d1d5db);background:var(--card,#fff);color:inherit;cursor:pointer;display:grid;place-items:center}'+
+    '#kelNotifBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'+
+    '#kelNotifBadge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg,#fff)}'+
+    '#kelNotifPanel{position:absolute;right:0;top:46px;width:min(340px,calc(100vw - 24px));max-height:min(480px,75vh);overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid var(--border,#d1d5db);border-radius:14px;box-shadow:0 18px 45px rgba(0,0,0,.22);z-index:1200;padding:14px}'+
+    '.kel-notif-ft{display:inline-flex;margin:0 6px 6px 0;padding:6px 10px;border-radius:999px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700;cursor:pointer}';
+  document.head.appendChild(st);
+  var wrap=document.createElement('div'); wrap.id='kelNotifWrap';
+  wrap.innerHTML='<button type="button" id="kelNotifBtn" aria-label="Notifikasi FT belum inspeksi" title="FT belum inspeksi Kelengkapan">'+
+    '<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>'+
+    '<span id="kelNotifBadge" class="hidden">0</span></button>'+
+    '<div id="kelNotifPanel" class="hidden"></div>';
+  host.parentNode.insertBefore(wrap,host);
+  document.getElementById('kelNotifBtn').onclick=function(ev){
+    ev.stopPropagation(); KEL_NOTIF.open=!KEL_NOTIF.open; kelNotifRender();
+    if(KEL_NOTIF.open) kelNotifRefresh();
+  };
+  document.addEventListener('click',function(ev){
+    if(KEL_NOTIF.open&&!wrap.contains(ev.target)){ KEL_NOTIF.open=false; kelNotifRender(); }
+  });
+  kelNotifRefresh();
+  if(!KEL_NOTIF.timer) KEL_NOTIF.timer=setInterval(function(){
+    if(!document.hidden) kelNotifRefresh();
+  },60000);
+}
+function kelNotifRefresh(){
+  if(!kelNotifEligible()) return Promise.resolve();
+  return kelApi('/api/kelengkapan/notifikasi-belum-inspeksi').then(function(j){
+    KEL_NOTIF.data=j; kelNotifRender();
+  }).catch(function(){ /* lonceng diam bila endpoint belum siap */ });
+}
+function kelNotifRender(){
+  var badge=document.getElementById('kelNotifBadge'), panel=document.getElementById('kelNotifPanel');
+  if(!badge||!panel) return;
+  var d=KEL_NOTIF.data, n=d?Number(d.jumlah)||0:0;
+  badge.textContent=String(n); badge.classList.toggle('hidden',n===0);
+  panel.classList.toggle('hidden',!KEL_NOTIF.open);
+  if(!KEL_NOTIF.open) return;
+  if(!d){ panel.innerHTML='<b>FT belum inspeksi</b><div class="mu" style="margin-top:6px">Memuat…</div>'; return; }
+  var list=(d.belum||[]).map(function(ft){
+    return '<button type="button" class="kel-notif-ft" data-ft="'+esc(ft)+'">FT '+esc(ft)+'</button>'; }).join('');
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:start">'+
+    '<b>FT belum inspeksi</b><span class="bq '+(n?'bad':'ok')+'">'+n+' FT</span></div>'+
+    '<div class="mu" style="margin:6px 0 10px">'+fdate(d.tanggal)+' · Shift '+d.shift+' · minggu '+fdate(d.minggu)+
+    '<br>Sudah inspeksi '+d.sudah+'/'+d.total+' FT</div>'+
+    (n?'<div>'+list+'</div>':'<div style="color:#15803d;font-weight:700">Semua FT sudah inspeksi minggu ini.</div>')+
+    '<button type="button" class="btn" id="kelNotifGo" style="width:100%;margin-top:10px">Buka Kelengkapan FT</button>';
+  panel.querySelectorAll('.kel-notif-ft').forEach(function(b){ b.onclick=function(){ kelNotifGo(b.dataset.ft); }; });
+  document.getElementById('kelNotifGo').onclick=function(){ kelNotifGo(''); };
+}
+function kelNotifGo(ft){
+  KEL_NOTIF.open=false; kelNotifRender();
+  KEL.tab='perft'; if(ft) KEL.ft=ft;
+  goPage('fu-kelengkapan');
+}
+(function kelNotifBoot(){
+  setInterval(function(){
+    if(kelNotifEligible()&&!document.getElementById('kelNotifWrap')) kelNotifInit();
+    else if(!kelNotifEligible()) kelNotifInit();
+  },2000);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) kelNotifRefresh(); });
+})();

@@ -88,7 +88,25 @@ test("alasan Belum Terkirim dari keterangan HP (bukan '-'), cadangan teks umum p
   assert.equal(alasanApk("EDIT ADMIN", { message: "x" }), "Diedit admin, menunggu HP sinkron dengan nilai admin");
   // dibaca dari rekaman HP yang tersimpan di sync_events, tanpa kolom/migrasi baru
   assert.match(review, /SELECT payload->'record' AS rec FROM sync_events/);
-  assert.match(review, /alasan: alasanApk\(r\.status, recApk\[String\(r\.client_id\)\]\)/);
+  assert.match(review, /alasanApk\(r\.status, recApk\[String\(r\.client_id\)\]\)/);
+});
+
+const portal = read("../src/portal.js");
+test("Input Portal langsung ke portal (tanpa Apps Script): konfirmasi, cek akun, jalur PORTAL, tombol web", () => {
+  assert.match(review, /r\.post\("\/bbm\/belum\/portal", \.\.\.admin/);
+  assert.match(review, /Input Portal wajib konfirmasi dulu/);
+  assert.match(review, /portalKirim\(/);
+  assert.match(review, /PORTAL_NRP \/ PORTAL_PASS/);
+  assert.match(review, /status='TERKIRIM', decided_at=now\(\)/);
+  assert.match(portal, /https:\/\/ppa-bib\.net/);
+  assert.match(portal, /\/operation\/add_refueling/);
+  assert.match(portal, /Sudah ada di portal/);
+  assert.match(portal, /Tanggal tidak boleh di masa depan/);
+  assert.doesNotMatch(portal, /console\.(log|error)/);   // sandi tidak boleh tercatat
+  assert.match(rpc, /apiBelumTerkirimPortal/);
+  assert.match(main, /function btPortal\(sel\)/);
+  assert.match(main, /data-bt-portal/);
+  assert.match(main, /Input Portal Terpilih/);
 });
 
 test("Waktu isi tampil WITA, kolom Alasan tidak kegencet", () => {
@@ -98,4 +116,20 @@ test("Waktu isi tampil WITA, kolom Alasan tidak kegencet", () => {
   assert.equal(fn("2026-12-29 08:59"), "2026-12-29 08:59");
   assert.equal(fn(null), "-");
   assert.match(read("../public/css/theme.css"), /#btTbl :is\(th,td\):nth-child\(10\)\{min-width:250px/);
+});
+
+test("input admin seperti APK: form, HM otomatis, fuelman admin, duplikat/lock, jalur Portal", () => {
+  assert.match(review, /\/bbm\/belum\/input-admin\/options/);
+  assert.match(review, /\/bbm\/belum\/input-admin\/hm/);
+  assert.match(review, /r\.post\("\/bbm\/belum\/input-admin", \.\.\.admin/);
+  assert.match(review, /Input Admin Belum Terkirim/);
+  assert.match(review, /confirm_lock/);
+  assert.match(review, /lock 5 jam seperti APK/);
+  assert.match(review, /Sudah ada di SS6/);
+  assert.match(main, /Input Admin — seperti APK/); assert.match(main, /bt-apk-auto/); assert.match(main, /data-bt-shift/);
+  assert.match(main, /id=\"btInputAdmin\"/);
+  assert.doesNotMatch(main, /bt-grid/);
+  assert.match(main, /SIMPAN &amp; KIRIM KE SS6/);
+  assert.match(main, /apiBelumInputAdminHm/);
+  assert.match(main, /admin login/);
 });

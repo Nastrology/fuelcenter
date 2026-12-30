@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanNonPo, saveNonPo, canWriteNonPo } from "../src/nonpo.js";
+import { cleanNonPo, saveNonPo, canWriteNonPo, storageDiSumber } from "../src/nonpo.js";
 import { lastFlow, resolveJalur } from "../src/jalur.js";
 import { ledger } from "../src/ledger.js";
 import * as R from "../src/reports.js";
@@ -13,6 +13,7 @@ function fakeClient(canned = {}) {
   const seen = [];
   const q = async (sql, p = []) => {
     seen.push({ sql, p });
+    if (/SELECT kode, jenis, aktif FROM storages/.test(sql)) return { rows: Object.values(canned.storages || {}) };
     if (/FROM storages WHERE kode/.test(sql)) {
       const row = canned.storages && canned.storages[p[0]];
       return { rows: row ? [row] : [] };
@@ -87,6 +88,91 @@ test("saveNonPo PASOK UNIT: dari/sumber teks bebas wajib isi, tidak perlu terdaf
     await saveNonPo(ok, { tanggal: "2026-12-07", shift: 1, jenis: "PASOK", ke: "FS11", qty: 100, sumber: "UNIT", unit_sumber: dari, no_dokumen: "BA-2", alasan: "sedot" }, USER);
     assert.equal(insParams(ok.seen)[11], dari);
   }
+});
+
+test("storageDiSumber: alias FT + FS terdeteksi, IBC/ember + angka lolos", () => {
+  for (const [teks, kode] of [["FT52505", "5601"], ["52505", "5601"], ["FT 52502", "A502"], ["52520", "A520"],
+    ["FT52520AMM", "A520"], ["FT 2538 (5602)", "5602"], ["2553", "2553"], ["dari 2553", "2553"],
+    ["FS10", "FS10"], ["FS 12", "FS12"], ["sumber FS15", "FS15"], ["A541", "A541"]])
+    assert.equal(storageDiSumber(teks), kode, teks);
+  for (const teks of ["IBC 2553", "ember 2505", "tank 2553", "unit 2553", "XX-9999", "ember", "IBC"])
+    assert.equal(storageDiSumber(teks), null, teks);
+});
+
+test("saveNonPo PASOK UNIT: sumber storage kita ditolak, pesan menyebut dua kasus flowmeter", async () => {
+  const st = { ...storages, 2553: { kode: "2553", jenis: "FT", aktif: true }, 5601: { kode: "5601", jenis: "FT", aktif: true },
+    A502: { kode: "A502", jenis: "FT", aktif: true }, A520: { kode: "A520", jenis: "FT", aktif: true }, 5602: { kode: "5602", jenis: "FT", aktif: true } };
+  const rec = (unit_sumber) => ({ tanggal: "2026-12-30", shift: 1, jenis: "PASOK", ke: "FS12", qty: 14200, sumber: "UNIT", unit_sumber, no_dokumen: "BA-3", alasan: "sedot" });
+  for (const [teks, kode] of [["FT 2553", "2553"], ["2553", "2553"], ["ft2553", "2553"], ["FT52505", "5601"], ["52505", "5601"],
+    ["FT52502", "A502"], ["52520", "A520"], ["FS10", "FS10"], ["FS12", "FS12"], ["FT 2538 (5602)", "5602"]]) {
+    const c = fakeClient({ storages: st });
+    await assert.rejects(() => saveNonPo(c, rec(teks), USER),
+      new RegExp(`Sumber ${kode} adalah storage kita[\\s\\S]*BELUM tercatat di flowmeter ${kode}[\\s\\S]*SUDAH tercatat di flowmeter, jangan TRANSFER karena keluarnya dobel`));
+    assert.ok(!c.seen.some((x) => /INSERT INTO non_po_movements/.test(x.sql)), teks);
+  }
+  for (const teks of ["IBC 2553", "ember 2505"]) {
+    const ok = fakeClient({ storages: st });
+    await saveNonPo(ok, rec(teks), USER);
+    assert.equal(insParams(ok.seen)[11], teks);
+  }
+  const ok = fakeClient({ storages: st });
+  await saveNonPo(ok, { tanggal: "2026-12-30", shift: 1, jenis: "TRANSFER", dari: "2553", ke: "FS12", qty: 14200, alasan: "sedot" }, USER);
+  assert.equal(insParams(ok.seen)[3], "2553");
+});
+
+test("saveNonPo PASOK sumber FT + sudah_flowmeter: khusus ADMIN/SCM/GL, audit + penanda keterangan", async () => {
+  const st = { ...storages, 2553: { kode: "2553", jenis: "FT", aktif: true } };
+  const rec = { tanggal: "2026-12-30", shift: 1, jenis: "PASOK", ke: "FS12", qty: 14200, sumber: "UNIT",
+    unit_sumber: "FT 2553", no_dokumen: "BA-3", alasan: "sedot", keterangan: "keluar di flowmeter", sudah_flowmeter: true };
+  const staff = { ...USER, role: "SCM", mode: "GENERAL" };
+  const c = fakeClient({ storages: st });
+  await saveNonPo(c, rec, staff);
+  assert.match(insParams(c.seen)[13], /^\[Sudah tercatat di flowmeter 2553\] keluar di flowmeter$/);
+  const audit = c.seen.find((x) => /INSERT INTO audit_log/.test(x.sql));
+  assert.equal(audit.p[3].sudah_flowmeter, true);
+  await assert.rejects(() => saveNonPo(fakeClient({ storages: st }), rec,
+    { ...USER, role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }), /hanya untuk ADMIN\/SCM\/GL/);
+});
+
+test("saveNonPo: baris PASOK lama bersumber FT, edit keterangan boleh, qty/ke/tanggal berubah ditolak", async () => {
+  const old = { id: NEW_ID, tanggal: "2026-12-12", shift: 1, jenis: "PASOK", dari: null, ke: "2505", qty: 7064, sumber: "UNIT", unit_sumber: "FT 2538 (5602)", no_dokumen: "MD 1", alasan: "x", jalur: null, flow_awal: null, flow_akhir: null };
+  const buat = () => { const c = fakeClient({ storages: { ...storages, 5602: { kode: "5602", jenis: "FT", aktif: true }, 2553: { kode: "2553", jenis: "FT", aktif: true } } }), q = c.query;
+    c.query = async (sql, p) => /^SELECT \* FROM non_po_movements/.test(sql) ? { rows: [old] } : /^UPDATE non_po_movements/.test(sql) ? { rows: [{ id: NEW_ID }] } : q(sql, p); return c; };
+  await saveNonPo(buat(), { id: NEW_ID, keterangan: "sudah di flowmeter" }, USER);
+  await assert.rejects(() => saveNonPo(buat(), { id: NEW_ID, unit_sumber: "FT 2553" }, USER), /jangan TRANSFER karena keluarnya dobel/);
+  await assert.rejects(() => saveNonPo(buat(), { id: NEW_ID, qty: 8000 }, USER), /jangan TRANSFER karena keluarnya dobel/);
+  await assert.rejects(() => saveNonPo(buat(), { id: NEW_ID, ke: "FS12" }, USER), /jangan TRANSFER karena keluarnya dobel/);
+  await assert.rejects(() => saveNonPo(buat(), { id: NEW_ID, tanggal: "2026-12-13" }, USER), /jangan TRANSFER karena keluarnya dobel/);
+  await saveNonPo(buat(), { id: NEW_ID, qty: 8000, sudah_flowmeter: true }, { ...USER, role: "GL", mode: "GENERAL" });
+});
+
+test("saveNonPo TRANSFER dari FT nonaktif: ADMIN/SCM/GL boleh, penerima lapangan tidak", async () => {
+  const st = { ...storages, 2553: { kode: "2553", jenis: "FT", aktif: false } };
+  const rec = { tanggal: "2026-12-30", shift: 1, jenis: "TRANSFER", dari: "2553", ke: "FS12", qty: 100, alasan: "kosongkan" };
+  await saveNonPo(fakeClient({ storages: st }), rec, { ...USER, role: "ADMIN", mode: "GENERAL" });
+  await assert.rejects(() => saveNonPo(fakeClient({ storages: st }), rec,
+    { ...USER, role: "FUELMAN", mode: "RECEIVING", boleh_terima: true }), /nonaktif/);
+});
+
+test("ledger: TRANSFER FT ke maintank mengurangi FT dan menambah maintank", () => {
+  const t = (dari, ke, q) => ({ TANGGAL: "2026-12-30", SHIFT: 1, PENGISIAN: 1, DARI: dari, KE: ke, START_FLOW: 0, END_FLOW: q });
+  const X = ledger({ sto: [{ kode: "FS12", jenis: "MAINTANK" }, { kode: "2553", jenis: "FT" }], pen: [], snd: [], lok: [], ft: [],
+    awal: [{ STORAGE: "2553", TANGGAL: "2026-12-30", QTY: 16000 }, { STORAGE: "FS12", TANGGAL: "2026-12-30", QTY: 1000 }], trf: [t("2553", "FS12", 14200)] }, "2026-12-30", "2026-12-30");
+  assert.equal(X["2553"].slots.filter((s) => s.s === 1).at(-1).akhir, 1800);
+  assert.equal(X.FS12.slots.filter((s) => s.s === 1).at(-1).akhir, 15200);
+});
+
+test("ledger: sudah flowmeter + TRANSFER = keluar dobel 14.200 dua kali", () => {
+  const base = { sto: [{ kode: "FS12", jenis: "MAINTANK" }, { kode: "2553", jenis: "FT" }], pen: [], snd: [], lok: [],
+    ft: [{ FT: "2553", TANGGAL: "2026-12-30", SHIFT: 1, PENGISIAN: 1, FLOW_AWAL: 100000, FLOW_AKHIR: 114200 }],
+    awal: [{ STORAGE: "2553", TANGGAL: "2026-12-30", QTY: 16000 }, { STORAGE: "FS12", TANGGAL: "2026-12-30", QTY: 1000 }] };
+  const pasok = ledger({ ...base, pen: [{ TANGGAL: "2026-12-30", SHIFT: 1, STORAGE: "FS12", START_FLOW: 0, END_FLOW: 14200 }], trf: [] }, "2026-12-30", "2026-12-30");
+  assert.equal(pasok["2553"].slots.find((s) => s.s === 1 && s.p === 1).akhir, 1800);   // keluar sekali via flowmeter
+  assert.equal(pasok.FS12.slots.find((s) => s.s === 1).akhir, 15200);
+  const dobel = ledger({ ...base, trf: [{ TANGGAL: "2026-12-30", SHIFT: 1, PENGISIAN: 1, DARI: "2553", KE: "FS12", START_FLOW: 0, END_FLOW: 14200 }] }, "2026-12-30", "2026-12-30");
+  const slot = dobel["2553"].slots.find((s) => s.s === 1 && s.p === 1);
+  assert.equal(slot.qtyFlow, 14200); assert.equal(slot.transferOut, 14200); assert.equal(slot.keluar, 28400);
+  assert.equal(slot.akhir, -12400);
 });
 
 test("saveNonPo ber-jalur: qty dihitung server dari flow; tanpa flow ditolak", async () => {

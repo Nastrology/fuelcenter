@@ -13,7 +13,7 @@ import path from "node:path";
 import { Bad, isDate, toNum, code, text, uuidRe } from "./util.js";
 import { resolveJalur } from "./jalur.js";
 import { fieldReceiver } from "./receiving.js";
-import { canonFt } from "./ftalias.js";
+import { canonFt, FT_26 } from "./ftalias.js";
 import { dropNonPoDraftAfterSave } from "./recv_draft.js";
 
 import { photoStore } from "./filestore.js";
@@ -57,7 +57,46 @@ export function cleanNonPo(rec0) {
     else if (k === "unit_sumber") o[k] = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " ").trim() || null;   // teks bebas apa adanya
     else o[k] = text(v);
   }
+  if ("sudah_flowmeter" in rec) o.sudah_flowmeter = [true, 1, "1", "true", "ya"].includes(typeof rec.sudah_flowmeter === "string" ? rec.sudah_flowmeter.trim().toLowerCase() : rec.sudah_flowmeter);
   return o;
+}
+
+const ALIAS_TAMPIL = { "52505": "5601", "52502": "A502", "52520": "A520", "52528": "A528",
+  "52531": "A531", "52533": "A533", "52534": "A534", "52541": "A541" };
+const kanonKode = (v) => {
+  const b = String(v ?? "").trim().toUpperCase().replace(/[\s-]/g, "").replace(/^FT(?=\d)/, "").replace(/AMM$/, "");
+  return ALIAS_TAMPIL[b] || canonFt(b);
+};
+const STORAGE_KITA = new Set([...FT_26, "FS11", "FS12", "FS13", "FS14", "FS15"]);
+
+/**
+ * Storage kita yang disebut sebagai sumber teks bebas, atau null.
+ * Konteks wajib jelas: "FT 2553", "FT52505", "FS 12", "dari 2553", "(5602)",
+ * atau sumber persis kode/alias ("2553", "52505", "A520").
+ * Angka di frasa lain tidak ditolak: "IBC 2553" dan "ember 2505" lolos.
+ */
+export function storageDiSumber(teks, dikenal = STORAGE_KITA) {
+  const t = String(teks || "").toUpperCase().replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const cek = (v) => { const k = kanonKode(v); return dikenal.has(k) ? k : null; };
+  for (const m of t.matchAll(/\bFT\s*-?\s*([A-Z]?\d{3,5}(?:AMM)?)\b/g)) { const k = cek(m[1]); if (k) return k; }
+  for (const m of t.matchAll(/\bFS\s*-?\s*(1[0-5])\b/g)) { const k = "FS" + m[1]; if (dikenal.has(k)) return k; }
+  if (/\b(IBC|EMBER)\b/.test(t)) return null;
+  for (const m of t.matchAll(/\bDARI\s+(?:FT\s*-?\s*)?([A-Z]?\d{3,5}(?:AMM)?)\b/g)) { const k = cek(m[1]); if (k) return k; }
+  for (const m of t.matchAll(/\(([A-Z]?\d{3,5}(?:AMM)?)\)/g)) { const k = cek(m[1]); if (k) return k; }
+  return cek(t);
+}
+
+async function storageSumberKita(client, teks) {
+  if (!teks) return null;
+  const rows = (await client.query("SELECT kode, jenis, aktif FROM storages")).rows || [];
+  const dikenal = new Set(STORAGE_KITA);
+  for (const s of rows) if (["FT", "MAINTANK"].includes(String(s.jenis || "").toUpperCase()) || /^FS1[0-5]$/.test(String(s.kode || "").toUpperCase()))
+    dikenal.add(kanonKode(s.kode));
+  const kode = storageDiSumber(teks, dikenal);
+  if (!kode) return null;
+  const row = rows.find((s) => kanonKode(s.kode) === kode);
+  return { kode, aktif: row ? row.aktif : null, jenis: row ? row.jenis : null };
 }
 
 const COLS = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "flow_akhir", "qty",
@@ -85,15 +124,18 @@ export async function saveNonPo(client, rec, user) {
   else { full.sumber = null; full.unit_sumber = null; }
   if (full.jenis === "LIMBAH") { full.ke = null; full.jalur = null; full.flow_awal = null; full.flow_akhir = null; full.flow_prev = null; full.rev_alasan = null; if (!full.rev_gl) throw new Bad("Pilih GL Fuel untuk PEMBUANGAN LIMBAH BIOSOLAR."); } // rev_gl = GL Fuel terpilih (tanda tangan BA limbah)
   // storage asal/tujuan harus ada; yang nonaktif ditolak kecuali nilainya tidak berubah dari baris lama
-  const checkStorage = async (kode, label, oldKode) => {
+  const staffGeneral = !!user && user.mode === "GENERAL" && NONPO_STAFF.includes(user.role);
+  const checkStorage = async (kode, label, oldKode, allowInactive = false) => {
     const s = (await client.query("SELECT kode, aktif FROM storages WHERE kode=$1", [kode])).rows[0];
     if (!s) throw new Bad(`Storage ${kode} belum terdaftar.`);
-    if (!s.aktif && s.kode !== oldKode) throw new Bad(`Storage ${kode} sedang nonaktif.`);
+    if (!s.aktif && s.kode !== oldKode && !allowInactive) throw new Bad(`Storage ${kode} sedang nonaktif.`);
   };
   if (full.jenis === "TRANSFER") {
     if (!full.dari || !full.ke) throw new Bad("Kolom DARI dan KE wajib diisi untuk TRANSFER.");
     if (full.dari === full.ke) throw new Bad("Dari dan Ke tidak boleh sama.");
-    await checkStorage(full.dari, "DARI", old ? old.dari : null);
+    // FT/FS asal nonaktif tetap boleh dikosongkan lewat TRANSFER oleh ADMIN/SCM/GL,
+    // supaya arahan dari PENERIMAAN tidak jalan buntu. Tujuan tetap harus aktif.
+    await checkStorage(full.dari, "DARI", old ? old.dari : null, staffGeneral);
   } else if (full.jenis === "LIMBAH") {
     if (!full.dari) throw new Bad("Kolom DARI (FS/FT) wajib diisi untuk PEMBUANGAN LIMBAH BIOSOLAR.");
     await checkStorage(full.dari, "DARI", old ? old.dari : null);
@@ -123,6 +165,32 @@ export async function saveNonPo(client, rec, user) {
     if (full.qty === null || full.qty === undefined) throw new Bad("Kolom QTY wajib diisi (tanpa jalur, qty diisi langsung).");
   }
   if (!(Number(full.qty) > 0)) throw new Bad("Qty harus lebih dari 0.");
+  // PENERIMAAN hanya menambah stok Ke; stok storage asal tidak berkurang.
+  // Ledger FT: keluar = qtyFlow + transferOut. Jadi TRANSFER benar hanya bila
+  // keluarnya belum tercatat di flowmeter asal. Bila sudah tercatat, TRANSFER
+  // memotong dua kali; jalan pengecualian terkontrol adalah flag sudah_flowmeter
+  // khusus ADMIN/SCM/GL, tercatat di audit_log + penanda keterangan.
+  if (full.jenis === "PASOK" && full.sumber === "UNIT") {
+    const asal = await storageSumberKita(client, full.unit_sumber);
+    if (asal) {
+      const pesan = `Sumber ${asal.kode} adalah storage kita: PENERIMAAN hanya menambah stok ${full.ke}, stok ${asal.kode} tidak berkurang. ` +
+        `Kalau keluarnya BELUM tercatat di flowmeter ${asal.kode}, pakai TRANSFER Dari ${asal.kode} ke ${full.ke}. ` +
+        `Kalau SUDAH tercatat di flowmeter, jangan TRANSFER karena keluarnya dobel; ADMIN/SCM/GL centang "sudah tercatat di flowmeter" di form ini.`;
+      if (o.sudah_flowmeter) {
+        if (!staffGeneral) throw new Bad("Centang sudah tercatat di flowmeter hanya untuk ADMIN/SCM/GL Mode General. " + pesan);
+        const tanda = `[Sudah tercatat di flowmeter ${asal.kode}]`;
+        if (!String(full.keterangan || "").includes(tanda)) full.keterangan = (tanda + " " + String(full.keterangan || "")).trim();
+      } else {
+        const sama = (a, b) => String(a ?? "") === String(b ?? "");
+        const angkaSama = (a, b) => Number(a ?? 0) === Number(b ?? 0);
+        const editKeteranganSaja = old && old.jenis === "PASOK" && old.sumber === "UNIT" && old.unit_sumber === full.unit_sumber
+          && sama(String(old.tanggal || "").slice(0, 10), full.tanggal) && angkaSama(old.shift, full.shift) && sama(old.ke, full.ke)
+          && angkaSama(old.qty, full.qty) && sama(old.jalur, full.jalur)
+          && angkaSama(old.flow_awal, full.flow_awal) && angkaSama(old.flow_akhir, full.flow_akhir);
+        if (!editKeteranganSaja) throw new Bad(pesan);
+      }
+    }
+  }
   // Nomor BA limbah otomatis bila kosong: NN/BA/PPA-FA-LOG/<bulan romawi>/<tahun>,
   // urut per tahun tanggal BA (advisory lock pemanggil menjaga dari dobel bersamaan).
   if (full.jenis === "LIMBAH" && !full.no_dokumen) {

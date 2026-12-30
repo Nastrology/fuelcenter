@@ -23,7 +23,7 @@ export function pageSource() {
        '<link rel="preload" as="image" href="/img/ba-footer.jpg">\n', "", "preload");
   once('<link rel="stylesheet" href="/css/main.css?v=20261230x">',
        `<style>${read("css/main.css")}</style>`, "css/main.css");
-  once('<link rel="stylesheet" href="/css/theme.css?v=20261231cu">',
+  once('<link rel="stylesheet" href="/css/theme.css?v=20261231np">',
        `<style id="fc-theme">\n${read("css/theme.css")}</style>`, "css/theme.css");
   once('<script src="/js/theme.js?v=20261230l"></script>',
        `<script>\n${read("js/theme.js")}</script>`, "js/theme.js");

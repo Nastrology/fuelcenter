@@ -19,5 +19,5 @@ test("Blend tidak tampil di tabel Daftar penerimaan, data tetap", () => {
 });
 
 test("cache Blend disembunyikan 20261230l", () => {
-  assert.match(src("public/index.html"), /main\.js\?v=20261231cu/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261231np/);
 });

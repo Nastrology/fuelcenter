@@ -4061,7 +4061,7 @@ function nonpoForm(r){
       '<div class="field" id="nDariW"><label>Dari</label><select id="nDari">'+optGroups(r.DARI)+'</select></div><div class="tf-arrow" id="nArrow">→</div>'+
       '<div class="field" id="nKeW"><label>Ke (maintank / FT)</label><select id="nKe">'+optGroups(r.KE)+'</select></div></div>'+
       '<div class="mt" id="nSumberW">'+segH('nSumber','Sumber penerimaan',[['BIB','BIB (luar)'],['UNIT','Penyedotan (ember/tank/unit)']],r.SUMBER||'BIB')+'</div>'+
-      '<div class="mt hidden" id="nUnitW"><div class="field"><label>Dari / sumber</label><input id="nUnit" placeholder="ember / tank / IBC / unit apa saja…" value="'+esc(fv(r.UNIT_SUMBER))+'"></div></div></div>'+
+      '<div class="mt hidden" id="nUnitW"><div class="field"><label>Dari / sumber</label><input id="nUnit" placeholder="ember / tank / IBC / unit apa saja…" value="'+esc(fv(r.UNIT_SUMBER))+'"></div>'+(S.mode==='GENERAL'&&S.user&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0?'<label class="mt"><input type="checkbox" id="nSudahFlow"'+(String(r.KETERANGAN||'').indexOf('[Sudah tercatat di flowmeter')>=0?' checked':'')+'><span>Keluarnya <b>sudah tercatat di flowmeter</b> FT/FS asal — jangan TRANSFER, nanti dobel</span></label>':'')+'</div></div>'+
     '<div class="tf-sec" id="nJalurSec"><div class="tf-lb" id="nJalurLb">Jalur &amp; flowmeter (opsional)</div>'+
       '<div class="tf-g2" id="nJalurW"><div class="field"><label>Jalur</label><select id="nJalur">'+jOpts+'</select></div></div>'+
       '<div class="tf-g3 mt" id="nFlowRow"><div class="field"><label>Flow awal</label><input id="nFA" inputmode="decimal" placeholder="0" value="'+esc(fv(r.FLOW_AWAL))+'"></div>'+
@@ -4127,14 +4127,14 @@ function nonpoForm(r){
   if($('#nDraft')) $('#nDraft').onclick=function(){
     var rec={TANGGAL:$('#nD').value,SHIFT:$('#nShift').value,JENIS:jenis(),DARI:$('#nDari').value,KE:$('#nKe').value,
       JALUR:$('#nJalur').value,FLOW_AWAL:$('#nFA').value,FLOW_AKHIR:$('#nFE').value,QTY:$('#nQty').value,
-      NO_DOKUMEN:$('#nBA').value.trim(),SUMBER:sumber(),UNIT_SUMBER:$('#nUnit').value.trim(),ALASAN:$('#nAlasan').value.trim(),KETERANGAN:$('#nKet').value.trim(),REV_GL:$('#nGl').value};
+      NO_DOKUMEN:$('#nBA').value.trim(),SUMBER:sumber(),UNIT_SUMBER:$('#nUnit').value.trim(),SUDAH_FLOWMETER:($('#nSudahFlow')&&$('#nSudahFlow').checked)?1:'',ALASAN:$('#nAlasan').value.trim(),KETERANGAN:$('#nKet').value.trim(),REV_GL:$('#nGl').value};
     Object.assign(rec,fl.get()); if(rec.JENIS==='LIMBAH') rec.REV_GL=$('#nGl').value;
     FCnpDraftSave(r,rec,this,npPh);
   };
   $('#nSave').onclick=function(){
     var rec={ID:r.ID||'',TANGGAL:$('#nD').value,SHIFT:$('#nShift').value,JENIS:jenis(),DARI:$('#nDari').value,KE:$('#nKe').value,
       JALUR:$('#nJalur').value,FLOW_AWAL:$('#nFA').value,FLOW_AKHIR:$('#nFE').value,QTY:$('#nQty').value,
-      NO_DOKUMEN:$('#nBA').value.trim(),SUMBER:sumber(),UNIT_SUMBER:$('#nUnit').value.trim(),ALASAN:$('#nAlasan').value.trim(),KETERANGAN:$('#nKet').value.trim()};
+      NO_DOKUMEN:$('#nBA').value.trim(),SUMBER:sumber(),UNIT_SUMBER:$('#nUnit').value.trim(),SUDAH_FLOWMETER:($('#nSudahFlow')&&$('#nSudahFlow').checked)?1:'',ALASAN:$('#nAlasan').value.trim(),KETERANGAN:$('#nKet').value.trim()};
     if(!rec.TANGGAL){toast('Tanggal wajib diisi');$('#nD').focus();return;}
     // aturan sama backend nonpo: jalur diisi -> flow awal+akhir wajib, qty dihitung server;
     // tanpa jalur -> qty manual wajib > 0 (boleh, tidak wajib jalur)

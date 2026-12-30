@@ -11,8 +11,8 @@ const pure = code.slice(code.indexOf("function tfltNum"), code.indexOf("function
 const { tfltNum, tfltCmp } = new Function(pure + "; return {tfltNum:tfltNum,tfltCmp:tfltCmp};")();
 
 test("cache filter tabel 20261230l, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261231cu/);
-  assert.match(html, /theme\.css\?v=20261231cu/);
+  assert.match(html, /main\.js\?v=20261231np/);
+  assert.match(html, /theme\.css\?v=20261231np/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227o/);
 });

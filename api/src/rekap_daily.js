@@ -57,10 +57,10 @@ export function rekapDailyRouter({ pool, auth, wrap }) {
        FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal=$1 AND shift=$2`,
       [tanggal, shift])).rows;
     const batas = {};
-    const trf = (await pool.query(
+    const trf = await pool.query(
       `SELECT ke, to_char(coalesce(waktu_input,created_at) AT TIME ZONE 'Asia/Makassar','HH24:MI:SS') jam
        FROM transfers WHERE deleted_at IS NULL AND tanggal=$1 AND shift=$2 AND pengisian=2`,
-      [tanggal, shift])).rows.catch(() => []);
+      [tanggal, shift]).then((x) => x.rows).catch(() => []);
     trf.forEach((x) => { const k = kanon(x.ke); if (x.jam && (!batas[k] || x.jam < batas[k])) batas[k] = x.jam; });
     const out = {};
     rows.forEach((x) => {

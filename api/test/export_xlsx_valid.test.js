@@ -46,5 +46,5 @@ test("export xlsx valid untuk Excel: urutan workbook, footer, NaN, karakter kont
 
 test("cache export xlsx fix 20261230l", () => {
   const html = readFileSync(path.join(__dirname, "../public/index.html"), "utf8");
-  assert.match(html, /main\.js\?v=20261231rd/);
+  assert.match(html, /main\.js\?v=20261231re/);
 });

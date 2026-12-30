@@ -54,9 +54,33 @@ test("menu Rekap Daily General/Admin/GL, Receiving tidak disentuh", () => {
   const main = readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
   const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
   assert.match(idx, /gen-only rdOnly" data-p="fu-rekap-daily"/);
-  assert.match(idx, /fc-rekapdaily\.js\?v=20261231rd/);
+  assert.match(idx, /fc-rekapdaily\.js\?v=20261231re/);
   assert.match(main, /'fu-rekap-daily':function\(\)\{pgRekapDaily\(\);\}/);
   assert.match(fe, /Input Flowmeter/);
   assert.match(fe, /Closing Stock/);
   assert.match(fe, /Sudah yakin untuk closing/);
+});
+
+test("endpoint GET tidak internal error dan tab bisa pindah saat data kosong", async () => {
+  const express = (await import("express")).default;
+  const { rekapDailyRouter } = await import("../src/rekap_daily.js");
+  const pool = { query: async () => ({ rows: [] }),
+    connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
+  const auth = () => (req, res, next) => {
+    req.user = { id: 1, role: "ADMIN", mode: "GENERAL", nama: "X" }; next(); };
+  const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+  const app = express(); app.use(express.json());
+  app.use("/api/rekap-daily", rekapDailyRouter({ pool, auth, wrap }));
+  app.use((e, req, res, n) => res.status(500).json({ error: e.message }));
+  const srv = app.listen(0);
+  try {
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/rekap-daily?tanggal=2026-12-30&shift=1`);
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.flow.length, 26);
+    assert.ok(j.closing.length > 26);
+  } finally { srv.close(); }
+  const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
+  assert.match(fe, /Data belum termuat/);
+  assert.ok(fe.indexOf("rdTabClosing').className") < fe.indexOf("if (!d)"));
 });

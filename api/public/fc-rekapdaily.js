@@ -50,9 +50,10 @@ function rdLoad() {
     .catch(function (e) { loading(false); fail(e); });
 }
 function rdDraw() {
-  var d = RD.data; if (!d) return;
   $('#rdTabFlow').className = 'btn sm' + (RD.tab === 'flow' ? '' : ' ghost');
   $('#rdTabClosing').className = 'btn sm' + (RD.tab === 'closing' ? '' : ' ghost');
+  var d = RD.data;
+  if (!d) { $('#rdBody').innerHTML = '<div class="empty">Data belum termuat.</div>'; return; }
   $('#rdBody').innerHTML = RD.tab === 'flow' ? rdFlowHtml(d) : rdClosingHtml(d);
   rdBind();
   var h = d.history || [];

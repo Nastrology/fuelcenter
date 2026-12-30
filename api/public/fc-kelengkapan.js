@@ -311,7 +311,7 @@ function kelPrint(f){
     }).catch(function(e){ w.close(); fail(e); });
 }
 
-/* ---------- NOTIFIKASI LONCENG FT BELUM INSPEKSI ----------
+/* ---------- NOTIFIKASI FT BELUM INSPEKSI (satu lonceng dengan approval) ----------
    Hanya ADMIN/GL mode GENERAL. Fuelman, Driver/OPERATOR, receiver tidak
    melihat (tombol tidak dibuat + endpoint 403). Daftar = FT aktif yang belum
    inspeksi minggu berjalan; sesudah inspeksi masuk, FT hilang dari daftar. */
@@ -321,32 +321,14 @@ function kelNotifEligible(){
   if(String(S.mode||S.user.mode||'GENERAL').toUpperCase()!=='GENERAL') return false;
   return String(roleAsli()||'').toUpperCase()==='ADMIN'||isGlUser();
 }
+function kelNotifCount(){
+  if(!kelNotifEligible()||!KEL_NOTIF.data) return 0;
+  return Number(KEL_NOTIF.data.jumlah)||0;
+}
 function kelNotifInit(){
-  if(!kelNotifEligible()){ var old=document.getElementById('kelNotifWrap'); if(old) old.remove(); return; }
-  if(document.getElementById('kelNotifWrap')){ kelNotifRefresh(); return; }
-  var host=document.querySelector('header.top .user')||document.querySelector('header.top');
-  if(!host) return;
-  var st=document.createElement('style');
-  st.textContent='#kelNotifWrap{position:relative;margin-right:8px}'+
-    '#kelNotifBtn{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid var(--border,#d1d5db);background:var(--card,#fff);color:inherit;cursor:pointer;display:grid;place-items:center}'+
-    '#kelNotifBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'+
-    '#kelNotifBadge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg,#fff)}'+
-    '#kelNotifPanel{position:absolute;right:0;top:46px;width:min(340px,calc(100vw - 24px));max-height:min(480px,75vh);overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid var(--border,#d1d5db);border-radius:14px;box-shadow:0 18px 45px rgba(0,0,0,.22);z-index:1200;padding:14px}'+
-    '.kel-notif-ft{display:inline-flex;margin:0 6px 6px 0;padding:6px 10px;border-radius:999px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700;cursor:pointer}';
-  document.head.appendChild(st);
-  var wrap=document.createElement('div'); wrap.id='kelNotifWrap';
-  wrap.innerHTML='<button type="button" id="kelNotifBtn" aria-label="Notifikasi FT belum inspeksi" title="FT belum inspeksi Kelengkapan">'+
-    '<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>'+
-    '<span id="kelNotifBadge" class="hidden">0</span></button>'+
-    '<div id="kelNotifPanel" class="hidden"></div>';
-  host.parentNode.insertBefore(wrap,host);
-  document.getElementById('kelNotifBtn').onclick=function(ev){
-    ev.stopPropagation(); KEL_NOTIF.open=!KEL_NOTIF.open; kelNotifRender();
-    if(KEL_NOTIF.open) kelNotifRefresh();
-  };
-  document.addEventListener('click',function(ev){
-    if(KEL_NOTIF.open&&!wrap.contains(ev.target)){ KEL_NOTIF.open=false; kelNotifRender(); }
-  });
+  var old=document.getElementById('kelNotifWrap'); if(old) old.remove();
+  if(!kelNotifEligible()){ KEL_NOTIF.data=null; return; }
+  if(!document.getElementById('fcNotifBtn')&&typeof fcNotifStart==='function') fcNotifStart();
   kelNotifRefresh();
   if(!KEL_NOTIF.timer) KEL_NOTIF.timer=setInterval(function(){
     if(!document.hidden) kelNotifRefresh();
@@ -355,21 +337,18 @@ function kelNotifInit(){
 function kelNotifRefresh(){
   if(!kelNotifEligible()) return Promise.resolve();
   return kelApi('/api/kelengkapan/notifikasi-belum-inspeksi').then(function(j){
-    KEL_NOTIF.data=j; kelNotifRender();
+    KEL_NOTIF.data=j;
+    if(typeof fcNotifDraw==='function') fcNotifDraw();
   }).catch(function(){ /* lonceng diam bila endpoint belum siap */ });
 }
-function kelNotifRender(){
-  var badge=document.getElementById('kelNotifBadge'), panel=document.getElementById('kelNotifPanel');
-  if(!badge||!panel) return;
+function kelNotifRenderInto(panel){
+  if(!panel) return;
+  if(!kelNotifEligible()){ panel.innerHTML=''; return; }
   var d=KEL_NOTIF.data, n=d?Number(d.jumlah)||0:0;
-  badge.textContent=String(n); badge.classList.toggle('hidden',n===0);
-  panel.classList.toggle('hidden',!KEL_NOTIF.open);
-  if(!KEL_NOTIF.open) return;
-  if(!d){ panel.innerHTML='<b>FT belum inspeksi</b><div class="mu" style="margin-top:6px">Memuat…</div>'; return; }
+  if(!d){ panel.innerHTML='<div class="fc-notif-h" style="margin-top:10px"><b>FT belum inspeksi</b></div><div class="fc-notif-empty">Memuat…</div>'; return; }
   var list=(d.belum||[]).map(function(ft){
-    return '<button type="button" class="kel-notif-ft" data-ft="'+esc(ft)+'">FT '+esc(ft)+'</button>'; }).join('');
-  panel.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:start">'+
-    '<b>FT belum inspeksi</b><span class="bq '+(n?'bad':'ok')+'">'+n+' FT</span></div>'+
+    return '<button type="button" class="kel-notif-ft" data-ft="'+esc(ft)+'" style="display:block;width:100%;text-align:left;margin:0 0 6px;padding:8px 10px;border-radius:10px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;font-weight:700;cursor:pointer">FT '+esc(ft)+'</button>'; }).join('');
+  panel.innerHTML='<div class="fc-notif-h" style="margin-top:10px"><b>FT belum inspeksi</b><span>'+n+' FT</span></div>'+
     '<div class="mu" style="margin:6px 0 10px">'+fdate(d.tanggal)+' · Shift '+d.shift+' · minggu '+fdate(d.minggu)+
     '<br>Sudah inspeksi '+d.sudah+'/'+d.total+' FT</div>'+
     (n?'<div>'+list+'</div>':'<div style="color:#15803d;font-weight:700">Semua FT sudah inspeksi minggu ini.</div>')+
@@ -377,15 +356,15 @@ function kelNotifRender(){
   panel.querySelectorAll('.kel-notif-ft').forEach(function(b){ b.onclick=function(){ kelNotifGo(b.dataset.ft); }; });
   document.getElementById('kelNotifGo').onclick=function(){ kelNotifGo(''); };
 }
+function kelNotifRender(){ if(typeof fcNotifDraw==='function') fcNotifDraw(); }
 function kelNotifGo(ft){
-  KEL_NOTIF.open=false; kelNotifRender();
+  var panel=document.getElementById('fcNotifPanel'); if(panel) panel.classList.add('hidden');
   KEL.tab='perft'; if(ft) KEL.ft=ft;
   goPage('fu-kelengkapan');
 }
 (function kelNotifBoot(){
   setInterval(function(){
-    if(kelNotifEligible()&&!document.getElementById('kelNotifWrap')) kelNotifInit();
-    else if(!kelNotifEligible()) kelNotifInit();
+    kelNotifInit();
   },2000);
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) kelNotifRefresh(); });
 })();

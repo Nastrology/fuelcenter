@@ -32,6 +32,6 @@ test("backend: tren harian per jalur + pembanding per PO/jalur", () => {
 });
 
 test("cache dashboard highlight 20261230l", () => {
-  assert.match(src("public/index.html"), /main\.js\?v=20261231rf/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261231nt/);
   assert.match(src("public/index.html"), /theme\.css\?v=20261230ycov/);
 });

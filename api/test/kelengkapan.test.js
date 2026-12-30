@@ -49,7 +49,7 @@ test("OPERATOR dibatasi server, login langsung form, menu Kelengkapan FT", () =>
   assert.match(server, /\/api\/kelengkapan/);
   assert.match(main, /OPERATOR'\)\{ goPage\('fu-kelengkapan'\)/);
   assert.match(html, /data-p="fu-kelengkapan"/);
-  assert.match(html, /fc-kelengkapan\.js\?v=20261230zb/);
+  assert.match(html, /fc-kelengkapan\.js\?v=20261231nt/);
 });
 
 test("inspeksi tanpa approval, workshop DONE CHECK pilih GL lalu APPROVE, print terkunci", () => {
@@ -75,6 +75,8 @@ test("notifikasi lonceng FT belum inspeksi: ADMIN/GL GENERAL saja", () => {
   assert.equal(kelShiftNow(Date.UTC(2026, 11, 30, 12, 0)), 2); // 20:00 WITA
   const src = read("../src/kelengkapan.js"), page = read("../public/fc-kelengkapan.js");
   assert.match(src, /notifikasi-belum-inspeksi/);
-  assert.match(page, /kelNotifBadge/);
+  assert.doesNotMatch(page, /kelNotifBtn|kelNotifBadge/);
+  assert.match(page, /kelNotifRenderInto/);
+  assert.match(page, /display:block;width:100%/);
   assert.match(page, /FT belum inspeksi/);
 });

@@ -8476,7 +8476,8 @@ function fcNotifEligible(){
 function fcNotifStop(){
   if(FC_NOTIF.timer) clearInterval(FC_NOTIF.timer);
   FC_NOTIF={timer:null,busy:false,items:[],ids:null};
-  ['fcNotifBtn','fcNotifPanel','apDokBadge'].forEach(function(id){ var e=document.getElementById(id); if(e) e.remove(); });
+  ['fcNotifBtn','fcNotifPanel','apDokBadge','kelNotifWrap'].forEach(function(id){ var e=document.getElementById(id); if(e) e.remove(); });
+  if(typeof KEL_NOTIF!=='undefined') KEL_NOTIF.data=null;
 }
 function fcNotifSeen(){
   try{ return JSON.parse(localStorage.getItem('fcNotifRecvSeen:'+namaNorm(S.user&&S.user.name))||'[]'); }catch(e){ return []; }
@@ -8493,7 +8494,7 @@ function fcNotifStart(){
   if(!fcNotifEligible()) return;
   var top=document.querySelector('header.top'); if(!top||document.getElementById('fcNotifBtn')) return;
   var b=document.createElement('button'); b.type='button'; b.id='fcNotifBtn'; b.className='fc-notif-btn';
-  b.setAttribute('aria-label','Notifikasi approval'); b.title='Notifikasi approval';
+  b.setAttribute('aria-label','Notifikasi'); b.title='Notifikasi';
   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg><span id="fcNotifBadge" class="fc-notif-badge hidden">0</span>';
   var user=top.querySelector('.user'); top.insertBefore(b,user||null);
   var panel=document.createElement('div'); panel.id='fcNotifPanel'; panel.className='fc-notif-panel hidden';
@@ -8510,7 +8511,9 @@ function fcNotifDraw(){
   if(!badge||!panel) return;
   var seen=fcNotifSeen();
   var n=S.mode==='RECEIVING'?FC_NOTIF.items.filter(function(x){ return seen.indexOf(x.id)<0; }).length:FC_NOTIF.items.length;
-  badge.textContent=n>99?'99+':String(n); badge.classList.toggle('hidden',!n);
+  var kelN=(typeof kelNotifCount==='function')?kelNotifCount():0;
+  var total=n+kelN;
+  badge.textContent=total>99?'99+':String(total); badge.classList.toggle('hidden',!total);
   var sb=document.querySelector('button[data-p="fu-rkb-approval"]');
   if(sb&&S.mode==='GENERAL'){
     var bb=document.getElementById('apDokBadge');
@@ -8521,7 +8524,9 @@ function fcNotifDraw(){
     (FC_NOTIF.items.length?FC_NOTIF.items.slice(0,20).map(function(x,i){
       var baru=S.mode==='RECEIVING'&&seen.indexOf(x.id)<0;
       return '<button type="button" class="fc-notif-it'+(baru?' baru':'')+'" data-fc-notif="'+i+'"><b>'+esc(x.judul)+'</b><span>'+esc(x.ket)+'</span></button>';
-    }).join(''):'<div class="fc-notif-empty">Tidak ada notifikasi approval</div>');
+    }).join(''):'<div class="fc-notif-empty">Tidak ada notifikasi approval</div>')+
+    '<div id="fcNotifKel"></div>';
+  if(typeof kelNotifRenderInto==='function') kelNotifRenderInto(document.getElementById('fcNotifKel'));
   panel.querySelectorAll('[data-fc-notif]').forEach(function(el){
     el.onclick=function(){
       var x=FC_NOTIF.items[+el.dataset.fcNotif]; panel.classList.add('hidden');

@@ -54,7 +54,7 @@ test("menu Rekap Daily General/Admin/GL, Receiving tidak disentuh", () => {
   const main = readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
   const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
   assert.match(idx, /gen-only rdOnly" data-p="fu-rekap-daily"/);
-  assert.match(idx, /fc-rekapdaily\.js\?v=20261231rf/);
+  assert.match(idx, /fc-rekapdaily\.js\?v=20261231nt/);
   assert.match(main, /'fu-rekap-daily':function\(\)\{pgRekapDaily\(\);\}/);
   assert.match(fe, /Input Flowmeter/);
   assert.match(fe, /Closing Stock/);

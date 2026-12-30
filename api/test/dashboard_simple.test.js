@@ -1,4 +1,4 @@
-// Dashboard General kata sederhana (cache 20261230l): angka dan rumus lama,
+// Dashboard General kata sederhana (cache 20261230m): angka dan rumus lama,
 // hanya keterangan kartu yang dipendekkan. Receiver tidak disentuh.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +42,7 @@ test("periode grafik tanpa sementara dan closing FT tanggal shift saja", () => {
   assert.doesNotMatch(app, /Total Closing '\+n0\(totC\)/);
 });
 
-test("cache dashboard sederhana 20261230l", () => {
-  assert.match(html, /main\.js\?v=20261230l/);
-  assert.match(html, /theme\.css\?v=20261230lcov/);
+test("cache dashboard sederhana 20261230m", () => {
+  assert.match(html, /main\.js\?v=20261230m/);
+  assert.match(html, /theme\.css\?v=20261230mcov/);
 });

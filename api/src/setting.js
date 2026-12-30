@@ -45,6 +45,9 @@ export async function loadSetting(q) {
   return { jalur, tandon };
 }
 
+/** Tambah Massal pengguna: role lapangan saja, tidak pernah ADMIN/SCM/GL. */
+const BULK_ROLES = ["OPERATOR", "FUELMAN", "VIEWER"], BULK_MAX = 100;
+
 export function settingRouter({ pool, auth, wrap }) {
   const r = Router();
   const bad = (res, m, c = 400) => res.status(c).json({ error: m });
@@ -328,6 +331,50 @@ export function settingRouter({ pool, auth, wrap }) {
       await client.query("COMMIT");
       res.json({ nrp: row.nrp, nama: row.nama, password: pw });   // shown once; the user must change it at the next login
     } catch (e) { await client.query("ROLLBACK"); if (e instanceof Bad) return bad(res, e.message); throw e; } finally { client.release(); }
+  }));
+
+  // Tambah Massal (PENGGUNA): banyak akun sekaligus dengan satu password awal yang diketik admin.
+  // Hanya role lapangan. NRP yang sudah ada dilewati, akun lamanya tidak disentuh. Password awal wajib
+  // diganti saat login pertama dan tidak pernah dicatat atau dikirim balik.
+  r.post("/users/create-bulk", ...admin, wrap(async (req, res) => {
+    const b = req.body || {}, role = String(b.role || "").trim().toUpperCase();
+    if (!BULK_ROLES.includes(role)) return bad(res, "Tambah massal hanya untuk role OPERATOR, FUELMAN, atau VIEWER.");
+    const mode = role === "FUELMAN" ? String(b.mode || "").trim().toUpperCase() : "GENERAL";
+    if (!["GENERAL", "TRANSFER", "RECEIVING"].includes(mode)) return bad(res, "Mode harus GENERAL, TRANSFER, atau RECEIVING.");
+    const jabatan = String(b.jabatan || "").trim() || null;
+    const pw = typeof b.password === "string" ? b.password.trim() : "";
+    if (pw.length < 8) return bad(res, "Password awal minimal 8 karakter.");
+    if (!Array.isArray(b.list) || !b.list.length) return bad(res, "Daftar NRP dan nama masih kosong.");
+    if (b.list.length > BULK_MAX) return bad(res, `Maksimal ${BULK_MAX} akun sekali simpan.`);
+    const list = [], seen = new Set();
+    for (const [i, x] of b.list.entries()) {
+      const nrp = String((x && x.nrp) || "").trim(), nama = String((x && x.nama) || "").replace(/\s+/g, " ").trim();
+      if (!/^\d{5,12}$/.test(nrp)) return bad(res, `Baris ${i + 1}: NRP harus 5 sampai 12 angka.`);
+      if (!nama) return bad(res, `Baris ${i + 1}: nama kosong (NRP ${nrp}).`);
+      if (nrp === pw) return bad(res, "Password awal tidak boleh sama dengan salah satu NRP.");
+      if (seen.has(nrp)) return bad(res, `NRP ${nrp} dobel di daftar.`);
+      seen.add(nrp); list.push({ nrp, nama });
+    }
+    if (role === "OPERATOR" && !(await ensureOperatorRole(pool))) return bad(res, "Server belum bisa menambah role OPERATOR. Coba lagi setelah deploy ulang.");
+    const ada = new Set((await pool.query("SELECT nrp FROM users WHERE nrp = ANY($1::text[])", [list.map((x) => x.nrp)])).rows.map((x) => x.nrp));
+    for (const x of list) if (!ada.has(x.nrp)) x.hash = await bcrypt.hash(pw, 10);   // di luar transaksi: hash lambat, jangan menahan kunci
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('setting_users'))");
+      const dibuat = [], dilewati = [];
+      for (const x of list) {
+        const row = x.hash && (await client.query(
+          "INSERT INTO users (nrp, nama, jabatan, role, mode, password_hash, wajib_ganti_password, aktif, boleh_terima) VALUES ($1,$2,$3,$4,$5,$6,true,true,false) ON CONFLICT (nrp) DO NOTHING RETURNING nrp",
+          [x.nrp, x.nama, jabatan, role, mode, x.hash])).rows[0];
+        if (!row) { dilewati.push({ nrp: x.nrp, nama: x.nama }); continue; }
+        await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'tambah_pengguna','users',$2,$3)",
+          [req.user.id, x.nrp, { by: req.user.nrp, role, mode, boleh_terima: false, massal: true }]);
+        dibuat.push({ nrp: x.nrp, nama: x.nama });
+      }
+      await client.query("COMMIT");
+      res.json({ dibuat, dilewati });
+    } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
   }));
 
   // Edit an existing account (PENGGUNA screen, "Edit"): nama, jabatan, role, mode, boleh penerimaan, aktif.

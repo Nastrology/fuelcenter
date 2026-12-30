@@ -227,6 +227,7 @@ const H = {
   async apiUserTerima([t, nrp, boleh]) { return api("POST", "/api/setting/users/terima", t, { nrp, boleh }); },
   async apiUserMode([t, nrp, mode]) { return api("POST", "/api/setting/users/mode", t, { nrp, mode }); },
   async apiUserCreate([t, rec]) { return api("POST", "/api/setting/users/create", t, rec || {}); },
+  async apiUserCreateBulk([t, rec]) { return api("POST", "/api/setting/users/create-bulk", t, rec || {}); },
   async apiUserUpdate([t, rec]) { return api("POST", "/api/setting/users/update", t, rec || {}); },
   async apiUserDelete([t, nrp]) { return api("POST", "/api/setting/users/delete", t, { nrp }); },
   async apiSettingSyncGet([t]) { return api("GET", "/api/setting/sync", t); },

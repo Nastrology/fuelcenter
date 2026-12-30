@@ -58,6 +58,19 @@ function userFilter(list, q, mode) {
     return !q || [u.nrp, u.nama, u.jabatan].join(' ').toUpperCase().indexOf(q) >= 0;
   });
 }
+/* Tambah Massal: satu orang per baris, urutan bebas ("1. 10000001 - NAMA", "10000001<tab>NAMA", "NAMA 10000001"). */
+function userBulkParse(teks) {
+  var list = [], rusak = [], dobel = [], ada = {};
+  String(teks || '').split(/\r?\n/).forEach(function (l, i) {
+    var t = l.trim(); if (!t) return;
+    var m = t.match(/(^|[^\dA-Za-z])(\d{5,12})(?![\dA-Za-z])/);
+    var nama = m ? (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/^\s*\d{1,3}\s*[.)\t ]\s*/, '').replace(/[\t|;,]+/g, ' ').replace(/^[\s\-:.]+|[\s\-:]+$/g, '').replace(/\s+/g, ' ') : '';
+    if (!m || !/[A-Za-z]/.test(nama)) { if (!/^(no\b|nrp\b|nama\b)/i.test(t)) rusak.push(i + 1); return; }   // baris judul kolom dilewati diam-diam
+    if (ada[m[2]]) { dobel.push(m[2]); return; }
+    ada[m[2]] = 1; list.push({ nrp: m[2], nama: nama.toUpperCase() });
+  });
+  return { list: list, rusak: rusak, dobel: dobel };
+}
 function pgUsers() {
   if (!S.user || S.user.role !== 'ADMIN') { $('#page').innerHTML = pageH('Pengguna', '', '') + '<div class="empty">Khusus admin.</div>'; return; }
   var mode = F.usMode || 'all', all = [], view = [];
@@ -66,7 +79,7 @@ function pgUsers() {
     '<p>Penerimaan: centang fuelman yang boleh input penerimaan dari HP (Mode Receiving, data baru saja).</p><p>Mode: ganti mode = semua sesi akun itu logout, login ulang dengan mode baru.</p></div></details>' +
     '<div class="card"><div class="tb-bar"><input id="usQ" class="q" placeholder="Cari NRP / nama / jabatan…" value="' + esc(F.usQ || '') + '"><div class="seg" id="usSeg">' +
     [['all', 'Semua'], ['locked', 'Terkunci'], ['initial', 'Password awal'], ['inactive', 'Nonaktif'], ['terima', 'Boleh penerimaan']].map(function (m) { return '<button data-v="' + m[0] + '"' + (m[0] === mode ? ' class="on"' : '') + '>' + m[1] + '</button>'; }).join('') +
-    '</div><span class="sp"></span><button class="btn sm" id="usAdd">+ Tambah Pengguna</button></div><div class="tbl-wrap" id="usTbl"><div class="empty">Memuat…</div></div></div>';
+    '</div><span class="sp"></span><button class="btn ghost sm" id="usBulk">+ Tambah Massal</button> <button class="btn sm" id="usAdd">+ Tambah Pengguna</button></div><div class="tbl-wrap" id="usTbl"><div class="empty">Memuat…</div></div></div>';
   var draw = function () {
     view = userFilter(all, $('#usQ').value, mode); F.usQ = $('#usQ').value;
     $('#usTbl').innerHTML = '<table class="dense"><thead><tr><th>NRP</th><th>Nama</th><th>Jabatan</th><th>Role</th><th>Status</th><th class="c">Penerimaan</th><th class="c">Login terakhir</th><th></th></tr></thead><tbody>' +
@@ -168,9 +181,44 @@ function pgUsers() {
         }).catch(function (e) { b.disabled = false; fail(e); });
     };
   };
+  var bulkForm = function () {
+    modal('TAMBAH MASSAL',
+      '<div class="tf"><div class="tf-sec"><div class="field"><label for="ubList">Daftar NRP dan nama, satu orang per baris</label>' +
+        '<textarea id="ubList" rows="9" style="width:100%" placeholder="00000000 NAMA LENGKAP"></textarea><p class="mu" id="ubInfo"></p></div>' +
+      '<div class="tf-g2 mt"><div class="field"><label for="ubRole">Role</label><select id="ubRole">' + opt([['OPERATOR', 'OPERATOR'], ['FUELMAN', 'FUELMAN'], ['VIEWER', 'VIEWER']], 'OPERATOR') + '</select></div>' +
+        '<div class="field"><label for="ubMode">Mode</label><select id="ubMode">' + opt([['GENERAL', 'GENERAL'], ['TRANSFER', 'TRANSFER'], ['RECEIVING', 'RECEIVING']], 'GENERAL') + '</select></div></div>' +
+      '<div class="tf-g2 mt">' + fldH('ubJab', 'Jabatan', '', { ph: 'contoh DRIVER FT' }) +
+        '<div class="field"><label for="ubPw">Password awal untuk semua</label><input id="ubPw" type="text" autocomplete="off" placeholder="minimal 8 karakter"></div></div>' +
+      '<p class="mu mt">Password awal wajib diganti saat login pertama. NRP yang sudah punya akun dilewati, akun lamanya tidak berubah.</p></div></div>',
+      '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="ubSave" disabled>Simpan</button>');
+    var P = { list: [], rusak: [], dobel: [] }, punya = {}; all.forEach(function (u) { punya[u.nrp] = 1; });
+    var baca = function () {
+      P = userBulkParse($('#ubList').value); var lama = P.list.filter(function (x) { return punya[x.nrp]; }).length, baru = P.list.length - lama, o = [];
+      if (P.list.length) o.push(P.list.length + ' orang terbaca, ' + baru + ' akun baru');
+      if (lama) o.push(lama + ' sudah punya akun, dilewati');
+      if (P.dobel.length) o.push('NRP dobel dihitung sekali: ' + P.dobel.join(', '));
+      if (P.rusak.length) o.push('Baris tidak terbaca: ' + P.rusak.join(', '));
+      $('#ubInfo').textContent = o.join('. ') + (o.length ? '.' : '');
+      $('#ubSave').disabled = !baru || P.rusak.length > 0; $('#ubSave').textContent = baru ? 'Simpan ' + baru + ' akun' : 'Simpan';
+    };
+    $('#ubList').oninput = baca;
+    $('#ubRole').onchange = function () { var f = this.value === 'FUELMAN'; $('#ubMode').disabled = !f; if (!f) $('#ubMode').value = 'GENERAL'; }; $('#ubRole').onchange();
+    $('#ubSave').onclick = function () {
+      var b = this, pw = $('#ubPw').value.trim(); if (pw.length < 8) { toast('Password awal minimal 8 karakter'); return; }
+      b.disabled = true; loading(true, 'Membuat akun…');
+      run('apiUserCreateBulk', S.token, { list: P.list, role: $('#ubRole').value, mode: $('#ubMode').value, jabatan: $('#ubJab').value, password: pw }).then(function (r) {
+        loading(false);
+        var baris = function (L) { return L.map(function (x) { return '<tr><td class="mono">' + esc(x.nrp) + '</td><td>' + esc(x.nama) + '</td></tr>'; }).join(''); };
+        modal('TAMBAH MASSAL SELESAI', '<div class="tf"><p><b>' + r.dibuat.length + ' akun dibuat.</b> Minta mereka login dan ganti password hari ini juga.</p>' +
+          (r.dilewati.length ? '<p>' + r.dilewati.length + ' NRP dilewati karena sudah punya akun:</p><div class="tbl-wrap"><table class="dense no-filter"><tbody>' + baris(r.dilewati) + '</tbody></table></div>' : '') + '</div>', '<button class="btn" data-close>Selesai</button>');
+        $('#modalRoot .modal').classList.add('m-sm'); load();
+      }).catch(function (e) { b.disabled = false; fail(e); });
+    };
+  };
   var load = function () { return run('apiUsersList', S.token).then(function (r) { all = r; draw(); }).catch(fail); };
   $('#usQ').oninput = draw;
   $('#usSeg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; mode = F.usMode = b.dataset.v; $('#usSeg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+  $('#usBulk').onclick = function () { bulkForm(); };
   $('#usAdd').onclick = function () { userForm(); };   // jangan oper event klik sebagai argumen pengguna
   load();
 }

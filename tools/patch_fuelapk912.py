@@ -31,7 +31,7 @@ function fcLapJwt(session){
       if(p[i+2]!=='=')o+=String.fromCharCode((n>>8)&255);
       if(p[i+3]!=='=')o+=String.fromCharCode(n&255);}
     return JSON.parse(o).exp||0}catch(e){return 0}}
-  return _r(d[13]).default.getItem('fuel.fcToken').then(function(t){
+  return (_r(d[13]).default||_r(d[13])).getItem('fuel.fcToken').then(function(t){
     if(t&&exp(t)*1000>Date.now()+60000)return t;
     if(!session||!session.token)throw new Error('Sesi FuelCenter tidak ada, login ulang.');
     return fetch('https://fuelppabib.web.id/api/auth/exchange',{method:'POST',
@@ -39,7 +39,7 @@ function fcLapJwt(session){
       body:JSON.stringify({ss6Token:session.token,siteId:'BIB'})})
       .then(function(res){return res.json().catch(function(){return{}}).then(function(j){
         if(!res.ok||!j.token)throw new Error(j.error||'Gagal tukar token');
-        _r(d[13]).default.setItem('fuel.fcToken',j.token).catch(function(){});
+        (_r(d[13]).default||_r(d[13])).setItem('fuel.fcToken',j.token).catch(function(){});
         return j.token;});});
   });
 }
@@ -48,7 +48,7 @@ function fcLapApi(session,path,method){
     return fetch('https://fuelppabib.web.id/api'+path,{method:method||'GET',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok}})
       .then(function(res){return res.json().catch(function(){return{}}).then(function(j){
-        if(res.status===401)_r(d[13]).default.removeItem('fuel.fcToken').catch(function(){});
+        if(res.status===401)(_r(d[13]).default||_r(d[13])).removeItem('fuel.fcToken').catch(function(){});
         if(!res.ok)throw new Error(j.error||('HTTP '+res.status));
         return j;});});
   });
@@ -70,29 +70,29 @@ function fcLaporan(e){
       .catch(function(x){setErr(String(x&&x.message||x));})
       .then(function(){setBusy('');});
   }
-  if(rows===null)return l.createElement(r.View,{style:{padding:24,alignItems:'center'}},
-    l.createElement(r.ActivityIndicator,{size:'large'}),
-    l.createElement(r.Text,{style:{marginTop:10}},'Memuat laporan…'));
-  return l.createElement(r.FlatList,{data:rows,keyExtractor:function(f){return f.id},
+  if(rows===null)return l.default.createElement(r.View,{style:{padding:24,alignItems:'center'}},
+    l.default.createElement(r.ActivityIndicator,{size:'large'}),
+    l.default.createElement(r.Text,{style:{marginTop:10}},'Memuat laporan…'));
+  return l.default.createElement(r.FlatList,{data:rows,keyExtractor:function(f){return String(f.id)},
     contentContainerStyle:{padding:16,paddingTop:8,paddingBottom:40},
-    ListHeaderComponent:l.createElement(r.View,null,
-      l.createElement(r.Text,{style:{fontWeight:'700',fontSize:16,marginBottom:4}},'Laporan saya'),
-      l.createElement(r.Text,{style:{color:'#667085',marginBottom:10}},
+    ListHeaderComponent:l.default.createElement(r.View,null,
+      l.default.createElement(r.Text,{style:{fontWeight:'700',fontSize:16,marginBottom:4}},'Laporan saya'),
+      l.default.createElement(r.Text,{style:{color:'#667085',marginBottom:10}},
         'Form refueling kamu. Download aktif setelah GL ACC.'),
-      err?l.createElement(r.Text,{style:{color:'#b42318',marginBottom:10}},err):null,
-      l.createElement(_r(d[8]).Btn,{title:'MUAT ULANG',icon:'refresh',onPress:muat})),
-    ListEmptyComponent:l.createElement(r.View,{style:{alignItems:'center',padding:24}},
-      l.createElement(r.Text,null,'Belum ada laporan. Buat form dulu di tab FM.')),
+      err?l.default.createElement(r.Text,{style:{color:'#b42318',marginBottom:10}},err):null,
+      l.default.createElement(_r(d[8]).Btn,{title:'MUAT ULANG',icon:'refresh',onPress:muat})),
+    ListEmptyComponent:l.default.createElement(r.View,{style:{alignItems:'center',padding:24}},
+      l.default.createElement(r.Text,null,'Belum ada laporan. Buat form dulu di tab FM.')),
     renderItem:function(x){var f=x.item,acc=f.status==='APPROVE';
-      return l.createElement(r.View,{style:{backgroundColor:'#fff',borderWidth:1,borderColor:'#d7dee8',
+      return l.default.createElement(r.View,{style:{backgroundColor:'#fff',borderWidth:1,borderColor:'#d7dee8',
         borderRadius:12,padding:14,marginTop:10}},
-        l.createElement(r.Text,{style:{fontWeight:'800',fontSize:16}},
+        l.default.createElement(r.Text,{style:{fontWeight:'800',fontSize:16}},
           f.ft+' · '+String(f.tanggal).slice(0,10)+' · Shift '+f.shift),
-        l.createElement(r.Text,{style:{color:'#667085',marginTop:2}},f.nomor||''),
-        l.createElement(r.Text,{style:{marginTop:6,fontWeight:'700',
+        l.default.createElement(r.Text,{style:{color:'#667085',marginTop:2}},f.nomor||''),
+        l.default.createElement(r.Text,{style:{marginTop:6,fontWeight:'700',
           color:acc?'#137333':f.status==='DONE CHECK'?'#9a5b00':'#b42318'}},fcLapStatus(f)),
-        f.gl?l.createElement(r.Text,{style:{color:'#667085'}},'GL: '+f.gl):null,
-        l.createElement(_r(d[8]).Btn,{title:acc?'DOWNLOAD LAPORAN':'DOWNLOAD (setelah GL ACC)',
+        f.gl?l.default.createElement(r.Text,{style:{color:'#667085'}},'GL: '+f.gl):null,
+        l.default.createElement(_r(d[8]).Btn,{title:acc?'DOWNLOAD LAPORAN':'DOWNLOAD (setelah GL ACC)',
           icon:'download',disabled:!acc||busy===f.id,loading:busy===f.id,
           onPress:function(){unduh(f);},style:{marginTop:10}}));}});
 }

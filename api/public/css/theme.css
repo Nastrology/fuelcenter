@@ -1034,6 +1034,11 @@ svg.bars text,svg.donut text,svg.gauge-s text{font-family:var(--fc-mono)}
 .fbar .rd-filter{align-items:flex-end;padding:14px 16px 10px}
 .fbar .rd-meta{padding:0 16px 12px}
 .fbar-tools{display:flex;gap:8px;align-items:flex-end;margin-left:auto}
+.ds-cuaca{display:flex;align-items:center;gap:10px;min-height:var(--ctl-h,40px);color:var(--text-2);font-size:12px;white-space:nowrap}
+.ds-cuaca[hidden]{display:none}
+.ds-cuaca svg{width:24px;height:24px;color:var(--primary);flex:none}
+.ds-cuaca b{font-size:20px;line-height:1;color:var(--text);font-variant-numeric:tabular-nums}
+.ds-cuaca-src{color:var(--text-muted);font-weight:600}
 .fbar-more{align-self:flex-end}
 .fbar-more>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid var(--line-2);border-radius:999px;
   background:var(--card);color:var(--ink);font-weight:600;font-size:13px;white-space:nowrap}
@@ -1166,7 +1171,7 @@ details.mini .note{padding:8px 0}
   .fbar .rd-fld{flex:1 1 calc(50% - 10px);min-width:0}
   .fbar .rd-fld input,.fbar .rd-fld select{width:100%;min-width:0}
   .fbar-more{flex:1 1 100%}
-  .fbar-tools{margin-left:0;flex:1 1 100%}
+  .fbar-tools{margin-left:0;flex:1 1 100%;justify-content:flex-end}
   .fbar-tools>.btn{flex:1 1 auto}
   .att li{grid-template-columns:10px minmax(0,1fr) auto;grid-template-areas:"dot d go" "dot ut go";padding:10px 0}
   details.fold>summary{padding:12px 14px}

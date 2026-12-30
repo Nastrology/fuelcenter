@@ -16,6 +16,7 @@ import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
 import { chatRouter } from "./chat.js";
 import { saranaRouter } from "./sarana.js";
+import { cuacaRouter } from "./cuaca.js";
 import { kelengkapanRouter } from "./kelengkapan.js";
 import { slaHdRouter } from "./sla_hd.js";
 import { ofaRouter } from "./ofa.js";
@@ -415,6 +416,7 @@ app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/cleanliness", cleanlinessRouter({ pool, auth, wrap }));
 app.use("/api/rekap-daily", rekapDailyRouter({ pool, auth, wrap }));
 app.use("/api/sarana", saranaRouter({ pool, auth, wrap }));
+app.use("/api/cuaca", cuacaRouter({ auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 

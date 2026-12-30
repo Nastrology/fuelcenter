@@ -233,6 +233,7 @@ const H = {
   async apiSettingAppSave([t, rec]) { return api("POST", "/api/setting/app", t, rec || {}); },
   async apiSettingSyncReprocess([t, eid]) { return api("POST", "/api/setting/sync/reprocess", t, { eid }); },
   async apiReviewBbmResend([t]) { return api("POST", "/api/review/bbm/resend", t, {}); },
+  async apiCuaca([t]) { return api("GET", "/api/cuaca", t); },
   async apiSaranaInit([t]) { return api("GET", "/api/sarana/init", t); },
   async apiSaranaUnit([t, unit, km]) { return api("GET", `/api/sarana/unit${qs({ unit, km })}`, t); },
   async apiSaranaSimpan([t, d]) { return api("POST", "/api/sarana/simpan", t, d || {}); },

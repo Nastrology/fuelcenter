@@ -2130,6 +2130,39 @@ function pgPFM(){
 
 /* ================== DASHBOARD ================== */
 function setModule(m){ goPage(m==='presisi'?'bulanan':'fu-recv'); }
+
+/* Cuaca BMKG Mangkalapi: strip kecil di ujung kanan kotak tanggal Dashboard.
+   Teks tampil sedikit saja; rincian lokasi/kondisi ada di tooltip. BMKG gagal
+   = strip sembunyi, Dashboard tetap jalan. Refresh 10 menit. */
+function dsCuacaIkon(kondisi){
+  var k=String(kondisi||'').toLowerCase(), awan='<path d="M7 15a4 4 0 1 1 .6-7.96A5.5 5.5 0 0 1 18.3 9 3.5 3.5 0 0 1 17.5 15H7z"/>';
+  var isi=awan;
+  if(k.indexOf('petir')>=0) isi=awan+'<path d="M12 15l-2 4h3l-2 3"/>';
+  else if(k.indexOf('hujan')>=0) isi=awan+'<path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/>';
+  else if(k.indexOf('kabut')>=0||k.indexOf('asap')>=0||k.indexOf('kabur')>=0) isi='<path d="M4 10h13M6 14h14M4 18h11"/>';
+  else if(k.indexOf('cerah berawan')>=0) isi='<circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M4 4l1 1M12 4l-1 1"/><path d="M10 20a3.5 3.5 0 1 1 .5-6.96A4.5 4.5 0 0 1 19.2 15 3 3 0 0 1 18.5 20H10z"/>';
+  else if(k.indexOf('cerah')>=0) isi='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.5 4.5l1.5 1.5M18 18l1.5 1.5M19.5 4.5L18 6M6 18l-1.5 1.5"/>';
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+isi+'</svg>';
+}
+function dsCuacaTampil(R){
+  var el=document.getElementById('dsCuaca'); if(!el) return;
+  var c=R&&R.cuaca, sk=c&&c.sekarang;
+  if(!c||!sk||sk.suhu==null){ el.hidden=true; el.innerHTML=''; return; }
+  var slot=function(x){ return x&&x.suhu!=null?'<span>'+esc(x.jam)+' · '+Math.round(x.suhu)+'°</span>':''; };
+  var lok=c.lokasi||{};
+  el.title=[lok.desa,lok.kecamatan].filter(Boolean).join(', ')+' · '+sk.kondisi+' '+sk.jam+' WITA · BMKG';
+  el.innerHTML=dsCuacaIkon(sk.kondisi)+'<b>'+Math.round(sk.suhu)+'°</b>'+slot(c.siang)+slot(c.malam)+'<span class="ds-cuaca-src">BMKG</span>';
+  el.hidden=false;
+}
+function dsCuacaMuat(){
+  if(S.page!=='dash'||S.mode!=='GENERAL'||!document.getElementById('dsCuaca')) return;
+  run('apiCuaca',S.token).then(dsCuacaTampil).catch(function(){ dsCuacaTampil(null); });
+}
+function dsCuacaStart(){
+  if(F.dsCuacaTimer) clearInterval(F.dsCuacaTimer);
+  dsCuacaMuat();
+  F.dsCuacaTimer=setInterval(dsCuacaMuat,10*60*1000);
+}
 function pgDash(){
   var el=$('#page'); el.onclick=null; el.innerHTML='<div class="empty">Memuat…</div>';
   fuInit().then(function(){ if(S.page!=='dash') return; dashRender(); }).catch(fail);
@@ -2147,7 +2180,7 @@ function dashRender(){
       (adm?'<button type="button" class="btn ghost sm" id="dsCfg" title="Pemakaian per hari & kapasitas maintank"><svg class="u-va2" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Setting</button>':''))+
     uiFilter({aria:'Periode dashboard',presets:'<div class="seg rd-presets ds-pre" id="dsPre" role="group" aria-label="Preset periode">'+pre('d','Hari ini')+pre('w','7 hari')+pre('m','Bulan ini')+'</div>',
       fields:[uiFld('Dari','<input type="date" id="dsA" value="'+rg[0]+'">'),uiFld('Sampai','<input type="date" id="dsB" value="'+rg[1]+'">')],
-      }) +
+      tools:'<div id="dsCuaca" class="ds-cuaca" hidden></div>'}) +
     '<div id="dsKpi"></div>'+
     '<div id="dsHead">'+uiEmpty('Memuat posisi stock…','')+'</div>'+
     '<div id="dsBody"></div>';
@@ -2156,6 +2189,7 @@ function dashRender(){
     if(k==='w') a=fuKeyAddC(t,-6); if(k==='m') a=t.slice(0,8)+'01'; F.dsPre=k; F.dsRng=[a,t]; dashRender(); };
   var ch=function(){ var a=$('#dsA').value,b=$('#dsB').value||a; if(!a) return; if(b<a) b=a; F.dsPre=''; F.dsRng=[a,b]; dashRender(); };
   $('#dsA').onchange=ch; $('#dsB').onchange=ch;
+  dsCuacaStart();
   if($('#dsCfg')) $('#dsCfg').onclick=function(){ if(F.dsR) dashCfg(F.dsR.cfg); };
   $('#dsTv').onclick=tvOpen;
   $('#dsLap').onclick=lapFuel;

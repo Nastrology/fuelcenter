@@ -22,7 +22,7 @@ test("belum sounding tidak mengarang Actual, Deviasi, Ruang kosong", () => {
   assert.match(head, /chip\(snd==null\?'Belum sounding':'kapasitas belum resmi','mute'\)/);
 });
 
-test("cache posisi stock actual 20261230d", () => {
-  assert.match(html, /main\.js\?v=20261230d/);
-  assert.match(html, /theme\.css\?v=20261230dcov/);
+test("cache posisi stock actual 20261230e", () => {
+  assert.match(html, /main\.js\?v=20261230e/);
+  assert.match(html, /theme\.css\?v=20261230ecov/);
 });

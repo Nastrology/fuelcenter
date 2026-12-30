@@ -176,7 +176,7 @@ export function reviewRouter({ pool, auth, wrap }) {
 
   // Re-send every waiting row that has not reached the sheet yet (e.g. after the script update).
   r.post("/bbm/resend", ...admin, wrap(async (_req, res) => {
-    const rows = (await pool.query("SELECT client_id FROM bbm_review WHERE status='MENUNGGU' AND NOT sheet_sent ORDER BY created_at")).rows;
+    const rows = (await pool.query("SELECT client_id FROM bbm_review WHERE status='MENUNGGU' AND NOT sheet_sent AND client_id NOT LIKE 'SRN-%' ORDER BY created_at")).rows;
     let sent = 0; const failed = [];
     for (const { client_id } of rows) { const o = await forwardToSheet(pool, client_id); if (o.ok) sent++; else failed.push({ client_id, error: o.error }); }
     res.json({ sent, failed });
@@ -195,7 +195,7 @@ export function reviewRouter({ pool, auth, wrap }) {
     const rev = (await db.query(
       `SELECT r.client_id, r.ft, r.cn, r.lokasi, r.hm, r.volume, r.nrp, r.waktu_isi, r.status, r.record, r.created_at, r.tanggal, r.shift, r.sheet_sent, r.sheet_error
          FROM bbm_review r
-        WHERE r.status='MENUNGGU'
+        WHERE r.status='MENUNGGU' AND r.client_id NOT LIKE 'SRN-%'   -- pengisian sarana punya tab sendiri (sarana.js)
           AND (coalesce(r.waktu_isi, r.created_at) AT TIME ZONE 'Asia/Makassar')::date = ${HARI_INI}
           AND NOT EXISTS (SELECT 1 FROM refuel_mirror x WHERE x.client_id=r.client_id
                 AND upper(coalesce(x.status,'')) IN ('TERINPUT','DIHAPUS ADMIN','DIHAPUS DI HP'))
@@ -315,7 +315,7 @@ export function reviewRouter({ pool, auth, wrap }) {
       }
       await belumAudit(client, req, "UBAH", id, v);
       await client.query("COMMIT");
-      if (rev && rev.status === "MENUNGGU") forwardToSheet(pool, id).catch(() => {});   // sheet INPUT TAHAN ikut nilai baru
+      if (rev && rev.status === "MENUNGGU" && !(id.startsWith("SRN-") && !rev.sheet_sent)) forwardToSheet(pool, id).catch(() => {});   // sheet INPUT TAHAN ikut nilai baru
       res.json({ ok: true, client_id: id, ...v });
     } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
   }));

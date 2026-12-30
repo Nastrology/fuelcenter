@@ -46,7 +46,7 @@ test("draft Non-PO: daftar terpisah dari draft penerimaan, simpan final menghapu
 
 test("cache 4 tombol rata + draft satu 20261230l", () => {
   assert.match(src("public/index.html"), /fc-recv\.js\?v=20261230y/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261231re/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261231rf/);
 });
 
 test("satu form dengan penerimaan: jenis dipilih di dalam form, draft Non-PO tampil di halaman penerimaan", () => {

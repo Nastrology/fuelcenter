@@ -54,11 +54,15 @@ test("menu Rekap Daily General/Admin/GL, Receiving tidak disentuh", () => {
   const main = readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
   const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
   assert.match(idx, /gen-only rdOnly" data-p="fu-rekap-daily"/);
-  assert.match(idx, /fc-rekapdaily\.js\?v=20261231re/);
+  assert.match(idx, /fc-rekapdaily\.js\?v=20261231rf/);
   assert.match(main, /'fu-rekap-daily':function\(\)\{pgRekapDaily\(\);\}/);
   assert.match(fe, /Input Flowmeter/);
   assert.match(fe, /Closing Stock/);
   assert.match(fe, /Sudah yakin untuk closing/);
+  // Closing 3 bagian warna pudar + nama FT sama tab Input Flowmeter.
+  assert.match(fe, /#eef1f4/); assert.match(fe, /#e8f3fb/); assert.match(fe, /#f6f8ec/);
+  assert.match(fe, /r\.unit\.replace\(\/\^FT \/, ''\)/);
+  assert.doesNotMatch(fe, /background:#fff200' : ''/);
 });
 
 test("endpoint GET tidak internal error dan tab bisa pindah saat data kosong", async () => {

@@ -102,7 +102,11 @@ function rdFlowHtml(d) {
 function rdClosingHtml(d) {
   var rows = d.closing.map(function (r, i) {
     var isFt = i >= 6;
-    return '<tr><td style="font-weight:700;' + (isFt ? 'background:#fff200' : '') + '">' + esc(r.unit) + '</td>' +
+    // 3 bagian warna pudar: FS10 abu muda, maintank FS11-15 biru muda, FT hijau muda.
+    var bg = i === 0 ? '#eef1f4' : isFt ? '#f6f8ec' : '#e8f3fb';
+    // Nama FT sama persis tab Input Flowmeter (tanpa awalan FT); kode data tetap.
+    var nama = isFt ? r.unit.replace(/^FT /, '') : r.unit;
+    return '<tr style="background:' + bg + '"><td style="font-weight:700;background:' + bg + '">' + esc(nama) + '</td>' +
       '<td class="r num">' + rdN(r.admAwal) + '</td><td class="r num">' + (r.masuk ? n0(r.masuk) : '-') + '</td>' +
       '<td class="r num">' + (r.keluar ? n0(r.keluar) : '-') + '</td>' +
       '<td class="r num"><b>' + rdN(r.admAkhir) + '</b></td>' +
@@ -281,7 +285,7 @@ function rdExport() {
   var closing = [['Unit', 'ADM Awal', 'IN', 'OUT', 'ADM Akhir', 'Aktual',
     'Deviasi Per Shift', 'Total Deviasi', 'Persentase Per Shift', 'Total Persentase']]
     .concat(d.closing.map(function (r) {
-      return [r.unit, r.admAwal, r.masuk, r.keluar, r.admAkhir, r.aktual,
+      return [r.unit.replace(/^FT /, ''), r.admAwal, r.masuk, r.keluar, r.admAkhir, r.aktual,
         r.deviasiPerShift, r.totalDeviasi, r.persenPerShift, r.totalPersen];
     }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(flow), 'Input Flowmeter');

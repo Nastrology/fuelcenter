@@ -3378,6 +3378,30 @@ function rekapanPrint(f){
       setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
     }).catch(function(e){ try{ w.close(); }catch(_){} fail(e); });
 }
+function rekPreviewHtml(f,r){
+  var L=function(v){ return v==null||v===''?'—':n0(v)+' L'; };
+  var N=function(v){ return v==null||v===''?'—':n0(v); };
+  var snd=function(cm,q){ return q==null&&cm==null?'—':(q==null?'—':n0(q)+' L')+(cm==null?'':' ('+String(cm).replace('.',',')+' cm)'); };
+  var kv=function(lab,val){ return '<div style="display:grid;grid-template-columns:150px 10px 1fr;gap:2px"><span style="color:var(--muted)">'+lab+'</span><span>:</span><b>'+val+'</b></div>'; };
+  var rows=r.rows||[];
+  var body=rows.length?rows.map(function(x,i){
+    return '<tr><td class="c">'+(i+1)+'</td><td class="nowrap">'+esc(x.jam||'-')+'</td><td><b>'+esc(x.unit||'-')+'</b></td><td class="r num">'+(x.hm==null?'—':n0(x.hm))+'</td><td class="r num"><b>'+n0(x.liter)+'</b></td></tr>';
+  }).join(''):'<tr><td class="empty" colspan="5">Tidak ada transaksi refueling pada form ini</td></tr>';
+  return '<div style="margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:12px">'+
+    '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>Isi Form Refueling</b><span style="color:var(--muted)">Preview sebelum cek / approve</span></div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:5px 28px;margin-bottom:12px">'+
+    kv('Fuel Truck',esc(r.ft||f.ft))+kv('Tanggal &amp; Shift',esc(fdate(r.tanggal||f.tanggal))+' · Shift '+(r.shift||f.shift))+
+    kv('Penerimaan Solar',L(r.penerimaan))+kv('Flow Meter Awal',N(r.flowAwal))+
+    kv('Sounding/Stock Awal',snd(r.sndAwal,r.stockAwal))+kv('Flow Meter Akhir',N(r.flowAkhir))+
+    kv('Sounding/Stock Akhir',snd(r.sndAkhir,r.stockAkhir))+kv('Total Pengeluaran',L(r.pengeluaran)+(r.pengeluaran_sementara?' (sementara)':''))+
+    kv('Deviasi',r.deviasi==null?'—':n0(r.deviasi)+' L')+kv('Lokasi',esc(r.lokasi||'—'))+
+    kv('Operator',esc(f.operator||'—'))+kv('Fuelman',esc(f.created_by||r.fuelman||'—'))+
+    kv('Fuelman pendamping',esc(f.fuelman_pendamping||'—'))+
+    kv('Sounding closing form',snd(f.sounding_closing,f.sounding_qty))+'</div>'+
+    '<div class="tbl-wrap" style="max-height:340px;overflow:auto"><table class="dense"><thead><tr><th>No</th><th>Jam</th><th>Kode Unit</th><th class="r">KM/HM</th><th class="r">Liter</th></tr></thead><tbody>'+body+
+    '</tbody><tfoot><tr><td colspan="4" style="text-align:right"><b>Total Pengeluaran</b></td><td class="r num"><b>'+n0(r.pengeluaran)+' L</b></td></tr></tfoot></table></div>'+
+    (f.status==='APPROVE'?'':'<div style="color:var(--muted);margin-top:8px">Preview saja. Download / Print tetap terkunci sampai GL approve.</div>')+'</div>';
+}
 function rekapanDetail(f){
   if(!f) return;
   var belum=f.status==='MENUNGGU CHECK'&&f.lengkap===false;
@@ -3386,18 +3410,34 @@ function rekapanDetail(f){
   modal('Form Rekapan · '+f.nomor,
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span><b>'+esc(f.ft)+'</b></span><span>'+fdate(f.tanggal)+' · Shift '+f.shift+'</span><span>GL '+esc(f.gl)+'</span>'+rekChip(f.status_tampil||f.status)+'</div><div id="rkTot" style="margin-bottom:6px"></div>'+
     '<div style="color:var(--muted)">Dibuat '+esc(f.created_by||'-')+' · Operator '+(esc(f.operator||'-'))+' · Fuelman pendamping '+(esc(f.fuelman_pendamping||'-'))+(f.sounding_closing!=null?' · Sounding closing '+esc(f.sounding_closing)+' cm'+(f.sounding_qty!=null?' = '+n0(f.sounding_qty)+' L':''):'')+(f.checked_by?' · Dicek '+esc(f.checked_by):'')+(f.approved_by?' · Di-approve '+esc(f.approved_by):'')+' · Print '+f.print_count+'×</div>'+
+    '<div id="rkPreview" data-form="'+esc(f.id)+'"><div class="empty" style="margin-top:12px">Memuat isi form…</div></div>'+
     (canCheck?'<div class="field" style="margin-top:10px"><label>GL (dipilih admin)</label><select id="rkGlPick"><option value="">— pilih GL —</option>'+(F.gl||[]).map(function(g){ var n=typeof g==='string'?g:(g.nama||g.name||''); return '<option'+(n===f.gl?' selected':'')+'>'+esc(n)+'</option>'; }).join('')+'</select></div>':'')+
     '<div id="rkQr"></div>'+rekHistHtml(f),
     '<button class="btn ghost" data-close>Tutup</button><span class="sp"></span>'+
-    (canCheck?'<button class="btn ghost" id="rkCheck">DONE CHECK</button>':belum&&['ADMIN','SCM'].indexOf(roleAsli())>=0?rkbLockBtn('DONE CHECK'):'')+
-    (canApprove?'<button class="btn ghost" id="rkApprove">APPROVE</button>':'')+
+    (canCheck?'<button class="btn ghost" id="rkCheck" disabled title="Lihat isi form dulu">DONE CHECK</button>':belum&&['ADMIN','SCM'].indexOf(roleAsli())>=0?rkbLockBtn('DONE CHECK'):'')+
+    (canApprove?'<button class="btn ghost" id="rkApprove" disabled title="Lihat isi form dulu">APPROVE</button>':'')+
     (f.status==='APPROVE'?'<button class="btn" id="rkPrint">Download / Print</button>':rkbLockBtn('Download / Print')));
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
   if(canCheck&&!F.gl) runC('apiGlList',S.token).then(function(g){F.gl=g; rekapanDetail(f);}).catch(function(){});
   if($('#rkCheck')) $('#rkCheck').onclick=function(){ var gl=$('#rkGlPick')?$('#rkGlPick').value:f.gl; if(!gl){ toast('Pilih GL dulu'); return; } run('apiRekapanCheck',S.token,f.id,gl).then(function(v){ toast('DONE CHECK'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
   if($('#rkApprove')) $('#rkApprove').onclick=function(){ run('apiRekapanApprove',S.token,f.id).then(function(v){ toast('APPROVE, form siap print'); rekapanDetail(v); if(S.page==='tp-rekapan') pgRekapan(); if(S.page==='fu-rkb-approval') pgApprovalDokumen(); }).catch(fail); };
   if($('#rkPrint')) $('#rkPrint').onclick=function(){ rekapanPrint(f); };
-  rekQrs(f,f.created_by?[f.created_by]:[],76).then(function(q){ var el=$('#rkQr'); if(el) el.innerHTML=ttdRowHtml(q.list,q.qr); });
-  run('apiRekapanFt',S.token,f.ft,String(f.tanggal).slice(0,10),f.shift).then(function(r){ var t=$('#rkTot'); if(t) t.innerHTML='Total Pengeluaran <b>'+n0(r.pengeluaran)+' L</b>'+(r.pengeluaran_sementara?' (sementara)':'')+' · Deviasi <b>'+(r.deviasi==null?'—':n0(r.deviasi)+' L')+'</b>'; }).catch(function(){});
+  if(f.status==='APPROVE') rekQrs(f,f.created_by?[f.created_by]:[],76).then(function(q){ var el=$('#rkQr'); if(el) el.innerHTML=ttdRowHtml(q.list,q.qr); });
+  var loadPreview=function(){
+    var box=$('#rkPreview'); if(!box||box.dataset.form!==String(f.id)) return;
+    box.innerHTML='<div class="empty" style="margin-top:12px">Memuat isi form…</div>';
+    run('apiRekapanFt',S.token,f.ft,String(f.tanggal).slice(0,10),f.shift).then(function(r){
+      var b=$('#rkPreview'); if(!b||b.dataset.form!==String(f.id)) return;
+      var t=$('#rkTot'); if(t) t.innerHTML='Total Pengeluaran <b>'+n0(r.pengeluaran)+' L</b>'+(r.pengeluaran_sementara?' (sementara)':'')+' · Deviasi <b>'+(r.deviasi==null?'—':n0(r.deviasi)+' L')+'</b>';
+      b.innerHTML=rekPreviewHtml(f,r);
+      ['rkCheck','rkApprove'].forEach(function(id){ var btn=document.getElementById(id); if(btn){ btn.disabled=false; btn.removeAttribute('title'); } });
+    }).catch(function(e){
+      var b=$('#rkPreview'); if(!b||b.dataset.form!==String(f.id)) return;
+      b.innerHTML='<div class="empty" style="margin-top:12px;color:#b91c1c"><b>Isi form gagal dimuat</b><span>'+esc(e.message||e)+'</span><button class="btn ghost" id="rkPreviewRetry">Coba lagi</button></div>';
+      var retry=$('#rkPreviewRetry'); if(retry) retry.onclick=loadPreview;
+    });
+  };
+  loadPreview();
 }
 function pgRekapan(){
   var el=$('#page'); if(!el) return;
@@ -7126,12 +7166,12 @@ function apDokApproveSemua(){
   var trfs=(F.rekForms||[]).filter(function(f){ return rkbMine(f)&&f.status==='DONE CHECK'&&isTrfRekF(f); });
   var rkbs=(F.rkb||[]).filter(function(r){ return rkbPending(r)&&rkbMine(r); });
   var devs=(F.recvApRows||[]).slice();
-  var total=forms.length+trfs.length+rkbs.length+devs.length;
-  if(!total){ toast('Tidak ada dokumen siap approve'); return; }
-  confirmBox('Approve Semua','Approve '+total+' dokumen sekaligus? Form Refueling '+forms.length+', Rekapan Transfer '+trfs.length+', RKB '+rkbs.length+' (semua barang, qty sesuai pengajuan), Deviasi Penerimaan '+devs.length+'. Tanpa centang satu-satu.',function(){
+  var total=trfs.length+rkbs.length+devs.length;
+  if(!total){ toast(forms.length?'Form Refueling dibuka dan dilihat satu-satu dulu sebelum approve':'Tidak ada dokumen siap approve'); return; }
+  confirmBox('Approve Semua','Approve '+total+' dokumen sekaligus? Rekapan Transfer '+trfs.length+', RKB '+rkbs.length+' (semua barang, qty sesuai pengajuan), Deviasi Penerimaan '+devs.length+'. Form Refueling '+forms.length+' tidak ikut: dibuka dan dilihat satu-satu dulu sebelum approve.',function(){
     var ok=0,gagal=0,alasan=[],chain=Promise.resolve();
     var salah=function(no,e){ gagal++; alasan.push({no:no,m:(e&&e.message)||String(e||'Gagal')}); };
-    forms.concat(trfs).forEach(function(f){ chain=chain.then(function(){ return run('apiRekapanApprove',S.token,f.id).then(function(){ok++;}).catch(function(e){salah(f.nomor,e);}); }); });
+    trfs.forEach(function(f){ chain=chain.then(function(){ return run('apiRekapanApprove',S.token,f.id).then(function(){ok++;}).catch(function(e){salah(f.nomor,e);}); }); });
     devs.forEach(function(r){ chain=chain.then(function(){ return run('apiRecvApprovalSave',S.token,r.ID,'APPROVE').then(function(){ok++;}).catch(function(e){salah(r.NO_DOKUMEN,e);}); }); });
     chain.then(function(){
       if(!rkbs.length) return null;
@@ -7190,7 +7230,7 @@ function pgApprovalDokumen(){
     F.rekForms.filter(function(f){ return !isTrfRekF(f)&&(admin||(rkbMine(f)&&f.status!=='APPROVE')); }).forEach(function(f){
       rows.push({jenis:'Form Refueling',tgl:String(f.tanggal).slice(0,10),no:f.nomor,dari:f.created_by||'-',gl:f.gl||'-',
         ket:f.ft+' · Shift '+f.shift,status:f.status_tampil||f.status,chip:rekChip(f.status_tampil||f.status),
-        approve:!admin&&f.status==='DONE CHECK'&&rkbMine(f)?function(){ return run('apiRekapanApprove',S.token,f.id); }:null,
+        approve:null,   // GL wajib buka dan lihat isi form dulu sebelum APPROVE
         buka:function(){ rekapanDetail(f); }}); });
     F.rekForms.filter(function(f){ return isTrfRekF(f)&&(admin||rkbMine(f)); }).forEach(function(f){
       rows.push({jenis:'Rekapan Transfer',tgl:String(f.tanggal).slice(0,10),no:f.nomor,dari:f.created_by||'-',gl:f.gl||'-',

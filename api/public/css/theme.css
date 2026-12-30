@@ -1684,3 +1684,19 @@ body.md-rcv .mt-bar input[type=date]{border:1px solid var(--border);border-radiu
 .tbl-wrap .di-t tfoot td,.tbl-wrap .di-t tfoot td:first-child,.tbl-wrap .di-t tfoot .di-hit{background:var(--strong);color:var(--on-strong);font-weight:600}.di-t tfoot small{color:inherit}
 .di-img{display:block;width:100%;border:1px solid var(--line)}
 @media (max-width:700px){.di-top .di-tab,.di-ctl,.di-ctl .di-sh{width:100%}.di-ctl #diFoto{width:100%;justify-content:center}.di-lap{padding:16px 14px 20px}.di-lap .di-jdl h3{font-size:20px}.di-op{display:none}.di-k{flex-basis:44%}}
+
+/* Input Sarana (fc-sarana.js) + tab Belum Terkirim. Semua kelas sr-*. */
+.sr-g{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch;margin-bottom:16px}.sr-g>.card{box-sizing:border-box;margin:0;padding:22px;display:flex;flex-direction:column;gap:16px}
+.sr-f{flex:1 1 340px}.sr-h{flex:1.35 1 380px}.sr-2{display:flex;flex-wrap:wrap;gap:14px}.sr-2>*{flex:1 1 140px;min-width:0}
+.sr-f .field{margin:0}.sr-f .field input,.sr-f .field select{width:100%;height:46px;font-size:16px}.sr-f .seg{height:46px}.sr-f .field input.sr-km{height:56px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.btn.sr-ok{min-height:52px;font-size:16px;margin-top:auto}
+.sr-t{display:flex;justify-content:space-between;align-items:center;gap:12px}.card .sr-t h3{margin:0;padding:0;border:0;font-size:18px;font-weight:600}.sr-t .chip{font-size:14px;padding:5px 14px}
+.sr-j{display:flex;flex-direction:column;padding:18px 22px;border-radius:18px;background:#26262B;color:#fff}html[data-theme=dark] .sr-j{background:#101012;border:1px solid var(--line-2)}.sr-j>span{font-size:14px;color:#D8D6D1}
+.sr-j b{font-size:64px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}.sr-j small{font-size:24px;font-weight:500}
+.sr-r{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}.sr-r:first-child{border-top:0}.sr-r b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.sr-rs{align-self:flex-start}.sr-e{padding:11px 14px;border-radius:12px;font-weight:500}.sr-e.bad{background:var(--bad-bg);color:var(--bad)}.sr-e.warn{background:var(--warn-bg);color:var(--warn)}.sr-e.ok{background:var(--ok-bg);color:var(--ok)}
+.sr-m{display:flex;flex-direction:column;gap:14px}.sr-m p,.sr-m .field{margin:0}.sr-m .sr-e{text-align:center}.sr-m .sr-r{border:0;padding:0}.sr-m .sr-rk{align-items:center;padding:14px 18px;border-radius:14px;background:var(--soft)}.sr-rk b{font-size:20px}
+.field input.sr-act{width:100%;height:76px;border:2px solid var(--ink);font-size:42px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.sr-tab{width:430px;max-width:100%;margin-bottom:16px}.sr-bk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px}
+#srTbl input[type=checkbox]{width:20px;height:20px;accent-color:var(--ok)}#srTbl tr.sr-on td{background:var(--ok-bg)}
+.sr-pl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}

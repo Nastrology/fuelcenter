@@ -197,7 +197,7 @@ var NAV_GENERAL=[
   ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash']],
   ['Penerimaan',['fu-recv','fu-nonpo','fu-monpo']],
   ['Transfer & Stok',['fu-trf','fu-trf-fs10','fu-stock','fu-jalur','fu-simulasi']],
-  ['Pengeluaran',['tg:Laporan Fuel','fu-refuel-report','fu-belum-terkirim','fu-rekap-daily','fu-ft','fu-cleanliness','fu-discrepancy']],
+  ['Pengeluaran',['tg:Laporan Fuel','fu-sarana','fu-refuel-report','fu-belum-terkirim','fu-rekap-daily','fu-ft','fu-cleanliness','fu-discrepancy']],
   ['Presisi',['tg:Presisi Laporan vs SAP']],
   ['Unit & Manpower',['fu-peta-hd','fu-manpower','fu-kelengkapan']],
   ['Monitoring SLA All',['fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
@@ -211,6 +211,7 @@ var NAV_IKON={
   'fu-nonpo':'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
   'fu-monpo':'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11h6"/>',
   'fu-simulasi':'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  'fu-sarana':'<path d="M3 16V7a2 2 0 0 1 2-2h13a3 3 0 0 1 3 3v8M3 16h18M3 11h18M9 5v6M15 5v6"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/>',
   'fu-belum-terkirim':'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
   'fu-discrepancy':'<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
   'fu-sla-a2b-track':'<rect x="2" y="14" width="20" height="7" rx="3.5"/><path d="M6 14V7h7l3 7M7 17.5h.01M12 17.5h.01M17 17.5h.01"/>',
@@ -2666,7 +2667,7 @@ function fuRender(p){
   if(p==='fu-peta-hd'){ pgPetaHd(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-rekap-daily':function(){pgRekapDaily();},'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-arsip-ba':pgArsipBa,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-rekap-daily':function(){pgRekapDaily();},'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-sarana':function(){pgSarana();},'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-arsip-ba':pgArsipBa,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){
@@ -4481,15 +4482,17 @@ function btInputAdminInit(){
   $('#btInKirim').onclick=function(){ kirim(false); };
 }
 function pgBelumTerkirim(){
-  $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Admin juga bisa input di sini seperti di APK.','')+
+  if(F.btTab==='sarana'){ pgBelumSarana(); return; }   // tab Pengisian Sarana (fc-sarana.js)
+  $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Admin juga bisa input di sini seperti di APK.','')+srTabHtml('ft')+
     '<div class="kpis k3" id="btKpi"></div>'+
     '<div class="card tc"><h3><span>Daftar Belum Terkirim</span><span class="tools"><button class="btn sm" id="btInputAdmin">Input Admin</button> <input id="btQ" placeholder="Cari unit / FT / fuelman" style="min-width:200px"></span></h3>'+
     '<div id="btBulk" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0"></div>'+
     '<div class="tbl-wrap" id="btTbl"><div class="empty">Memuat…</div></div></div>'+
     '<div class="card"><h3><span>Rekap per FT</span></h3><div class="tbl-wrap" id="btRekap"><div class="empty">Memuat…</div></div></div>';
-  $('#btInputAdmin').onclick=btInputAdminOpen;
+  $('#btInputAdmin').onclick=btInputAdminOpen; srTabBind('ft');
   run('apiBelumTerkirimList',S.token).then(function(R){
     var rows=R.rows||[], dipilih={};
+    if($('#srNf')) $('#srNf').textContent='('+R.total+')';
     $('#btKpi').innerHTML=kpiU('Belum terkirim',n0(R.total),'data','semua FT')+
       kpiU('Total volume',n0(Math.round(R.liter||0)),'L','')+
       kpiU('FT',n0((R.rekap_ft||[]).length),'','ada data belum terkirim');

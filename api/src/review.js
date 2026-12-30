@@ -176,7 +176,7 @@ export function reviewRouter({ pool, auth, wrap }) {
 
   // Re-send every waiting row that has not reached the sheet yet (e.g. after the script update).
   r.post("/bbm/resend", ...admin, wrap(async (_req, res) => {
-    const rows = (await pool.query("SELECT client_id FROM bbm_review WHERE status='MENUNGGU' AND NOT sheet_sent ORDER BY created_at")).rows;
+    const rows = (await pool.query("SELECT client_id FROM bbm_review WHERE status='MENUNGGU' AND NOT sheet_sent AND client_id NOT LIKE 'SRN-%' ORDER BY created_at")).rows;
     let sent = 0; const failed = [];
     for (const { client_id } of rows) { const o = await forwardToSheet(pool, client_id); if (o.ok) sent++; else failed.push({ client_id, error: o.error }); }
     res.json({ sent, failed });
@@ -195,7 +195,7 @@ export function reviewRouter({ pool, auth, wrap }) {
     const rev = (await db.query(
       `SELECT r.client_id, r.ft, r.cn, r.lokasi, r.hm, r.volume, r.nrp, r.waktu_isi, r.status, r.record, r.created_at, r.tanggal, r.shift, r.sheet_sent, r.sheet_error
          FROM bbm_review r
-        WHERE r.status='MENUNGGU'
+        WHERE r.status='MENUNGGU' AND r.client_id NOT LIKE 'SRN-%'   -- pengisian sarana punya tab sendiri (sarana.js)
           AND (coalesce(r.waktu_isi, r.created_at) AT TIME ZONE 'Asia/Makassar')::date = ${HARI_INI}
           AND NOT EXISTS (SELECT 1 FROM refuel_mirror x WHERE x.client_id=r.client_id
                 AND upper(coalesce(x.status,'')) IN ('TERINPUT','DIHAPUS ADMIN','DIHAPUS DI HP'))
@@ -302,8 +302,21 @@ export function reviewRouter({ pool, auth, wrap }) {
       const { rev, mir } = await belumLock(client, id);
       if (!rev && !mir) { await client.query("ROLLBACK"); return bad(res, "Data belum terkirim tidak ditemukan.", 404); }
       if (!belumAktif(rev, mir)) { await client.query("ROLLBACK"); return bad(res, "Data sudah terkirim atau sudah dihapus, tidak bisa diedit.", 409); }
+      let alasanSarana = null;
+      if (id.startsWith("SRN-")) {
+        const log = (await client.query("SELECT rek::float rek FROM sarana_log WHERE client_id=$1 FOR UPDATE", [id])).rows[0];
+        if (!log) { await client.query("ROLLBACK"); return bad(res, "Data pengisian sarana tidak ditemukan.", 404); }
+        alasanSarana = str(b.alasan) || null;
+        if (v.hm === null || !Number.isInteger(v.hm)) { await client.query("ROLLBACK"); return bad(res, "KM harus angka bulat."); }
+        if (v.volume > 1000) { await client.query("ROLLBACK"); return bad(res, "Actual pengisian harus 1 sampai 1.000 liter."); }
+        const ftAktif = (await client.query("SELECT kode FROM storages WHERE aktif AND jenis IN ('FT','FS10') AND upper(kode)=upper($1)", [v.ft])).rows[0];
+        if (!ftAktif) { await client.query("ROLLBACK"); return bad(res, "Pilih diisi dari FS10 atau FT yang aktif."); }
+        v.ft = ftAktif.kode;
+        if (log.rek !== null && v.volume > log.rek && !alasanSarana) { await client.query("ROLLBACK"); return bad(res, "Isi alasan, karena lebih dari rekomendasi."); }
+      }
       if (rev && rev.status === "MENUNGGU") {
-        const rec = { ...(rev.record || {}), cn: v.cn, ft: v.ft, lokasi: v.lokasi, hm: v.hm, volume: v.volume, _edit_admin: true };
+        const rec = { ...(rev.record || {}), cn: v.cn, ft: v.ft, lokasi: v.lokasi, hm: v.hm, volume: v.volume, _edit_admin: true,
+          ...(id.startsWith("SRN-") ? { sarana: { ...((rev.record || {}).sarana || {}), alasan: alasanSarana } } : {}) };
         await client.query("UPDATE bbm_review SET cn=$2, ft=$3, lokasi=$4, hm=$5, volume=$6, record=$7, sheet_sent=false, sheet_error=NULL WHERE client_id=$1",
           [id, v.cn, v.ft, v.lokasi, v.hm, v.volume, rec]);
       }
@@ -313,9 +326,10 @@ export function reviewRouter({ pool, auth, wrap }) {
         await client.query("UPDATE ss6_transactions SET unit_raw=$2, gas_station=$3, lokasi=$4, hm=$5, volume=$6 WHERE transaction_id=$1",
           ["APK-" + id, v.cn, v.ft, v.lokasi, v.hm, v.volume]);
       }
-      await belumAudit(client, req, "UBAH", id, v);
+      if (id.startsWith("SRN-")) await client.query("UPDATE sarana_log SET alasan=$2, ft=$3 WHERE client_id=$1", [id, alasanSarana, v.ft]);
+      await belumAudit(client, req, "UBAH", id, id.startsWith("SRN-") ? { ...v, alasan: alasanSarana } : v);
       await client.query("COMMIT");
-      if (rev && rev.status === "MENUNGGU") forwardToSheet(pool, id).catch(() => {});   // sheet INPUT TAHAN ikut nilai baru
+      if (rev && rev.status === "MENUNGGU" && !(id.startsWith("SRN-") && !rev.sheet_sent)) forwardToSheet(pool, id).catch(() => {});   // sheet INPUT TAHAN ikut nilai baru
       res.json({ ok: true, client_id: id, ...v });
     } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
   }));

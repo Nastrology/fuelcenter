@@ -15,6 +15,7 @@ import { settingRouter } from "./setting.js";
 import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
 import { chatRouter } from "./chat.js";
+import { saranaRouter } from "./sarana.js";
 import { kelengkapanRouter } from "./kelengkapan.js";
 import { slaHdRouter } from "./sla_hd.js";
 import { ofaRouter } from "./ofa.js";
@@ -413,6 +414,7 @@ app.use("/api/ofa", ofaRouter({ auth, wrap }));
 app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/cleanliness", cleanlinessRouter({ pool, auth, wrap }));
 app.use("/api/rekap-daily", rekapDailyRouter({ pool, auth, wrap }));
+app.use("/api/sarana", saranaRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 
@@ -455,6 +457,7 @@ app.get("/fc-slahd.js", sendPage("fc-slahd.js"));
 app.get("/fc-discrepancy.js", sendPage("fc-discrepancy.js"));
 app.get("/fc-ny27.js", sendPage("fc-ny27.js"));   // tema tahun baru, boleh dihapus setelah 2 Jan 2027
 app.get("/fc-ofa.js", sendPage("fc-ofa.js"));
+app.get("/fc-sarana.js", sendPage("fc-sarana.js"));
 app.get("/fc-manpower.js", sendPage("fc-manpower.js"));
 app.get("/fc-intank.js", sendPage("fc-intank.js"));
 // the field app's PENERIMAAN button (APK/web 9.4.3) opens https://<host>/terima: there is ONE receiving input (the main page), /terima only

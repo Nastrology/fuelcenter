@@ -2943,11 +2943,11 @@ function pgBast(){
       '<td class="nowrap">'+fdate(x.dari)+' – '+fdate(x.sampai)+'</td>'+
       '<td class="num"><b>'+esc(x.noPo)+'</b></td><td>'+esc(x.kapal||'-')+'</td>'+
       '<td>'+esc(v.full||v.kode||'supplier belum diisi di Master PO')+(v.text?' · '+esc(v.text):'')+'</td>'+
-      '<td>'+(x.feedback?chip('Selesai','ok'):chip('Belum feedback','warn'))+'</td>'+
+      '<td>'+(x.feedback?chip('Selesai','ok'):chip('Tunggu TTD','warn'))+'</td>'+
       '<td class="nowrap"><button type="button" class="btn ghost sm" data-bast="edit" data-id="'+esc(x.id)+'">Edit isi</button> '+
       '<button type="button" class="btn ghost sm" data-bast="print" data-id="'+esc(x.id)+'">Print</button> '+
-      '<label class="btn ghost sm bast-up">'+(x.feedback?'Ganti feedback':'Upload feedback')+'<input type="file" class="hidden" data-bast-file="'+esc(x.id)+'" accept=".pdf,image/*"></label> '+
-      (x.feedback?'<button type="button" class="btn ghost sm" data-bast="open" data-id="'+esc(x.id)+'">Lihat feedback</button> ':'')+
+      '<label class="btn ghost sm bast-up">'+(x.feedback?'Ganti file':'Upload BAST TTD')+'<input type="file" class="hidden" data-bast-file="'+esc(x.id)+'" accept=".pdf,image/*"></label> '+
+      (x.feedback?'<button type="button" class="btn ghost sm" data-bast="open" data-id="'+esc(x.id)+'">Lihat file</button> ':'')+
       '<button type="button" class="btn ghost sm danger" data-bast="del" data-id="'+esc(x.id)+'">Hapus</button></td></tr>';
     }).join('');
     el.innerHTML=pageH('BAST PO Kapal','',baSelHtml()+'<button type="button" class="btn" id="bpNew">+ BAST baru</button>')+
@@ -2961,33 +2961,38 @@ function pgBast(){
       if(b.dataset.bast==='edit') bastForm(x);
       else if(b.dataset.bast==='print') bastPrint(x);
       else if(b.dataset.bast==='open') bastOpenFeedback(x);
-      else if(b.dataset.bast==='del') confirmBox('Hapus BAST','Hapus BAST PO '+x.noPo+' periode '+fdate(x.dari)+' – '+fdate(x.sampai)+'?',function(){
-        bastSaveList(list.filter(function(y){ return y.id!==x.id; }),'BAST dihapus');
+      else if(b.dataset.bast==='del') confirmBox('Hapus BAST','Hapus BAST PO '+x.noPo+' periode '+fdate(x.dari)+' – '+fdate(x.sampai)+'? File yang sudah diupload ikut terhapus.',function(){
+        run('apiBastHapus',S.token,x.id).then(function(){ toast('BAST dihapus'); pgBast(); }).catch(fail);
       });
     }; });
     el.querySelectorAll('[data-bast-file]').forEach(function(inp){ inp.onchange=function(){
-      var f=this.files[0]; if(!f) return;
-      if(f.size>8*1024*1024){ toast('File feedback maks 8 MB',5000); return; }
-      var rd=new FileReader();
-      rd.onload=function(){
-        var nl=list.map(function(y){ return y.id===inp.dataset.bastFile?Object.assign({},y,{feedback:{name:f.name,type:f.type,data:String(rd.result)}}):y; });
-        bastSaveList(nl,'Feedback BA terupload, status Selesai');
-      };
-      rd.readAsDataURL(f);
+      var x=list.filter(function(y){ return y.id===inp.dataset.bastFile; })[0]; if(x&&this.files[0]) bastUpload(x,this.files[0],pgBast);
     }; });
   }).catch(fail);
 }
-function bastSaveList(list,msg){
-  run('apiBastSave',S.token,{list:list}).then(function(){ toast(msg); pgBast(); }).catch(fail);
+/** Kirim file BAST bertanda tangan. x = catatan BAST; yang belum tercatat dibuat server sekalian. */
+function bastUpload(x,f,after){
+  if(!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(f.type)){ toast('File harus PDF atau foto (JPG, PNG)',5000); return; }
+  if(f.size>6*1024*1024){ toast('File BAST maksimal 6 MB',5000); return; }
+  var rd=new FileReader();
+  rd.onload=function(){ loading(true,'Mengupload BAST…');
+    fetch('/api/presisi/bast/file',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},body:JSON.stringify({item:x,file:{name:f.name,data:String(rd.result)}})})
+      .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok) throw new Error(j.error||(r.status===413?'File terlalu besar untuk server':'HTTP '+r.status)); return j; }); })
+      .then(function(l){ loading(false); F.bastList=l; rcClear(); toast('BAST PO '+x.noPo+' terupload'); after(); }).catch(fail); };
+  rd.onerror=function(){ toast('File tidak bisa dibaca'); };
+  rd.readAsDataURL(f);
 }
-function bastForm(x){
+/** x = BAST yang diedit; o = dari Monitoring PO: {noPo,recv,dari,sampai,after}. recv = penerimaan yang dicentang, periodenya terkunci */
+function bastForm(x,o){
+  o=o||{};
   var po=(F.init&&F.init.po)||[];
   if(!po.length){ toast('Master PO masih kosong. Upload Master PO dulu di Upload data.',5000); return; }
-  var sig=lsGet('bastSig')||{};
-  var cur=x||{dari:fuMonth()+'-01',sampai:fuToday(),noPo:po[0][0],kapal:sig.kapal||'',gl:sig.gl||'',
-    buat:sig.buat||(S.user&&S.user.name)||'',supplier:sig.supplier||'',dept:sig.dept||''};
+  var sig=lsGet('bastSig')||{}, sup=sig.sup||{}, supNm=function(n){ return sup[bastVendor(n).kode]||''; };   // penanda tangan supplier diingat per vendor
+  var cur=x||{dari:o.dari||fuMonth()+'-01',sampai:o.sampai||fuToday(),noPo:o.noPo||po[0][0],kapal:'',gl:sig.gl||'',
+    buat:sig.buat||(S.user&&S.user.name)||'',supplier:o.noPo?supNm(o.noPo):supNm(po[0][0]),dept:sig.dept||''};
   var poOpt=po.map(function(m){ var v=bastVendor(m[0]);
     return [m[0],m[0]+' · '+(v.full||v.kode||'supplier belum diisi')+(v.text?' · '+v.text:'')]; });
+  if(o.noPo&&!po.some(function(m){ return String(m[0])===String(o.noPo); })) poOpt.unshift([o.noPo,o.noPo]);
   modal(x?'EDIT BAST PO KAPAL':'BAST PO KAPAL BARU',
     '<div class="tf"><div class="tf-g2">'+fldH('bpA','Dari',cur.dari,{type:'date'})+fldH('bpB','Sampai',cur.sampai,{type:'date'})+'</div>'+
     '<div class="field"><label for="bpPO">No. PO (dari Master PO)</label><select id="bpPO">'+opt(poOpt,cur.noPo)+'</select></div>'+
@@ -2996,26 +3001,35 @@ function bastForm(x){
     fldH('bpGl','Diperiksa — GL Fuel',cur.gl)+fldH('bpBuat','Dibuat Oleh — Admin Fuel',cur.buat)+'</div>'+
     '<div class="tf-g2">'+fldH('bpSup','Mengetahui — pihak supplier',cur.supplier)+
     fldH('bpDept','Mengetahui — Dept. Head SCM',cur.dept)+'</div></div>',
-    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="bpSave">Simpan</button>');
+    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn ghost" id="bpSave">Simpan</button><button class="btn" id="bpPrint">Simpan & Print</button>');
   var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
-  $('#bpSave').onclick=function(){
+  if(o.recv) $('#bpA').disabled=$('#bpB').disabled=true;
+  if(o.noPo||x) $('#bpPO').disabled=true;
+  else if(!x) $('#bpPO').onchange=function(){ $('#bpSup').value=supNm(this.value); };
+  var simpan=function(cetak){
     var item={id:x?x.id:'bast-'+Date.now(),dibuat:x?x.dibuat:fuToday(),
       dari:$('#bpA').value,sampai:$('#bpB').value||$('#bpA').value,noPo:$('#bpPO').value,
       kapal:$('#bpKapal').value.trim(),gl:$('#bpGl').value.trim(),buat:$('#bpBuat').value.trim(),
-      supplier:$('#bpSup').value.trim(),dept:$('#bpDept').value.trim(),feedback:x?x.feedback:null};
+      supplier:$('#bpSup').value.trim(),dept:$('#bpDept').value.trim()};
+    if(o.recv) item.recv=o.recv;
     if(!item.dari||!item.noPo){ toast('Isi periode dan No. PO dulu'); return; }
     if(item.sampai<item.dari){ var t=item.dari; item.dari=item.sampai; item.sampai=t; }
-    lsSet('bastSig',{kapal:item.kapal,gl:item.gl,buat:item.buat,supplier:item.supplier,dept:item.dept});
-    var list=(F.bastList||[]).slice();
-    if(x) list=list.map(function(y){ return y.id===x.id?item:y; }); else list.unshift(item);
-    closeModal(); bastSaveList(list,x?'BAST diperbarui':'BAST tersimpan di Historical BA');
+    sup[bastVendor(item.noPo).kode]=item.supplier; lsSet('bastSig',{gl:item.gl,buat:item.buat,sup:sup,dept:item.dept});
+    var w=cetak?bastWin():null; if(cetak&&!w) return;   // jendela dibuka saat klik, sesudah simpan browser memblokirnya
+    run('apiBastSimpan',S.token,item).then(function(l){ F.bastList=l; closeModal(); toast(x?'BAST diperbarui':'BAST PO '+item.noPo+' tersimpan'); if(w) bastPrint((l||[]).filter(function(y){ return y.id===item.id; })[0]||item,w); (o.after||pgBast)(); })
+      .catch(function(e){ if(w) w.close(); fail(e); });
   };
+  $('#bpSave').onclick=function(){ simpan(false); }; $('#bpPrint').onclick=function(){ simpan(true); };
 }
-function bastPrint(x){
-  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
-  w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan BAST PO KAPAL…</p>');
+function bastWin(){
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return null; }
+  w.document.write('<p style="font-family:Arial;padding:40px;color:#555">Menyiapkan BAST PO KAPAL…</p>'); return w;
+}
+function bastPrint(x,w){
+  w=w||bastWin(); if(!w) return;
   run('apiFuelList',S.token,'PENERIMAAN',x.dari,x.sampai).then(function(rows){
-    var mine=(rows||[]).filter(function(r){ return String(r.NO_PO||'').trim()===String(x.noPo).trim(); });
+    /* BAST mencatat penerimaannya: tanggal yang sama bisa terbagi ke dua BA. Catatan lama tanpa daftar memakai periode */
+    var mine=(rows||[]).filter(function(r){ return String(r.NO_PO||'').trim()===String(x.noPo).trim()&&(!x.recv||x.recv.indexOf(String(r.ID))>=0); });
     if(!mine.length){ w.close(); toast('Tidak ada penerimaan PO '+x.noPo+' pada periode itu',5000); return; }
     w.document.open(); w.document.write(bastPoHtml(mine,x.noPo,x.dari,x.sampai,x)); w.document.close();
     setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },700);
@@ -3080,21 +3094,22 @@ function bastPoHtml(rows,noPo,a,b,sg){
   var now=new Date();
   var sigCell=function(lab,nama,jabatan){ return '<td><div class="lab">'+lab+'</div><div class="sp"></div><div class="nm">'+esc(String(nama||'').toUpperCase())+'</div><div class="jb">'+esc(String(jabatan||'').toUpperCase())+'</div></td>'; };
   var ttl='<div class="ttl">LAPORAN PENERIMAAN SOLAR'+(jenis?' ('+jenis+')':'')+' DARI '+esc(full.replace(/^PT\.\s*/,''))+(sg.kapal?' ('+esc(sg.kapal.toUpperCase())+')':'')+'<br>PERIODE : '+periode+'<br>PT. PUTRA PERKASA ABADI - JOBSITE BIB</div>';
-  var thead='<table class="dt"><thead><tr><th rowspan="2">TGL PENERIMAAN</th><th rowspan="2">PURCHASE ORDER</th><th colspan="2">QUANTITY (LITER)</th><th rowspan="2">DEVIASI (LITER)</th></tr>'+
+  var cols='<colgroup><col style="width:19%"><col style="width:19%"><col style="width:22%"><col style="width:22%"><col style="width:18%"></colgroup>';   // TOTAL tabel terpisah: lebar kolom harus sama
+  var thead='<table class="dt">'+cols+'<thead><tr><th rowspan="2">TGL PENERIMAAN</th><th rowspan="2">PURCHASE ORDER</th><th colspan="2">QUANTITY (LITER)</th><th rowspan="2">DEVIASI (LITER)</th></tr>'+
     '<tr><th>'+solar+' DIKIRIM PT. '+esc(kode||'-')+'</th><th>'+solar+' DITERIMA PT.PPA</th></tr></thead><tbody>';
   var blocks=[{h:34,html:ttl}];
   for(var ci=0;ci<trRows.length;ci+=22){
     var chunk=trRows.slice(ci,ci+22);
     blocks.push({h:16+chunk.length*7,html:(ci?'<div style="font-weight:800;margin:8px 0 4px">Lanjutan</div>':'')+thead+chunk.join('')+'</tbody></table>'});
   }
-  blocks.push({h:118,html:'<table class="dt"><tbody><tr class="tot"><td colspan="2">TOTAL</td><td class="r">'+n0(TK)+'</td><td class="r">'+n0(TT)+'</td><td class="r">'+(devT<0?'-'+n0(-devT):n0(devT))+'</td></tr></tbody></table>'+
+  blocks.push({h:118,html:'<table class="dt">'+cols+'<tbody><tr class="tot"><td colspan="2">TOTAL</td><td class="r">'+n0(TK)+'</td><td class="r">'+n0(TT)+'</td><td class="r">'+(devT<0?'-'+n0(-devT):n0(devT))+'</td></tr></tbody></table>'+
     '<table class="sg"><tr>'+sigCell('Diperiksa,',sg.gl,'GL FUEL')+
     '<td><div class="lab r">Girimulya, '+baTgl(now)+'<br>Dibuat Oleh</div><div class="sp"></div><div class="nm">'+esc(String(sg.buat||'').toUpperCase())+'</div><div class="jb">ADMIN FUEL</div></td></tr>'+
     '<tr>'+sigCell('Mengetahui,',sg.supplier,full)+sigCell('Mengetahui,',sg.dept,'DEPT. HEAD SCM')+'</tr></table>'});
   return baDoc('BAST PO KAPAL '+esc(noPo),baPaginate(blocks),
     '.bd{left:14mm;right:14mm}'+
     '.ttl{text-align:center;font-weight:bold;font-size:11.5pt;line-height:1.45;margin-bottom:8mm}'+
-    'table.dt{width:100%;border-collapse:collapse;font-size:10pt}table.dt th,table.dt td{border:1px solid #333;padding:1.6mm 2.5mm}'+
+    'table.dt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10pt}table.dt th,table.dt td{border:1px solid #333;padding:1.6mm 2.5mm}'+
     'table.dt th{background:#D9EAF3;text-align:center;font-weight:bold}table.dt td.c{text-align:center}table.dt td.r{text-align:right}'+
     'table.dt tr.tot td{font-weight:bold}table.dt tr.tot td:first-child{text-align:center}'+
     'table.sg{width:100%;border-collapse:collapse;margin-top:14mm}table.sg td{width:50%;vertical-align:top;padding:0 6mm 12mm}'+
@@ -7861,24 +7876,93 @@ function fuImportForm(keys,after){
 }
 
 
+/* Monitoring PO + BAST. Tanda dihitung server (bast.js): tiap penerimaan masuk paling banyak satu BAST, sisanya menunggu.
+   siap = masih ada tanggal yang belum BA, ttd = semua sudah BA tapi ada file yang belum diupload, selesai = semua berfile. */
+var MPO_ST={siap:['Ada yang belum BA','info'],ttd:['Tunggu TTD','warn'],selesai:['Selesai','ok'],kosong:['Belum ada penerimaan','mute']};
+var MPO_BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+/** ['2026-12-03','2026-12-04','2026-12-08'] -> '3–4, 8 Des' */
+function mpoTgl(l){
+  var out=[],i=0; l=(l||[]).slice().sort();
+  while(i<l.length){ var j=i; while(j+1<l.length&&l[j+1].slice(0,7)===l[i].slice(0,7)&&Number(l[j+1].slice(8))===Number(l[j].slice(8))+1) j++;
+    var bln=MPO_BLN[Number(l[i].slice(5,7))-1], t=Number(l[i].slice(8))+(j>i?'–'+Number(l[j].slice(8)):''), z=out[out.length-1];
+    if(z&&z.k===l[i].slice(0,7)) z.t.push(t); else out.push({k:l[i].slice(0,7),b:bln,t:[t]}); i=j+1; }
+  return out.map(function(z){ return z.t.join(', ')+' '+z.b; }).join(', ');
+}
+function mpoAdmin(){ return !!S.user&&S.mode==='GENERAL'&&['ADMIN','SCM','GL'].indexOf(S.user.role)>=0; }
 function pgMonitoringPo(){
-  $('#page').innerHTML=pageH('Monitoring PO','','')+'<div class="card"><div class="tbl-wrap" id="mpoTbl"><div class="empty">Memuat…</div></div></div>';
-  run('apiMonitoringPo',S.token).then(function(res){ if(S.page!=='fu-monpo') return; var rows=(res&&res.rows)||[];
-    $('#mpoTbl').innerHTML='<table class="dense"><thead><tr><th>No PO</th><th>Tanggal</th><th>Vendor</th><th>Material</th><th class="r">Qty PO</th><th class="r">Terpakai</th><th class="r">Sisa</th><th class="r">%</th></tr></thead><tbody>'+
-    (rows.map(function(r,i){ var q=fn(r.qty_po), sisa=fn(r.sisa), pakai=q-sisa;
-      return '<tr class="click" data-po="'+i+'"><td class="mono"><b>'+esc(r.no_po)+'</b></td><td>'+fdate(r.tanggal)+'</td><td>'+esc(r.supplier||'-')+'</td><td>'+esc(r.material||'-')+'</td><td class="r num">'+n0(q)+'</td><td class="r num">'+n0(pakai)+'</td><td class="r num"><b>'+n0(sisa)+'</b></td><td class="r num">'+(q?Math.round(pakai/q*100):0)+'%</td></tr>'; }).join('')
-      ||'<tr><td colspan="8" class="empty">Belum ada data. Upload Master PO format SAP di Upload Data.</td></tr>')+'</tbody></table>';
-    $('#mpoTbl').querySelectorAll('[data-po]').forEach(function(tr){ tr.onclick=function(){ var r=rows[+tr.dataset.po], q=fn(r.qty_po), sisa=fn(r.sisa);
-      modal('PO '+r.no_po,'<div class="tbl-wrap" id="mpoDet"><div class="empty">Memuat…</div></div>','<button class="btn ghost" data-close>Tutup</button>');
-      runC('apiMonitoringPoDetail',S.token,r.no_po).then(function(d){ var det=(d&&d.rows)||[], tot=det.reduce(function(a,x){return a+fn(x.qty_flow);},0);
-        var el=$('#mpoDet'); if(!el) return;
-        el.innerHTML='<table class="dense"><thead><tr><th>Tanggal</th><th>Shift</th><th>Transportir</th><th>No Lambung</th><th class="r">Flow Awal</th><th class="r">Flow Akhir</th><th class="r">Qty Flow</th></tr></thead><tbody>'+
-        (det.map(function(x){ return '<tr><td>'+fdate(x.tanggal)+'</td><td class="c">'+esc(x.shift)+'</td><td>'+esc(x.transportir||'-')+'</td><td>'+esc(x.no_lambung||'-')+'</td><td class="r num">'+(x.flow_awal==null?'':n0(x.flow_awal))+'</td><td class="r num">'+(x.flow_akhir==null?'':n0(x.flow_akhir))+'</td><td class="r num">'+n0(x.qty_flow)+'</td></tr>'; }).join('')
-          ||'<tr><td colspan="7" class="empty">Belum ada penerimaan memakai PO ini.</td></tr>')+
-        '</tbody><tfoot><tr><td colspan="6"><b>Total penerimaan</b></td><td class="r num"><b>'+n0(tot)+'</b></td></tr>'+
-        '<tr><td colspan="6">Qty PO '+n0(q)+' · Terpakai '+n0(q-sisa)+' · Sisa '+n0(sisa)+'</td><td></td></tr></tfoot></table>';
-      }).catch(fail); }; });
+  $('#page').innerHTML=pageH('Monitoring PO','','')+'<div id="mpoF"></div><div class="card"><div class="tbl-wrap" id="mpoTbl"><div class="empty">Memuat…</div></div></div>';
+  Promise.all([run('apiMonitoringPo',S.token),fuInit().catch(function(){ return null; })]).then(function(res){
+    if(S.page!=='fu-monpo') return; F.mpo=(res[0]&&res[0].rows)||[]; mpoDraw();
   }).catch(function(e){ if(S.page!=='fu-monpo') return; var el=$('#mpoTbl'); if(el){ el.innerHTML='<div class="empty">Gagal memuat Monitoring PO. '+(e&&e.message?esc(e.message):'')+' <button class="btn" id="mpoRetry">Coba lagi</button></div>'; var b=$('#mpoRetry'); if(b) b.onclick=pgMonitoringPo; } });
+}
+function mpoTanda(b){ if(!b) return '<span class="mu">Gagal dibaca</span>';
+  var sudah=b.hari-b.sisa.length, s=MPO_ST[b.st];
+  return chip(b.st==='siap'&&!sudah?'Belum BA':b.st==='siap'?sudah+' dari '+b.hari+' tgl sudah BA':s[0],s[1])+(b.st==='siap'&&b.ttd?' '+chip(b.ttd+' BA tunggu TTD','warn'):'')+(b.beda?' '+chip('Angka berubah','bad'):''); }
+function mpoDraw(){
+  var all=F.mpo||[], n={}; all.forEach(function(r){ if(r.b) n[r.b.st]=(n[r.b.st]||0)+1; });
+  var f=MPO_ST[F.mpoSt]?F.mpoSt:'';
+  $('#mpoF').innerHTML='<div class="tools" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'+[['','Semua',all.length]].concat(['siap','ttd','selesai','kosong'].map(function(k){ return [k,MPO_ST[k][0],n[k]||0]; }))
+    .map(function(x){ return '<button type="button" class="btn sm'+(x[0]===f?'':' ghost')+'" data-mpo-st="'+x[0]+'" aria-pressed="'+(x[0]===f)+'">'+x[1]+' ('+x[2]+')</button>'; }).join('')+'</div>';
+  $('#mpoF').querySelectorAll('[data-mpo-st]').forEach(function(b){ b.onclick=function(){ F.mpoSt=b.dataset.mpoSt; mpoDraw(); }; });
+  var el=$('#mpoTbl');
+  el.innerHTML='<table class="dense"><thead><tr><th>No PO</th><th>BAST</th><th>Tgl belum BA</th><th>Terima terakhir</th><th class="r">Diterima web</th><th>Vendor</th><th>Tanggal PO</th><th>Material</th><th class="r">Qty PO</th><th class="r">Terpakai</th><th class="r">Sisa</th><th class="r">%</th></tr></thead><tbody>'+
+    (all.map(function(r,i){ if(f&&(!r.b||r.b.st!==f)) return ''; var q=fn(r.qty_po), sisa=fn(r.sisa), pakai=q-sisa, b=r.b;
+      return '<tr class="click" data-po="'+i+'"><td class="mono"><b>'+esc(r.no_po)+'</b></td><td class="nowrap">'+mpoTanda(b)+'</td><td class="nowrap"><b>'+(b&&b.sisa.length?mpoTgl(b.sisa):'-')+'</b></td>'+
+        '<td class="nowrap">'+(b&&b.terakhir?fdate(b.terakhir):'-')+'</td><td class="r num">'+(b&&b.hari?n0(b.terima):'-')+'</td><td>'+esc(r.supplier||'-')+'</td><td class="nowrap">'+fdate(r.tanggal)+'</td><td>'+esc(r.material||'-')+'</td><td class="r num">'+n0(q)+'</td><td class="r num">'+n0(pakai)+'</td><td class="r num"><b>'+n0(sisa)+'</b></td><td class="r num">'+(q?Math.round(pakai/q*100):0)+'%</td></tr>'; }).join('')
+      ||'<tr><td colspan="12" class="empty">'+(all.length?'Tidak ada PO dengan tanda ini.':'Belum ada data. Upload Master PO format SAP di Upload Data.')+'</td></tr>')+'</tbody></table>';
+  el.querySelectorAll('[data-po]').forEach(function(tr){ tr.onclick=function(){ mpoDetail(all[+tr.dataset.po]); }; });
+}
+function mpoBack(){ if(S.page==='fu-monpo') pgMonitoringPo(); }
+function mpoDetail(r){
+  modal('PO '+r.no_po,'<div id="mpoDet"><div class="empty">Memuat…</div></div>','<button class="btn ghost" data-close>Tutup</button><span class="sp"></span><span id="mpoAct"></span>');
+  var md=$('#modalRoot .modal'); if(md) md.classList.add('m-lg');
+  run('apiMonitoringPoDetail',S.token,r.no_po).then(function(d){ if($('#mpoDet')) mpoIsi(r,d||{}); }).catch(fail);
+}
+function mpoIsi(r,d){
+  var det=d.rows||[], ba=d.ba||{}, bast=(d.bast||[]).slice().sort(function(a,b){ return a.dari<b.dari?-1:a.dari>b.dari?1:0; }), adm=mpoAdmin(), no={}, pilih={}, buka={}, box=$('#mpoDet');
+  bast.forEach(function(x,i){ no[x.id]=i; });
+  var hari=[], per={}; det.forEach(function(x){ if(!per[x.tanggal]){ per[x.tanggal]=[]; hari.push(x.tanggal); } per[x.tanggal].push(x); });
+  var qty=function(l){ return l.reduce(function(a,x){ return a+fn(x.flow_akhir)-fn(x.flow_awal); },0); }, bebas=function(l){ return l.filter(function(x){ return !ba[x.id]; }); };
+  var tandaBa=function(id){ var i=no[id], x=bast[i]; return x?chip('BA '+(i+1)+(x.feedback?'':' · tunggu TTD'),x.feedback?'ok':'warn'):chip('Belum BA','mute'); };
+  var cek=function(k,ids){ var n=ids.filter(function(id){ return pilih[id]; }).length; return adm&&ids.length?'<input type="checkbox" data-pil="'+esc(k)+'" aria-label="Pilih untuk BA"'+(n===ids.length?' checked':'')+(n&&n<ids.length?' data-sebagian="1"':'')+'>':''; };
+  var id=function(x){ return x.id; }, q=fn(r.qty_po), sisa=fn(r.sisa);
+  var gambar=function(){
+    box.innerHTML=(bast.length?'<div class="tbl-wrap" style="margin-bottom:14px"><table class="dense"><thead><tr><th>BA</th><th>Periode</th><th>Kapal</th><th class="r">Diterima</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+bast.map(function(x,i){
+        return '<tr><td><b>BA '+(i+1)+'</b></td><td class="nowrap">'+mpoTgl([x.dari])+(x.sampai!==x.dari?' – '+mpoTgl([x.sampai]):'')+'</td><td>'+esc(x.kapal||'-')+'</td><td class="r num">'+(x.terima==null?'-':n0(x.terima))+'</td><td class="nowrap">'+(x.feedback?chip('Selesai','ok'):chip('Tunggu TTD','warn'))+(x.beda?' '+chip('Angka berubah','bad'):'')+'</td><td class="nowrap">'+
+          (x.feedback?'<button type="button" class="btn ghost sm" data-md-open="'+i+'">Lihat</button> ':'')+(adm?'<label class="btn sm'+(x.feedback?' ghost':'')+'">'+(x.feedback?'Ganti file':'Upload')+'<input type="file" class="hidden" data-md-up="'+i+'" accept=".pdf,image/*"></label> ':'')+
+          '<button type="button" class="btn ghost sm" data-md-print="'+i+'">Print</button>'+(adm?' <button type="button" class="btn ghost sm" data-md-edit="'+i+'">Edit</button> <button type="button" class="btn ghost sm danger" data-md-del="'+i+'">Hapus</button>':'')+'</td></tr>'; }).join('')+'</tbody></table></div>':'')+
+      (bast.some(function(x){ return x.beda; })?'<p>Angka berubah: data penerimaannya diedit setelah BA dibuat. Cek dulu sebelum dipakai.</p>':'')+
+      '<div class="tbl-wrap"><table class="dense"><thead><tr>'+(adm?'<th>Pilih</th>':'')+'<th>Tanggal</th><th class="r">Truk</th><th class="r">Diterima</th><th>BA</th><th></th></tr></thead><tbody>'+
+      (hari.map(function(h){ var l=per[h], f=bebas(l), set={}; l.forEach(function(x){ set[ba[x.id]||'']=1; });
+        return '<tr>'+(adm?'<td class="c">'+cek(h,f.map(id))+'</td>':'')+'<td class="nowrap"><b>'+fdate(h)+'</b></td><td class="r num">'+l.length+'</td><td class="r num"><b>'+n0(Math.round(qty(l)))+'</b></td><td class="nowrap">'+Object.keys(set).map(tandaBa).join(' ')+'</td><td class="r"><button type="button" class="btn ghost sm" data-buka="'+h+'" aria-expanded="'+!!buka[h]+'">'+(buka[h]?'Tutup rincian':'Rincian truk')+'</button></td></tr>'+
+          (buka[h]?l.map(function(x){ return '<tr class="mu">'+(adm?'<td class="c">'+cek('#'+x.id,ba[x.id]?[]:[x.id])+'</td>':'')+'<td class="nowrap">Shift '+esc(x.shift)+' · '+esc(x.no_lambung||x.transportir||'-')+'</td><td></td><td class="r num">'+n0(fn(x.flow_akhir)-fn(x.flow_awal))+'</td><td>'+tandaBa(ba[x.id])+'</td><td></td></tr>'; }).join(''):''); }).join('')
+        ||'<tr><td colspan="6" class="empty">Belum ada penerimaan memakai PO ini.</td></tr>')+'</tbody></table></div>'+
+      '<p class="mu">Total penerimaan '+n0(Math.round(qty(det)))+' L · Qty PO '+n0(q)+' · Terpakai '+n0(q-sisa)+' · Sisa '+n0(sisa)+'</p>';
+    box.querySelectorAll('[data-sebagian]').forEach(function(c){ c.indeterminate=true; });
+    box.querySelectorAll('[data-pil]').forEach(function(c){ c.onchange=function(){ var k=c.dataset.pil; (k[0]==='#'?[k.slice(1)]:bebas(per[k]).map(id)).forEach(function(z){ if(c.checked) pilih[z]=1; else delete pilih[z]; }); gambar(); }; });
+    box.querySelectorAll('[data-buka]').forEach(function(b){ b.onclick=function(){ buka[b.dataset.buka]=!buka[b.dataset.buka]; gambar(); }; });
+    var each=function(k,ev,g){ box.querySelectorAll('[data-md-'+k+']').forEach(function(n){ n[ev]=function(){ g(bast[+n.getAttribute('data-md-'+k)],n); }; }); };
+    each('print','onclick',function(x){ bastPrint(x); }); each('open','onclick',bastOpenFeedback); each('edit','onclick',function(x){ bastForm(x,{noPo:x.noPo,after:lagi}); });
+    each('up','onchange',function(x,n){ if(n.files[0]) bastUpload(x,n.files[0],lagi); });
+    each('del','onclick',function(x){ confirmBox('Hapus BA','Hapus BA '+(no[x.id]+1)+' PO '+x.noPo+'? Tanggalnya kembali jadi belum BA'+(x.feedback?' dan file-nya ikut terhapus':'')+'.',function(){ run('apiBastHapus',S.token,x.id).then(function(){ toast('BA dihapus'); lagi(); }).catch(fail); }); });
+    var l=det.filter(function(x){ return pilih[x.id]; }), act=$('#mpoAct'); if(!act) return;
+    act.innerHTML=!adm||!det.some(function(x){ return !ba[x.id]; })?'':!l.length?'<span class="mu">Centang tanggal yang mau dibuatkan BA</span>':
+      '<span style="margin-right:10px">'+mpoTgl(l.map(function(x){ return x.tanggal; }).filter(function(v,i,a){ return a.indexOf(v)===i; }))+' · <b>'+n0(Math.round(qty(l)))+' L</b></span><button type="button" class="btn ghost" id="mpoJadi">Tandai sudah BA</button> <button type="button" class="btn" id="mpoBuat">Print BA</button>';
+    if(!l.length||!$('#mpoBuat')) return;
+    var o={noPo:r.no_po,recv:l.map(id),dari:l[0].tanggal,sampai:l[l.length-1].tanggal,liter:qty(l),kirim:l.reduce(function(a,x){ return a+fn(x.kapasitas); },0),after:lagi};
+    $('#mpoBuat').onclick=function(){ bastForm(null,o); }; $('#mpoJadi').onclick=function(){ mpoJadi(o); };
+  };
+  var lagi=function(){ if(S.page!=='fu-monpo') return; pgMonitoringPo(); mpoDetail(r); };
+  gambar();
+}
+/** BA yang sudah jadi di luar web: ditandai, file boleh sekalian atau menyusul. */
+function mpoJadi(o){
+  modal('TANDAI SUDAH BA · PO '+o.noPo,'<div class="tf"><p>Total di web untuk tanggal yang dipilih: dikirim <b>'+n0(Math.round(o.kirim))+'</b> L, diterima <b>'+n0(Math.round(o.liter))+'</b> L. Cocokkan dengan total di BA.</p>'+
+    fldH('mjK','Nama kapal','',{ph:'contoh: KING OCEAN'})+'<div class="field"><label for="mjF">File BA yang sudah TTD (boleh nyusul, PDF/foto maks 6 MB)</label><input id="mjF" type="file" accept=".pdf,image/*"></div></div>',
+    '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="mjOk">Simpan</button>');
+  $('#mjOk').onclick=function(){ var f=$('#mjF').files[0], x={id:'bast-'+Date.now(),dibuat:fuToday(),noPo:o.noPo,dari:o.dari,sampai:o.sampai,recv:o.recv,kapal:$('#mjK').value.trim()};
+    if(f) return bastUpload(x,f,o.after);
+    run('apiBastSimpan',S.token,x).then(function(){ toast('Ditandai sudah BA. File-nya bisa diupload nanti.'); o.after(); }).catch(fail); };
 }
 function pgPresisiRecv(){
   var r0=F.prRng||[fuMonth()+'-01',fuToday()];

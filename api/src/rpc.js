@@ -212,7 +212,8 @@ const H = {
   async apiRkbEmailSave([t, v]) { return api("POST", "/api/presisi/rkb-email", t, v || {}); },
   async apiRkbEmailSend([t, v]) { return api("POST", "/api/presisi/rkb-email/send", t, v || {}); },
   async apiBast([t]) { return api("GET", "/api/presisi/bast", t); },
-  async apiBastSave([t, v]) { return api("POST", "/api/presisi/bast", t, v || {}); },
+  async apiBastSimpan([t, item]) { return api("POST", "/api/presisi/bast/simpan", t, { item }); },
+  async apiBastHapus([t, id]) { return api("POST", "/api/presisi/bast/hapus", t, { id }); },
   async apiBastFeedback([t, id]) { return api("GET", "/api/presisi/bast/feedback/" + encodeURIComponent(id), t); },
 
   // admin: jalur & tandon

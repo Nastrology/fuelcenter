@@ -129,6 +129,7 @@ const BIG_ROUTES = [
   ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],
   ["/api/recv-draft/:id/foto/:slot", "9mb"],   // foto draft penerimaan (JPEG base64)
   ["/api/presisi/rkb", "2mb"],
+  ["/api/presisi/bast/file", "9mb"],                                       // BAST bertanda tangan (PDF / foto 6 MB, base64)
   ["/api/kelengkapan/foto", "9mb"],
   ["/api/cleanliness/foto", "9mb"],
   ["/api/sla-hd/lokasi", "2mb"],                                     // upload lokasi HD per cluster (card Upload)                                   // Non-PO photos (JPEG base64, pola ft-photo)

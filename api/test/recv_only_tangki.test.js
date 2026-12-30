@@ -120,7 +120,8 @@ test("backend: blockReceivingMode hanya menolak mode RECEIVING", () => {
 test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki + /terima tetap terbuka", () => {
   const count = (f) => (src(f).match(/blockReceivingMode\(req, res\)/g) || []).length;
   assert.equal(count("report_routes.js"), 9); // grid, ft, daily, closing (pengecualian penerima lapangan), stock, monthly, flow, refuel-report, ft-pengeluaran
-  assert.equal(count("presisi.js"), 13); // endpoint presisi/menu tersembunyi (hitung ulang 2026-12-24)
+  assert.equal(count("presisi.js"), 11); // endpoint presisi/menu tersembunyi (hitung ulang 2026-12-24)
+  assert.equal(count("bast.js"), 2); // GET /bast dan file-nya, pindah dari presisi.js
   assert.equal(count("fuel.js"), 4); // tera + tabel generik + monitoring PO (hitung ulang 2026-12-24)
   assert.equal(count("nonpo.js"), 0); // Non-PO kini terbuka untuk penerima lapangan (guard blockNonPoRead sendiri)
   assert.equal(count("ba.js"), 4); // units, units/check, data, docs (tulis BA sudah staff+GENERAL)
@@ -153,10 +154,10 @@ test("backend: endpoint menu tersembunyi tertutup untuk RECEIVING, jalur tangki 
   }
 });
 
-test("klik tab DASHBOARD penerima tidak mati diam-diam, cache 20261230m", () => {
+test("klik tab DASHBOARD penerima tidak mati diam-diam, cache 20261230n", () => {
   assert.match(recvSrc, /modeOk\(b\.dataset\.rcvGo\)/);
   assert.match(recvSrc, /bukan penerima lapangan, dashboard tidak bisa dibuka/);
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /main\.js\?v=20261230m/);
-  assert.match(html, /fc-recv\.js\?v=20261230m/);
+  assert.match(html, /main\.js\?v=20261230n/);
+  assert.match(html, /fc-recv\.js\?v=20261230n/);
 });

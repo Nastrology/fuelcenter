@@ -30,5 +30,5 @@ test("draft bersama: daftar server tidak difilter pemilik dan tombol Hapus tampi
 
 test("cache draft bersama 20261230l", () => {
   assert.match(src("public/index.html"), /fc-recv\.js\?v=20261230y/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261231np/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261231ba/);
 });

@@ -63,8 +63,8 @@ test("susunan baru hanya untuk General non-Operator; susunan asli dipulihkan dul
 });
 
 test("cache sidebar 20261230l, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261231np/);
-  assert.match(html, /theme\.css\?v=20261231np/);
+  assert.match(html, /main\.js\?v=20261231ba/);
+  assert.match(html, /theme\.css\?v=20261231ba/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227n/);
 });
@@ -90,4 +90,11 @@ test("ikon sidebar General tidak ada yang kembar", () => {
   }
   assert.ok(semua.length >= 33);
   assert.equal(new Set(semua).size, semua.length);
+});
+
+test("urutan sidebar Pengeluaran final cache sb tidak mundur", () => {
+  const pengeluaran = navGeneral().find(([grup]) => grup === "Pengeluaran");
+  assert.deepEqual(pengeluaran[1], ["fu-rekap-daily", "fu-sarana", "fu-belum-terkirim", "tg:Laporan Fuel",
+    "fu-refuel-report", "fu-ft", "fu-cleanliness", "fu-discrepancy"]);
+  assert.match(html, /main\.js\?v=20261231ba/);
 });

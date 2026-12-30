@@ -10,8 +10,8 @@ const slahd = fs.readFileSync(new URL("../public/fc-slahd.js", import.meta.url),
 const fn = app.slice(app.indexOf("function fcRefreshPage(){"), app.indexOf("/* Pengingat update APK"));
 
 test("cache refresh global 20261230l, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261231np/);
-  assert.match(html, /theme\.css\?v=20261231np/);
+  assert.match(html, /main\.js\?v=20261231ba/);
+  assert.match(html, /theme\.css\?v=20261231ba/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227n/);
 });
@@ -57,6 +57,6 @@ test("Penerimaan lewat global tetap muat daftar, draft, unit, dan Validasi GR SA
 });
 
 test("menu tidak berubah: Belum Terkirim tetap di Pengeluaran", () => {
-  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-refuel-report','fu-belum-terkirim'/);
+  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-belum-terkirim','tg:Laporan Fuel','fu-refuel-report'/);
   assert.match(html, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
 });

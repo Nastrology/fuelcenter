@@ -84,3 +84,25 @@ test("rekapan table adjusts to units present, max 50 per sheet, header/footer re
   assert.doesNotMatch(dl, /Math\.max\(20/);
   assert.match(MAIN, /function baPrintWin\(w\)/);
 });
+
+test("BAST selesai: feedback dibuka lewat Blob URL, bukan iframe data PDF kosong", () => {
+  const blob = fnBody(MAIN, "bastFeedbackBlob");
+  const open = fnBody(MAIN, "bastOpenFeedback");
+  assert.match(blob, /atob\(/);
+  assert.match(blob, /new Blob/);
+  assert.match(open, /window\.open\('','_blank'\)/);
+  assert.ok(open.indexOf("window.open") < open.indexOf("apiBastFeedback"), "jendela dibuka saat klik, sebelum async");
+  assert.match(open, /URL\.createObjectURL\(bastFeedbackBlob\(fb\)\)/);
+  assert.doesNotMatch(open, /iframe src="'\+fb\.data/);
+  assert.match(open, /Feedback BA gagal dimuat/);
+});
+
+test("BAST print: blok tanda tangan dua kolom sama lebar dan center", () => {
+  const body = fnBody(MAIN, "bastPoHtml");
+  assert.match(body, /table\.sg\{width:100%;table-layout:fixed/);
+  assert.match(body, /table\.sg td\{width:50%;vertical-align:top;text-align:center/);
+  assert.match(body, /table\.sg \.lab\{[^}]*text-align:center/);
+  assert.match(body, /table\.sg \.nm\{width:64mm;max-width:100%;margin:0 auto;[^}]*text-align:center/);
+  assert.match(body, /table\.sg \.jb\{[^}]*text-align:center/);
+  assert.doesNotMatch(body, /class="lab r"|lab\.r\{text-align:right\}/);
+});

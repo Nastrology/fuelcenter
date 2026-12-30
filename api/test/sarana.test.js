@@ -39,7 +39,7 @@ test("selisih actual terhadap rekomendasi", () => {
 });
 test("menu, skrip, dan tidak ada link sheet di repo", () => {
   const h = baca("../public/index.html"), m = baca("../public/js/main.js");
-  assert.match(h, /data-p="fu-sarana"/); assert.match(h, /src="\/fc-sarana\.js\?v=/); assert.match(m, /'tg:Laporan Fuel','fu-sarana'/);
+  assert.match(h, /data-p="fu-sarana"/); assert.match(h, /src="\/fc-sarana\.js\?v=/); assert.match(m, /'fu-rekap-daily','fu-sarana'/);
   for (const f of ["../src/sarana.js", "../public/fc-sarana.js"]) assert.doesNotMatch(baca(f), /spreadsheets\/d\/[A-Za-z0-9_-]{30,}/);
 });
 test("edit Sarana validasi ulang, tarik dikunci sebelum await, cache naik", () => {
@@ -47,6 +47,6 @@ test("edit Sarana validasi ulang, tarik dikunci sebelum await, cache naik", () =
   assert.match(r, /v\.volume > 1000/); assert.match(r, /log\.rek !== null && v\.volume > log\.rek && !alasanSarana/);
   assert.match(r, /UPDATE sarana_log SET alasan/); assert.match(f, /srEa/);
   assert.ok(s.indexOf('jalan = { mulai: Date.now()') < s.indexOf('await cfgBaca()', s.indexOf('r.post("/tarik"')));
-  for (const a of ["fc-adapter.js", "css/theme.css", "js/main.js"]) assert.match(h, new RegExp(a.replace(/[./]/g, "\\$&") + "\\?v=20261231np"));
+  for (const a of ["fc-adapter.js", "css/theme.css", "js/main.js"]) assert.match(h, new RegExp(a.replace(/[./]/g, "\\$&") + "\\?v=20261231ba"));
   assert.match(h, /fc-sarana\.js\?v=20261231sr/);
 });

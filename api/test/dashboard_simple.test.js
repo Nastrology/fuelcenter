@@ -43,6 +43,6 @@ test("periode grafik tanpa sementara dan closing FT tanggal shift saja", () => {
 });
 
 test("cache dashboard sederhana 20261230l", () => {
-  assert.match(html, /main\.js\?v=20261231np/);
-  assert.match(html, /theme\.css\?v=20261231np/);
+  assert.match(html, /main\.js\?v=20261231ba/);
+  assert.match(html, /theme\.css\?v=20261231ba/);
 });

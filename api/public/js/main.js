@@ -197,7 +197,7 @@ var NAV_GENERAL=[
   ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash']],
   ['Penerimaan',['fu-recv','fu-nonpo','fu-monpo']],
   ['Transfer & Stok',['fu-trf','fu-trf-fs10','fu-stock','fu-jalur','fu-simulasi']],
-  ['Pengeluaran',['tg:Laporan Fuel','fu-sarana','fu-refuel-report','fu-belum-terkirim','fu-rekap-daily','fu-ft','fu-cleanliness','fu-discrepancy']],
+  ['Pengeluaran',['fu-rekap-daily','fu-sarana','fu-belum-terkirim','tg:Laporan Fuel','fu-refuel-report','fu-ft','fu-cleanliness','fu-discrepancy']],
   ['Presisi',['tg:Presisi Laporan vs SAP']],
   ['Unit & Manpower',['fu-peta-hd','fu-manpower','fu-kelengkapan']],
   ['Monitoring SLA All',['fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
@@ -3070,13 +3070,32 @@ function bastPrint(x){
     baPrintWin(w);
   }).catch(function(e){ w.close(); fail(e); });
 }
+function bastFeedbackBlob(fb){
+  var data=String((fb&&fb.data)||''), m=/^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(data);
+  if(!m) throw new Error('File feedback BA tidak terbaca.');
+  var type=(fb&&fb.type)||m[1]||'application/octet-stream', raw=m[3], bytes;
+  if(m[2]){ var bin=atob(raw.replace(/\s/g,'')); bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); }
+  else bytes=new TextEncoder().encode(decodeURIComponent(raw));
+  return new Blob([bytes],{type:type});
+}
 function bastOpenFeedback(x){
+  /* Buka jendela saat klik (sebelum async) dan tampilkan lewat Blob URL.
+     Iframe data: PDF tampil putih kosong di Chrome untuk BA yang sudah Selesai. */
+  var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini.',6000); return; }
+  w.document.write('<!doctype html><title>Feedback BA</title><p style="font-family:Arial;padding:40px;color:#555">Memuat feedback BA…</p>'); w.document.close();
   run('apiBastFeedback',S.token,x.id).then(function(fb){
-    var w=window.open('','_blank'); if(!w){ toast('Pop-up diblokir browser.',5000); return; }
-    if(/pdf/i.test(fb.type||fb.name)) w.document.write('<iframe src="'+fb.data+'" style="border:0;width:100vw;height:100vh"></iframe>');
-    else w.document.write('<img src="'+fb.data+'" style="max-width:100%">');
+    var url=URL.createObjectURL(bastFeedbackBlob(fb));
+    var isPdf=/pdf/i.test((fb&&fb.type)||'')||/\.pdf$/i.test((fb&&fb.name)||'');
+    w.document.open();
+    w.document.write('<!doctype html><title>'+esc((fb&&fb.name)||'Feedback BA')+'</title><body style="margin:0">'+
+      (isPdf?'<iframe src="'+url+'" style="border:0;width:100vw;height:100vh"></iframe>'
+            :'<img src="'+url+'" style="display:block;max-width:100%;margin:auto">')+'</body>');
     w.document.close();
-  }).catch(fail);
+  }).catch(function(e){
+    try{ w.document.open(); w.document.write('<!doctype html><title>Feedback BA</title><p style="font-family:Arial;padding:40px;color:#b91c1c">Feedback BA gagal dimuat. '+esc((e&&e.message)||e)+'</p>'); w.document.close(); }catch(_){}
+    fail(e);
+  });
 }
 
 function bastPoDialog(r0){
@@ -3138,7 +3157,7 @@ function bastPoHtml(rows,noPo,a,b,sg){
   }
   blocks.push({h:84,html:'<table class="dt"><tbody><tr class="tot"><td colspan="2">TOTAL</td><td class="r">'+n0(TK)+'</td><td class="r">'+n0(TT)+'</td><td class="r">'+(devT<0?'-'+n0(-devT):n0(devT))+'</td></tr></tbody></table>'+
     '<table class="sg"><tr>'+sigCell('Diperiksa,',sg.gl,'GL FUEL')+
-    '<td><div class="lab r">Girimulya, '+baTgl(now)+'<br>Dibuat Oleh</div><div class="sp"></div><div class="nm">'+esc(String(sg.buat||'').toUpperCase())+'</div><div class="jb">ADMIN FUEL</div></td></tr>'+
+    '<td><div class="lab">Girimulya, '+baTgl(now)+'<br>Dibuat Oleh</div><div class="sp"></div><div class="nm">'+esc(String(sg.buat||'').toUpperCase())+'</div><div class="jb">ADMIN FUEL</div></td></tr>'+
     '<tr>'+sigCell('Mengetahui,',sg.supplier,full)+sigCell('Mengetahui,',sg.dept,'DEPT. HEAD SCM')+'</tr></table>'});
   return baDoc('BAST PO KAPAL '+esc(noPo),baPaginate(blocks),
     '.bd{left:14mm;right:14mm}'+
@@ -3146,9 +3165,9 @@ function bastPoHtml(rows,noPo,a,b,sg){
     'table.dt{width:100%;border-collapse:collapse;font-size:10pt}table.dt th,table.dt td{border:1px solid #333;padding:1.6mm 2.5mm}'+
     'table.dt th{background:#D9EAF3;text-align:center;font-weight:bold}table.dt td.c{text-align:center}table.dt td.r{text-align:right}'+
     'table.dt tr.tot td{font-weight:bold}table.dt tr.tot td:first-child{text-align:center}'+
-    'table.sg{width:100%;border-collapse:collapse;margin-top:14mm}table.sg td{width:50%;vertical-align:top;padding:0 6mm 12mm}'+
-    'table.sg .lab{font-style:italic;font-weight:bold}table.sg .lab.r{text-align:right}table.sg .sp{height:18mm}'+
-    'table.sg .nm{width:58mm;margin:0 auto;border-bottom:1px solid #111;font-weight:bold;text-align:center;min-height:5mm;padding-bottom:1mm}table.sg .jb{font-weight:bold;text-align:center;margin-top:1mm}');
+    'table.sg{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:14mm}table.sg td{width:50%;vertical-align:top;text-align:center;padding:0 6mm 12mm}'+
+    'table.sg .lab{font-style:italic;font-weight:bold;text-align:center}table.sg .sp{height:18mm}'+
+    'table.sg .nm{width:64mm;max-width:100%;margin:0 auto;border-bottom:1px solid #111;font-weight:bold;text-align:center;min-height:5mm;padding-bottom:1mm}table.sg .jb{font-weight:bold;text-align:center;margin-top:1mm}');
 }
 
 function recvForm(r){

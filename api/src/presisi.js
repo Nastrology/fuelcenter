@@ -378,9 +378,17 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
       if (o.s === 1 && o.d >= w7 && o.d < today && N(o.qtyFlow)) o1d[o.d] = (o1d[o.d] || 0) + N(o.qtyFlow);
     });
     const at = sl.filter((o) => o.d === pd && o.s === ps); if (!at.length) return;
-    const last = at[at.length - 1]; let q = ""; at.forEach((o) => { if (o.qty !== "" && o.qty !== null) q = o.qty; });
+    const last = at[at.length - 1];
+    /* Actual Stock = sounding terakhir pada/sebelum posisi (pd|ps), bukan hanya
+       slot posisi persis: pos adalah sounding terakhir storage mana pun, jadi
+       shift berjalan yang belum sounding maintank (mis. 30 Des shift 1) tetap
+       menampilkan sounding terakhirnya (29 Des shift 2) beserta tanggal+shift,
+       sama seperti tabel All Fuel Storage yang terbawa (qtyCarried). */
+    let q = "", qd = "", qs = 0;
+    sl.forEach((o) => { if ((o.d < pd || (o.d === pd && o.s <= ps)) && o.qty !== "" && o.qty !== null) { q = o.qty; qd = o.d; qs = o.s; } });
     if (!st.aktif && !last.akhir && q === "") return;
-    snap.push({ kode: st.kode, jenis: st.jenis, admin: last.akhir, snd: q, cap: MT[st.kode] ? cfg.cap[st.kode] || 0 : 0,
+    snap.push({ kode: st.kode, jenis: st.jenis, admin: last.akhir, snd: q, sndD: qd, sndS: qs,
+      sndCarried: q !== "" && (qd !== pd || qs !== ps), cap: MT[st.kode] ? cfg.cap[st.kode] || 0 : 0,
       capValid: MT[st.kode] ? !!(cfg.validity && cfg.validity.capResmi[st.kode]) : false });
   });
   /* period */

@@ -60,6 +60,15 @@ export function cleanNonPo(rec0) {
   return o;
 }
 
+/** FT terdaftar yang disebut di sumber teks bebas ("FT 2553", "FT 2538 (5602)"); ember/IBC/tank/unit lain -> null. */
+async function ftDiSumber(client, teks) {
+  for (const m of String(teks || "").toUpperCase().replace(/\bFT(?=\d)/g, "").match(/[A-Z]?\d{3,5}(?:AMM)?/g) || []) {
+    const s = (await client.query("SELECT kode, aktif FROM storages WHERE kode=$1", [canonFt(m)])).rows[0];
+    if (s) return s.kode;
+  }
+  return null;
+}
+
 const COLS = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "flow_akhir", "qty",
   "no_dokumen", "sumber", "unit_sumber", "alasan", "keterangan", "flow_prev", "rev_alasan", "rev_gl"];
 
@@ -107,6 +116,12 @@ export async function saveNonPo(client, rec, user) {
     if (full.sumber === "UNIT") {
       // dari/sumber teks bebas (ember, tank, IBC, unit apa pun): yang penting ada, tidak perlu terdaftar
       if (!full.unit_sumber) throw new Bad("Isi dari/sumbernya (ember, tank, IBC, atau unit apa saja).");
+      // PENERIMAAN hanya menambah stok Ke. Sumber FT kita harus lewat TRANSFER supaya stok FT asal ikut berkurang.
+      // Baris lama yang sumbernya tidak berubah tetap bisa diedit (mis. keluar FT asal sudah tercatat di flowmeter).
+      if (!(old && old.jenis === "PASOK" && old.unit_sumber === full.unit_sumber)) {
+        const ft = await ftDiSumber(client, full.unit_sumber);
+        if (ft) throw new Bad(`Sumber FT ${ft}: pakai jenis TRANSFER (Dari ${ft} ke ${full.ke}) supaya stok ${ft} ikut berkurang. PENERIMAAN hanya untuk sumber di luar FT kita (IBC, ember, BIB).`);
+      }
     } else full.unit_sumber = null;
   }
   full.jalur = await resolveJalur(client, full.jalur, "nonpo", old ? old.jalur : null);   // jalur 1-7 boleh, tanpa jalur juga boleh

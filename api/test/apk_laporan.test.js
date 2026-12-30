@@ -34,3 +34,20 @@ test("download server: hanya pemilik/GL/admin, hanya APPROVE, token 5 menit", ()
   assert.match(presisi, /Content-Disposition/);
   assert.match(presisi, /Form-Refueling-/);
 });
+test("daftar laporan: pembuat+pendamping+operator+GL tujuan, nama singkatan cocok, APPROVED=APPROVE", () => {
+  const seg = presisi.slice(presisi.indexOf("const namaNorm"), presisi.indexOf("const rekOut"));
+  const { namaCocok, rekStatus, rekBolehLihat } = new Function(seg + "; return { namaCocok, rekStatus, rekBolehLihat };")();
+  const form = { created_by: "EGA SIVA FEBRIANSYAH PUTRA", fuelman_pendamping: "Ega S",
+    operator: "Agung S", gl: "Bagus Prayogo", status: "APPROVED" };
+  assert.equal(namaCocok("Ega S", "EGA SIVA FEBRIANSYAH PUTRA"), true);
+  assert.equal(namaCocok("Ega S", "Eko Arianto"), false);
+  assert.equal(rekStatus(form), "APPROVE");
+  assert.equal(rekBolehLihat({ role: "FUELMAN", nama: "Ega Siva Febriansyah Putra" }, form), true);
+  assert.equal(rekBolehLihat({ role: "FUELMAN", nama: "Agung Saputra" }, form), true);
+  assert.equal(rekBolehLihat({ role: "GL", nama: "Bagus Prayogo" }, form), true);
+  // GL yang membuat form sendiri tetap melihatnya
+  assert.equal(rekBolehLihat({ role: "GL", nama: "Ega Siva Febriansyah Putra" }, form), true);
+  assert.equal(rekBolehLihat({ role: "FUELMAN", nama: "Orang Lain" }, form), false);
+  assert.match(presisi, /rows\.filter\(\(f\) => rekBolehLihat\(req\.user, f\)\)/);
+  assert.match(patch, /fcLapAcc\(f\)\{return f\.status==='APPROVE'\|\|f\.status==='APPROVED'\}/);
+});

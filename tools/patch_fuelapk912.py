@@ -6,7 +6,8 @@ Menunggu GL / Sudah GL ACC). Setelah GL ACC tombol DOWNLOAD aktif:
 server memberi token unduh 5 menit, file laporan HTML dibuka browser HP
 (JWT user tidak masuk URL). Sebelum ACC tombol terkunci.
 Data dari GET /api/presisi/rekapan-forms (sudah terfilter per user di
-server: admin/SCM semua, GL form ke GL itu, teman form buatannya).
+server: admin/SCM semua; pembuat, fuelman pendamping, operator, dan GL
+tujuan melihat formnya. Status APPROVE/APPROVED = Sudah GL ACC).
 Usage: FUEL_APK_VERSION=9.12 patch_fuelapk912.py <in-9.11.apk> <out-unsigned.apk>
        patch_fuelapk912.py --bundle <in.bundle> <out.bundle>
 Every replacement must match exactly once. Sign with the 9.8/9.9 key.
@@ -20,7 +21,8 @@ pf = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(pf)
 # Komponen LAPORAN disuntik ke modul Data (435): l=React, r=react-native,
 # _r(d[8])=UI (Btn/Icon/Segmented), _r(d[13])=AsyncStorage (dep ditambah).
 LAPORAN_JS = r"""
-function fcLapStatus(f){return f.status==='APPROVE'?'Sudah GL ACC':f.status==='DONE CHECK'?'Menunggu GL':'Menunggu admin'}
+function fcLapAcc(f){return f.status==='APPROVE'||f.status==='APPROVED'}
+function fcLapStatus(f){return fcLapAcc(f)?'Sudah GL ACC':f.status==='DONE CHECK'?'Menunggu GL':'Menunggu admin'}
 function fcLapJwt(session){
   function exp(t){try{var p=String(t).split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
     while(p.length%4)p+='=';
@@ -63,7 +65,7 @@ function fcLaporan(e){
     .catch(function(x){setRows([]);setErr(String(x&&x.message||x));});}
   (0,l.useEffect)(function(){muat();},[]);
   function unduh(f){
-    if(f.status!=='APPROVE'||busy)return;
+    if(!fcLapAcc(f)||busy)return;
     setBusy(f.id);setErr('');
     fcLapApi(session,'/presisi/rekapan-form/'+encodeURIComponent(f.id)+'/download-token','POST')
       .then(function(j){return r.Linking.openURL('https://fuelppabib.web.id'+j.url);})
@@ -83,7 +85,7 @@ function fcLaporan(e){
       l.default.createElement(_r(d[8]).Btn,{title:'MUAT ULANG',icon:'refresh',onPress:muat})),
     ListEmptyComponent:l.default.createElement(r.View,{style:{alignItems:'center',padding:24}},
       l.default.createElement(r.Text,null,'Belum ada laporan. Buat form dulu di tab FM.')),
-    renderItem:function(x){var f=x.item,acc=f.status==='APPROVE';
+    renderItem:function(x){var f=x.item,acc=fcLapAcc(f);
       return l.default.createElement(r.View,{style:{backgroundColor:'#fff',borderWidth:1,borderColor:'#d7dee8',
         borderRadius:12,padding:14,marginTop:10}},
         l.default.createElement(r.Text,{style:{fontWeight:'800',fontSize:16}},

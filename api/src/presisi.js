@@ -631,16 +631,42 @@ export function presisiRouter({ pool, auth, wrap }) {
         [f.ft, String(f.tanggal).slice(0, 10), f.shift])).rows[0].ok;
     } catch (e) { if (tableNotReady(e)) return false; throw e; }
   };
-  const rekOut = (f, lengkap) => f && ({ ...f, tanggal: String(f.tanggal).slice(0, 10), nomor: rekNo(f),
-    lengkap: isTrfRek(f) ? true : lengkap !== undefined ? !!lengkap : f.lengkap !== undefined ? !!f.lengkap : true,
-    status_tampil: f.status === "MENUNGGU CHECK" && !isTrfRek(f) && !(lengkap !== undefined ? lengkap : f.lengkap !== undefined ? f.lengkap : true)
-      ? "Belum lengkap" : f.status,
-    print_count: (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length });
-  const rekHist = (f, aksi, oleh) => [...(f.hist || []), { t: new Date().toISOString(), aksi, oleh }];
-  const rekGet = async (id) => (await pool.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
   // GL sama seperti Approval RKB: role GL atau jabatan GL/Group Leader (GL bisa role ADMIN, akun Toha).
   const namaNorm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
   const isGlUser = (u) => !!u && (String(u.role || "").trim().toUpperCase() === "GL" || /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i.test(String(u.jabatan || "")));
+  // Nama di form sering singkatan ("Ega S") sedangkan nama login lengkap
+  // ("EGA SIVA FEBRIANSYAH PUTRA"): cocok bila kata pertama sama persis dan
+  // kata berikutnya sama persis / inisialnya. Tanpa ini laporan fuelman
+  // pendamping/operator tidak pernah masuk daftar APK (kosong walau refresh).
+  const namaCocok = (a, b) => {
+    const x = namaNorm(a).split(" ").filter(Boolean), y = namaNorm(b).split(" ").filter(Boolean);
+    if (!x.length || !y.length) return false;
+    if (x.join(" ") === y.join(" ")) return true;
+    const [pendek, panjang] = x.length <= y.length ? [x, y] : [y, x];
+    if (pendek[0].length < 3 || pendek[0] !== panjang[0]) return false;
+    return pendek.every((t, i) => t === panjang[i]
+      || (t.length === 1 && panjang[i].startsWith(t))
+      || (panjang[i].length === 1 && t.startsWith(panjang[i])));
+  };
+  // Status lama APPROVED = full approve yang sama dengan APPROVE.
+  const rekStatus = (f) => String((f && f.status) || "").trim().toUpperCase() === "APPROVED" ? "APPROVE" : (f && f.status);
+  const rekSudahApprove = (f) => rekStatus(f) === "APPROVE";
+  // Satu izin untuk daftar APK/web + download: admin/SCM, pembuat, fuelman
+  // pendamping, operator, dan GL tujuan. GL yang membuat form sendiri tetap
+  // melihat formnya (dulu filter GL membuang form buatan sendiri).
+  const rekBolehLihat = (u, f) => !!u && !!f && (["ADMIN", "SCM"].includes(u.role)
+    || namaCocok(f.created_by, u.nama)
+    || namaCocok(f.fuelman_pendamping, u.nama)
+    || namaCocok(f.operator, u.nama)
+    || (isGlUser(u) && namaCocok(f.gl, u.nama)));
+  const rekOut = (f, lengkap) => f && ({ ...f, tanggal: String(f.tanggal).slice(0, 10), nomor: rekNo(f),
+    status: rekStatus(f),
+    lengkap: isTrfRek(f) ? true : lengkap !== undefined ? !!lengkap : f.lengkap !== undefined ? !!f.lengkap : true,
+    status_tampil: f.status === "MENUNGGU CHECK" && !isTrfRek(f) && !(lengkap !== undefined ? lengkap : f.lengkap !== undefined ? f.lengkap : true)
+      ? "Belum lengkap" : rekStatus(f),
+    print_count: (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length });
+  const rekHist = (f, aksi, oleh) => [...(f.hist || []), { t: new Date().toISOString(), aksi, oleh }];
+  const rekGet = async (id) => (await pool.query("SELECT * FROM rekapan_forms WHERE id=$1", [id])).rows[0];
 
   r.post("/rekapan-form", auth(), rekWrap(async (req, res) => {
     const ft = canonFt(req.body.ft || ""), tanggal = String(req.body.tanggal || "");
@@ -770,10 +796,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       if (tableNotReady(e)) return res.json([]);
       throw e;
     }
-    const me = namaNorm(req.user.nama);
-    const vis = ["ADMIN", "SCM"].includes(req.user.role) ? rows
-      : isGlUser(req.user) ? rows.filter((f) => namaNorm(f.gl) === me)
-      : rows.filter((f) => namaNorm(f.created_by) === me);
+    const vis = rows.filter((f) => rekBolehLihat(req.user, f));
     res.json(vis.map((f) => rekOut(f)));
   }));
 
@@ -812,9 +835,6 @@ export function presisiRouter({ pool, auth, wrap }) {
      Download = file HTML laporan yang sama isinya dengan Download/Print web,
      dibuka browser HP lewat token unduh sekali pakai 5 menit (JWT user tidak
      masuk URL). Token terikat satu form, ditandatangani JWT_SECRET server. */
-  const rekBolehLihat = (u, f) => ["ADMIN", "SCM"].includes(u.role)
-    || (isGlUser(u) && namaNorm(f.gl) === namaNorm(u.nama))
-    || namaNorm(f.created_by) === namaNorm(u.nama);
   const rekDlSign = (id) => {
     const exp = Date.now() + 5 * 60e3;
     const mac = crypto.createHmac("sha256", process.env.JWT_SECRET || "")
@@ -925,7 +945,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (!rekBolehLihat(req.user, f)) return bad(res, "Form ini bukan laporan kamu.", 403);
-    if (f.status !== "APPROVE") return bad(res, "Download aktif setelah GL ACC.", 403);
+    if (!rekSudahApprove(f)) return bad(res, "Download aktif setelah GL ACC.", 403);
     const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
     res.json({ url: `/api/presisi/rekapan-form/${encodeURIComponent(f.id)}/download?dt=${rekDlSign(f.id)}`, nama });
   }));
@@ -934,7 +954,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
-    if (f.status !== "APPROVE") return bad(res, "Download aktif setelah GL ACC.", 403);
+    if (!rekSudahApprove(f)) return bad(res, "Download aktif setelah GL ACC.", 403);
     const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${nama}"`);
@@ -945,7 +965,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
-    if (f.status !== "APPROVE") return bad(res, "Print terkunci sampai GL approve.", 403);
+    if (!rekSudahApprove(f)) return bad(res, "Print terkunci sampai GL approve.", 403);
     const n = (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length + 1;
     const out = (await pool.query("UPDATE rekapan_forms SET hist=$2::jsonb WHERE id=$1 RETURNING *",
       [f.id, JSON.stringify(rekHist(f, "Print ke-" + n, req.user.nama))])).rows[0];
@@ -1008,7 +1028,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       try { f = await rekGet(`TRANSFER|${tanggal}|${shift}`); }
       catch (e) { if (!tableNotReady(e)) throw e; }
       if (!f) return ttdDitolak(404, "Rekapan Transfer tidak ditemukan.");
-      if (f.status !== "APPROVE") return ttdDitolak(403, "Rekapan Transfer belum di-approve GL.");
+      if (!rekSudahApprove(f)) return ttdDitolak(403, "Rekapan Transfer belum di-approve GL.");
       const no = rekNo(f);
       const perihal = `Berita Acara Transfer Stock Shift ${f.shift}`;
       if (peran === "dibuat") {
@@ -1030,7 +1050,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       try { f = await rekGet(`${ft}|${tanggal}|${shift}`); }
       catch (e) { if (!tableNotReady(e)) throw e; }
       if (!f) return ttdDitolak(404, "Form Refueling tidak ditemukan.");
-      if (f.status !== "APPROVE") return ttdDitolak(403, "Form Refueling belum di-approve GL.");
+      if (!rekSudahApprove(f)) return ttdDitolak(403, "Form Refueling belum di-approve GL.");
       const no = rekNo(f);
       const perihal = `Form Refueling · Rekapitulasi Pengeluaran Solar ${f.ft} Shift ${f.shift}`;
       if (peran === "admin") {

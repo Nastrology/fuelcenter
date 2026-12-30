@@ -33,6 +33,6 @@ test("preview tidak membuka Download/Print dan QR sebelum GL approve, receiver a
   assert.match(app, /f\.status==='APPROVE'\?'<button class="btn" id="rkPrint">Download \/ Print<\/button>':rkbLockBtn\('Download \/ Print'\)/);
   assert.match(app, /if\(f\.status==='APPROVE'\) rekQrs\(f/);
   assert.doesNotMatch(recv, /rkPreview|rekPreviewHtml/);
-  assert.match(html, /main\.js\?v=20261230h/);
-  assert.match(html, /theme\.css\?v=20261230hcov/);
+  assert.match(html, /main\.js\?v=20261230i/);
+  assert.match(html, /theme\.css\?v=20261230icov/);
 });

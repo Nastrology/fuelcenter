@@ -63,8 +63,8 @@ test("dashboard: Posisi stock bar Actual Stock, Intank di bawahnya, cache si", (
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230e/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261230e/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230f/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261230f/);
   // jarak antar card dashboard konsisten: Intank tidak nempel card grafik,
   // scoped #dsHead saja supaya receiver tidak berubah
   assert.match(src("public/css/theme.css"),
@@ -106,4 +106,22 @@ test("intank render 3D Claudia: gambar tangki + solar ada, level ikut sensor", (
     assert.equal(b.subarray(0, 4).toString(), "RIFF", f);
     assert.ok(b.length > 1000, f);
   }
+});
+
+test("intank: kata sama Intank asli, kapasitas web 545, level/temp hanya dari server", () => {
+  const w = load();
+  const html = w.FCintankHTML(
+    [{ kode: "FS11", cap: 545000, sensor: { liter: 534122, kapasitas: 500000, deviceTime: "30/12/2026 08:17:31", level: 7231, temp: 30 } },
+     { kode: "FS12", cap: 545000, sensor: 517966, sensorWaktu: "08.06" }], {});
+  assert.match(html, /Device Time : <b>30\/12\/2026 08:17:31<\/b>/);
+  assert.match(html, /Storage Tank : <b>11<\/b>/);
+  assert.match(html, /Kapasitas : <b>545\.000 L<\/b>/);
+  assert.doesNotMatch(html, /500\.000/);
+  assert.match(html, /98%/); // 534122/545000, bukan /500000
+  assert.match(html, /Level : <b>7\.231 mm<\/b>/);
+  assert.match(html, /Temp : <b>30<\/b>/);
+  assert.match(html, /Volume : <b>534\.122 L<\/b>/);
+  // FS12 tanpa level/temp dari server: tidak dikarang
+  assert.equal((html.match(/Level :/g) || []).length, 1);
+  assert.equal((html.match(/Temp :/g) || []).length, 1);
 });

@@ -38,14 +38,22 @@
     var liter=num(pick(box,["liter","volume","qty","nilai","sensorLiter","sensor_liter","levelLiter","stok","stock"]));
     if(liter==null) liter=num(pick(src,["sensorLiter","sensor_liter","sensorLive","sensor_live","levelSensor","volumeSensor","intankLiter"]));
     if(liter==null) liter=(typeof nested==="number"||typeof nested==="string"?num(nested):null);
+    var deviceTime=pick(box,["deviceTime","device_time","deviceDatetime","device_datetime","deviceDateTime"]);
+    if(deviceTime==null) deviceTime=pick(src,["deviceTime","device_time","sensorDeviceTime"]);
     var waktu=pick(box,["waktu","time","jam","updatedAt","updated_at","terakhir","lastAt","last_at"]);
     if(waktu==null) waktu=pick(src,["sensorWaktu","sensor_waktu","sensorTime","sensor_time","intankWaktu"]);
+    if(waktu==null) waktu=deviceTime;
+    /* Level/Temp hanya kalau server live memang mengirim; tidak dikarang. */
+    var level=num(pick(box,["level","levelMm","level_mm","levelMM","tinggi","dip","dipMm"]));
+    if(level==null) level=num(pick(src,["sensorLevel","sensor_level","levelSensorMm","intankLevel"]));
+    var temp=num(pick(box,["temp","temperature","suhu","tempC","temp_c"]));
+    if(temp==null) temp=num(pick(src,["sensorTemp","sensor_temp","intankTemp"]));
     var statusRaw=pick(box,["status","kondisi"]);
     if(statusRaw==null) statusRaw=pick(src,["sensorStatus","sensor_status"]);
     var status=String(statusRaw==null?"":statusRaw).toLowerCase();
     var offline=/offline|mati|putus/.test(status)||src.sensorOffline===true||box.offline===true;
     if(waktu&&/^\d{4}-\d{2}-\d{2}/.test(String(waktu))){ var m=String(waktu).match(/(\d{2}):(\d{2})/); if(m) waktu=m[1]+"."+m[2]; }
-    return {kode:o.kode,cap:Number(o.cap)||0,sensor:liter,waktu:waktu?String(waktu):"",offline:offline};
+    return {kode:o.kode,cap:Number(o.cap)||0,sensor:liter,waktu:waktu?String(waktu):"",deviceTime:deviceTime?String(deviceTime):(waktu?String(waktu):""),level:level,temp:temp,offline:offline};
   }
 
   function css(){
@@ -67,7 +75,8 @@
       ".itk-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-top:6px}",
       ".itk-badge i{width:7px;height:7px;border-radius:50%;background:currentColor}",
       ".itk-badge.ok{color:#177a4c;background:#e2f4ea}.itk-badge.off{color:#c62f24;background:#fbe9e7}.itk-badge.mute{color:#6f757d;background:#eef0f2}",
-      ".itk-nums{margin-top:9px;display:grid;gap:3px;font-size:13px;color:var(--muted,#6f757d)}",
+      ".itk-nums{margin-top:9px;display:grid;gap:3px;font-size:13px;color:var(--muted,#6f757d);text-align:left}",
+      ".itk-nums span{display:flex;justify-content:space-between;gap:8px}",
       ".itk-nums b{color:var(--ink,#1d2126);font-weight:600;font-variant-numeric:tabular-nums}",
       "@media(prefers-reduced-motion:reduce){.intank3d .live-dot{animation:none}}"
     ].join("\n");
@@ -128,11 +137,17 @@
     var badge=t.sensor==null?'<span class="itk-badge mute"><i></i>Sensor belum terhubung</span>'
       :t.offline?'<span class="itk-badge off"><i></i>Sensor offline'+(t.waktu?" · terakhir "+esc2(t.waktu):"")+'</span>'
       :'<span class="itk-badge ok"><i></i>Sensor live'+(t.waktu?" "+esc2(t.waktu):"")+'</span>';
+    var tankNo=String(t.kode).replace(/^FS/i,"");
+    var rows='<span>Device Time : <b>'+esc2(t.deviceTime||"-")+'</b></span>'
+      +'<span>Storage Tank : <b>'+esc2(tankNo)+'</b></span>'
+      +'<span>Kapasitas : <b>'+n02(t.cap)+' L</b></span>'
+      +(t.level!=null?'<span>Level : <b>'+n02(t.level)+' mm</b></span>':"")
+      +(t.temp!=null?'<span>Temp : <b>'+esc2(String(t.temp).replace(".",","))+'</b></span>':"")
+      +'<span>Volume : <b>'+(t.sensor==null?"belum ada":n02(t.sensor)+" L")+'</b></span>';
     return '<article class="itk-card">'+tankSVG(t,i)
       +'<div class="itk-info"><div class="itk-top"><span class="itk-name">'+esc2(t.kode)+'</span><span class="itk-pct">'+pctTxt+'</span></div>'
       +badge
-      +'<div class="itk-nums"><span>Sensor <b>'+(t.sensor==null?"belum ada":n02(t.sensor)+" L")+'</b></span>'
-      +'<span>Kapasitas <b>'+n02(t.cap)+' L</b></span></div></div></article>';
+      +'<div class="itk-nums">'+rows+'</div></div></article>';
   }
 
   window.FCintankData=tankData;

@@ -167,7 +167,7 @@ export function ftPengeluaranGroups(rows, code, from, to) {
 
 /** Muat input APK (ss6_transactions APK- + refuel_mirror lama) dan baris upload SS6
  * untuk rentang tanggal. Dipakai Report Transaksi dan validasi Rekap Fuel Transaksi. */
-async function loadRefuelData(pool, from, to) {
+export async function loadRefuelData(pool, from, to) {
   const toPlus = refDayAdd(to, 1);
   const [ss6All, mirror, aliases, users] = await Promise.all([
     safeRows(pool, `SELECT s.transaction_id, s.unit_raw unit, s.unit_id::text unit_id,

@@ -20,6 +20,7 @@ import { slaHdRouter } from "./sla_hd.js";
 import { ofaRouter } from "./ofa.js";
 import { manpowerRouter } from "./manpower.js";
 import { cleanlinessRouter } from "./cleanliness.js";
+import { rekapDailyRouter } from "./rekap_daily.js";
 import { ftPhotoRouter } from "./ftphoto.js";
 import { trfPhotoRouter } from "./trfphoto.js";
 import { ss6Login, ss6Allowed, ss6ValidateToken, ss6SiteUrl } from "./ss6auth.js";
@@ -411,6 +412,7 @@ app.use("/api/sla-hd", slaHdRouter({ pool, auth, wrap }));
 app.use("/api/ofa", ofaRouter({ auth, wrap }));
 app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/cleanliness", cleanlinessRouter({ pool, auth, wrap }));
+app.use("/api/rekap-daily", rekapDailyRouter({ pool, auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
 

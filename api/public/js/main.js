@@ -191,12 +191,13 @@ function roleHide(){
   document.querySelectorAll('.glOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||!isGlUser()||b.classList.contains('md-off'));});
   document.querySelectorAll('.apDokOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||!isApprovalUser()||b.classList.contains('md-off'));});
   document.querySelectorAll('.rekApOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||['ADMIN','SCM','GL'].indexOf(S.user.role)<0);});
+  document.querySelectorAll('.rdOnly').forEach(function(b){b.classList.toggle('hidden',!S.user||!isApprovalUser()||b.classList.contains('md-off'));});
 }
 var NAV_GENERAL=[
   ['Dashboard',['dash','fu-dash-simulasi','fu-recv-dash']],
   ['Penerimaan',['fu-recv','fu-nonpo','fu-monpo']],
   ['Transfer & Stok',['fu-trf','fu-trf-fs10','fu-stock','fu-jalur','fu-simulasi']],
-  ['Pengeluaran',['tg:Laporan Fuel','fu-refuel-report','fu-belum-terkirim','fu-ft','fu-cleanliness','fu-discrepancy']],
+  ['Pengeluaran',['tg:Laporan Fuel','fu-refuel-report','fu-belum-terkirim','fu-rekap-daily','fu-ft','fu-cleanliness','fu-discrepancy']],
   ['Presisi',['tg:Presisi Laporan vs SAP']],
   ['Unit & Manpower',['fu-peta-hd','fu-manpower','fu-kelengkapan']],
   ['Monitoring SLA All',['fu-sla','fu-sla-hd','fu-sla-a2b-track','fu-sla-a2b-wheel','fu-sla-a2s','fu-sla-non-a2b','fu-sla-sarana']],
@@ -2665,7 +2666,7 @@ function fuRender(p){
   if(p==='fu-peta-hd'){ pgPetaHd(); return; }
   fuInit().then(function(){
     if(S.page!==p) return;
-    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-arsip-ba':pgArsipBa,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
+    ({'fu-recv':pgRecv,'fu-tangki':pgTangki,'fu-trf':pgTrf,'fu-trf-fs10':pgTrfFs10,'fu-nonpo':pgNonPo,'fu-ft':pgFtGrid,'fu-rekap-daily':function(){pgRekapDaily();},'fu-snd':pgSnd,'fu-sla':pgSla,'fu-recv-dash':pgRecvDash,'fu-rcv-sum':FCpgRcvSum,'fu-rcv-snd':FCpgRcvSnd,'fu-flow':FCpgFlow,'fu-monpo':pgMonitoringPo,'fu-presisi-recv':pgPresisiRecv,'fu-presisi-trf':pgPresisiTrf,'fu-daily':pgFDaily,'fu-refuel-report':pgRefuelReport,'fu-belum-terkirim':pgBelumTerkirim,'fu-closing':pgFClosing,'fu-cleanliness':pgCleanliness,'fu-discrepancy':pgDiscrepancyFuel,'fu-sla-a2b-track':function(){pgSlaKategori('fu-sla-a2b-track');},'fu-sla-a2b-wheel':function(){pgSlaKategori('fu-sla-a2b-wheel');},'fu-sla-a2s':function(){pgSlaKategori('fu-sla-a2s');},'fu-sla-non-a2b':function(){pgSlaKategori('fu-sla-non-a2b');},'fu-sla-sarana':function(){pgSlaKategori('fu-sla-sarana');},'fu-stock':pgFStock,'fu-simulasi':pgSimulasi,'fu-dash-simulasi':pgDashSimulasi,'fu-rkb':pgRkb,'fu-rkb-approval':pgApprovalDokumen,'fu-arsip-ba':pgArsipBa,'fu-rkb-email':pgRkbEmail,'fu-monthly':pgFMonthly,'fu-master':pgFMasterAdm,'fu-unit':pgUnitDT,'fu-jalur':pgJalur,'fu-setting':pgSetting,'fu-users':pgUsers,'fu-db':pgDb})[p]();
   }).catch(fail);
 }
 function delBtn(table,id,after){ return function(){ confirmBox('Hapus data?','Data dihapus permanen.',function(){

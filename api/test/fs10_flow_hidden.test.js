@@ -10,6 +10,6 @@ test("nomor flow FS10 disembunyikan, qty tetap, tangki lain tidak berubah", () =
   assert.match(main, /flowTampil\(r,r\.START_FLOW\)/);
   assert.match(main, /flowExport\(r,awal\)/);
   assert.match(main, /fs10Row\(r\)\?'- \/ -'/);
-  assert.match(html, /main\.js\?v=20261230zg/);
+  assert.match(html, /main\.js\?v=20261231rd/);
   assert.match(html, /fc-kelengkapan\.js\?v=20261230zb/);
 });

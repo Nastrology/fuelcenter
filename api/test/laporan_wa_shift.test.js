@@ -20,5 +20,5 @@ test("modal pilih tanggal shift opening closing dan stock update", () => {
   assert.match(app, /Shift '\+R\.shift/);
 });
 test("cache laporan WA shift 20261230l", () => {
-  assert.match(src("public/index.html"), /main\.js\?v=20261230zg/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261231rd/);
 });

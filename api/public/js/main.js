@@ -6355,16 +6355,14 @@ function pgSlaKategori(cat){
     R7.to=m.max; R7.from=m.max.slice(0,7)+'-01'; load();
   }).catch(fail);
 }
-function pgDiscrepancyFuel(){
-  var d=R7.day||fuToday(); R7.day=d;
-  $('#page').innerHTML=pageH('Discrepancy Fuel','','')+
-    uiFilter({aria:'Filter discrepancy fuel',fields:[uiFld('Tanggal','<input type="date" id="r7Day" value="'+d+'">')],
-      meta:'Stok administrasi vs aktual sounding, dari ledger Closing Stock yang sama'})+
-    '<div id="r7Body"><div class="empty">Memuat…</div></div>';
-  $('#r7Day').onchange=function(){R7.day=this.value; pgDiscrepancyFuel();};
+/* Discrepancy Fuel: laporan discrepancy + ITO (fc-discrepancy.js) di atas, tabel stok per storage di bawahnya */
+function pgDiscrepancyFuel(){ pgDiscIto(); }
+/** Tabel administrasi vs aktual per storage satu tanggal, dari ledger Closing Stock. shift 0 = dua-duanya. */
+function discTabelStok(el,d,shift){
+  el.innerHTML='<div class="empty">Memuat\u2026</div>';
   runC('apiFuelClosing',S.token,d).then(function(r){
-    if(S.page!=='fu-discrepancy') return;
-    $('#r7Body').innerHTML='<div class="up-grid cl-grid">'+(r.shifts||[]).map(function(sh){
+    if(S.page!=='fu-discrepancy'||!el.isConnected) return;
+    el.innerHTML='<div class="up-grid cl-grid">'+(r.shifts||[]).filter(function(x){return !shift||x.shift===shift;}).map(function(sh){
       var T={akhir:0,qty:0,sd:0,ak:0};
       var h=(sh.rows||[]).map(function(x){ T.akhir+=x.akhir||0; if(x.qty!=='')T.qty+=x.qty; if(x.shiftDev!=='')T.sd+=x.shiftDev; if(x.akum!=='')T.ak+=x.akum;
         return '<tr><td><b>'+esc(x.kode)+'</b></td><td class="r num">'+n0(x.akhir)+'</td><td class="r num">'+bfQtyLabel(x.qty,x.qtyDate,x.qtyShift,x.qtyCarried)+'</td>'+
@@ -6373,7 +6371,7 @@ function pgDiscrepancyFuel(){
       '<table class="dense"><thead><tr><th>Storage</th><th>ADM akhir</th><th>Aktual sounding</th><th>Dev. shift</th><th>Dev. akumulasi</th><th>% dev. shift</th></tr></thead><tbody>'+h+
       '</tbody><tfoot><tr><td>TOTAL</td><td class="r num">'+n0(T.akhir)+'</td><td class="r num">'+n0(T.qty)+'</td><td class="r">'+dev(T.sd)+'</td><td class="r">'+dev(T.ak)+'</td><td class="c">'+(T.qty?fpct(T.sd/T.qty):'-')+'</td></tr></tfoot></table></div></div>';
     }).join('')+'</div>';
-  }).catch(fail);
+  }).catch(function(e){ if(el.isConnected) el.innerHTML='<div class="empty">Tabel stok gagal dimuat: '+esc(e.message||e)+'</div>'; });
 }
 var CL={tanggal:'',dari:'',sampai:'',shift:1,foto:'',tab:'dashboard'};
 function clApi(path,opt){ opt=opt||{};

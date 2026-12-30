@@ -12,6 +12,7 @@ import { sapGrSheet, materialMap } from "./recv_sap.js";
 import { fieldReceiver } from "./receiving.js";
 import { canonFt } from "./ftalias.js";
 import { appCfg, shiftOf } from "./appcfg.js";
+import { discrepancy } from "./discrepancy.js";
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "");
 // Tabel/kolom baru belum ada di server (mis. transfers.qty): degrade kosong, jangan 500.
@@ -317,6 +318,22 @@ export function reportRouter({ pool, auth, wrap }) {
     const { D, L } = await withLedger(from, to);
     const { ss6, ss6s } = await loadRekap(pool, from, to);
     res.json(R.monthly(D, L, month, ss6, ss6s));
+  }));
+  // Discrepancy & ITO: hitungan stok per shift satu bulan (patokan Excel closing stock)
+  r.get("/discrepancy", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const { month } = req.query;
+    if (!isMonth(month)) return bad(res, "month (YYYY-MM) required");
+    const from = `${month}-01`;
+    if (rangeError(from, from)) return bad(res, rangeError(from, from));
+    const akhir = R.lastDayKey(month), hari = makassarToday(), to = akhir < hari ? akhir : hari;
+    if (to < from) return res.json({ month, awal: null, rows: [] });
+    const { D, L } = await withLedger(keyAdd(from, -7), to);
+    const npo = await safeRows(pool, "SELECT to_char(tanggal,'YYYY-MM-DD') tanggal, shift, unit_sumber, qty::float qty FROM non_po_movements WHERE deleted_at IS NULL AND jenis='PASOK' AND sumber='UNIT' AND tanggal BETWEEN $1 AND $2", [from, to]);
+    const ss6 = {};
+    if (npo.length) (await safeRows(pool, "SELECT to_char(tanggal,'YYYY-MM-DD') d, shift, gas_station g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2,3", [from, to]))
+      .forEach((x) => { const k = `${x.d}|${x.shift}|${canonFt(x.g)}`; ss6[k] = (ss6[k] || 0) + x.v; });
+    res.json(discrepancy(D, L, month, to, npo, ss6));
   }));
   r.get("/flow", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;

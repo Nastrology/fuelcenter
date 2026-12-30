@@ -19,3 +19,7 @@ test("hitung mundur ke pergantian tahun", () => {
 test("file dimuat halaman dan disajikan server", () => {
   assert.match(baca("../public/index.html"), /fc-ny27\.js\?v=/); assert.match(baca("../src/server.js"), /app\.get\("\/fc-ny27\.js"/);
 });
+test("hover sidebar biru terbaca, aktif tetap merah", () => {
+  assert.match(src, /\.sb-it:hover[^{]*\{color:#13235b!important\}/);
+  assert.match(src, /\.sb-it\.on:hover[^{]*\{background:#e3141b!important;color:#fff!important\}/);
+});

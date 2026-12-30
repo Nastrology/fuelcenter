@@ -2199,7 +2199,7 @@ function dashHead(R){
     return '<div class="tk"><svg viewBox="0 0 70 136" class="tk-s"><rect x="6" y="6" width="58" height="'+(H+6)+'" rx="10" class="tk-bg"/>'+
       '<rect x="9" y="'+(9+H*(1-p))+'" width="52" height="'+(H*p)+'" rx="7" class="'+col+'" opacity=".9"/>'+(ps!=null?'<line x1="4" x2="66" y1="'+(9+H*(1-ps))+'" y2="'+(9+H*(1-ps))+'" class="ch-lbad" stroke-width="2" stroke-dasharray="4 3"/>':'')+
       '<text x="35" y="'+Math.min(126,Math.max(24,9+H*(1-p)+16))+'" text-anchor="middle" font-size="13" font-weight="700" class="'+(p>0.15?'tk-on':'ch-lbl')+'">'+(capOk&&snd!=null?Math.round(pRaw*100)+'%':'—')+'</text></svg>'+
-      '<div class="tk-i"><b>'+esc(o.kode)+'</b><div><small>Stok administrasi</small><b class="g-admin">'+n0(o.admin)+'</b></div><div><small>Actual Stock</small>'+(snd==null?'<span class="mu">-</span>':n0(snd))+'</div><div><small>Deviasi</small>'+(snd==null?'<span class="mu">-</span>':(snd-o.admin>0?'+':'')+n0(Math.round(snd-o.admin)))+'</div>'+
+      '<div class="tk-i"><b>'+esc(o.kode)+'</b><div><small>Stok administrasi</small><b class="g-admin">'+n0(o.admin)+'</b></div><div><small>Actual Stock</small>'+(snd==null?'<span class="mu">-</span>':n0(snd)+(o.sndD?'<br><small class="mu">snd '+fdate(o.sndD)+' shift '+o.sndS+'</small>':''))+'</div><div><small>Deviasi</small>'+(snd==null?'<span class="mu">-</span>':(snd-o.admin>0?'+':'')+n0(Math.round(snd-o.admin)))+'</div>'+
       '<div><small>'+(over?'Melebihi kapasitas':'Ruang kosong')+'</small><span class="rk">'+(!capOk?'tidak valid':snd==null?'-':n0(o.cap-snd))+'</span></div><div class="mu u-fs11">'+(o.capValid?'kapasitas '+n0(o.cap):'kapasitas belum resmi (default '+n0(o.cap)+')')+'</div></div></div>'; };
   var FTs=S0.filter(function(o){return o.jenis!=='MAINTANK';}).sort(function(a,b){return a.kode.localeCompare(b.kode,undefined,{numeric:true});});
   var hH='<div class="dhl"><div class="hl-pos"><span class="dot"></span>POSISI STOCK · '+fdate(R.pos.d).toUpperCase()+' · SHIFT '+R.pos.s+'</div>'+
@@ -2224,10 +2224,11 @@ function dashHead(R){
   /* phase 3 screen: one gauge per maintank + coverage / plan order card (TV keeps hH above) */
   var low=null;
   var gs=MT.map(function(o){ var capOk=o.capValid&&o.admin>=0&&o.cap>0, snd=o.snd===''||o.snd==null?null:Number(o.snd), p=capOk&&snd!=null?snd/o.cap*100:null, over=p!=null&&snd>o.cap, dv=snd==null?null:snd-o.admin;
+    var sndLbl=snd!=null&&o.sndD?'<br><small class="mu">snd '+fdate(o.sndD)+' shift '+o.sndS+'</small>':'';
     if(p!=null&&(!low||p<low.p)) low={k:o.kode,p:p};
     return uiGauge({name:o.kode,p:p==null?null:Math.min(100,p),label:p==null?'—':Math.round(p)+'%',tone:over?'bad':p!=null&&p<40?'warn':'',
       chips:(p==null?chip(snd==null?'Belum sounding':'kapasitas belum resmi','mute'):over?chip('Melebihi kapasitas','bad'):p<40?chip('Rendah','warn'):chip('Aman','ok')),
-      rows:[['Stok administrasi','<b class="g-admin">'+n0(o.admin)+' L</b>'],['Actual Stock',snd==null?'-':n0(snd)+' L'],['Deviasi',dv==null?'-':(dv>0?'+':'')+n0(Math.round(dv))+' L'],[over?'Melebihi kapasitas':'Ruang kosong',!capOk?'tidak valid':snd==null?'-':n0(o.cap-snd)+' L']],
+      rows:[['Stok administrasi','<b class="g-admin">'+n0(o.admin)+' L</b>'],['Actual Stock',snd==null?'-':n0(snd)+' L'+sndLbl],['Deviasi',dv==null?'-':(dv>0?'+':'')+n0(Math.round(dv))+' L'],[over?'Melebihi kapasitas':'Ruang kosong',!capOk?'tidak valid':snd==null?'-':n0(o.cap-snd)+' L']],
       more:'<details data-keep="dsG-'+esc(o.kode)+'"'+keepOpen('dsG-'+o.kode)+'><summary>Rincian</summary><div class="g-rows">'+
         '<div><span>Kapasitas</span><b>'+n0(o.cap)+' L'+(o.capValid?'':' (default)')+'</b></div></div></details>'}); }).join('');
   var covTxt=cov.toFixed(1).replace('.',',');

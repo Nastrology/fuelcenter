@@ -19,7 +19,7 @@ test("error buat laporan tidak mengunci Download/Bagikan selamanya", () => {
   assert.match(recv, /if \(!blob\) \{ toast\('Laporan belum jadi\./);
 });
 
-test("cache fix laporan klik 20261230f", () => {
-  assert.match(html, /main\.js\?v=20261230f/);
-  assert.match(html, /fc-recv\.js\?v=20261230f/);
+test("cache fix laporan klik 20261230g", () => {
+  assert.match(html, /main\.js\?v=20261230g/);
+  assert.match(html, /fc-recv\.js\?v=20261230g/);
 });

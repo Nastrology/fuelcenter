@@ -1,0 +1,22 @@
+/* Input Sarana: tampilan form (desain disetujui 31 Des). Hanya kartu .sr-f di halaman Input Sarana;
+   modal Actual Pengisian dan tab Belum Terkirim tetap memakai gaya di theme.css. */
+.sr-f{--sr-navy:#16385F;--sr-in:#F7F8FA;--sr-bd:#C9D1DB;--sr-off:#E6E9ED;--sr-off-t:#5B6675;--sr-gr:#E6F4EC;--sr-gr-b:#B9DFC9;--sr-gr-t:#0F5C38}
+html[data-theme=dark] .sr-f{--sr-navy:#2F6399;--sr-in:#222226;--sr-bd:#4A4A52;--sr-off:#34343A;--sr-off-t:#B4B4BC;--sr-gr:#17301F;--sr-gr-b:#2C5A3D;--sr-gr-t:#9BE0B7}
+.sr-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;margin-bottom:12px}.sr-top:empty{display:none}
+.sr-g>.card.sr-f{border-radius:6px;border-top:4px solid var(--sr-navy)}
+.sr-g>.card.sr-h{border-radius:6px}
+.sr-lb{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sr-f .sr-lb label{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink)}
+.sr-lb small{font-size:12px;color:var(--muted)}
+.sr-f .field input,.sr-f .field select{background-color:var(--sr-in);border:1px solid var(--sr-bd);border-radius:4px;color:var(--ink)}
+.sr-f .field input.sr-un,.sr-f .field input.sr-km{height:56px;font-size:24px!important;font-weight:700;font-variant-numeric:tabular-nums}
+.sr-f .field input.sr-un::placeholder,.sr-f .field input.sr-km::placeholder{font-size:16px;font-weight:400}
+.sr-f .seg{padding:0;gap:6px;background:none;border:0;border-radius:0}
+.sr-f .seg button{height:46px;border-radius:4px;background:var(--sr-off);color:var(--sr-off-t);font-size:15px;padding:0 4px;white-space:nowrap;box-shadow:none}
+.sr-f .seg button.on{background:var(--sr-navy);color:#fff;box-shadow:none}
+.sr-ri{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--sr-gr-b);border-radius:4px;background:var(--sr-gr);color:var(--sr-gr-t)}
+.sr-ri>div{display:flex;flex-direction:column;gap:2px;min-width:0}.sr-ri b{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.sr-ri>div small{font-size:12px}
+.sr-ri strong{flex:none;font-size:38px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.sr-ri strong small{font-size:18px}
+.sr-f .btn.sr-ok{border-radius:4px;background:#FFC20E;color:#111;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+.sr-f .btn.sr-ok:disabled{background:var(--sr-off);color:var(--sr-off-t);opacity:1;cursor:not-allowed}
+@media (max-width:430px){.sr-g>.card.sr-f{padding:18px 16px}.sr-f .sr-2{flex-wrap:nowrap;gap:10px}.sr-f .sr-2>*{flex:1 1 0}.sr-f .sr-2 input{padding-left:8px;padding-right:6px}.sr-f .seg{gap:4px}.sr-f .seg button{font-size:14px}.sr-f .field input.sr-un::placeholder{font-size:14px}}

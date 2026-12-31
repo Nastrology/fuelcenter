@@ -22,14 +22,18 @@ function srBedaTxt(act,rek){
   return d===0?['Sama dengan rekomendasi','ok']:d<0?['Kurang '+srN(-d,-d%1?1:0)+' L dari rekomendasi','warn']:['Lebih '+srN(d,d%1?1:0)+' L dari rekomendasi','bad'];
 }
 
+/** Label kolom, dengan keterangan kecil di kanannya. */
+function srLbl(t,id,ket){ return '<div class="sr-lb"><label'+(id?' for="'+id+'"':'')+'>'+t+'</label>'+(ket?'<small>'+ket+'</small>':'')+'</div>'; }
+function srRekBox(rek,ket){ $('#srRek').innerHTML='<div><b>Rekomendasi isi</b>'+(ket?'<small>'+ket+'</small>':'')+'</div><strong>'+(rek==null?'-':srN(rek))+' <small>L</small></strong>'; }
+
 function pgSarana(){
-  $('#page').innerHTML=pageH('Input Sarana','','<span id="srTools"></span>')+
-    '<div class="sr-g"><div class="card sr-f"><div class="sr-2"><div class="field"><label for="srTgl">Tanggal</label><input type="date" id="srTgl"></div>'+
-    '<div class="field"><label>Shift</label><div class="seg" id="srShift"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button></div></div></div>'+
-    '<div class="field"><label for="srFt">Diisi dari</label><select id="srFt"></select></div>'+
-    '<div class="field"><label for="srUnit">Unit sarana</label><input id="srUnit" list="srDl" autocomplete="off" placeholder="Ketik nomor lambung, contoh 1116"><datalist id="srDl"></datalist></div>'+
-    '<div class="field"><label for="srKm">KM sekarang</label><input id="srKm" class="sr-km" inputmode="numeric" autocomplete="off"></div>'+
-    '<div id="srSalah" role="alert"></div><button type="button" class="btn sr-ok" id="srSimpan" disabled>Simpan</button></div>'+
+  $('#page').innerHTML='<div class="sr-top" id="srTools"></div>'+
+    '<div class="sr-g"><div class="card sr-f"><div class="sr-2"><div class="field">'+srLbl('Tanggal','srTgl')+'<input type="date" id="srTgl"></div>'+
+    '<div class="field">'+srLbl('Shift')+'<div class="seg" id="srShift" role="group" aria-label="Shift"><button type="button" data-v="1">Shift 1</button><button type="button" data-v="2">Shift 2</button></div></div></div>'+
+    '<div class="field">'+srLbl('Diisi dari','srFt','storage asal')+'<select id="srFt"></select></div>'+
+    '<div class="field">'+srLbl('Unit sarana','srUnit','nomor lambung')+'<input id="srUnit" class="sr-un" list="srDl" autocomplete="off" placeholder="Ketik nomor lambung, contoh 1116"><datalist id="srDl"></datalist></div>'+
+    '<div class="field">'+srLbl('KM sekarang','srKm','KM terbaru')+'<input id="srKm" class="sr-km" inputmode="numeric" autocomplete="off"></div>'+
+    '<div id="srSalah" role="alert"></div><div class="sr-ri" id="srRek" aria-live="polite"></div><button type="button" class="btn sr-ok" id="srSimpan" disabled>Simpan</button></div>'+
     '<div class="card sr-h" id="srHasil"></div></div>'+
     '<div class="card tc" id="srRekap"></div>';
   $('#srUnit').value=SR.unit; $('#srKm').value=SR.km; srGambar();
@@ -70,7 +74,7 @@ function srAmbil(ms){
 }
 function srGambar(){
   var h=SR.h, R=SR.init, box=$('#srHasil'); if(!box) return;
-  var kosong=R&&!R.unit.length;
+  var kosong=R&&!R.unit.length; if(!h) srRekBox(null,'');
   $('#srRekap').classList.toggle('hidden',!h);
   if(!h){ var q=$('#srUnit').value.trim(), mirip=q&&R&&!SR.unit?srMirip(q,R.unit):[];
     if(q&&R&&!kosong&&!SR.unit){ box.innerHTML='<div class="empty">'+(mirip.length?'Pilih unitnya':'Unit '+esc(q.toUpperCase())+' tidak ada di daftar')+'</div>'+(mirip.length?'<div class="sr-pl">'+mirip.map(function(u){ return '<button type="button" class="btn ghost sm" data-sr-u="'+esc(u.kode)+'">'+esc(u.kode)+'</button>'; }).join('')+'</div>':'');
@@ -83,9 +87,9 @@ function srGambar(){
   var asal=!isi?'Isi KM sekarang dulu':tolak?'KM belum bisa dihitung':baru?'Belum ada patokan KM':h.dariSap!=null&&h.dariDb!=null?'Dari SAP '+srN(h.dariSap)+' L, dari input harian '+srN(h.dariDb)+' L. Dipakai yang kecil.':h.dariSap!=null?'Dihitung dari KM di SAP':'Dihitung dari input harian';
   var r=function(l,v){ return '<div class="sr-r"><span>'+l+'</span><b>'+v+'</b></div>'; };
   box.innerHTML='<div class="sr-t"><h3>'+esc(h.unit)+'</h3>'+(h.status?chip(h.status,h.status==='BOROS'?'bad':'ok'):'')+'</div>'+
-    '<div class="sr-j"><span>Jatah rekomendasi</span><b>'+(h.rekomendasi==null?'-':srN(h.rekomendasi))+' <small>liter</small></b><span>'+asal+'</span></div>'+
     '<div>'+r('KM sebelumnya',srN(h.kmTerakhir))+r('Jarak tempuh',h.jarak==null?'-':srN(h.jarak)+' km')+r('KM/liter',srN(h.kml,1))+r('Standar '+esc(h.kat),srN(h.std,1))+r('Pengisian terakhir',h.isiTerakhir==null?'-':srN(h.isiTerakhir)+' liter')+'</div>'+
     (R&&R.admin?'<button type="button" class="btn ghost sm sr-rs" id="srReset">Reset KM</button>':'');
+  srRekBox(h.rekomendasi,asal);
   if($('#srReset')) $('#srReset').onclick=srResetForm;
   $('#srSimpan').disabled=!bisa;
   var st={SHEET:['Data sheet','mute'],MENUNGGU:['Belum terkirim','warn'],TERKIRIM:['Terkirim','ok'],DITOLAK:['Ditolak SS6','bad']};

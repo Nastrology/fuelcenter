@@ -11,7 +11,7 @@ test("Arsip BA di sidebar Perencanaan & Dokumen, di bawah Approval Dokumen", () 
   assert.match(html, /class="sb-it apDokOnly" data-p="fu-arsip-ba"/);
   assert.match(app, /\['Perencanaan & Dokumen',\['fu-rkb','tg:Berita Acara','fu-rkb-approval','fu-arsip-ba'\]\]/);
   assert.match(app, /'fu-arsip-ba':pgArsipBa/);
-  assert.match(html, /main\.js\?v=20261231ba/);
+  assert.match(html, /main\.js\?v=20261231bb/);
 });
 
 test("Approval Dokumen hanya menunggu, APPROVE tidak numpuk di sana", () => {

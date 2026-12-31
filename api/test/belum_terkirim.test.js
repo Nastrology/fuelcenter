@@ -44,7 +44,7 @@ test("checkbox, Pilih Semua, Hapus Terpilih, Sinkronisasi Terpilih + konfirmasi 
   assert.match(main, /Hapus Terpilih/);
   assert.match(main, /Sinkronisasi Sekarang/);
   assert.match(main, /data dipilih/);
-  assert.match(main, /Yang tidak dipilih tetap tertahan/);
+  assert.doesNotMatch(main, /Yang tidak dipilih tetap tertahan/);
   assert.match(review, /\/bbm\/belum\/hapus-banyak/);
   assert.match(review, /\/bbm\/belum\/sinkron/);
   assert.match(rpc, /apiBelumTerkirimHapusBanyak/);

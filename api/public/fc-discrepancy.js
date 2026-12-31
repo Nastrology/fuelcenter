@@ -110,7 +110,7 @@ function diLaporan(X){
   var kol=function(l,v,rows){ return '<div class="di-k"><small>'+l+'</small><div class="di-v">'+diN(v)+'</div>'+rows+'</div>'; }, op=function(x){ return '<i class="di-op" aria-hidden="true">'+x+'</i>'; };
   var kartu=function(l,sub,b,td){ return '<div class="di-c"><div class="di-h"><h4>'+l+'</h4>'+diPill(b.ok)+'</div><small>'+sub+'</small><div class="di-big '+(b.ok?'ok':'bad')+'"><span>'+diP(b.p)+'</span>'+diMuka(b.ok,42)+'</div>'+
     diR('Target','\u00b1 '+diP(b.t,td))+diR('Target liter','\u00b1 '+diN(b.tl)+' L')+diR('Qty selisih',diN(b.q)+' L')+'</div>'; };
-  return diCek(X)+'<div class="card di-lap"><div class="di-jdl"><div><h3>DISCREPANCY &amp; STOCK FUEL</h3><p>SCM-FAW, Site Borneo Indobara</p></div><div class="di-ts"><div><small>Tanggal</small><b>'+diRentang(X.dari,X.sampai)+'</b></div><div><small>Shift</small><b>'+diLblS(X.s)+'</b></div></div></div>'+
+  return diCek(X)+'<div class="card di-lap"><div class="di-jdl"><div><h3>DISCREPANCY &amp; STOCK FUEL</h3></div><div class="di-ts"><div><small>Tanggal</small><b>'+diRentang(X.dari,X.sampai)+'</b></div><div><small>Shift</small><b>'+diLblS(X.s)+'</b></div></div></div>'+
     '<div class="di-g3"><div class="di-c gelap"><div class="di-h"><h4>Fuel availability</h4>'+diPill(X.cover>DI_T.cover)+'</div><div class="di-big"><span class="xl">'+diN(X.cover,2)+' <small>hari</small></span>'+diMuka(X.cover>DI_T.cover,54)+'</div><small>Target di atas '+diN(DI_T.cover,1)+' hari</small></div>'+
     '<div class="di-c"><div class="di-h"><h4>Stock opname (aktual)</h4></div><div class="di-big"><span>'+diN(X.aktual)+'</span></div>'+diR('Gain/loss',diN(X.gain)+' L',X.gain<0?'bad':'ok')+diR('YTD discrepancy',diP(X.ytd,2),X.ytd<0?'bad':'ok')+'</div>'+
     '<div class="di-c"><div class="di-h"><h4>ITO</h4>'+diPill(X.ito>DI_T.ito)+'</div><div class="di-big"><span>'+diN(X.ito,2)+' <small>hari</small></span></div>'+diR('Target ITO','di atas '+diN(DI_T.ito,1)+' hari')+diR('Rata-rata pakai per hari',diN(X.pakai)+' L')+'</div></div>'+
@@ -155,7 +155,7 @@ function diCanvas(X,kop,kaki){
     if(ok){ c.moveTo(x-10*u,y+4*u); c.quadraticCurveTo(x,y+15*u,x+10*u,y+4*u); } else { c.moveTo(x-9*u,y+11*u); c.quadraticCurveTo(x,y+2*u,x+9*u,y+11*u); } c.stroke(); c.lineCap='butt'; };
   var baris=function(l,v,x,y,w,col){ c.strokeStyle='#E7E4DF'; c.lineWidth=1; c.beginPath(); c.moveTo(x,y); c.lineTo(x+w,y); c.stroke(); t(l,x,y+23,'400 13px '+F,MU); t(v,x+w,y+23,'600 13px '+F,col||INK,'right'); };
   var y=hk+42;
-  t('DISCREPANCY & STOCK FUEL',P,y,'700 28px '+F); t('SCM-FAW, Site Borneo Indobara',P,y+23,'400 14px '+F,MU);
+  t('DISCREPANCY & STOCK FUEL',P,y,'700 28px '+F);
   t('Shift',W-P,y-12,'500 13px '+F,MU,'right'); var sw=Math.max(t(diLblS(X.s),W-P,y+11,'600 18px '+F,INK,'right'),32)+30; t('Tanggal',W-P-sw,y-12,'500 13px '+F,MU,'right'); t(diRentang(X.dari,X.sampai),W-P-sw,y+11,'600 18px '+F,INK,'right');
   c.fillStyle=INK; c.fillRect(P,y+38,W-P*2,3); y+=58;
   var g=16, cw=(W-P*2-g*2)/3, x1=P, x2=P+cw+g, x3=P+(cw+g)*2, d=20, h1=190;

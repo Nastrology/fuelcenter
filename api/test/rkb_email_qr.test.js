@@ -26,5 +26,5 @@ test("server inline logo QR supaya terbaca pembuat PDF email", () => {
 });
 
 test("cache sp di index", () => {
-  assert.match(html, /\/js\/main\.js\?v=20261231ba/);
+  assert.match(html, /\/js\/main\.js\?v=20261231bb/);
 });

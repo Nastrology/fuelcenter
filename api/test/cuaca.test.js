@@ -71,7 +71,7 @@ test("endpoint hanya General, RPC + adapter terdaftar, cache cu", () => {
   assert.match(rpc, /apiCuaca\(\[t\]\) \{ return api\("GET", "\/api\/cuaca", t\); \}/);
   assert.match(adapter, /apiCuaca/);
   for (const a of ["fc-adapter.js", "css/theme.css", "js/main.js"])
-    assert.match(html, new RegExp(a.replace(/[./]/g, "\\$&") + "\\?v=20261231ba"));
+    assert.match(html, new RegExp(a.replace(/[./]/g, "\\$&") + "\\?v=20261231bb"));
 });
 
 test("UI: strip kecil ujung kanan kotak tanggal, sedikit kata, refresh 10 menit", () => {

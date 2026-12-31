@@ -38,6 +38,6 @@ test("tanggal+shift sounding tampil di Actual Stock gauge dan TV", () => {
 });
 
 test("cache posisi stock actual 20261230l", () => {
-  assert.match(html, /main\.js\?v=20261231ba/);
-  assert.match(html, /theme\.css\?v=20261231ba/);
+  assert.match(html, /main\.js\?v=20261231bb/);
+  assert.match(html, /theme\.css\?v=20261231bb/);
 });

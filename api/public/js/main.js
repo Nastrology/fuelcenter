@@ -4536,7 +4536,7 @@ function btInputAdminInit(){
 }
 function pgBelumTerkirim(){
   if(F.btTab==='sarana'){ pgBelumSarana(); return; }   // tab Pengisian Sarana (fc-sarana.js)
-  $('#page').innerHTML=pageH('Belum Terkirim','Input APK semua FT yang belum masuk SS6. Admin juga bisa input di sini seperti di APK.','')+srTabHtml('ft')+
+  $('#page').innerHTML=pageH('Belum Terkirim','','')+srTabHtml('ft')+
     '<div class="kpis k3" id="btKpi"></div>'+
     '<div class="card tc"><h3><span>Daftar Belum Terkirim</span><span class="tools"><button class="btn sm" id="btInputAdmin">Input Admin</button> <input id="btQ" placeholder="Cari unit / FT / fuelman" style="min-width:200px"></span></h3>'+
     '<div id="btBulk" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0"></div>'+
@@ -4558,8 +4558,7 @@ function pgBelumTerkirim(){
       $('#btBulk').innerHTML='<span><b>'+n0(sel.length)+'</b> data dipilih · <b>'+n0(Math.round(liter))+' L</b></span>'+
         '<button class="btn sm" id="btSinkronBanyak"'+(sel.length?'':' disabled')+'>Sinkronisasi Terpilih</button>'+
         '<button class="btn ghost sm" id="btPortalBanyak"'+(sel.length?'':' disabled')+' title="Kirim lewat portal ppa-bib.net">Input Portal Terpilih</button>'+
-        '<button class="btn ghost sm" id="btHapusBanyak"'+(sel.length?'':' disabled')+'>Hapus Terpilih</button>'+
-        '<span class="mu">Yang tidak dipilih tetap tertahan.</span>';
+        '<button class="btn ghost sm" id="btHapusBanyak"'+(sel.length?'':' disabled')+'>Hapus Terpilih</button>';
       var bs=$('#btSinkronBanyak'), bh=$('#btHapusBanyak'), bp=$('#btPortalBanyak');
       if(bs) bs.onclick=function(){ btSinkron(sel); };
       if(bp) bp.onclick=function(){ btPortal(sel); };
@@ -4613,7 +4612,7 @@ function btHapus(x){
 function btHapusBanyak(sel){
   var liter=sel.reduce(function(a,x){ return a+(Number(x.volume)||0); },0);
   confirmBox('Hapus Terpilih',
-    'Hapus '+n0(sel.length)+' data terpilih, total '+n0(Math.round(liter))+' L? Yang tidak dipilih tetap tertahan. Data terhapus tidak dimasukkan lagi walau HP mengirim ulang.',
+    'Hapus '+n0(sel.length)+' data terpilih, total '+n0(Math.round(liter))+' L? Data terhapus tidak dimasukkan lagi walau HP mengirim ulang.',
     function(){ loading(true,'Menghapus data terpilih…');
       run('apiBelumTerkirimHapusBanyak',S.token,sel.map(function(x){ return x.client_id; })).then(function(R){
         loading(false); toast('Terhapus '+n0(R.terhapus||0)+' dari '+n0(sel.length)+' data'); pgBelumTerkirim();
@@ -4622,7 +4621,7 @@ function btHapusBanyak(sel){
 function btSinkron(sel){
   var liter=sel.reduce(function(a,x){ return a+(Number(x.volume)||0); },0);
   confirmBox('Sinkronisasi Belum Terkirim',
-    'Sinkronkan '+n0(sel.length)+' data, total '+n0(Math.round(liter))+' L, ke SS6 sekarang? Yang tidak dipilih tetap tertahan.',
+    'Sinkronkan '+n0(sel.length)+' data, total '+n0(Math.round(liter))+' L, ke SS6 sekarang?',
     function(){ loading(true,'Sinkronisasi ke SS6…');
       run('apiBelumTerkirimSinkron',S.token,sel.map(function(x){ return x.client_id; })).then(function(R){
         loading(false);
@@ -4657,7 +4656,7 @@ function btPortal(sel){
 
 function pgRefuelReport(){
   var rg=F.refuelRng||[fuToday(),fuToday()], sh=F.refuelShift||'';
-  $('#page').innerHTML=pageH('Report Transaksi Refueling','Transaksi refueling dari input APK. ID SS6 dipakai bila ketemu di upload PENGELUARAN SS6.','')+
+  $('#page').innerHTML=pageH('Report Transaksi Refueling','','')+
     uiFilter({aria:'Filter report transaksi refueling',cls:'rp-fb',fields:[
       uiFld('Dari','<input type="date" id="rrA" value="'+rg[0]+'">'),
       uiFld('Sampai','<input type="date" id="rrB" value="'+rg[1]+'">'),
@@ -4679,7 +4678,7 @@ function pgRefuelReport(){
       (rk.map(function(g){ return '<tr><td><b>'+esc(g.ft)+'</b></td><td class="r num">'+n0(g.total)+'</td><td class="r num">'+n0(g.terkirim)+'</td><td class="r num"'+(g.belum?' style="color:#c0392b;font-weight:700"':'')+'>'+n0(g.belum)+'</td><td class="r num">'+n0(Math.round(g.liter_terkirim))+'</td><td class="r num">'+n0(Math.round(g.liter_belum))+'</td></tr>'; }).join('')||
       '<tr><td colspan="6" class="empty">Belum ada transaksi APK pada rentang ini</td></tr>')+
       (rk.length?'<tr class="tot"><td><b>TOTAL</b></td><td class="r num"><b>'+n0(tk.total)+'</b></td><td class="r num"><b>'+n0(tk.terkirim)+'</b></td><td class="r num"><b>'+n0(tk.belum)+'</b></td><td class="r num"><b>'+n0(Math.round(tk.lt))+'</b></td><td class="r num"><b>'+n0(Math.round(tk.lb))+'</b></td></tr>':'')+
-      '</tbody></table><div class="mu" style="padding:6px 2px">Terkirim = sudah masuk SS6 (status TERINPUT). Belum terkirim = masih tertahan, ditolak server, diedit admin, ditahan admin, atau tercatat terinput di aplikasi tetapi tidak ada di portal; kelola di menu Belum Terkirim.</div>';
+      '</tbody></table>';
     var drawRr=function(){
     var q=String(($('#rrQ')||{}).value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^FT(?=\d)/,'');
     rows=q?all.filter(function(x){ return String(x.ft||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^FT(?=\d)/,'').indexOf(q)>=0; }):all;
@@ -4871,7 +4870,7 @@ function pgFtGrid(){
   var list=(F.init.storages||[]).filter(function(x){return x.jenis!=='MAINTANK'&&(x.aktif||F.ftOff);}).map(function(x){return x.kode;});
   var code=F.ftCode&&list.indexOf(F.ftCode)>=0?F.ftCode:list[0];
   var rg=F.ftRng||[fuMonth()+'-01',fuToday()];
-  $('#page').innerHTML=pageH('Rekap Fuel Transaksi','Per FT per shift. Klik baris untuk isi / ubah.','')+
+  $('#page').innerHTML=pageH('Rekap Fuel Transaksi','','')+
     uiFilter({aria:'Filter fuel truck',cls:'rp-fb',fields:[uiFld('Fuel truck','<select id="gF" class="ft-sel">'+opt(list,code)+'</select>'),uiFld('Dari','<input type="date" id="gA" value="'+rg[0]+'">'),uiFld('Sampai','<input type="date" id="gB" value="'+rg[1]+'">'),
       '<label class="rd-fld chk-fld"><span>&nbsp;</span><span class="chk"><input type="checkbox" id="gOff"'+(F.ftOff?' checked':'')+'> FT non-aktif</span></label>'],
       meta:list.length+' FT'+(F.ftOff?' (termasuk non-aktif)':' aktif')+' · rentang '+sdate(rg[0])+' – '+sdate(rg[1])})+

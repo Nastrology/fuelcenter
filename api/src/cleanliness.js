@@ -11,7 +11,8 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { photoStore, cleanRel } from "./filestore.js";
-import { clClean, clDashboard, clGantiPass, clFlowmeterCheck, KEY, isDate, bad }
+import { clClean, clDashboard, clGantiPass, clFlowmeterCheck, clTotaliserCheck, clGantiJalurCheck,
+  clDobel, clJalurUrut, clLokasi, clSetting, KEY, KEY_SETTING, isDate, bad }
   from "./cleanliness_core.js";
 export { clClean, clDashboard };
 
@@ -30,12 +31,21 @@ export function cleanlinessRouter({ pool, auth, wrap }) {
     && req.user.mode === "GENERAL";
   async function list(q = pool) {
     const row = (await q.query("SELECT value FROM settings WHERE key=$1", [KEY])).rows[0];
-    return row && Array.isArray(row.value) ? row.value : [];
+    // Kode FT lama (FT2505) dibaca sebagai kode web (2505) supaya riwayatnya nyambung.
+    return row && Array.isArray(row.value)
+      ? row.value.map((x) => (x && x.lokasi ? { ...x, lokasi: clLokasi(x.jenis, x.lokasi) } : x)) : [];
   }
+  async function setting(q = pool) {
+    return clSetting((await q.query("SELECT value FROM settings WHERE key=$1", [KEY_SETTING])).rows[0]?.value);
+  }
+  // Urutan cek: dobel shift, totaliser harian, lalu totaliser ganti filter.
+  const cek = (rows, c, id) => (clDobel(rows, c, id)
+    ? c.lokasi + " sudah ada datanya di tanggal dan shift ini. Ubah lewat Data & Edit/Hapus."
+    : clTotaliserCheck(rows, c, id) || clFlowmeterCheck(rows, c, id) || clGantiJalurCheck(rows, c));
   async function save(client, rows) {
     await client.query(
       "INSERT INTO settings (key,value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
-      [KEY, JSON.stringify(rows.slice(-5000))]);
+      [KEY, JSON.stringify(rows.slice(-12000))]);
   }
   // Satu transaksi terkunci untuk semua ubah data CL (tambah/edit/hapus),
   // supaya dua edit bersamaan tidak saling menimpa array settings.
@@ -59,7 +69,53 @@ export function cleanlinessRouter({ pool, auth, wrap }) {
       : new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
     const dari = isDate(req.query.dari) && req.query.dari <= sampai ? req.query.dari : undefined;
     const shift = [1, 2].includes(+req.query.shift) ? +req.query.shift : 1;
-    res.json(clDashboard(await list(), sampai, shift, dari));
+    res.json(clDashboard(await list(), sampai, shift, dari, await setting()));
+  }));
+  // Bahan form: bacaan jalur sebelumnya, data yang sudah masuk, riwayat ganti filter.
+  r.get("/form", read, wrap(async (req, res) => {
+    const tanggal = isDate(req.query.tanggal) ? req.query.tanggal
+      : new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const shift = [1, 2].includes(+req.query.shift) ? +req.query.shift : 1;
+    const all = (await list()).filter((x) => x && isDate(x.tanggal)), set = await setting();
+    const kini = (x) => x.tanggal === tanggal && +x.shift === shift;
+    const jalur = [1, 2, 3].map((n) => {
+      const lokasi = "JALUR " + n, baca = clJalurUrut(all, lokasi)
+        .filter((x) => x.tanggal < tanggal || (x.tanggal === tanggal && +x.shift < shift));
+      return { lokasi, sebelum: baca.pop() || null, isi: all.find((x) => x.jenis === "JALUR" && x.lokasi === lokasi && kini(x)) || null };
+    });
+    const ganti = {};
+    for (const g of clGantiPass(all, set)) if (g.tanggal <= tanggal) (ganti[g.lokasi] ||= []).push(g);
+    for (const k of Object.keys(ganti)) ganti[k] = ganti[k].slice(-6);
+    res.json({ tanggal, shift, setting: set, canEdit: canEdit(req), jalur, ganti,
+      transportir: all.filter((x) => x.jenis === "TRANSPORTIR" && x.tanggal === tanggal),
+      unit: all.filter((x) => x.jenis === "UNIT" && kini(x)) });
+  }));
+  r.get("/pengaturan", read, wrap(async (req, res) => {
+    res.json({ setting: await setting(), canEdit: canEdit(req) });
+  }));
+  r.put("/pengaturan", write, generalOnly, wrap(async (req, res) => {
+    const b = req.body || {}, baru = clSetting(b);
+    if (Array.isArray(b.harga) && b.harga.length !== baru.harga.length)
+      return bad(res, "Harga filter tidak valid: merk, harga, dan tanggal berlaku wajib diisi.");
+    if (new Set(baru.harga.map((h) => h.merk + "|" + h.mulai)).size !== baru.harga.length)
+      return bad(res, "Harga merk yang sama di tanggal berlaku yang sama tidak boleh dobel.");
+    const sama = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    for (const k of ["target", "targetRp", "jumlah"])
+      for (const [n, v] of Object.entries(b[k] || {}))
+        if (!sama(baru[k][n], v)) return bad(res, "Target atau jumlah filter tidak valid.");
+    await mutate(async (client) => {
+      const lama = await setting(client);
+      const isi = clSetting({ harga: Array.isArray(b.harga) ? b.harga : lama.harga,
+        ...Object.fromEntries(["target", "targetRp", "jumlah"].map((k) => [k, { ...lama[k], ...b[k] }])) });
+      await client.query(
+        "INSERT INTO settings (key,value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+        [KEY_SETTING, JSON.stringify(isi)]);
+      await client.query(
+        "INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'cleanliness_setting','settings',$2,$3)",
+        [req.user.id, KEY_SETTING, { sebelum: lama, sesudah: isi }]);
+      return null;
+    });
+    res.json({ ok: true, setting: await setting() });
   }));
   // Daftar record periode terpilih untuk tab Data (edit/hapus). Ganti filter
   // ikut fuel pass + cost Rp/L hasil hitungan riwayat lokasi yang sama.
@@ -69,24 +125,33 @@ export function cleanlinessRouter({ pool, auth, wrap }) {
     const dari = isDate(req.query.dari) && req.query.dari <= sampai
       ? req.query.dari : sampai.slice(0, 7) + "-01";
     const all = await list();
-    const passById = new Map(clGantiPass(all).map((g) => [g.id, g]));
+    const pj = new Map();
+    for (const n of [1, 2, 3]) clJalurUrut(all, "JALUR " + n)
+      .forEach((x, i, a) => { if (i) pj.set(x.id, x.totaliser - a[i - 1].totaliser); });
+    const passById = new Map(clGantiPass(all, await setting()).map((g) => [g.id, g]));
     const records = all
       .filter((x) => x && isDate(x.tanggal) && x.tanggal >= dari && x.tanggal <= sampai)
       .map((x) => {
         const g = passById.get(x.id);
-        return g ? { ...x, fuelPass: g.fuelPass, costRpL: g.costRpL } : x;
+        return g ? { ...x, fuelPass: g.fuelPass, costRpL: g.costRpL } : pj.has(x.id) ? { ...x, fuelPass: pj.get(x.id) } : x;
       })
       .sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal))
         || (+b.shift || 0) - (+a.shift || 0)
         || String(b.at || "").localeCompare(String(a.at || "")))
       .slice(0, 1000);
-    res.json({ dari, sampai, canEdit: canEdit(req), records });
+    res.json({ dari, sampai, canEdit: canEdit(req), setting: await setting(), records });
   }));
   r.post("/", write, wrap(async (req, res) => {
     const clean = clClean(req.body || {});
     if (!clean) return bad(res, "Input tidak lengkap: tanggal, jenis, lokasi/unit, nilai tiga angka 0-30, flowmeter/jumlah filter valid.");
+    if (clean.jenis === "JALUR" && clean.totaliser === null) return bad(res, "Totaliser " + clean.lokasi + " wajib diisi.");
+    if (clean.jenis === "GANTI_FILTER" && clean.merk && clean.flowmeter === null) return bad(res, "Totaliser saat ganti filter wajib diisi.");
+    if (clean.jenis === "UNIT" || (clean.jenis === "GANTI_FILTER" && !/^JALUR/.test(clean.lokasi))) {
+      const ada = await pool.query("SELECT 1 FROM storages WHERE kode=$1 AND jenis<>'MAINTANK'", [clean.lokasi]);
+      if (!ada.rows.length) return bad(res, "Unit " + clean.lokasi + " tidak ada di daftar unit web.");
+    }
     const out = await mutate(async (_client, rows) => {
-      const err = clFlowmeterCheck(rows, clean);
+      const err = cek(rows, clean);
       if (err) return { error: err };
       const rec = { id: randomUUID(), ...clean, by: req.user.nama || req.user.nrp || "", at: new Date().toISOString() };
       rows.push(rec);
@@ -102,11 +167,14 @@ export function cleanlinessRouter({ pool, auth, wrap }) {
       const i = rows.findIndex((x) => x && x.id === req.params.id);
       if (i < 0) return { error: "Data tidak ditemukan.", code: 404 };
       const old = rows[i];
-      const clean = clClean({ ...req.body, jenis: old.jenis,
+      const clean = clClean({ ...old, ...req.body, jenis: old.jenis,
         foto: req.body?.foto === undefined ? old.foto : req.body.foto,
         alasanFlowmeter: req.body?.alasanFlowmeter || alasan });
       if (!clean) return { error: "Input tidak lengkap: tanggal, lokasi/unit, nilai tiga angka 0-30, flowmeter/jumlah filter valid." };
-      const err = clFlowmeterCheck(rows, clean, old.id);
+      // Alasan edit sudah wajib; data dobel tetap ditolak kalau tanggal/shift/lokasi digeser.
+      const geser = ["tanggal", "shift", "lokasi"].some((k) => String(clean[k]) !== String(old[k]));
+      const err = (geser && clDobel(rows, clean, old.id) ? "Sudah ada data lain di tanggal, shift, dan lokasi itu." : null)
+        || clFlowmeterCheck(rows, clean, old.id);
       if (err) return { error: err };
       const rec = { ...old, ...clean, id: old.id, by: old.by, at: old.at,
         editedBy: req.user.nama || req.user.nrp || "",

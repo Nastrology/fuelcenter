@@ -571,7 +571,8 @@ export async function computeRecvDashboard(pool, query, today = makassarToday())
   if (f.transportir || f.po) {
     nonPo.catatan = "Pasok Non-PO tidak tampil saat filter transportir/PO aktif.";
   } else {
-    const clauses = ["deleted_at IS NULL", "jenis = 'PASOK'", "tanggal BETWEEN $1 AND $2"];
+    // Form Transaksi (db/040): pengembalian IBC, pengurasan dan penyesuaian bukan penerimaan baru. to_jsonb: aman sebelum migrasi.
+    const clauses = ["deleted_at IS NULL", "jenis = 'PASOK'", "coalesce(to_jsonb(non_po_movements)->>'kategori','PENERIMAAN') = 'PENERIMAAN'", "tanggal BETWEEN $1 AND $2"];
     const params = [f.from, f.to];
     if (f.jalur) { params.push(f.jalur); clauses.push(`jalur = $${params.length}`); }
     if (f.storage) { params.push(f.storage); clauses.push(`ke = $${params.length}`); }

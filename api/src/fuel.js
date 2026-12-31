@@ -641,7 +641,8 @@ export async function toLedgerInput(pool) {
   const trfNpo = [], penNpo = [];
   for (const x of npo) {
     if (x.jenis === "TRANSFER") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.ke, start_flow: x.flow_awal ?? 0, end_flow: x.flow_akhir ?? x.qty }));
-    else if (x.jenis === "LIMBAH") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: "LIMBAH", start_flow: 0, end_flow: x.qty }));
+    else if (x.jenis === "CATATAN") continue;   // tanpa pengaruh stok (mis. keluar FT yang sudah ada di flowmeter)
+    else if (x.jenis === "LIMBAH" || x.jenis === "KELUAR") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.jenis, start_flow: 0, end_flow: x.qty }));
     else {
       penNpo.push(up({ tanggal: x.tanggal, shift: x.shift, storage: x.ke, start_flow: 0, end_flow: x.qty, supplier: "NON-PO", transportir: "NON-PO" }));
       if (x.ke_jenis !== "MAINTANK") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: "NONPO", ke: x.ke, start_flow: 0, end_flow: x.qty }));

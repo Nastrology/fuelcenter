@@ -15,6 +15,7 @@ import { resolveJalur } from "./jalur.js";
 import { fieldReceiver } from "./receiving.js";
 import { canonFt, FT_26 } from "./ftalias.js";
 import { dropNonPoDraftAfterSave } from "./recv_draft.js";
+import { saveTransaksi, approveTransaksi, canApproveNonPo } from "./nonpo_transaksi.js";
 
 import { photoStore } from "./filestore.js";
 const store = photoStore();   // local disk (PHOTO_DIR) or Supabase Storage (filestore.js)
@@ -35,7 +36,7 @@ const blockNonPoRead = (req, res) => {
 // Tabel/kolom Non-PO belum ada / izin ditolak (migrasi belum jalan): baca degrade
 // kosong, tulis balas 503 dengan migrasi yang harus dijalankan, bukan 500 generik.
 const tableNotReady = (e) => e && (e.code === "42P01" || e.code === "42703" || e.code === "42501");
-const nonpoNotReady = (res) => res.status(503).json({ error: "Tabel Non-PO belum ada dan server tidak bisa mengaksesnya. Minta Nanas jalankan migrasi db/018_non_po.sql lalu coba lagi." });
+const nonpoNotReady = (res) => res.status(503).json({ error: "Tabel Non-PO belum ada dan server tidak bisa mengaksesnya. Minta Nanas jalankan migrasi db/018_non_po.sql dan db/040_nonpo_transaksi.sql lalu coba lagi." });
 
 const SENT = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "flow_akhir", "qty",
   "no_dokumen", "sumber", "unit_sumber", "alasan", "keterangan", "flow_prev", "rev_alasan", "rev_gl"];
@@ -105,14 +106,25 @@ const COLS = ["tanggal", "shift", "jenis", "dari", "ke", "jalur", "flow_awal", "
 const SELECT = `SELECT n.*, cu.nama AS created_by_name, uu.nama AS updated_by_name,
   EXISTS (SELECT 1 FROM non_po_photos p WHERE p.non_po_id = n.id) AS foto_ada FROM non_po_movements n
   LEFT JOIN users cu ON cu.id = n.created_by LEFT JOIN users uu ON uu.id = n.updated_by`;
+/** Nama GL dibaca terpisah: kolom approved_by baru ada setelah db/040, daftar tetap jalan sebelum migrasi. */
+async function isiNamaGl(q, rows) {
+  const ids = [...new Set(rows.map((r) => r.approved_by).filter(Boolean))];
+  const nama = ids.length ? Object.fromEntries((await q.query("SELECT id, nama FROM users WHERE id = ANY($1::uuid[])", [ids])).rows.map((u) => [u.id, u.nama])) : {};
+  return rows.map((r) => ({ ...r, approved_by: nama[r.approved_by] || null }));
+}
 
 /** Simpan satu baris Non-PO (baru atau edit). Pemanggil memegang transaksi + advisory lock hashtext('non_po_movements'). */
 export async function saveNonPo(client, rec, user) {
+  if (rec && String(rec.KATEGORI ?? rec.kategori ?? "").trim()) {   // Form Transaksi (nonpo_transaksi.js)
+    const id = await saveTransaksi(client, rec, user);
+    return (await isiNamaGl(client, (await client.query(`${SELECT} WHERE n.id=$1`, [id])).rows))[0];
+  }
   const o = cleanNonPo(rec || {});
   let old = null;
   if (rec && rec.id !== undefined && rec.id !== null && String(rec.id).trim() !== "" && !uuidRe.test(String(rec.id).trim()))
     throw new Bad("ID Non-PO tidak valid.");
   if (rec && rec.id && uuidRe.test(String(rec.id))) old = (await client.query("SELECT * FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [rec.id])).rows[0] || null;
+  if (old && old.kategori) throw new Bad("Transaksi ini diubah lewat Form Transaksi di menu Non-PO.");
   const full = { ...(old || {}), ...o };
   for (const k of ["tanggal", "jenis"]) if (full[k] === null || full[k] === undefined) throw new Bad(`Kolom ${k.toUpperCase()} wajib diisi.`);
   if (full.shift !== 1 && full.shift !== 2) throw new Bad("Shift harus 1 atau 2.");
@@ -229,7 +241,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
     if (q) { p.push(`%${String(q).trim()}%`); w.push(`(n.no_dokumen ILIKE $${p.length} OR n.alasan ILIKE $${p.length} OR n.unit_sumber ILIKE $${p.length} OR n.dari ILIKE $${p.length} OR n.ke ILIKE $${p.length})`); }
     try {
       const { rows } = await pool.query(`${SELECT} WHERE ${w.join(" AND ")} ORDER BY n.tanggal DESC, n.shift DESC, n.created_at DESC LIMIT 5000`, p);
-      res.json({ table: "NONPO", rows });
+      res.json({ table: "NONPO", rows: await isiNamaGl(pool, rows) });
     } catch (e) { if (tableNotReady(e)) return res.json({ table: "NONPO", rows: [] }); throw e; }
   }));
 
@@ -254,7 +266,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
       if (e instanceof Bad) return res.status(400).json({ error: e.message });
       if (tableNotReady(e)) return nonpoNotReady(res);
       if (e.code === "23503") return res.status(400).json({ error: "Referensi tidak ditemukan (storage/jalur/unit belum terdaftar)." });
-      if (e.code === "23514" || e.code === "23502") return res.status(503).json({ error: "Skema Non-PO belum mendukung PEMBUANGAN LIMBAH BIOSOLAR. Minta Nanas jalankan migrasi db/029_nonpo_limbah.sql lalu coba lagi." });
+      if (e.code === "23514" || e.code === "23502") return res.status(503).json({ error: "Skema Non-PO belum lengkap. Minta Nanas jalankan migrasi db/029_nonpo_limbah.sql dan db/040_nonpo_transaksi.sql lalu coba lagi." });
       throw e;
     } finally { client.release(); }
   }));
@@ -263,6 +275,8 @@ export function nonpoRouter({ pool, auth, wrap }) {
     if (!canWriteNonPo(req.user)) return res.status(403).json({ error: refuseNonPo(req.user) });
     if (!uuidRe.test(req.params.id)) return res.status(400).json({ error: "ID Non-PO tidak valid." });
     try {
+      const cek = (await pool.query("SELECT to_jsonb(n)->>'approved_at' AS a FROM non_po_movements n WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+      if (cek && cek.a) return res.status(400).json({ error: "Transaksi sudah di-approve, tidak bisa dihapus. Minta GL batalkan approve dulu." });
       const hit = (await pool.query("UPDATE non_po_movements SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING id, tanggal, jenis, dari, ke, qty", [req.params.id])).rows[0];
       if (!hit) return res.status(404).json({ error: "Data tidak ditemukan (mungkin sudah dihapus)." });
       await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'HAPUS','non_po_movements',$2,$3)", [req.user.id, hit.id, hit]);
@@ -270,8 +284,27 @@ export function nonpoRouter({ pool, auth, wrap }) {
     } catch (e) { if (tableNotReady(e)) return nonpoNotReady(res); throw e; }
   }));
 
-  // ---- foto opsional (slot 1-2, JPEG, pola ftphoto.js) ----
-  const slotOf = (v) => (v === "1" ? 1 : v === "2" ? 2 : 0);
+  // approve GL: nomor BA dibuat saat approve; {batal:true} melepas approve supaya bisa dikoreksi
+  r.post("/NONPO/:id/approve", wrap(async (req, res) => {
+    if (!canApproveNonPo(req.user)) return res.status(403).json({ error: "Hanya GL Fuel (Mode General) yang bisa approve transaksi Non-PO." });
+    if (!uuidRe.test(req.params.id)) return res.status(400).json({ error: "ID Non-PO tidak valid." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('non_po_movements'))");
+      const no_ba = await approveTransaksi(client, req.params.id, req.user, (req.body || {}).batal === true);
+      await client.query("COMMIT");
+      res.json({ ok: true, no_ba });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      if (e instanceof Bad) return res.status(400).json({ error: e.message });
+      if (tableNotReady(e)) return nonpoNotReady(res);
+      throw e;
+    } finally { client.release(); }
+  }));
+
+  // ---- foto opsional (slot 1-3, JPEG, pola ftphoto.js; slot 3 sejak db/040) ----
+  const slotOf = (v) => (["1", "2", "3"].includes(v) ? Number(v) : 0);
   r.post("/NONPO/:id/foto/:slot", wrap(async (req, res) => {
     if (!canWriteNonPo(req.user)) return res.status(403).json({ error: refuseNonPo(req.user) });
     const slot = slotOf(req.params.slot);
@@ -281,8 +314,9 @@ export function nonpoRouter({ pool, auth, wrap }) {
     if (buf.length > 6 * 1024 * 1024) return res.status(413).json({ error: "Foto terlalu besar (maks 6 MB)." });
     if (!(buf[0] === 0xff && buf[1] === 0xd8)) return res.status(400).json({ error: "Foto harus JPEG." });
     try {
-      const row = (await pool.query("SELECT tanggal::text AS t FROM non_po_movements WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
+      const row = (await pool.query("SELECT tanggal::text AS t, to_jsonb(n)->>'approved_at' AS a FROM non_po_movements n WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
       if (!row) return res.status(404).json({ error: "Data Non-PO tidak ditemukan." });
+      if (row.a) return res.status(400).json({ error: "Transaksi sudah di-approve, foto tidak bisa diganti." });
       const rel = path.join("nonpo", row.t.slice(0, 4), row.t.slice(5, 7), `${req.params.id}-${slot}.jpg`);
       await store.put(rel, buf, { contentType: "image/jpeg" });
       await pool.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO UPDATE SET foto_path=EXCLUDED.foto_path",
@@ -290,7 +324,7 @@ export function nonpoRouter({ pool, auth, wrap }) {
       await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'foto','non_po_movements',$2,$3)",
         [req.user.id, req.params.id, { slot, path: rel, bytes: buf.length }]);
       res.json({ ok: true, slot });
-    } catch (e) { if (tableNotReady(e)) return nonpoNotReady(res); throw e; }
+    } catch (e) { if (tableNotReady(e) || e.code === "23514") return nonpoNotReady(res); throw e; }
   }));
 
   r.get("/NONPO/:id/foto/:slot", wrap(async (req, res, next) => {

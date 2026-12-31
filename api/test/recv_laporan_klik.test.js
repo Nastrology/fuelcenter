@@ -21,5 +21,5 @@ test("error buat laporan tidak mengunci Download/Bagikan selamanya", () => {
 
 test("cache fix laporan klik 20261230l", () => {
   assert.match(html, /main\.js\?v=20261231bb/);
-  assert.match(html, /fc-recv\.js\?v=20261230y/);
+  assert.match(html, /fc-recv\.js\?v=20261231nf/);
 });

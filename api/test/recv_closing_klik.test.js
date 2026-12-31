@@ -62,6 +62,6 @@ test("backend: batas tanggal closing penerima lapangan 30 hari, user lain bebas"
 
 test("cache tab sounding akhir penerima 20261230y", () => {
   assert.match(html, /main\.js\?v=20261231bb/);
-  assert.match(html, /fc-recv\.js\?v=20261230y/);
+  assert.match(html, /fc-recv\.js\?v=20261231nf/);
   assert.match(html, /theme\.css\?v=20261231bb/);
 });

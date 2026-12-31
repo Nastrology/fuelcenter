@@ -1,6 +1,7 @@
 // Presisi SS6-vs-SAP + dashboard (ports of code.gs.txt and apiDashboard_ of Fuel.gs.txt).
 // The old sheets _REKAP_UNIT/_FT/_HARIAN/_BELUM are not stored: they are aggregated from ss6_transactions / sap_movements
 // (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
+import { ttdNonPo } from "./nonpo_transaksi.js";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { SIMULASI_SEED } from "./simulasi_seed.js";
@@ -1192,6 +1193,14 @@ export function presisiRouter({ pool, auth, wrap }) {
         .find((n) => n && n.toUpperCase() === String(namaKunci).trim().toUpperCase());
       if (!nama) return ttdDitolak(404, "Fuelman penanda tangan tidak ditemukan.");
       return { no, perihal, nama, jabatan: "Fuelman", waktu: f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
+    }
+    if ((m = kunci.match(/^(?:NONPO|LIMBAH)\|([0-9a-f-]{36})\|(dibuat|gl)$/))) {   // BA Non-PO: hanya setelah approve GL
+      let d = null;
+      try { d = await ttdNonPo(pool, m[1], m[2]); }
+      catch (e) { if (!tableNotReady(e) && e.code !== "42703" && e.code !== "22P02") throw e; }
+      if (!d) return ttdDitolak(403, "Transaksi Non-PO belum di-approve GL.");
+      if (!String(d.nama).trim()) return ttdDitolak(404, "Penanda tangan BA Non-PO tidak ditemukan.");
+      return d;
     }
     return ttdDitolak(400, "Kunci tanda tangan tidak dikenali.");
   };

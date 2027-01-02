@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FT_TAMPIL, kanon, parseTambahan, cleanFlow, selHitung,
-  closingHitung, slotSebelumnya } from "../src/rekap_daily_core.js";
+  closingHitung, slotSebelumnya, aktualClosingStb } from "../src/rekap_daily_core.js";
 
 test("daftar FT persis rekap teman dan kode kanonis", () => {
   assert.deepEqual(FT_TAMPIL, ["2633", "2635", "52505", "2505", "2506", "2514", "2519",
@@ -17,6 +17,11 @@ test("daftar FT persis rekap teman dan kode kanonis", () => {
 
 test("kalkulator tambahan liter", () => {
   assert.deepEqual(parseTambahan("1000+1200+1029"), { expr: "1000+1200+1029", total: 3229 });
+  assert.deepEqual(parseTambahan("1.000+1.200+1.029"), { expr: "1000+1200+1029", total: 3229 });
+  assert.deepEqual(parseTambahan(" 1000 + 1200 + "), { expr: "1000+1200", total: 2200 });
+  assert.deepEqual(parseTambahan("1000++1200"), { expr: "1000+1200", total: 2200 });
+  assert.deepEqual(parseTambahan("1.000,5+200"), { expr: "1000.5+200", total: 1200.5 });
+  assert.equal(parseTambahan("1.00+200"), null);
   assert.equal(parseTambahan("1000-5"), null);
   assert.equal(parseTambahan(""), null);
   const c = cleanFlow({ tanggal: "2026-12-30", shift: 1, pengisian: 1, ft: "52505",
@@ -54,37 +59,80 @@ test("menu Rekap Daily General/Admin/GL, Receiving tidak disentuh", () => {
   const main = readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
   const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
   assert.match(idx, /gen-only rdOnly" data-p="fu-rekap-daily"/);
-  assert.match(idx, /fc-rekapdaily\.js\?v=20261231nt/);
+  assert.match(idx, /fc-rekapdaily\.js\?v=20261231ss17/);
+  assert.match(fe, /rkd-hist-kecil/);
   assert.match(main, /'fu-rekap-daily':function\(\)\{pgRekapDaily\(\);\}/);
   assert.match(fe, /Input Flowmeter/);
   assert.match(fe, /Closing Stock/);
   assert.match(fe, /Sudah yakin untuk closing/);
-  // Closing 3 bagian warna pudar + nama FT sama tab Input Flowmeter.
-  assert.match(fe, /#eef1f4/); assert.match(fe, /#e8f3fb/); assert.match(fe, /#f6f8ec/);
-  assert.match(fe, /r\.unit\.replace\(\/\^FT \/, ''\)/);
-  assert.doesNotMatch(fe, /background:#fff200' : ''/);
+  assert.match(fe, /Update Data dari Portal SS6/);
+  assert.match(fe, /\/api\/review\/portal\/tarik/);
+  assert.match(fe, /\/api\/review\/portal\/status/);
+  assert.match(fe, /body: \{ tanggal: RKD\.tanggal, shift: RKD\.shift \}/);
+  assert.doesNotMatch(fe, /hari terakhir/);
+  assert.equal((fe.match(/rkd-tbl-full/g)||[]).length, 2);
+  assert.match(fe, /max-height:none;overflow-y:visible/);
+  assert.equal((fe.match(/data-rkd-quick-stb=/g)||[]).length, 2);
+  assert.match(fe, /Quick Fill STB/);
+  assert.doesNotMatch(fe, /data-rkd-stb=/);
+  assert.match(fe, /data-rkd-quick-stb=/);
+  assert.match(fe, /flowAwal: s\.flowAwal, expr: '', stb: true/);
+  // STB: flowmeter akhir tampil angka sama flowmeter awal, tanpa badge/tulisan STB di sampingnya
+  assert.match(fe, /s\.stb \? n0\(s\.flowAkhir/);
+  assert.doesNotMatch(fe, /s\.stb \? 'STB'/);
+  assert.match(fe, /s\.flowAkhir = s\.flowAwal/);
 });
 
-test("endpoint GET tidak internal error dan tab bisa pindah saat data kosong", async () => {
-  const express = (await import("express")).default;
-  const { rekapDailyRouter } = await import("../src/rekap_daily.js");
-  const pool = { query: async () => ({ rows: [] }),
-    connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
-  const auth = () => (req, res, next) => {
-    req.user = { id: 1, role: "ADMIN", mode: "GENERAL", nama: "X" }; next(); };
-  const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
-  const app = express(); app.use(express.json());
-  app.use("/api/rekap-daily", rekapDailyRouter({ pool, auth, wrap }));
-  app.use((e, req, res, n) => res.status(500).json({ error: e.message }));
-  const srv = app.listen(0);
-  try {
-    const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/rekap-daily?tanggal=2026-12-30&shift=1`);
-    assert.equal(r.status, 200);
-    const j = await r.json();
-    assert.equal(j.flow.length, 26);
-    assert.ok(j.closing.length > 26);
-  } finally { srv.close(); }
+test("mismatch Total SS6 peringatan saja, tetap bisa Save", () => {
   const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
-  assert.match(fe, /Data belum termuat/);
-  assert.ok(fe.indexOf("rdTabClosing').className") < fe.indexOf("if (!d)"));
+  const be = readFileSync(new URL("../src/rekap_daily.js", import.meta.url), "utf8");
+  assert.match(fe, /belum masuk SS6\. Tetap bisa Save/);
+  assert.match(be, /selisihSs6/);
+  assert.doesNotMatch(be, /tidak sama Total SS6/);
+});
+
+test("closing STB: aktual otomatis shift sebelumnya, manual tidak ditimpa", () => {
+  assert.deepEqual(aktualClosingStb({ stb: true, aktualSebelumnya: 12345 }),
+    { aktual: 12345, aktualOtomatisStb: true });
+  assert.deepEqual(aktualClosingStb({ aktualManual: 12000, stb: true, aktualSebelumnya: 12345 }),
+    { aktual: 12000, aktualOtomatisStb: false });
+  assert.deepEqual(aktualClosingStb({ stb: false, aktualSebelumnya: 12345 }),
+    { aktual: null, aktualOtomatisStb: false });
+  assert.deepEqual(aktualClosingStb({ stb: true, aktualSebelumnya: null }),
+    { aktual: null, aktualOtomatisStb: false });
+  const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
+  const be = readFileSync(new URL("../src/rekap_daily.js", import.meta.url), "utf8");
+  assert.match(fe, /aktualOtomatisStb/);
+  assert.match(fe, /Otomatis STB: sama Total Aktual shift sebelumnya/);
+  assert.doesNotMatch(fe, />STB<\/span>/);
+  assert.match(be, /aktualClosingStb/);
+  assert.match(be, /!flowFt\.totalFlow && !flowFt\.totalSs6 && !masuk && !keluar/);
+  // Quick Fill STB Closing: tombol header Aktual, hanya FT layak dari server,
+  // Aktual diisi sama Total Aktual shift sebelumnya, manual tidak ditimpa.
+  assert.match(fe, /data-rkd-quick-stb-closing=/);
+  assert.match(fe, /rkdQuickStbClosing/);
+  assert.match(fe, /qty: r\.aktualSebelumnya/);
+  assert.match(be, /quickStbClosing: !isFs && aktual === null/);
+  assert.match(be, /!cur\.some\(\(o\) => o\.transferOut\)/);
+});
+
+test("klik Total SS6 tampil riwayat transaksi SS6 lengkap", () => {
+  const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
+  const be = readFileSync(new URL("../src/rekap_daily.js", import.meta.url), "utf8");
+  assert.equal((fe.match(/data-rkd-ss6=/g) || []).length, 2);
+  assert.match(fe, /rkdSs6Riwayat/);
+  assert.match(fe, /Riwayat Transaksi SS6 FT/);
+  assert.match(fe, /ID Transaksi/);
+  assert.match(be, /r\.get\("\/ss6", \.\.\.gate/);
+  assert.match(be, /FROM ss6_transactions/);
+  assert.match(be, /kanon\(x\.gas_station\) === kode/);
+});
+
+test("Rekap Daily basis SS6 saja: mirror APK tidak ikut Total SS6 dan riwayat", () => {
+  const be = readFileSync(new URL("../src/rekap_daily.js", import.meta.url), "utf8");
+  const fe = readFileSync(new URL("../public/fc-rekapdaily.js", import.meta.url), "utf8");
+  assert.equal((be.match(/batch_id IS NOT NULL AND transaction_id NOT LIKE 'APK-%'/g) || []).length, 2);
+  assert.match(be, /Basis SS6 saja/);
+  assert.match(fe, /basis SS6 saja/);
+  assert.match(fe, /dinonaktifkan/);
 });

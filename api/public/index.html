@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<script src="/fc-adapter.js?v=20261231bb"></script><script src="/fc-admin.js?v=20261230l"></script><script src="/fc-adminmenu.js?v=20261230l"></script><script src="/fc-ftphoto.js?v=20261230l"></script><script src="/fc-recv.js?v=20261230y"></script>
+<script src="/fc-adapter.js?v=20261231vs1"></script><script src="/fc-admin.js?v=20261230l"></script><script src="/fc-adminmenu.js?v=20261230l"></script><script src="/fc-ftphoto.js?v=20261230l"></script><script src="/fc-recv.js?v=20261231nf"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FuelCenter</title>
@@ -9,10 +9,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="/vendor/xlsx.full.min.js?v=20261230l"></script>
 <link rel="preload" as="image" href="/img/ba-header.jpg"><link rel="preload" as="image" href="/img/ba-footer.jpg">
-<link rel="stylesheet" href="/css/main.css?v=20261230x">
+<link rel="stylesheet" href="/css/main.css?v=20270101ud1">
 <meta name="theme-color" content="#F1F0EE"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="/css/theme.css?v=20261231bb">
-<script src="/js/theme.js?v=20261230l"></script>
+<link rel="stylesheet" href="/css/theme.css?v=20270101ds1">
+<link rel="stylesheet" href="/css/nonpo.css?v=20261231nf">
+<link rel="stylesheet" href="/css/sarana.css?v=20261231is4">
+<link rel="stylesheet" href="/css/ba-ui.css?v=20270101ba12">
+<script src="/js/theme.js?v=20270101ds1"></script>
 </head>
 <body>
 
@@ -69,7 +72,7 @@
 <button class="sb-it rcv-only" data-p="fu-rcv-sum" data-m="fuel" data-l="Ringkasan Penerimaan"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M11 16V9M15 16v-6M19 16V5"/></svg><span>Ringkasan Penerimaan</span></button>
 <button class="sb-it rcv-only" data-p="fu-rcv-snd" data-m="fuel" data-l="Sounding Akhir"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 14h14M9 9h6"/></svg><span>Sounding Akhir</span></button>
 <button class="sb-it" data-p="fu-trf" data-m="fuel" data-l="Transfer Stock"><svg viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span>Transfer Stock</span></button>
-<button class="sb-it gen-only" data-p="fu-trf-fs10" data-m="fuel" data-l="Transfer FS10"><svg viewBox="0 0 24 24"><path d="M3 21h13M5 21V10h9v11M5 15h9M19 3v7M16 7l3 3 3-3"/></svg><span>Transfer FS10</span></button>
+<button class="sb-it gen-only nav-hide hidden" data-p="fu-trf-fs10" data-m="fuel" data-l="Transfer FS10"><svg viewBox="0 0 24 24"><path d="M3 21h13M5 21V10h9v11M5 15h9M19 3v7M16 7l3 3 3-3"/></svg><span>Transfer FS10</span></button>
 <button class="sb-it gen-only" data-p="fu-nonpo" data-m="fuel" data-l="Penerimaan Non PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Penerimaan Non PO</span></button>
 <button class="sb-it rcv-only" data-p="fu-nonpo" data-m="fuel" data-l="Non-PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Non-PO</span></button>
 <button class="sb-it" data-p="fu-monpo" data-m="fuel" data-l="Monitoring PO"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></svg><span>Monitoring PO</span></button>
@@ -97,10 +100,12 @@
 <button class="sb-it admU gen-only" data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"><svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg><span>Belum Terkirim</span></button>
 <div class="tg m-tg" data-l="Presisi Laporan vs SAP"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8"/></svg><span>Presisi Laporan vs SAP</span><span class="badge hidden" id="belumBadgeNav">0</span></button><div class="tg-pages"><button data-p="bulanan" data-m="presisi" data-t="Presisi Pengeluaran · Monthly">MONTHLY REPORT</button><button data-p="daily" data-m="presisi" data-t="Presisi Pengeluaran · Daily">DAILY REPORT</button><button data-p="ft" data-m="presisi" data-t="Presisi Pengeluaran · Per Tanki">REPORT PER TANKI</button><button data-p="unit" data-m="presisi" data-t="Presisi Pengeluaran · Per Unit">REPORT PER UNIT</button><button data-p="belum" data-m="presisi" data-t="Presisi Pengeluaran · Unit Problem">UNIT PROBLEM <span class="badge hidden" id="belumBadge">0</span></button><button data-p="fu-presisi-recv" data-m="fuel" data-t="Presisi Penerimaan">PRESISI PENERIMAAN</button><button data-p="fu-presisi-trf" data-m="fuel" data-t="Presisi Transfer">PRESISI TRANSFER STOCK</button></div></div>
 <button class="sb-it gen-only rdOnly" data-p="fu-rekap-daily" data-m="fuel" data-l="Rekap Daily"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M3 15h18M9 9v12M15 9v12"/></svg><span>Rekap Daily</span></button>
+<button class="sb-it gen-only rdOnly stockBibOnly" data-p="fu-stock-bib" data-m="fuel" data-l="Stock BIB"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Stock BIB</span></button>
+<button class="sb-it gen-only rdOnly" data-p="fu-flowmeter-ft" data-m="fuel" data-l="Monitoring Presisi Flowmeter"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M9 2h6"/></svg><span>Monitoring Presisi Flowmeter</span></button>
 <button class="sb-it" data-p="fu-ft" data-m="fuel" data-l="Rekap Fuel Transaksi"><svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>Rekap Fuel Transaksi</span></button>
 </div>
 <div class="ng" data-l="Dokumen"><button type="button" class="lb ng-h" aria-expanded="true">Dokumen</button>
-<div class="tg" data-l="Berita Acara"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Berita Acara</span></button><div class="tg-pages"><button data-p="tp-1" data-m="tp" data-s="BA DATA PRESISI" data-t="Presisi Unit">PRESISI PENGELUARAN SAP SS6 (UNIT)</button><button data-p="tp-4" data-m="tp" data-s="BA DATA PRESISI" data-t="Presisi Flowmeter">PRESISI FLOWMETER</button><button data-p="tp-8" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Stok Akhir Fuel">MONTHLY STOK AKHIR FUEL BIB</button><button data-p="tp-9" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Unit Backcharger">MONTHLY UNIT BACKCHARGER</button><button data-p="tp-10" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="SES">MONTHLY SES</button><button data-p="tp-11" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Rencana Fuel">MONTHLY RENCANA FUEL</button><button data-p="tp-12" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Realisasi Fuel">MONTHLY REALISASI FUEL</button><button data-p="tp-22" data-m="tp" data-s="BA STOCK" data-t="Stock Akhir ENG">MONTHLY STOCK AKHIR ENG</button><button data-p="tp-23" data-m="tp" data-s="BA STOCK" data-t="Stock Opname">MONTHLY STOCK OPNAME</button><button data-p="tp-24" data-m="tp" data-s="BA STOCK" data-t="Evidence Opname">MONTHLY EVIDENCE STOCK OPNAME</button><button data-p="tp-25" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W1">REKONSIL &amp; SCAN WEEK 1</button><button data-p="tp-26" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W2">REKONSIL &amp; SCAN WEEK 2</button><button data-p="tp-27" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W3">REKONSIL &amp; SCAN WEEK 3</button><button data-p="tp-28" data-m="tp" data-s="BA REKONSIL SUPPLIER FUEL" data-t="Rekonsil W4">REKONSIL &amp; SCAN WEEK 4</button><button data-p="tp-29" data-m="tp" data-s="BA MONITORING, SETTING &amp; REPORT" data-t="Monitoring Sarana">MONITORING SARANA</button><button data-p="tp-32" data-m="tp" data-s="BA MONITORING, SETTING &amp; REPORT" data-t="Report AMM">REPORT AMM</button><button data-p="tp-bast" data-m="tp" data-s="BAST" data-t="BAST PO Kapal">BAST PO KAPAL</button><button class="rekApOnly" data-p="tp-rekapan" data-m="tp" data-s="FORM REFUELING" data-t="Form Refueling">FORM REFUELING</button></div></div>
+<div class="tg" data-l="Berita Acara"><button type="button" class="sb-it tg-h"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Berita Acara</span></button><div class="tg-pages"><button data-p="tp-1" data-m="tp" data-s="BA DATA PRESISI" data-t="Presisi Unit">PRESISI PENGELUARAN SAP SS6 (UNIT)</button><button data-p="tp-4" data-m="tp" data-s="BA DATA PRESISI" data-t="Presisi Flowmeter">PRESISI FLOWMETER</button><button data-p="tp-8" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Stock Opname">MONTHLY STOCK OPNAME FUEL BIB</button><button data-p="tp-9" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Unit Backcharger">MONTHLY UNIT BACKCHARGER</button><button data-p="tp-backcharge" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="MONTHLY BACKCHARGE BIB">MONTHLY BACKCHARGE BIB</button><button data-p="tp-11" data-m="tp" data-s="BA MONTHLY FUEL &amp; LV" data-t="Rencana &amp; Realisasi">MONTHLY RENCANA DAN REALISASI FUEL</button><button data-p="tp-22" data-m="tp" data-s="BA STOCK" data-t="Stock Akhir ENG">MONTHLY STOCK AKHIR ENG</button><button data-p="tp-24" data-m="tp" data-s="BA STOCK" data-t="Evidence Opname">MONTHLY EVIDENCE STOCK OPNAME</button><button data-p="tp-29" data-m="tp" data-s="BA MONITORING, SETTING &amp; REPORT" data-t="Monitoring Sarana">MONITORING SARANA</button><button data-p="tp-she22b-rekap" data-m="tp" data-s="BA SHE 22B" data-t="SHE 22B Rekap Qty">SHE 22B REKAP QTY</button><button data-p="tp-she22b-takeout" data-m="tp" data-s="BA SHE 22B" data-t="SHE 22B Unit Take Out">SHE 22B UNIT TAKE OUT</button><button data-p="tp-she22b-dihitung" data-m="tp" data-s="BA SHE 22B" data-t="SHE 22B Unit Dihitung">SHE 22B UNIT DIHITUNG</button><button data-p="tp-32" data-m="tp" data-s="BA MONITORING, SETTING &amp; REPORT" data-t="Report AMM">REPORT AMM</button><button data-p="tp-bast" data-m="tp" data-s="BAST" data-t="BAST PO Kapal">BAST PO KAPAL</button><button class="rekApOnly" data-p="tp-rekapan" data-m="tp" data-s="FORM REFUELING" data-t="Form Refueling">FORM REFUELING</button></div></div>
 <button class="sb-it" data-p="fu-rkb" data-m="fuel" data-l="RKB FUEL"><svg viewBox="0 0 24 24"><path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v6h6M9 13h6M9 17h4"/></svg><span>RKB FUEL</span></button>
 <button class="sb-it apDokOnly" data-p="fu-rkb-approval" data-m="fuel" data-l="Approval Dokumen"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Approval Dokumen</span></button>
 <button class="sb-it apDokOnly" data-p="fu-arsip-ba" data-m="fuel" data-l="Arsip BA"><svg viewBox="0 0 24 24"><path d="M3 8h18v3H3zM5 11v9h14v-9M10 15h4"/></svg><span>Arsip BA</span></button>
@@ -138,16 +143,24 @@
 <div class="bar hidden" id="dirtyBar"><span id="dirtyTxt"></span><button class="btn acc sm" id="rebuildBtn">Hitung Ulang Sekarang</button></div>
 
 <script src="/js/qrcode.js?v=20261230l"></script>
-<script src="/js/main.js?v=20261231bb"></script>
-<script src="/fc-rekapdaily.js?v=20261231nt"></script>
-<script src="/fc-kelengkapan.js?v=20261231nt"></script>
-<script src="/fc-sarana.js?v=20261231sr"></script>
-<script src="/fc-slahd.js?v=20261230l"></script>
-<script src="/fc-discrepancy.js?v=20261231bb"></script>
+<script src="/js/main.js?v=20270102ap4"></script>
+<script src="/fc-rekapdaily.js?v=20261231ss17"></script>
+<script src="/fc-kelengkapan.js?v=20270102kl3"></script>
+<script src="/fc-sarana.js?v=20270102is5"></script>
+<script src="/js/nonpo.js?v=20261231nf"></script>
+<script src="/fc-stockbib.js?v=20270102vb6"></script>
+<script src="/fc-backcharge.js?v=20270102bc11"></script>
+<script src="/fc-she22b.js?v=20270102she4"></script>
+<script src="/fc-stockrencana.js?v=20270102sr3"></script>
+<script src="/fc-flowmeter.js?v=20270101mp6"></script>
+<script src="/fc-slahd.js?v=20270101hd5"></script>
+<script src="/fc-discrepancy.js?v=20261231nf"></script>
 <script src="/fc-manpower.js?v=20261229mp"></script>
-<script src="/fc-ofa.js?v=20261230l"></script>
-<script src="/fc-intank.js?v=20261230l"></script>
+<script src="/fc-ofa.js?v=20270101cb2"></script>
+<script src="/fc-intank.js?v=20261231it1"></script>
 <script src="/fc-ny27.js?v=20261231ny2"></script>
 <script src="/fc-chat.js?v=20261229siegress"></script>
+<script src="/js/ba-ui.js?v=20270102ba17"></script>
+<script src="/js/sla-a2b-track.js?v=20270101sa8"></script>
 </body>
 </html>

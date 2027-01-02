@@ -16,6 +16,9 @@ import { reviewRouter } from "./review.js";
 import { syncRouter } from "./sync.js";
 import { chatRouter } from "./chat.js";
 import { saranaRouter } from "./sarana.js";
+import { flowmeterFtRouter } from "./flowmeter_ft.js";
+import { stockBibRouter } from "./stock_bib.js";
+import { voucherBibRouter } from "./voucher_bib.js";
 import { cuacaRouter } from "./cuaca.js";
 import { kelengkapanRouter } from "./kelengkapan.js";
 import { slaHdRouter } from "./sla_hd.js";
@@ -134,8 +137,12 @@ const BIG_ROUTES = [
   ["/api/fuel/PENERIMAAN/:id/foto/:slot", "9mb"],
   ["/api/recv-draft/:id/foto/:slot", "9mb"],   // foto draft penerimaan (JPEG base64)
   ["/api/presisi/rkb", "2mb"],
+  ["/api/presisi/bast/file", "9mb"],                                       // BAST bertanda tangan (PDF / foto 6 MB, base64)
   ["/api/kelengkapan/foto", "9mb"],
   ["/api/cleanliness/foto", "9mb"],
+  ["/api/flowmeter-ft/simpan", "18mb"],
+  ["/api/flowmeter-ft/edit/:id", "18mb"],
+  ["/api/flowmeter-ft/input-web", "18mb"],
   ["/api/sla-hd/lokasi", "2mb"],                                     // upload lokasi HD per cluster (card Upload)                                   // Non-PO photos (JPEG base64, pola ft-photo)
 ];
 for (const [p, limit] of BIG_ROUTES) app.post(p, auth(), express.json({ limit }));
@@ -416,6 +423,9 @@ app.use("/api/manpower", manpowerRouter({ pool, auth, wrap }));
 app.use("/api/cleanliness", cleanlinessRouter({ pool, auth, wrap }));
 app.use("/api/rekap-daily", rekapDailyRouter({ pool, auth, wrap }));
 app.use("/api/sarana", saranaRouter({ pool, auth, wrap }));
+app.use("/api/stock-bib", stockBibRouter({ pool, auth, wrap }));
+app.use("/api/voucher-bib", voucherBibRouter({ pool, auth, wrap }));
+app.use("/api/flowmeter-ft", flowmeterFtRouter({ pool, auth, wrap }));
 app.use("/api/cuaca", cuacaRouter({ auth, wrap }));
 app.use("/api/units", unitsRouter({ pool, auth, wrap }));
 app.get("/api/gl", ...glRoute({ pool, auth, wrap }));
@@ -436,7 +446,7 @@ app.get("/api/reports/ledger", auth(), wrap(async (req, res) => {
 // ---------- web front-end (shell index.html + css/ js/ img/ assets) ----------
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 // The page is one file with inline scripts/handlers, so it needs 'unsafe-inline'; everything else stays locked to this origin.
-const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-src blob:; object-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const sendPage = (file) => (_req, res) => { res.set({ "Content-Security-Policy": PAGE_CSP, "Cache-Control": "no-cache" }); res.sendFile(path.join(PUBLIC, file), (e) => { if (e && !res.headersSent) res.status(404).end(); }); };
 app.get("/verifikasi/:token", wrap(async (req, res) => {
   res.set({ "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; img-src 'self'", "Cache-Control": "no-store" })
@@ -457,9 +467,17 @@ app.get("/fc-chat.js", sendPage("fc-chat.js"));
 app.get("/fc-kelengkapan.js", sendPage("fc-kelengkapan.js"));
 app.get("/fc-slahd.js", sendPage("fc-slahd.js"));
 app.get("/fc-discrepancy.js", sendPage("fc-discrepancy.js"));
+app.get("/fc-rekapdaily.js", sendPage("fc-rekapdaily.js"));
 app.get("/fc-ny27.js", sendPage("fc-ny27.js"));   // tema tahun baru, boleh dihapus setelah 2 Jan 2027
 app.get("/fc-ofa.js", sendPage("fc-ofa.js"));
 app.get("/fc-sarana.js", sendPage("fc-sarana.js"));
+app.get("/fc-stockbib.js", sendPage("fc-stockbib.js"));
+app.get("/fc-backcharge.js", sendPage("fc-backcharge.js"));
+app.get("/fc-she22b.js", sendPage("fc-she22b.js"));
+app.get("/fc-stockrencana.js", sendPage("fc-stockrencana.js"));
+app.get("/fc-stockopname.js", sendPage("fc-stockopname.js"));
+app.get("/fc-flowmeter.js", sendPage("fc-flowmeter.js"));
+app.get(["/flowmeter-ft","/flowmeter-ft/"], sendPage("flowmeter.html"));
 app.get("/fc-manpower.js", sendPage("fc-manpower.js"));
 app.get("/fc-intank.js", sendPage("fc-intank.js"));
 // the field app's PENERIMAAN button (APK/web 9.4.3) opens https://<host>/terima: there is ONE receiving input (the main page), /terima only
@@ -502,8 +520,12 @@ const apkManifestFor = (req, m) => {
   const url = String(m.url || "").replace(
     /^https:\/\/(dl\.fuelppabib\.web\.id|dl\.nastrology\.my\.id)(\/fuel-web\/[A-Za-z0-9._-]+\.apk)$/,
     `https://${dl}$2`);
-  return { ...m, url, force: true, minVersion: m.version,
-    notes: `WAJIB UPDATE ke ${m.version}. Versi lama tidak dipakai lagi, ketuk UPDATE lalu pasang. ` + String(m.notes || "") };
+  // OTA-capable phones (>= minVersion, 9.15+) must NOT get the full-APK popup:
+  // the APK updater triggers on version alone, so announce minVersion as version.
+  // Only older phones see it and download the full APK; 9.15+ get bundle RELOAD.
+  const minV = m.minVersion || m.version;
+  return { ...m, url, version: minV, apkVersion: m.version, force: true, minVersion: minV,
+    notes: `WAJIB UPDATE. HP di bawah ${minV} pasang APK ${m.version}. HP ${minV} ke atas cukup RELOAD update OTA, tanpa download APK. ` + String(m.notes || "") };
 };
 app.get("/app/version.json", wrap(async (req, res) => {
   res.set({ "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" }).type("application/json");

@@ -94,6 +94,8 @@ test("BAST selesai: feedback dibuka lewat Blob URL, bukan iframe data PDF kosong
   assert.ok(open.indexOf("window.open") < open.indexOf("apiBastFeedback"), "jendela dibuka saat klik, sebelum async");
   assert.match(open, /URL\.createObjectURL\(bastFeedbackBlob\(fb\)\)/);
   assert.doesNotMatch(open, /iframe src="'\+fb\.data/);
+  assert.match(open, /w\.location\.href=url/, "navigasi langsung ke Blob, iframe blob diblokir CSP");
+  assert.doesNotMatch(open, /<iframe/);
   assert.match(open, /Feedback BA gagal dimuat/);
 });
 

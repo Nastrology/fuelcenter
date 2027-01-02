@@ -437,9 +437,9 @@ async function applyFm(client, rec, ctx) {
         const creator = str(rec.nama) || (await client.query("SELECT nama FROM users WHERE id=$1", [ctx.user.id])).rows[0]?.nama || "";
         await client.query(`INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,operator,fuelman_pendamping,sounding_closing,sounding_qty,hist)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) ON CONFLICT (id) DO NOTHING`,
-          [fid, no, ft, when.tanggal, when.shift, str(rec.gl), creator, str(rec.operator), str(rec.fuelmanPendamping), sndClose, qtyClose2,
+          [fid, no, ft, when.tanggal, when.shift, "", creator, str(rec.operator), str(rec.fuelmanPendamping), sndClose, qtyClose2,
            JSON.stringify([{ t: new Date().toISOString(), aksi: "Form dibuat dari APK (Buat Form)", oleh: creator }])]);
-        notes.push("form refueling dibuat, menunggu cek admin + pilih GL");
+        notes.push("form refueling dibuat, menunggu cek admin");
       } else if (ex.status === "MENUNGGU CHECK") {
         await client.query("UPDATE rekapan_forms SET operator=$2, fuelman_pendamping=$3, sounding_closing=COALESCE($4,sounding_closing), sounding_qty=COALESCE($5,sounding_qty) WHERE id=$1",
           [fid, str(rec.operator), str(rec.fuelmanPendamping), sndClose, qtyClose2]);
@@ -667,6 +667,27 @@ export async function reprocessSyncEvent(pool, eid) {
 }
 
 /* ---------- config for the app ---------- */
+// Daftar FT BIB untuk dropdown login APK/fuel-web. Aplikasi mengambilnya langsung dari SS6
+// (GET /home/ft); bila SS6 tidak terjangkau dari HP, useList jatuh ke config.master.BIB.ft.
+// Dulu master selalu {} sehingga dropdown kosong dan teman tidak bisa pilih FT / masuk.
+// Isi dari SS6 publik (tanpa login), di-cache 6 jam; bila SS6 mati, daftar terakhir yang
+// diketahui (dicek 2027-01-02, 36 kode) tetap dikirim supaya pilihan FT tidak kosong.
+export const FT_BIB_FALLBACK = ["FS 0002", "FS0001", "FS10", "FS11", "FT-012", "FT-014", "FT-13", "FT-BIB-120",
+  "FT2505", "FT2506", "FT2514", "FT2519", "FT2522", "FT2527", "FT2538", "FT2544", "FT2545", "FT2549",
+  "FT2550", "FT2552", "FT2553", "FT2558", "FT2562", "FT2603", "FT2609", "FT2627", "FT2633", "FT2635",
+  "FT52502AMM", "FT52505AMM", "FT52520AMM", "FT52528AMM", "FT52531AMM", "FT52533AMM", "FT52534AMM", "FT52541AMM"];
+let ftBibCache = { at: 0, list: null };
+export async function ftBibList(fetchFn = fetch) {
+  if (ftBibCache.list && Date.now() - ftBibCache.at < 6 * 3600e3) return ftBibCache.list;
+  try {
+    const r = await fetchFn("https://api.ppa-bib.net/refueling-api/api/home/ft",
+      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(3000) });
+    const j = r && r.ok ? await r.json() : null;
+    const list = Array.isArray(j) ? j.map((x) => String((x && x.code_number) || "").trim()).filter(Boolean) : [];
+    if (list.length >= 10) { ftBibCache = { at: Date.now(), list }; return list; }
+  } catch { /* SS6 tidak terjangkau: pakai cache lama / fallback di bawah */ }
+  return ftBibCache.list || FT_BIB_FALLBACK;
+}
 const teraWideCache = new WeakMap(); // pool -> Map(kode -> {at, table}); tera jarang berubah, hemat egress
 export async function buildConfig(pool, ft) {
   const cfg = await appCfg(pool);
@@ -701,7 +722,7 @@ export async function buildConfig(pool, ft) {
     // APK login FT52528AMM mencari tabel dengan kode itu, master A528: beri kunci aliasnya juga
     for (const [alias, master] of Object.entries(FT_ALIAS)) if (master === kode.toUpperCase()) { teraWide[alias] = teraWide[kode.toUpperCase()]; teraWide["FT" + alias] = teraWide[kode.toUpperCase()]; }
   }
-  return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, tahanBBM: !!cfg.tahanBBM, master: {}, lastHm: {}, title: "Fuel SS6", version: 1 };
+  return { ok: true, jalur, tera: {}, teraWide, toleransi: cfg.toleransi, satuanTera: "cm", jedaKembar: cfg.jedaKembar, blokirKembar: !!cfg.blokirKembar, tahanPenerimaan: !!cfg.tahanPenerimaan, tahanBBM: !!cfg.tahanBBM, master: { BIB: { ft: await ftBibList() } }, lastHm: {}, title: "Fuel SS6", version: 1 };
 }
 
 /* ---------- limits (in memory, per client address) ---------- */
@@ -813,8 +834,9 @@ export function syncRouter({ pool }) {
         } catch (e) { console.error("sync event failed:", ev && ev.eid, e.message); }     // not acknowledged: the phone sends it again
       }
       if (b.events.length && !done.length && b.events.some((e) => e && e.eid)) return reply({ ok: false, error: "Server sedang bermasalah, data tetap aman di HP dan akan dikirim ulang." });
-      const refuelIds = b.events.filter((e) => e && ["refuel", "pending", "terinput", "hapus"].includes(e.type) && e.record && e.record.id)
-        .map((e) => String(e.record.id));
+      const refuelIds = [...new Set([...b.events.filter((e) => e && ["refuel", "pending", "terinput", "hapus"].includes(e.type) && e.record && e.record.id)
+        .map((e) => String(e.record.id)),
+        ...(Array.isArray(b.ask) ? b.ask.map((x) => String(x)) : [])])];   // ask = ids antrean HP: tombstone hapus admin ikut pulang
       const admin_updates = refuelIds.length ? await adminUpdatesFor(pool, refuelIds).catch(() => ({})) : {};
       return reply({ ok: true, done, statuses, admin_updates });
     } catch (e) { console.error("sync error:", e); return reply({ ok: false, error: "Terjadi kesalahan di server." }); }

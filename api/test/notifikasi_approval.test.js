@@ -7,7 +7,7 @@ const recv = fs.readFileSync(new URL("../src/receiving.js", import.meta.url), "u
 const rpc = fs.readFileSync(new URL("../src/rpc.js", import.meta.url), "utf8");
 
 test("notifikasi approval cache 20261230l", () => {
-  assert.match(html, /main\.js\?v=20261231bb/);
+  assert.match(html, /main\.js\?v=20270102ap4/);
 });
 
 test("GL dapat notif RKB pilihan admin dan deviasi bongkaran, klik Approval Dokumen", () => {
@@ -37,5 +37,5 @@ test("satu lonceng: approval + FT belum inspeksi, badge gabungan", () => {
   assert.match(app, /id="fcNotifKel"/);
   assert.doesNotMatch(kel, /kelNotifBtn|kelNotifBadge|kelNotifPanel/);
   assert.match(kel, /function kelNotifRenderInto/);
-  assert.match(html, /fc-kelengkapan\.js\?v=20261231nt/);
+  assert.match(html, /fc-kelengkapan\.js\?v=20270102kl3/);
 });

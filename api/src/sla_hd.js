@@ -1,5 +1,8 @@
 // SLA Pengisian HD (keputusan Joseph 2026-12-26): ketercapaian pengisian
-// HD/H5/SRT per shift per cluster (Camar/Falcon/Elang/Muray/Rajawali/Nuri),
+// HD/H5/SRT per shift per cluster. Tabel Semua Unit dihapus 2027-01-01;
+// klik unit membuka detail lengkap (OFA di frontend + endpoint detail di
+// sini: master, pengisian SS6 62 hari, breakdown/service/RFU/uptime, dan
+// backup fuel dari perbandingan pengisian + HM).
 // beda dari SLA Unit (standar liter/HM boros/tidak). Lokasi unit di-upload
 // Joseph tiap awal shift lewat card Upload (LOKASI HD); unit terisi dibaca
 // otomatis dari ss6_transactions (input teman/APK + upload SS6). Estimasi
@@ -212,6 +215,182 @@ export function slahdCompute({ assignments, txns, tanggal, shift }) {
     clusters, lokasiDetail, bd, grafik, kritis: kritis.slice(0, 30) };
 }
 
+const bdStatus = (x) => {
+  const t = String(x && (x.status_text || x.statusText) || "").toUpperCase();
+  const n = Number(x && x.status);
+  if (/CANCEL/.test(t) || n === 4) return "CANCEL";
+  if (/RFU/.test(t) || n === 1 || n === 3) return "RFU";
+  if (/REJECT/.test(t) || n === 5) return "BD";
+  return "BD";
+};
+const bdTime = (x) => String(x && (x.rfu_date || x.breakdown_date || x.start_date || x.tanggal || x.created_at) || "");
+const isService = (x) => /SERVICE|\bSCHEDULED?\b|PREVENTIVE|\bPM\b|PERIODIC/i.test(
+  [x && x.category, x && x.problem_report, x && x.wo, x && x.status_text].filter(Boolean).join(" "));
+
+/** Semua unit: master aktif + unit yang hanya ada di SS6/snapshot/breakdown.
+ *  Breakdown 62 hari dipakai untuk service, RFU terakhir, BD kini, downtime
+ *  dan uptime estimasi. Tanpa tabel breakdown, uptime null (tidak dikarang)
+ *  dan RFU/BD jatuh ke snapshot upload terakhir. */
+export function slahdSemuaUnit({ units, txns, assignments, breakdown, tanggal, shift, sumberBreakdown = null }) {
+  const byNorm = new Map();
+  const ensure = (unit, extra = {}) => {
+    const norm = slahdNorm(unit); if (!norm) return null;
+    if (!byNorm.has(norm)) byNorm.set(norm, { unit: String(unit).trim(), norm, jenis: "-", tipe: "-", owner: "-",
+      kategori: "-", master: false, terisiShift: false, transaksi62: 0, liter62: 0, terakhirIsi: null,
+      status: "-", lokasi: "-", rfuTerakhir: null, bdTerakhir: null, serviceTerakhir: null,
+      breakdown62: 0, service62: 0, downtimeJam62: 0, uptime62: null });
+    return Object.assign(byNorm.get(norm), extra);
+  };
+  for (const u of slahdArr(units)) ensure(u.kode_standar || u.unit, { jenis: u.jenis || "-", tipe: u.tipe || "-",
+    owner: u.owner || "-", kategori: u.kategori2 || u.kategori1 || "-", master: true });
+  for (const a0 of slahdArr(assignments)) {
+    const a = slahdDecodeRow(a0), u = ensure(a.unit); if (!u) continue;
+    u.status = a.status === "BD" ? "BD" : "RFU"; u.lokasi = a.lokasi || a.cluster || "-";
+  }
+  for (const t of slahdArr(txns)) {
+    if (!(Number(t.volume) > 0)) continue;
+    const u = ensure(t.unit_raw); if (!u) continue;
+    u.transaksi62++; u.liter62 += Number(t.volume) || 0;
+    if (t.tanggal === tanggal && String(t.shift) === String(shift)) u.terisiShift = true;
+    const key = t.tanggal + " " + (t.jam || "");
+    if (!u.terakhirIsi || key > u.terakhirIsi.key)
+      u.terakhirIsi = { key, tanggal: t.tanggal, shift: t.shift, liter: Math.round(Number(t.volume) || 0) };
+  }
+  const bdRows = slahdArr(breakdown).filter((x) => x && (x.cn || x.unit || x.unit_code || x.kode_unit));
+  const latestBd = new Map();
+  for (const x of bdRows) {
+    const u = ensure(x.cn || x.unit || x.unit_code || x.kode_unit,
+      { tipe: x.model || undefined }); if (!u) continue;
+    if (u.tipe === "-" && x.model) u.tipe = x.model;
+    u.breakdown62++;
+    u.downtimeJam62 += Math.max(0, Number(x.downtime) || 0);
+    if (isService(x)) { u.service62++;
+      if (!u.serviceTerakhir || bdTime(x) > u.serviceTerakhir) u.serviceTerakhir = bdTime(x) || null; }
+    if (x.rfu_date && (!u.rfuTerakhir || String(x.rfu_date) > u.rfuTerakhir)) u.rfuTerakhir = String(x.rfu_date);
+    if (x.breakdown_date && (!u.bdTerakhir || String(x.breakdown_date) > u.bdTerakhir)) u.bdTerakhir = String(x.breakdown_date);
+    const prev = latestBd.get(u.norm);
+    if (!prev || bdTime(x) >= bdTime(prev)) latestBd.set(u.norm, x);
+  }
+  for (const [norm, x] of latestBd) {
+    const u = byNorm.get(norm); if (!u) continue;
+    const st = bdStatus(x);
+    if (st !== "CANCEL") u.status = st;
+    if (x.lokasi) u.lokasi = x.lokasi;
+  }
+  const list = [...byNorm.values()].map((u) => {
+    const { key, ...terakhirIsi } = u.terakhirIsi || {};
+    return { ...u, liter62: Math.round(u.liter62), downtimeJam62: r1(u.downtimeJam62),
+      uptime62: sumberBreakdown ? Math.max(0, Math.min(100, r1(100 - (u.downtimeJam62 / (62 * 24)) * 100))) : null,
+      terakhirIsi: u.terakhirIsi ? terakhirIsi : null };
+  }).sort((a, b) => a.unit.localeCompare(b.unit, undefined, { numeric: true }));
+  return { periode62: { dari: addDays(tanggal, -62), sampai: tanggal }, sumberBreakdown,
+    ringkas: { total: list.length, master: list.filter((u) => u.master).length,
+      adaSs6: list.filter((u) => u.transaksi62 > 0).length,
+      terisiShift: list.filter((u) => u.terisiShift).length,
+      rfu: list.filter((u) => u.status === "RFU").length,
+      bd: list.filter((u) => u.status === "BD").length,
+      service62: list.reduce((a, u) => a + u.service62, 0),
+      breakdown62: bdRows.length,
+      unitBreakdown62: new Set(bdRows.map((x) => slahdNorm(x.cn || x.unit || x.unit_code || x.kode_unit))).size },
+    units: list };
+}
+
+
+/** Detail satu unit saat diklik: master (kode/alias), snapshot RFU/BD,
+ *  pengisian SS6 62 hari, breakdown/service/RFU/uptime 62 hari, dan
+ *  backup fuel bila OFA tidak mengirim fuel: estimasi sisa dari
+ *  perbandingan pengisian SS6 + HM seperti sebelumnya (kapasitas
+ *  1.130 L, liter/HM antar pengisian). Fuel OFA sendiri dibaca frontend
+ *  dari /api/ofa/unit, tidak diduplikasi di sini. */
+export function slahdDetailUnit({ unit, master = null, aliases = [], txns = [], assignments = [], breakdown = [], tanggal, shift, sumberBreakdown = null }) {
+  const codes = new Set([slahdNorm(unit)]);
+  if (master && master.kode_standar) codes.add(slahdNorm(master.kode_standar));
+  for (const a of slahdArr(aliases)) codes.add(slahdNorm(a && a.alias || a));
+  codes.delete("");
+  const cocok = (v) => codes.has(slahdNorm(v));
+  const isi = slahdArr(txns).filter((t) => cocok(t.unit_raw) && Number(t.volume) > 0)
+    .sort((a, b) => (a.tanggal + " " + (a.jam || "")).localeCompare(b.tanggal + " " + (b.jam || "")));
+  const est = slahdEstimasi(isi, tanggal, shift);
+  const snapRow = slahdArr(assignments).map(slahdDecodeRow).find((a) => cocok(a.unit)) || null;
+  const bd = slahdArr(breakdown).filter((x) => x && cocok(x.cn || x.unit || x.unit_code || x.kode_unit))
+    .sort((a, b) => bdTime(b).localeCompare(bdTime(a)));
+  const downtime = bd.reduce((a, x) => a + Math.max(0, Number(x.downtime) || 0), 0);
+  const terbaru = (f) => bd.map((x) => x[f]).filter(Boolean).map(String).sort().pop() || null;
+  const service = bd.filter(isService);
+  return {
+    unit: (master && master.kode_standar) || String(unit || "").trim().toUpperCase(),
+    diminta: String(unit || "").trim().toUpperCase(),
+    master: master ? { kode: master.kode_standar, jenis: master.jenis || "-", tipe: master.tipe || "-",
+      owner: master.owner || "-", kategori: master.kategori2 || master.kategori1 || "-",
+      aktif: master.aktif !== false } : null,
+    alias: slahdArr(aliases).map((a) => String(a && a.alias || a)).filter(Boolean),
+    snapshot: snapRow ? { status: snapRow.status, lokasi: snapRow.lokasi || snapRow.cluster || "-" } : null,
+    fuelBackup: { sumber: "perbandingan pengisian SS6 + HM", kapasitas: SLAHD_KAPASITAS,
+      sisa: est.sisa, sisaPersen: est.sisaPersen, literPerHm: est.literPerHm,
+      hmTerakhir: est.last && est.last.hm != null ? Number(est.last.hm) : null,
+      ketahananJam: est.ketahananJam, habis: est.habis,
+      status: est.sisaPersen == null ? "CEK DATA" : est.sisaPersen < 20 ? "KRITIS" : est.sisaPersen <= 40 ? "WASPADA" : "AMAN" },
+    pengisian: { transaksi62: isi.length,
+      liter62: Math.round(isi.reduce((a, t) => a + (Number(t.volume) || 0), 0)),
+      terisiShift: isi.some((t) => t.tanggal === tanggal && String(t.shift) === String(shift)),
+      terakhir: isi.slice().reverse().map((t) => ({ tanggal: t.tanggal, shift: t.shift,
+        jam: t.jam || null, liter: Math.round(Number(t.volume) || 0),
+        hm: t.hm == null ? null : Number(t.hm), ft: t.ft || null, lokasi: t.lokasi || null })) },
+    breakdown: { sumber: sumberBreakdown, kejadian62: bd.length, service62: service.length,
+      downtimeJam62: r1(downtime),
+      uptime62: sumberBreakdown ? Math.max(0, Math.min(100, r1(100 - (downtime / (62 * 24)) * 100))) : null,
+      rfuTerakhir: terbaru("rfu_date"), bdTerakhir: terbaru("breakdown_date"),
+      serviceTerakhir: service.map((x) => bdTime(x)).filter(Boolean).sort().pop() || null,
+      statusTerakhir: bd.length ? bdStatus(bd[0]) : null,
+      lokasiTerakhir: (bd.find((x) => x.lokasi) || {}).lokasi || null,
+      riwayat: bd.map((x) => ({ kategori: x.category || "-", problem: x.problem_report || "-",
+        status: bdStatus(x), statusText: x.status_text || null, lokasi: x.lokasi || "-",
+        breakdown: x.breakdown_date || null, rfu: x.rfu_date || null,
+        downtimeJam: Math.max(0, Number(x.downtime) || 0), service: isService(x) })) },
+  };
+}
+
+const identOk = (s) => /^[a-z_][a-z0-9_]*$/i.test(String(s || ""));
+/** Baca tabel breakdown hasil tarik portal bila sudah dibuat agent sync.
+ *  Nama/kolom dicocokkan defensif; belum ada tabel = rows kosong. */
+async function breakdownDariDb(pool, tanggal) {
+  try {
+    const cols = (await pool.query(
+      `SELECT table_name, column_name FROM information_schema.columns
+        WHERE table_schema='public' AND (table_name ILIKE '%breakdown%' OR table_name ILIKE '%service_unit%')
+        ORDER BY table_name, ordinal_position`)).rows;
+    const tables = new Map();
+    for (const c of cols) { if (!tables.has(c.table_name)) tables.set(c.table_name, []); tables.get(c.table_name).push(c.column_name); }
+    for (const [table, names] of tables) {
+      if (!identOk(table)) continue;
+      const has = (...xs) => xs.find((x) => names.includes(x));
+      const unitCol = has("cn", "unit", "unit_code", "kode_unit", "equipment");
+      const dateCol = has("breakdown_date", "start_date", "tanggal", "created_at", "rfu_date");
+      const jsonCol = has("data", "payload", "raw", "detail");
+      if (!unitCol && !jsonCol) continue;
+      const pick = (alias, ...xs) => { const c = has(...xs); return c && identOk(c) ? `"${c}" AS ${alias}` : `NULL AS ${alias}`; };
+      const where = dateCol && identOk(dateCol)
+        ? `WHERE "${dateCol}"::date BETWEEN $1::date AND $2::date` : "";
+      const rows = (await pool.query(
+        `SELECT ${pick("cn", "cn", "unit", "unit_code", "kode_unit", "equipment")},
+                ${pick("model", "model", "tipe", "type")}, ${pick("category", "category", "kategori")},
+                ${pick("problem_report", "problem_report", "problem", "damage")},
+                ${pick("wo", "wo", "work_order")}, ${pick("status", "status")},
+                ${pick("status_text", "status_text", "status_bd")},
+                ${pick("breakdown_date", "breakdown_date", "start_date", "tanggal", "created_at")},
+                ${pick("rfu_date", "rfu_date", "finish_date", "finished_at")},
+                ${pick("downtime", "downtime", "downtime_jam", "duration")},
+                ${pick("lokasi", "lokasi", "location")}
+                ${jsonCol && identOk(jsonCol) ? `, "${jsonCol}" AS _json` : ""}
+           FROM "${table}" ${where} LIMIT 50000`,
+        where ? [addDays(tanggal, -62), tanggal] : [])).rows;
+      const unpacked = rows.map((x) => x._json && typeof x._json === "object" ? { ...x._json, ...x } : x);
+      return { rows: unpacked, sumber: unpacked.length ? table : null };
+    }
+  } catch (e) { console.error("sla_hd breakdown degrade:", e.message); }
+  return { rows: [], sumber: null };
+}
+
 export function slaHdRouter({ pool, auth, wrap }) {
   const r = Router();
   let tableOk = null;
@@ -303,12 +482,56 @@ export function slaHdRouter({ pool, auth, wrap }) {
                 to_char(jam,'HH24:MI:SS') jam, volume::float volume, hm::float hm
            FROM ss6_transactions
           WHERE coalesce(volume,0) > 0 AND tanggal BETWEEN $1 AND $2
-          ORDER BY tanggal, jam, transaction_id`, [addDays(tanggal, -60), tanggal])).rows;
+          ORDER BY tanggal, jam, transaction_id`, [addDays(tanggal, -62), tanggal])).rows;
     } catch (e) { console.error("sla_hd txns degrade:", e.message); }
     res.json({ ...slahdCompute({ assignments: snap ? snap.rows : [], txns, tanggal, shift }),
       lokasi: snap ? { tanggal: snap.tanggal, shift: snap.shift, unit: snap.rows.length } : null,
       lokasiTerakhir: latest ? { tanggal: latest.tanggal, shift: latest.shift, unit: latest.rows.length } : null,
       clustersNama: SLAHD_CLUSTERS, lokasiNama: SLAHD_LOKASI6 });
+  }));
+
+
+  /** Detail lengkap satu unit (klik unit di dashboard): master + alias,
+   *  pengisian SS6 62 hari, breakdown/service/RFU/uptime, backup fuel
+   *  perbandingan + HM. Fuel/fleet/lokasi live OFA dibaca frontend dari
+   *  /api/ofa/unit lalu digabung di modal detail. */
+  r.get("/detail", auth(), wrap(async (req, res) => {
+    if (blockReceivingMode(req, res)) return;
+    const unit = String(req.query.unit || "").trim().toUpperCase().slice(0, 40);
+    if (!unit) return bad(res, "Unit wajib diisi.");
+    const tanggal = isDate(req.query.tanggal) ? req.query.tanggal : slahdToday();
+    const shift = String(req.query.shift) === "2" ? 2 : 1;
+    const normSql = (col) => `regexp_replace(upper(${col}), '[\\s\\-_./]', '', 'g')`;
+    let master = null, aliases = [];
+    try {
+      master = (await pool.query(
+        `SELECT u.id, u.kode_standar, u.jenis, u.owner, u.tipe, u.kategori1, u.kategori2, u.aktif
+           FROM units u WHERE ${normSql("u.kode_standar")} = $1
+              OR u.id IN (SELECT unit_id FROM unit_aliases WHERE ${normSql("alias")} = $1)
+          ORDER BY u.aktif DESC LIMIT 1`, [slahdNorm(unit)])).rows[0] || null;
+      if (master) aliases = (await pool.query(
+        "SELECT alias FROM unit_aliases WHERE unit_id=$1 ORDER BY alias", [master.id])).rows;
+    } catch (e) { console.error("sla_hd detail master degrade:", e.message); }
+    const codes = [...new Set([slahdNorm(unit),
+      ...(master ? [slahdNorm(master.kode_standar)] : []),
+      ...aliases.map((a) => slahdNorm(a.alias))])].filter(Boolean);
+    let txns = [];
+    try {
+      txns = (await pool.query(
+        `SELECT unit_raw, to_char(tanggal,'YYYY-MM-DD') tanggal, shift,
+                to_char(jam,'HH24:MI:SS') jam, volume::float volume, hm::float hm,
+                gas_station AS ft, lokasi
+           FROM ss6_transactions
+          WHERE coalesce(volume,0) > 0 AND tanggal BETWEEN $1 AND $2
+            AND ${normSql("unit_raw")} = ANY($3)
+          ORDER BY tanggal, jam, transaction_id`,
+        [addDays(tanggal, -62), tanggal, codes])).rows;
+    } catch (e) { console.error("sla_hd detail txns degrade:", e.message); }
+    const { snap, latest } = await snapshots(tanggal, shift);
+    const bdDb = await breakdownDariDb(pool, tanggal);
+    res.json(slahdDetailUnit({ unit, master, aliases, txns,
+      assignments: latest ? latest.rows : (snap ? snap.rows : []),
+      breakdown: bdDb.rows, tanggal, shift, sumberBreakdown: bdDb.sumber }));
   }));
 
   /** Upload lokasi dari card Upload: baris TANGGAL/SHIFT/CLUSTER/UNIT,

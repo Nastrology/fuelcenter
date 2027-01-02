@@ -63,8 +63,8 @@ test("dashboard: Posisi stock bar Actual Stock, Intank di bawahnya, cache si", (
   assert.match(main, /FCintankHTML\(MT,R\)/);
   const head = main.slice(main.indexOf("function dashHead"), main.indexOf("function svgComboOutDev"));
   assert.doesNotMatch(head, /Perlu dicek|perlu dicek/);
-  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261230l/);
-  assert.match(src("public/index.html"), /main\.js\?v=20261231bb/);
+  assert.match(src("public/index.html"), /fc-intank\.js\?v=20261231it1/);
+  assert.match(src("public/index.html"), /main\.js\?v=20261231[a-z0-9]+/);
   // jarak antar card dashboard konsisten: Intank tidak nempel card grafik,
   // scoped #dsHead saja supaya receiver tidak berubah
   assert.match(src("public/css/theme.css"),
@@ -118,10 +118,22 @@ test("intank: kata sama Intank asli, kapasitas web 545, level/temp hanya dari se
   assert.match(html, /Kapasitas : <b>545\.000 L<\/b>/);
   assert.doesNotMatch(html, /500\.000/);
   assert.match(html, /98%/); // 534122/545000, bukan /500000
-  assert.match(html, /Level : <b>7\.231 mm<\/b>/);
+  assert.match(html, /Sounding Intank : <b>723,1 cm<\/b>/);
   assert.match(html, /Temp : <b>30<\/b>/);
   assert.match(html, /Volume : <b>534\.122 L<\/b>/);
   // FS12 tanpa level/temp dari server: tidak dikarang
-  assert.equal((html.match(/Level :/g) || []).length, 1);
+  assert.equal((html.match(/Sounding Intank : <b>723,1 cm/g) || []).length, 1);
+  assert.match(html, /Sounding Intank : <b>belum ada<\/b>/);
   assert.equal((html.match(/Temp :/g) || []).length, 1);
+});
+
+test("intank: soundingan dari levelCm server live tampil cm + temp suhu + jam", () => {
+  const w = load();
+  // bentuk persis bandingSensor server: volume, levelCm, suhu, jam, offline
+  const html = w.FCintankHTML(
+    [{ kode: "FS11", cap: 545000, sensor: { volume: 538614.24, levelCm: 729.304, suhu: 30.49, jam: "2026-12-31 16:36", offline: false } }], {});
+  assert.match(html, /Sounding Intank : <b>729,3 cm<\/b>/);
+  assert.match(html, /Volume : <b>538\.614 L<\/b>/);
+  assert.match(html, /Temp : <b>30,49<\/b>/);
+  assert.match(html, /Sensor live 16\.36/);
 });

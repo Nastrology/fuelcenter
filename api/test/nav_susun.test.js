@@ -40,6 +40,7 @@ test("Belum Terkirim tetap ada di grup Pengeluaran dan halamannya bisa dibuka", 
   const pengeluaran = navGeneral().find(([grup]) => grup === "Pengeluaran");
   assert.ok(pengeluaran, "grup Pengeluaran ada");
   assert.equal(pengeluaran[1].filter((k) => k === "fu-belum-terkirim").length, 1);
+  assert.deepEqual(pengeluaran[1], ["fu-rekap-daily","fu-sarana","fu-belum-terkirim","tg:Laporan Fuel","fu-refuel-report","fu-ft","fu-cleanliness","fu-discrepancy","fu-stock-bib", "fu-flowmeter-ft"], "urutan Pengeluaran: Rekap Daily, Input Sarana, Belum Terkirim, Laporan Fuel, Report Transaksi, Rekap Fuel Transaksi, Cleanliness, Discrepancy");
   assert.match(nav, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
   assert.match(nav, /<span>Belum Terkirim<\/span>/);
   assert.match(app, /'fu-belum-terkirim':pgBelumTerkirim/);
@@ -63,8 +64,8 @@ test("susunan baru hanya untuk General non-Operator; susunan asli dipulihkan dul
 });
 
 test("cache sidebar 20261230l, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261231bb/);
-  assert.match(html, /theme\.css\?v=20261231bb/);
+  assert.match(html, /main\.js\?v=20270102ap4/);
+  assert.match(html, /theme\.css\?v=20270101ds1/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227n/);
 });
@@ -95,6 +96,6 @@ test("ikon sidebar General tidak ada yang kembar", () => {
 test("urutan sidebar Pengeluaran final cache sb tidak mundur", () => {
   const pengeluaran = navGeneral().find(([grup]) => grup === "Pengeluaran");
   assert.deepEqual(pengeluaran[1], ["fu-rekap-daily", "fu-sarana", "fu-belum-terkirim", "tg:Laporan Fuel",
-    "fu-refuel-report", "fu-ft", "fu-cleanliness", "fu-discrepancy"]);
-  assert.match(html, /main\.js\?v=20261231bb/);
+    "fu-refuel-report", "fu-ft", "fu-cleanliness", "fu-discrepancy", "fu-stock-bib", "fu-flowmeter-ft"]);
+  assert.match(html, /main\.js\?v=20270102ap4/);
 });

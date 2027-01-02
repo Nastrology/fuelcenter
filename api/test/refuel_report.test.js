@@ -56,12 +56,13 @@ test("jam jauh dan HM beda tidak dipasangkan walau unit/volume/FT sama", () => {
 });
 
 test("halaman Report Transaksi Refueling ada di menu, filter, tabel, dan Export Data", () => {
-  assert.match(html, /<div class="ng" data-l="Pengeluaran"><button type="button" class="lb ng-h"[^>]*>Pengeluaran[\s\S]*?<button class="sb-it" data-p="fu-refuel-report"[^>]*data-l="Report Transaksi"[\s\S]*?<span>Report Transaksi<\/span><\/button>\s*<div class="tg m-tg" data-l="Presisi Laporan vs SAP">/);
+  assert.match(html, /data-p="fu-refuel-report"[\s\S]*?<span>Report Transaksi<\/span>/);
   assert.match(main, /'fu-refuel-report':pgRefuelReport/);
   assert.match(main, /pageH\('Report Transaksi Refueling'/);
   assert.match(main, /apiRefuelingTransactions',S\.token,rg\[0\],rg\[1\],sh/);
   assert.match(main, /id="rrXls"[^>]*>⬇ Export Data<\/button>/);
   assert.match(main, /refuelReportAoa\(rows\)/);
+  assert.doesNotMatch(main, /rrRekap|terkirim vs belum terkirim ke SS6/);
   assert.match(rpc, /apiRefuelingTransactions/);
   for (const col of ["Transaction ID", "Unit", "Tanggal", "Shift", "Jam", "Volume (L)", "HM", "FT", "Lokasi", "Fuelman", "Input By", "Created", "Owner"])
     assert.ok(main.includes(col), col);

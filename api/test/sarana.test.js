@@ -39,7 +39,7 @@ test("selisih actual terhadap rekomendasi", () => {
 });
 test("menu, skrip, dan tidak ada link sheet di repo", () => {
   const h = baca("../public/index.html"), m = baca("../public/js/main.js");
-  assert.match(h, /data-p="fu-sarana"/); assert.match(h, /src="\/fc-sarana\.js\?v=/); assert.match(m, /'fu-rekap-daily','fu-sarana'/);
+  assert.match(h, /data-p="fu-sarana"/); assert.match(h, /src="\/fc-sarana\.js\?v=/); assert.match(m, /'fu-rekap-daily','fu-sarana','fu-belum-terkirim','tg:Laporan Fuel'/);
   for (const f of ["../src/sarana.js", "../public/fc-sarana.js"]) assert.doesNotMatch(baca(f), /spreadsheets\/d\/[A-Za-z0-9_-]{30,}/);
 });
 test("edit Sarana validasi ulang, tarik dikunci sebelum await, cache naik", () => {
@@ -47,6 +47,14 @@ test("edit Sarana validasi ulang, tarik dikunci sebelum await, cache naik", () =
   assert.match(r, /v\.volume > 1000/); assert.match(r, /log\.rek !== null && v\.volume > log\.rek && !alasanSarana/);
   assert.match(r, /UPDATE sarana_log SET alasan/); assert.match(f, /srEa/);
   assert.ok(s.indexOf('jalan = { mulai: Date.now()') < s.indexOf('await cfgBaca()', s.indexOf('r.post("/tarik"')));
-  for (const a of ["fc-adapter.js", "css/theme.css", "js/main.js"]) assert.match(h, new RegExp(a.replace(/[./]/g, "\\$&") + "\\?v=20261231bb"));
-  assert.match(h, /fc-sarana\.js\?v=20261231sr/);
+  assert.match(h, /fc-adapter\.js\?v=20261231vs1/); assert.match(h, /css\/theme\.css\?v=/); assert.match(h, /js\/main\.js\?v=/); assert.match(h, /css\/sarana\.css\?v=20261231is4/);
+  assert.match(f, /sr-judul.*<h2>Input Sarana<\/h2>/); assert.doesNotMatch(f, /storage asal|KM terbaru|Ketik nomor lambung/);
+  assert.match(h, /fc-sarana\.js\?v=20270102is5/);
+});
+test("global Input Sarana tidak tabrakan dengan Monthly Stock/Rencana", () => {
+  const f = baca("../public/fc-sarana.js");
+  assert.match(f, /var ISR=\{init:null,unit:'',km:''/);
+  assert.match(f, /function isrAmbil\(/); assert.match(f, /function isrGambar\(/);
+  assert.doesNotMatch(f, /\bvar SR=|\bfunction srAmbil\(|\bfunction srGambar\(|\bSR\.(unit|km|init|h)\b/);
+  assert.match(f, /value=ISR\.unit\|\|''/); assert.match(f, /value=ISR\.km\|\|''/);
 });

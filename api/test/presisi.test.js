@@ -153,3 +153,15 @@ test("Export transaksi: routes, RPC and buttons use one combined file", async ()
   assert.match(main, /id="unXlsAll"/); assert.match(main, /class="btn ghost sm xp" id="unXlsAll"/);   // .xp: no extra single-sheet Export
   assert.match(main, /c\.hasAttribute\('data-noxp'\)/);
 });
+
+test("Presisi Laporan vs SAP: SS6 hanya ID DA03, mirror APK tidak ikut", async () => {
+  const fs = await import("node:fs");
+  const src = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const pre = src("src/presisi.js"), ba = src("src/ba.js");
+  // monthData (per unit/FT/hari + belum + bulan/periode), dashboard presisi, detail + export transaksi
+  assert.equal((pre.match(/transaction_id LIKE 'DA03%'/g) || []).length, 13);   // 12 query, ss6Last 2x dalam satu baris
+  assert.equal((ba.match(/transaction_id LIKE 'DA03%'/g) || []).length, 2);   // BA data grid + SARANA trx
+  // rekonsiliasi mirror APK tetap jalan: baris APK dicocokkan lalu di-nol-kan, bukan dihapus
+  assert.match(pre, /transaction_id LIKE 'APK-%'/);
+  assert.match(pre, /batch_id IS NOT NULL AND transaction_id NOT LIKE 'APK-%'/);
+});

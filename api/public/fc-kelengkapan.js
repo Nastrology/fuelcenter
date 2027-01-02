@@ -260,7 +260,7 @@ function kelPrint(f){
     })
     .then(function(o){
       var v=o.v, qr=o.qr;
-      var td='border:1px solid #999;padding:6px;vertical-align:top;word-break:break-word';
+      var td='border:1px solid #999;padding:3px 4px;vertical-align:top;word-break:break-word';
       var rows=v.items.map(function(it,i){
         var s=(v.selisih||[]).filter(function(x){return x.kode===it.kode;})[0];
         var st=String(it.status||'');
@@ -274,7 +274,8 @@ function kelPrint(f){
       var nAda=v.items.filter(function(it){return it.status==='ADA';}).length;
       var nHilang=v.items.filter(function(it){return it.status==='HILANG';}).length;
       var nRusak=v.items.filter(function(it){return it.status==='RUSAK';}).length;
-      var head='<h1 style="text-align:center;font-size:16px;margin:0;letter-spacing:.4px">KELENGKAPAN FUEL TRUCK</h1>'+
+      var bw=(typeof baWordingCustom==='function')?baWordingCustom('kelengkapan',{}):null;
+      var head='<h1 style="text-align:center;font-size:16px;margin:0;letter-spacing:.4px">'+esc(bw&&bw.judul?bw.judul:'KELENGKAPAN FUEL TRUCK')+'</h1>'+(bw&&bw.perihal?'<p style="text-align:center;font-weight:bold">Perihal: '+esc(bw.perihal)+'</p>':'')+(bw&&bw.intro?'<p>'+esc(bw.intro)+'</p>':'')+
         '<p style="text-align:center;margin:4px 0 2px;font-size:12.5px">'+kelJenisLb(v.jenis)+' · FT '+esc(v.ft)+'</p>'+
         '<p style="text-align:center;margin:0 0 12px;font-size:12px;color:#444">'+esc(v.nomor)+' · '+fdate(v.tanggal)+'</p>'+
         (v.alasan?'<p style="font-size:12px;margin:0 0 10px">Alasan masuk workshop: '+esc(v.alasan)+'</p>':'')+
@@ -285,7 +286,7 @@ function kelPrint(f){
         '<colgroup><col style="width:5%"><col style="width:28%"><col style="width:10%"><col style="width:8%">'+
         '<col style="width:14%"><col style="width:15%"><col style="width:20%"></colgroup><thead><tr>'+
         ['No','Item','Standar','Qty','Status','Beda dari masuk','Keterangan'].map(function(h,hi){
-          return '<th style="border:1px solid #999;padding:6px;background:#eee;text-align:'+(hi===1||hi===6?'left':'center')+'">'+h+'</th>'; }).join('')+
+          return '<th style="border:1px solid #999;padding:3px 4px;background:#eee;text-align:'+(hi===1||hi===6?'left':'center')+'">'+h+'</th>'; }).join('')+
         '</tr></thead><tbody>';
       var sigCell=function(label,nama,jabatan,kunci){
         return '<td style="width:33.33%;text-align:center;vertical-align:top;padding:0 8px">'+
@@ -293,10 +294,10 @@ function kelPrint(f){
           '<div style="height:84px;line-height:84px">'+(qr[kunci]||'')+'</div>'+
           '<div style="margin-top:6px;font-size:12.5px"><b><u>'+esc(nama||'-')+'</u></b></div>'+
           '<div style="font-size:11px;color:#555">'+jabatan+'</div></td>'; };
-      var ttd='<table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:28px"><tr>'+
-        sigCell('Operator',v.created_by,'Operator','KEL|'+v.id+'|operator')+
-        sigCell('Admin DONE CHECK',v.checked_by,'Admin Fuel','KEL|'+v.id+'|admin')+
-        sigCell('GL APPROVE',v.approved_by||v.gl,'GL Fuel','KEL|'+v.id+'|gl')+
+      var ttd='<table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:16px"><tr>'+
+        sigCell('Operator',v.created_by,bw?bw.job(0,'Operator'):'Operator','KEL|'+v.id+'|operator')+
+        sigCell('Admin DONE CHECK',v.checked_by,bw?bw.job(1,'Admin Fuel'):'Admin Fuel','KEL|'+v.id+'|admin')+
+        sigCell('GL APPROVE',v.approved_by||v.gl,bw?bw.job(2,'GL Fuel'):'GL Fuel','KEL|'+v.id+'|gl')+
         '</tr></table>';
       /* header/footer tetap tiap lembar, isi lanjut lembar berikutnya (aturan print BA) */
       var blocks=[{h:30,html:head}];
@@ -304,7 +305,7 @@ function kelPrint(f){
         var chunk=rows.slice(ci,ci+18);
         blocks.push({h:8+chunk.length*6.8,html:(ci?'<div style="font-weight:800;margin:8px 0 4px">Lanjutan</div>':'')+thead+chunk.join('')+'</tbody></table>'});
       }
-      blocks.push({h:46,html:ttd});
+      blocks.push({h:42,html:(bw&&bw.penutup?'<p>'+esc(bw.penutup)+'</p>':'')+ttd});
       w.document.open();
       w.document.write(baDoc('Kelengkapan FT '+esc(v.ft),baPaginate(blocks,212),'body{font-family:Arial,sans-serif}'));
       w.document.close(); baPrintWin(w);

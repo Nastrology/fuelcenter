@@ -1,6 +1,8 @@
 /* Input Sarana: jatah liter dari KM, simpan Actual Pengisian, lalu dicek dan dikirim dari Belum Terkirim tab Pengisian Sarana.
-   Semua hitungan dari server (/api/sarana, rumus di api/src/sarana_core.js). Kirim, portal, edit, hapus memakai jalur Belum Terkirim yang sama. */
-var SR={init:null,unit:'',km:'',tgl:'',shift:1,ft:'FS10',h:null,seq:0,t:0,pilih:{}};
+   Semua hitungan dari server (/api/sarana, rumus di api/src/sarana_core.js). Kirim, portal, edit, hapus memakai jalur Belum Terkirim yang sama.
+   Nama global ISR/isrAmbil/isrGambar sengaja beda dari SR/srAmbil/srGambar milik Monthly Stock/Rencana (fc-stockrencana.js + ba-ui.js):
+   nama yang sama membuat unit/KM undefined dan panel kanan kosong (bug 02/01/2027). Jangan diganti balik. */
+var ISR={init:null,unit:'',km:'',tgl:'',shift:1,ft:'FS10',h:null,seq:0,t:0,pilih:{}};
 function srN(v,d){ return v==null?'-':Number(v).toLocaleString('id-ID',{minimumFractionDigits:d||0,maximumFractionDigits:d||0}); }
 function srTgl(k){ return k?k.slice(8)+'/'+k.slice(5,7)+'/'+k.slice(0,4):'-'; }
 function srWaktu(iso){ return new Date(new Date(iso).getTime()+8*3600e3).toISOString().slice(0,16).replace('T',' '); }
@@ -22,70 +24,74 @@ function srBedaTxt(act,rek){
   return d===0?['Sama dengan rekomendasi','ok']:d<0?['Kurang '+srN(-d,-d%1?1:0)+' L dari rekomendasi','warn']:['Lebih '+srN(d,d%1?1:0)+' L dari rekomendasi','bad'];
 }
 
+/** Label kolom, dengan keterangan kecil di kanannya. */
+function srLbl(t,id,ket){ return '<div class="sr-lb"><label'+(id?' for="'+id+'"':'')+'>'+t+'</label>'+(ket?'<small>'+ket+'</small>':'')+'</div>'; }
+function srRekBox(rek,ket){ $('#srRek').innerHTML='<div><b>Rekomendasi isi</b>'+(ket?'<small>'+ket+'</small>':'')+'</div><strong>'+(rek==null?'-':srN(rek))+' <small>L</small></strong>'; }
+
 function pgSarana(){
-  $('#page').innerHTML=pageH('Input Sarana','','<span id="srTools"></span>')+
-    '<div class="sr-g"><div class="card sr-f"><div class="sr-2"><div class="field"><label for="srTgl">Tanggal</label><input type="date" id="srTgl"></div>'+
-    '<div class="field"><label>Shift</label><div class="seg" id="srShift"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button></div></div></div>'+
-    '<div class="field"><label for="srFt">Diisi dari</label><select id="srFt"></select></div>'+
-    '<div class="field"><label for="srUnit">Unit sarana</label><input id="srUnit" list="srDl" autocomplete="off" placeholder="Ketik nomor lambung, contoh 1116"><datalist id="srDl"></datalist></div>'+
-    '<div class="field"><label for="srKm">KM sekarang</label><input id="srKm" class="sr-km" inputmode="numeric" autocomplete="off"></div>'+
-    '<div id="srSalah" role="alert"></div><button type="button" class="btn sr-ok" id="srSimpan" disabled>Simpan</button></div>'+
+  $('#page').innerHTML='<div class="sr-judul"><h2>Input Sarana</h2><p>Pengisian sarana dari storage, rekomendasi liter dari KM.</p></div><div class="sr-top" id="srTools"></div>'+
+    '<div class="sr-g"><div class="card sr-f"><div class="sr-2"><div class="field">'+srLbl('Tanggal','srTgl')+'<input type="date" id="srTgl"></div>'+
+    '<div class="field">'+srLbl('Shift')+'<div class="seg" id="srShift" role="group" aria-label="Shift"><button type="button" data-v="1">Shift 1</button><button type="button" data-v="2">Shift 2</button></div></div></div>'+
+    '<div class="field">'+srLbl('Diisi dari','srFt')+'<select id="srFt"></select></div>'+
+    '<div class="field">'+srLbl('Unit sarana','srUnit')+'<input id="srUnit" class="sr-un" list="srDl" autocomplete="off"><datalist id="srDl"></datalist></div>'+
+    '<div class="field">'+srLbl('KM sekarang','srKm')+'<input id="srKm" class="sr-km" inputmode="numeric" autocomplete="off"></div>'+
+    '<div id="srSalah" role="alert"></div><div class="sr-ri" id="srRek" aria-live="polite"></div><button type="button" class="btn sr-ok" id="srSimpan" disabled>Simpan</button></div>'+
     '<div class="card sr-h" id="srHasil"></div></div>'+
     '<div class="card tc" id="srRekap"></div>';
-  $('#srUnit').value=SR.unit; $('#srKm').value=SR.km; srGambar();
+  $('#srUnit').value=ISR.unit||''; $('#srKm').value=ISR.km||''; isrGambar();
   run('apiSaranaInit',S.token).then(function(R){
-    if(S.page!=='fu-sarana') return; SR.init=R;
-    if(!SR.tgl||SR.hari!==R.tanggal+R.shift){ SR.tgl=R.tanggal; SR.shift=R.shift; SR.hari=R.tanggal+R.shift; }
-    if(R.ft.indexOf(SR.ft)<0) SR.ft=R.ft[0]||'';
-    $('#srTgl').value=SR.tgl; $('#srFt').innerHTML=opt(R.ft,SR.ft); srShift(); srDaftar();
+    if(S.page!=='fu-sarana') return; ISR.init=R;
+    if(!ISR.tgl||ISR.hari!==R.tanggal+R.shift){ ISR.tgl=R.tanggal; ISR.shift=R.shift; ISR.hari=R.tanggal+R.shift; }
+    if(R.ft.indexOf(ISR.ft)<0) ISR.ft=R.ft[0]||'';
+    $('#srTgl').value=ISR.tgl; $('#srFt').innerHTML=opt(R.ft,ISR.ft); srShift(); srDaftar();
   }).catch(function(e){ fail(e); if($('#srHasil')) $('#srHasil').innerHTML='<div class="empty">'+esc(e.message)+'</div>'; });
-  $('#srTgl').onchange=function(){ SR.tgl=this.value; };
-  $('#srFt').onchange=function(){ SR.ft=this.value; };
-  $('#srShift').onclick=function(e){ var b=e.target.closest('button'); if(b){ SR.shift=Number(b.dataset.v); srShift(); } };
-  $('#srUnit').oninput=function(){ var u=srCariUnit(this.value,SR.init?SR.init.unit:[]); if(u===SR.unit){ if(!u) srGambar(); return; } SR.unit=u; SR.km=''; $('#srKm').value=''; SR.h=null; srAmbil(0); };
-  $('#srUnit').onblur=function(){ if(SR.unit) this.value=SR.unit; };
-  $('#srKm').oninput=function(){ this.value=SR.km=this.value.replace(/\D/g,'').slice(0,7); srAmbil(250); };
+  $('#srTgl').onchange=function(){ ISR.tgl=this.value; };
+  $('#srFt').onchange=function(){ ISR.ft=this.value; };
+  $('#srShift').onclick=function(e){ var b=e.target.closest('button'); if(b){ ISR.shift=Number(b.dataset.v); srShift(); } };
+  $('#srUnit').oninput=function(){ var u=srCariUnit(this.value,ISR.init?ISR.init.unit:[]); if(u===ISR.unit){ if(!u) isrGambar(); return; } ISR.unit=u; ISR.km=''; $('#srKm').value=''; ISR.h=null; isrAmbil(0); };
+  $('#srUnit').onblur=function(){ if(ISR.unit) this.value=ISR.unit; };
+  $('#srKm').oninput=function(){ this.value=ISR.km=this.value.replace(/\D/g,'').slice(0,7); isrAmbil(250); };
   $('#srKm').onkeydown=function(e){ if(e.key==='Enter'&&!$('#srSimpan').disabled) srActual(); };
   $('#srSimpan').onclick=srActual;
 }
 /** Daftar unit baru datang: isi pilihan, dan baca lagi yang mungkin sudah diketik sebelum daftarnya sampai. */
 function srDaftar(){
   if(!$('#srDl')) return; var u=$('#srUnit');
-  $('#srDl').innerHTML=SR.init.unit.map(function(x){ return '<option value="'+esc(x.kode)+'">'; }).join('');
-  if(u.value) SR.unit=srCariUnit(u.value,SR.init.unit); else u.value=SR.unit;
-  srTools(); srGambar(); srAmbil(0);
+  $('#srDl').innerHTML=ISR.init.unit.map(function(x){ return '<option value="'+esc(x.kode)+'">'; }).join('');
+  if(u.value) ISR.unit=srCariUnit(u.value,ISR.init.unit); else u.value=ISR.unit||'';
+  srTools(); isrGambar(); isrAmbil(0);
 }
-function srShift(){ $('#srShift').querySelectorAll('button').forEach(function(b){ var on=Number(b.dataset.v)===SR.shift; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); }
+function srShift(){ $('#srShift').querySelectorAll('button').forEach(function(b){ var on=Number(b.dataset.v)===ISR.shift; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); }
 function srTools(){
-  var R=SR.init, el=$('#srTools'); if(!el||!R) return;
+  var R=ISR.init, el=$('#srTools'); if(!el||!R) return;
   el.innerHTML=(R.tarik?'<span class="mu">Data sheet sampai '+srTgl(R.tarik.sampai)+'</span> ':'')+(R.admin?'<button type="button" class="btn ghost sm" id="srTarik">Tarik data dari Sheet</button>':'');
   if($('#srTarik')) $('#srTarik').onclick=srTarikForm;
 }
-function srAmbil(ms){
-  clearTimeout(SR.t); var seq=++SR.seq; if($('#srSimpan')) $('#srSimpan').disabled=true;
-  if(!SR.unit){ SR.h=null; srGambar(); return; }
-  SR.t=setTimeout(function(){
-    run('apiSaranaUnit',S.token,SR.unit,SR.km).then(function(h){ if(seq!==SR.seq||S.page!=='fu-sarana') return; SR.h=h; srGambar(); }).catch(function(e){ if(seq===SR.seq) fail(e); });
+function isrAmbil(ms){
+  clearTimeout(ISR.t); var seq=++ISR.seq; if($('#srSimpan')) $('#srSimpan').disabled=true;
+  if(!ISR.unit){ ISR.h=null; isrGambar(); return; }
+  ISR.t=setTimeout(function(){
+    run('apiSaranaUnit',S.token,ISR.unit,ISR.km).then(function(h){ if(seq!==ISR.seq||S.page!=='fu-sarana') return; ISR.h=h; isrGambar(); }).catch(function(e){ if(seq===ISR.seq) fail(e); });
   },ms);
 }
-function srGambar(){
-  var h=SR.h, R=SR.init, box=$('#srHasil'); if(!box) return;
-  var kosong=R&&!R.unit.length;
+function isrGambar(){
+  var h=ISR.h, R=ISR.init, box=$('#srHasil'); if(!box) return;
+  var kosong=R&&!R.unit.length; if(!h) srRekBox(null,'');
   $('#srRekap').classList.toggle('hidden',!h);
-  if(!h){ var q=$('#srUnit').value.trim(), mirip=q&&R&&!SR.unit?srMirip(q,R.unit):[];
-    if(q&&R&&!kosong&&!SR.unit){ box.innerHTML='<div class="empty">'+(mirip.length?'Pilih unitnya':'Unit '+esc(q.toUpperCase())+' tidak ada di daftar')+'</div>'+(mirip.length?'<div class="sr-pl">'+mirip.map(function(u){ return '<button type="button" class="btn ghost sm" data-sr-u="'+esc(u.kode)+'">'+esc(u.kode)+'</button>'; }).join('')+'</div>':'');
-      box.querySelectorAll('[data-sr-u]').forEach(function(b){ b.onclick=function(){ $('#srUnit').value=SR.unit=b.dataset.srU; srAmbil(0); $('#srKm').focus(); }; }); $('#srSalah').innerHTML=''; $('#srSimpan').disabled=true; return; }
-    box.innerHTML='<div class="empty">'+(SR.unit?'Memuat…':kosong?(R.admin?'Data sarana belum ada. Klik Tarik data dari Sheet dulu.':'Data sarana belum ada. Minta admin menarik data dari Sheet dulu.'):'Pilih unit dulu')+'</div>'; $('#srRekap').innerHTML=''; $('#srSalah').innerHTML=''; $('#srSimpan').disabled=true; return; }
-  var baru=h.kmTerakhir==null, isi=SR.km!=='', tolak=h.masalah==='kecil'||h.masalah==='sama', bisa=isi&&!tolak;
+  if(!h){ var q=$('#srUnit').value.trim(), mirip=q&&R&&!ISR.unit?srMirip(q,R.unit):[];
+    if(q&&R&&!kosong&&!ISR.unit){ box.innerHTML='<div class="empty">'+(mirip.length?'Pilih unitnya':'Unit '+esc(q.toUpperCase())+' tidak ada di daftar')+'</div>'+(mirip.length?'<div class="sr-pl">'+mirip.map(function(u){ return '<button type="button" class="btn ghost sm" data-sr-u="'+esc(u.kode)+'">'+esc(u.kode)+'</button>'; }).join('')+'</div>':'');
+      box.querySelectorAll('[data-sr-u]').forEach(function(b){ b.onclick=function(){ $('#srUnit').value=ISR.unit=b.dataset.srU; isrAmbil(0); $('#srKm').focus(); }; }); $('#srSalah').innerHTML=''; $('#srSimpan').disabled=true; return; }
+    box.innerHTML='<div class="empty">'+(ISR.unit?'Memuat…':kosong?(R.admin?'Data sarana belum ada. Klik Tarik data dari Sheet dulu.':'Data sarana belum ada. Minta admin menarik data dari Sheet dulu.'):'Pilih unit dulu')+'</div>'; $('#srRekap').innerHTML=''; $('#srSalah').innerHTML=''; $('#srSimpan').disabled=true; return; }
+  var baru=h.kmTerakhir==null, isi=ISR.km!=='', tolak=h.masalah==='kecil'||h.masalah==='sama', bisa=isi&&!tolak;
   $('#srKm').placeholder=baru?'':'Terakhir '+srN(h.kmTerakhir);
   $('#srSalah').innerHTML=h.masalah==='kecil'?'<div class="sr-e bad">KM lebih kecil dari yang terakhir, '+srN(h.kmTerakhir)+'. Cek lagi KM-nya.</div>':h.masalah==='sama'?'<div class="sr-e bad">KM ini sudah pernah diinput. Cek lagi, takutnya dobel.</div>':
     h.masalah==='jauh'?'<div class="sr-e warn">Jaraknya '+srN(h.jarak)+' km dari yang terakhir. Pastikan KM-nya benar.</div>':'';
   var asal=!isi?'Isi KM sekarang dulu':tolak?'KM belum bisa dihitung':baru?'Belum ada patokan KM':h.dariSap!=null&&h.dariDb!=null?'Dari SAP '+srN(h.dariSap)+' L, dari input harian '+srN(h.dariDb)+' L. Dipakai yang kecil.':h.dariSap!=null?'Dihitung dari KM di SAP':'Dihitung dari input harian';
   var r=function(l,v){ return '<div class="sr-r"><span>'+l+'</span><b>'+v+'</b></div>'; };
   box.innerHTML='<div class="sr-t"><h3>'+esc(h.unit)+'</h3>'+(h.status?chip(h.status,h.status==='BOROS'?'bad':'ok'):'')+'</div>'+
-    '<div class="sr-j"><span>Jatah rekomendasi</span><b>'+(h.rekomendasi==null?'-':srN(h.rekomendasi))+' <small>liter</small></b><span>'+asal+'</span></div>'+
     '<div>'+r('KM sebelumnya',srN(h.kmTerakhir))+r('Jarak tempuh',h.jarak==null?'-':srN(h.jarak)+' km')+r('KM/liter',srN(h.kml,1))+r('Standar '+esc(h.kat),srN(h.std,1))+r('Pengisian terakhir',h.isiTerakhir==null?'-':srN(h.isiTerakhir)+' liter')+'</div>'+
     (R&&R.admin?'<button type="button" class="btn ghost sm sr-rs" id="srReset">Reset KM</button>':'');
+  srRekBox(h.rekomendasi,asal);
   if($('#srReset')) $('#srReset').onclick=srResetForm;
   $('#srSimpan').disabled=!bisa;
   var st={SHEET:['Data sheet','mute'],MENUNGGU:['Belum terkirim','warn'],TERKIRIM:['Terkirim','ok'],DITOLAK:['Ditolak SS6','bad']};
@@ -96,7 +102,7 @@ function srGambar(){
 
 /** Muncul sebelum simpan: actual awalnya sama dengan rekomendasi, boleh diganti. */
 function srActual(){
-  var h=SR.h, rek=h.rekomendasi, d={unit:h.unit,km:Number(SR.km),tanggal:SR.tgl,shift:SR.shift,ft:SR.ft};
+  var h=ISR.h, rek=h.rekomendasi, d={unit:h.unit,km:Number(ISR.km),tanggal:ISR.tgl,shift:ISR.shift,ft:ISR.ft};
   if(!d.tanggal){ toast('Tanggal wajib diisi'); return; }
   modal('Actual Pengisian','<div class="tf sr-m"><p class="mu">'+esc(d.unit)+', dari '+esc(d.ft)+'</p>'+
     (rek==null?'':'<div class="sr-r sr-rk"><span>Rekomendasi</span><b>'+srN(rek)+' liter</b></div>')+
@@ -111,19 +117,19 @@ function srActual(){
   a.oninput=function(){ a.value=a.value.replace(/[^\d.,]/g,''); cek(); }; al.oninput=cek; cek(); a.focus(); a.select();
   var simpan=function(){
     var b=$('#srSave'); if(b.disabled) return; b.disabled=true; d.actual=nilai(); d.alasan=al.value.trim();
-    run('apiSaranaSimpan',S.token,d).then(function(o){ closeModal(); SR.km=''; if($('#srKm')) $('#srKm').value=''; toast(o.unit+' '+srN(o.actual,o.actual%1?1:0)+' liter tersimpan, masuk ke Belum Terkirim',4500); srAmbil(0); })
+    run('apiSaranaSimpan',S.token,d).then(function(o){ closeModal(); ISR.km=''; if($('#srKm')) $('#srKm').value=''; toast(o.unit+' '+srN(o.actual,o.actual%1?1:0)+' liter tersimpan, masuk ke Belum Terkirim',4500); isrAmbil(0); })
       .catch(function(e){ b.disabled=false; fail(e); }); };
   $('#srSave').onclick=simpan; [a,al].forEach(function(x){ x.onkeydown=function(e){ if(e.key==='Enter') simpan(); }; });
 }
 function srResetForm(){
-  var u=SR.h.unit;
+  var u=ISR.h.unit;
   modal('Reset KM '+u,'<div class="tf"><p>Dipakai kalau speedometer unit diganti atau di-reset. Perhitungan '+esc(u)+' mulai lagi dari KM baru, rekap lama tidak dihapus.</p>'+fldH('srRk','KM baru','',{num:1})+fldH('srRa','Alasan','',{ph:'Contoh: ganti speedometer'})+'</div>',
     '<button class="btn ghost" data-close>Batal</button><span class="sp"></span><button class="btn" id="srRo">Reset KM</button>');
   $('#srRo').onclick=function(){ var b=this; b.disabled=true;
-    run('apiSaranaReset',S.token,{unit:u,km:$('#srRk').value.replace(/\D/g,''),alasan:$('#srRa').value.trim()}).then(function(){ closeModal(); toast('KM '+u+' sudah di-reset'); srAmbil(0); }).catch(function(e){ b.disabled=false; fail(e); }); };
+    run('apiSaranaReset',S.token,{unit:u,km:$('#srRk').value.replace(/\D/g,''),alasan:$('#srRa').value.trim()}).then(function(){ closeModal(); toast('KM '+u+' sudah di-reset'); isrAmbil(0); }).catch(function(e){ b.disabled=false; fail(e); }); };
 }
 function srTarikForm(){
-  var R=SR.init, t=R.tarik;
+  var R=ISR.init, t=R.tarik;
   modal('Tarik data dari Sheet','<div class="tf"><p>Semua data LIST, DATABASE dan MB51 dari sheet MONITORING SARANA diambil ulang. Input yang dibuat di web tidak berubah.</p>'+
     (t?'<p class="mu">Terakhir ditarik '+srWaktu(t.waktu)+' oleh '+esc(t.oleh)+': '+srN(t.db)+' input harian, '+srN(t.sap)+' baris SAP, '+srN(t.unit)+' unit.</p>':'')+
     fldH('srLk','Link Google Sheet'+(R.adaSheet?' (kosongkan kalau masih sama)':''),'',{ph:'https://docs.google.com/spreadsheets/d/...'})+'<div id="srTk"></div></div>',
@@ -133,7 +139,7 @@ function srTarikForm(){
       if(j.mulai){ info(j.tahap+'… bisa sampai beberapa menit. Boleh ditutup, prosesnya tetap jalan.','warn'); if($('#srTk')) setTimeout(pantau,3000); return; }
       if($('#srTo')) $('#srTo').disabled=false;
       if(j.gagal) return info(j.gagal,'bad');
-      if(j.selesai){ info('Selesai: '+srN(j.selesai.db)+' input harian, '+srN(j.selesai.sap)+' baris SAP, '+srN(j.selesai.unit)+' unit.','ok'); if(S.page==='fu-sarana') run('apiSaranaInit',S.token).then(function(x){ SR.init=x; srDaftar(); }); }
+      if(j.selesai){ info('Selesai: '+srN(j.selesai.db)+' input harian, '+srN(j.selesai.sap)+' baris SAP, '+srN(j.selesai.unit)+' unit.','ok'); if(S.page==='fu-sarana') run('apiSaranaInit',S.token).then(function(x){ ISR.init=x; srDaftar(); }); }
     }).catch(function(e){ info(e.message,'bad'); if($('#srTo')) $('#srTo').disabled=false; }); };
   b.onclick=function(){ b.disabled=true; run('apiSaranaTarik',S.token,$('#srLk').value.trim()).then(pantau).catch(function(e){ b.disabled=false; info(e.message,'bad'); }); };
 }
@@ -151,8 +157,8 @@ function pgBelumSarana(){
   srTabBind('sarana');
   run('apiSaranaBelum',S.token).then(function(R){
     if(!$('#srTbl')) return;
-    var rows=R.rows, ada={}; rows.forEach(function(x){ if(SR.pilih[x.client_id]) ada[x.client_id]=1; }); SR.pilih=ada;
-    var sel=function(){ return rows.filter(function(x){ return SR.pilih[x.client_id]; }); }, jum=function(a){ return a.reduce(function(t,x){ return t+(Number(x.volume)||0); },0); };
+    var rows=R.rows, ada={}; rows.forEach(function(x){ if(ISR.pilih[x.client_id]) ada[x.client_id]=1; }); ISR.pilih=ada;
+    var sel=function(){ return rows.filter(function(x){ return ISR.pilih[x.client_id]; }); }, jum=function(a){ return a.reduce(function(t,x){ return t+(Number(x.volume)||0); },0); };
     $('#srNs').textContent='('+rows.length+')';
     var draw=function(){
       var p=sel(), semua=rows.length&&p.length===rows.length, mati=p.length?'':' disabled';
@@ -160,11 +166,11 @@ function pgBelumSarana(){
       $('#srBulk').innerHTML='<span><b>'+n0(p.length)+'</b> data dipilih · <b>'+n0(jum(p))+' L</b></span><span class="sp"></span><button class="btn ghost sm" id="srHps"'+mati+'>Hapus Terpilih</button><button class="btn ghost sm" id="srPrt"'+mati+' title="Kirim lewat portal ppa-bib.net">Input Portal Terpilih</button><button class="btn sm" id="srKrm"'+mati+'>Kirim ke SS6</button>';
       $('#srKrm').onclick=function(){ btSinkron(sel()); }; $('#srPrt').onclick=function(){ btPortal(sel()); }; $('#srHps').onclick=function(){ btHapusBanyak(sel()); };
       $('#srTbl').innerHTML='<table class="dense"><thead><tr><th><input type="checkbox" id="srAll" aria-label="Pilih semua"'+(semua?' checked':'')+'></th><th>Tanggal</th><th>Shift</th><th>Dari</th><th>Unit</th><th>Unit di SS6</th><th class="r">Rekomendasi (L)</th><th class="r">Actual (L)</th><th>Reference</th><th>Diinput</th><th></th></tr></thead><tbody>'+
-        (rows.map(function(x,i){ return '<tr'+(SR.pilih[x.client_id]?' class="sr-on"':'')+'><td><input type="checkbox" data-sr-p="'+i+'" aria-label="'+esc(x.unit)+' sudah sesuai"'+(SR.pilih[x.client_id]?' checked':'')+'></td><td>'+srTgl(x.tanggal)+'</td><td>'+esc(x.shift)+'</td><td>'+esc(x.ft)+'</td><td><b>'+esc(x.unit)+'</b></td><td>'+esc(x.cn)+'</td>'+
+        (rows.map(function(x,i){ return '<tr'+(ISR.pilih[x.client_id]?' class="sr-on"':'')+'><td><input type="checkbox" data-sr-p="'+i+'" aria-label="'+esc(x.unit)+' sudah sesuai"'+(ISR.pilih[x.client_id]?' checked':'')+'></td><td>'+srTgl(x.tanggal)+'</td><td>'+esc(x.shift)+'</td><td>'+esc(x.ft)+'</td><td><b>'+esc(x.unit)+'</b></td><td>'+esc(x.cn)+'</td>'+
           '<td class="r num">'+srN(x.rek)+'</td><td class="r num"><b>'+srN(x.volume,x.volume%1?1:0)+'</b>'+(x.alasan?'<br><small class="mu">'+esc(x.alasan)+'</small>':'')+'</td><td class="mono">'+esc(x.ref)+'</td><td>'+esc(x.oleh||'-')+'</td><td class="nowrap"><button class="btn ghost sm" data-sr-e="'+i+'">Edit</button></td></tr>'; }).join('')||
         '<tr><td colspan="11" class="empty">Semua pengisian sarana sudah terkirim</td></tr>')+'</tbody></table>';
-      $('#srAll').onchange=function(){ SR.pilih={}; if(this.checked) rows.forEach(function(x){ SR.pilih[x.client_id]=1; }); draw(); };
-      $('#srTbl').querySelectorAll('[data-sr-p]').forEach(function(c){ c.onchange=function(){ var id=rows[+c.dataset.srP].client_id; if(c.checked) SR.pilih[id]=1; else delete SR.pilih[id]; draw(); }; });
+      $('#srAll').onchange=function(){ ISR.pilih={}; if(this.checked) rows.forEach(function(x){ ISR.pilih[x.client_id]=1; }); draw(); };
+      $('#srTbl').querySelectorAll('[data-sr-p]').forEach(function(c){ c.onchange=function(){ var id=rows[+c.dataset.srP].client_id; if(c.checked) ISR.pilih[id]=1; else delete ISR.pilih[id]; draw(); }; });
       $('#srTbl').querySelectorAll('[data-sr-e]').forEach(function(b){ b.onclick=function(){ srEdit(rows[+b.dataset.srE]); }; });
     };
     draw();
@@ -178,7 +184,7 @@ function srEdit(x){
     var k=$('#srEk'), ref=function(){ $('#srEr').textContent='S.'+x.shift+'.KM-'+k.value; }; k.oninput=function(){ k.value=k.value.replace(/\D/g,''); ref(); }; ref();
     $('#srEo').onclick=function(){ var b=this, d={client_id:x.client_id,cn:$('#srEc').value.trim(),ft:$('#srEf').value,lokasi:$('#srEl').value.trim(),hm:k.value===''?null:Number(k.value),volume:Number($('#srEv').value.replace(',','.')),alasan:$('#srEa').value.trim()};
       if(!d.cn||d.hm===null||!(d.volume>0)||d.volume>1000){ toast('Unit, KM, dan liter wajib benar (maksimal 1.000 L)'); return; } if(x.rek!=null&&d.volume>x.rek&&!d.alasan){ toast('Isi alasan, karena lebih dari rekomendasi'); return; }
-      b.disabled=true; run('apiBelumTerkirimEdit',S.token,d).then(function(){ delete SR.pilih[x.client_id]; closeModal(); toast('Perubahan '+x.unit+' tersimpan'); pgBelumTerkirim(); }).catch(function(e){ b.disabled=false; fail(e); }); };
+      b.disabled=true; run('apiBelumTerkirimEdit',S.token,d).then(function(){ delete ISR.pilih[x.client_id]; closeModal(); toast('Perubahan '+x.unit+' tersimpan'); pgBelumTerkirim(); }).catch(function(e){ b.disabled=false; fail(e); }); };
   }).catch(fail);
 }
 if(typeof module!=='undefined'&&module.exports) module.exports={srCariUnit:srCariUnit,srBedaTxt:srBedaTxt};

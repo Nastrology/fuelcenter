@@ -4,13 +4,14 @@ import fs from "node:fs";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const presisi = read("../src/presisi.js"), patch = read("../../tools/patch_fuelapk912.py"),
-  patch913 = read("../../tools/patch_fuelapk913.py");
+  patch913 = read("../../tools/patch_fuelapk913.py"), patch919 = read("../../tools/patch919.py");
 
-test("menu Data APK: segment LAPORAN + status + download setelah GL ACC", () => {
+test("menu Data APK: segment LAPORAN + status + download setelah DONE CHECK admin", () => {
   assert.match(patch, /\['laporan','LAPORAN','file-download-outline'\]/);
   assert.match(patch, /Menunggu admin/);
-  assert.match(patch, /Menunggu GL/);
-  assert.match(patch, /Sudah GL ACC/);
+  assert.match(patch919, /Sudah dicek admin/);
+  assert.match(patch919, /DONE CHECK/);
+  assert.match(patch919, /fcLapStatus\(f\)\{return fcLapAcc\(f\)\?'Sudah dicek admin':'Menunggu admin'\}/);
   assert.match(patch, /disabled:!acc/);
   assert.match(patch, /download-token/);
   assert.match(patch, /rekapan-forms/);
@@ -25,31 +26,32 @@ test("crash LAPORAN 9.12: React l.default.createElement + AsyncStorage tanpa .de
   assert.match(patch913, /l\.default\.createElement/);
   assert.match(patch913, /_r\(d\[13\]\)\.default\|\|_r\(d\[13\]\)/);
 });
-test("download server: hanya pemilik/GL/admin, hanya APPROVE, token 5 menit", () => {
+test("download server: hanya pemilik/admin, setelah DONE CHECK, token 5 menit", () => {
   assert.match(presisi, /rekBolehLihat/);
   assert.match(presisi, /Form ini bukan laporan kamu/);
-  assert.match(presisi, /Download aktif setelah GL ACC/);
+  assert.match(presisi, /Download aktif setelah DONE CHECK Admin Fuel/);
   assert.match(presisi, /5 \* 60e3/);
   assert.match(presisi, /timingSafeEqual/);
   assert.match(presisi, /Content-Disposition/);
   assert.match(presisi, /Form-Refueling-/);
 });
-test("daftar laporan: pembuat+pendamping+operator+GL tujuan, nama singkatan cocok, APPROVED=APPROVE", () => {
-  const seg = presisi.slice(presisi.indexOf("const namaNorm"), presisi.indexOf("const rekOut"));
+test("daftar laporan: pembuat+pendamping+operator, GL hanya Rekapan Transfer, APPROVED=APPROVE", () => {
+  const seg = presisi.slice(presisi.indexOf("const isTrfRek"), presisi.indexOf("const rekOut"));
   const { namaCocok, rekStatus, rekBolehLihat } = new Function(seg + "; return { namaCocok, rekStatus, rekBolehLihat };")();
-  const form = { created_by: "EGA SIVA FEBRIANSYAH PUTRA", fuelman_pendamping: "Ega S",
-    operator: "Agung S", gl: "Bagus Prayogo", status: "APPROVED" };
+  const form = { ft: "FT2505", created_by: "EGA SIVA FEBRIANSYAH PUTRA", fuelman_pendamping: "Ega S",
+    operator: "Agung S", gl: "Bagus Prayogo", status: "DONE CHECK" };
   assert.equal(namaCocok("Ega S", "EGA SIVA FEBRIANSYAH PUTRA"), true);
   assert.equal(namaCocok("Ega S", "Eko Arianto"), false);
-  assert.equal(rekStatus(form), "APPROVE");
+  assert.equal(rekStatus({ status: "APPROVED" }), "APPROVE");
   assert.equal(rekBolehLihat({ role: "FUELMAN", nama: "Ega Siva Febriansyah Putra" }, form), true);
   assert.equal(rekBolehLihat({ role: "FUELMAN", nama: "Agung Saputra" }, form), true);
-  assert.equal(rekBolehLihat({ role: "GL", nama: "Bagus Prayogo" }, form), true);
+  assert.equal(rekBolehLihat({ role: "GL", nama: "Bagus Prayogo" }, form), false);
+  assert.equal(rekBolehLihat({ role: "GL", nama: "Bagus Prayogo" }, { ...form, ft: "TRANSFER" }), true);
   // GL yang membuat form sendiri tetap melihatnya
   assert.equal(rekBolehLihat({ role: "GL", nama: "Ega Siva Febriansyah Putra" }, form), true);
   assert.equal(rekBolehLihat({ role: "FUELMAN", nama: "Orang Lain" }, form), false);
   assert.match(presisi, /rows\.filter\(\(f\) => rekBolehLihat\(req\.user, f\)\)/);
-  assert.match(patch, /fcLapAcc\(f\)\{return f\.status==='APPROVE'\|\|f\.status==='APPROVED'\}/);
+  assert.match(patch919, /fcLapAcc\(f\)\{return f\.status==='DONE CHECK'\|\|f\.status==='APPROVE'\|\|f\.status==='APPROVED'\}/);
 });
 test("isi form = inputan hari ini (APK+mirror dedupe SS6), download QR barcode TTD bukan stamp", () => {
   assert.match(presisi, /loadRefuelData\(pool, tanggal, tanggal\)/);
@@ -58,7 +60,7 @@ test("isi form = inputan hari ini (APK+mirror dedupe SS6), download QR barcode T
   assert.doesNotMatch(presisi, /FROM ss6_transactions\n        WHERE coalesce\(volume,0\) <> 0 AND tanggal=\$1 AND shift=\$2/);
   assert.match(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|fuelman\|/);
   assert.match(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|admin`/);
-  assert.match(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|gl`/);
+  assert.doesNotMatch(presisi, /qrTtd\(`REK\|\$\{f\.id\}\|gl`/);
   assert.match(presisi, /\/verifikasi\/\$\{tok\}/);
   assert.doesNotMatch(presisi, /\$\{stamp\("APPROVE"\)\}/);
   assert.doesNotMatch(presisi, /\$\{stamp\("CREATED"\)\}/);

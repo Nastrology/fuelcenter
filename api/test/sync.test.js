@@ -326,3 +326,20 @@ test("sounding transfer APK: tangkiTera berawalan FT cocok dengan kode master ta
   assert.deepEqual(transferSounding({ tangkiTera: "FT2545", teraAwal: null, teraAkhir: "" }, "2545"),
     { a: null, qa: null, b: null, qb: null, note: null });
 });
+
+test("config master BIB ft: dropdown FT tidak kosong bila SS6 tidak terjangkau dari HP", async () => {
+  const { FT_BIB_FALLBACK, ftBibList, buildConfig } = await import("../src/sync.js");
+  assert.equal(FT_BIB_FALLBACK.length, 36);
+  assert.ok(FT_BIB_FALLBACK.includes("FT2545") && FT_BIB_FALLBACK.includes("FS10"));
+  // SS6 mati -> fallback terakhir, bukan daftar kosong
+  const mati = await ftBibList(async () => { throw new Error("network"); });
+  assert.ok(mati.length >= 10 && mati.includes("FT2545"));
+  // buildConfig mengirim master.BIB.ft (format yang dibaca useList aplikasi: master[site][list])
+  const pool = { query: async (sql) => {
+    if (/FROM jalur/.test(sql)) return { rows: [] };
+    if (/app_settings|settings/.test(sql)) return { rows: [] };
+    return { rows: [] };
+  } };
+  const cfg = await buildConfig(pool, "FT2545");
+  assert.ok(Array.isArray(cfg.master.BIB.ft) && cfg.master.BIB.ft.length >= 10);
+});

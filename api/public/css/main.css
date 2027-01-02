@@ -629,3 +629,71 @@ body.tv-on{overflow:hidden}
 .mpo-det thead{background:var(--strong)}
 .mpo-det thead th{background:var(--strong)}
 .mpo-det thead th:last-child{padding-right:14px}
+
+.bau-hide{display:none!important}
+.bau-ddwrap{margin-bottom:8px}.bau-dd{display:inline-block;min-width:240px;max-width:100%}
+.bau-dd summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:13px;font-weight:600;color:var(--navy)}
+.bau-dd summary::-webkit-details-marker{display:none}.bau-dd-arrow{color:var(--muted);font-size:12px}
+.bau-dd-panel{margin-top:6px;min-width:260px;max-width:360px;max-height:320px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px}
+.bau-dd-tools{display:flex;gap:6px;padding:2px 2px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.bau-dd-item{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:13px;cursor:pointer}
+.bau-dd-item:hover{background:var(--soft)}.bau-dd-item b{font-family:'JetBrains Mono',monospace;color:var(--navy)}
+.bau-dd-item small{margin-left:auto;color:var(--muted);font-size:11px}
+/* Header Monitoring Sarana & Monthly Unit Backcharger (mockup UI/UX Pro Max, 2027-01-01) */
+.bau-head{padding:20px 22px 18px;border-radius:14px}
+.bau-head-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.bau-crumb{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.bau-crumb b{color:#1E40AF}.bau-crumb span{margin:0 4px}
+.bau-head-t h2{margin:6px 0 4px;font-size:24px;line-height:1.15;color:var(--ink)}
+.bau-head-t p{margin:0;font-size:13.5px;color:var(--muted)}
+.bau-head-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.bau-head-act #baSel{height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);font:inherit;font-size:13px;font-weight:600;color:var(--navy);max-width:230px}
+.bau-head .bau-mode{height:42px;border-radius:10px}
+.bau-btn-white{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;height:42px;padding:0 18px}
+.bau-btn-white:hover{border-color:#1E40AF;color:#1E40AF}
+.bau-btn-primary{background:#1E40AF;border-radius:10px;height:42px;padding:0 18px 0 10px;box-shadow:none}
+.bau-btn-primary:hover{background:#1E3A8A}
+.bau-toolbar{display:grid;grid-template-columns:300px 250px 1fr 92px;gap:12px;align-items:end;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.bau-toolbar-auto{grid-template-columns:300px 230px 250px 1fr 92px}
+.bau-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bau-field>span:first-child{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.bau-head .bau-ddwrap{margin:0}
+.bau-head .bau-dd{display:block;position:relative;min-width:0;width:100%}
+.bau-head .bau-dd summary{height:42px;border-radius:10px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden}
+.bau-head .bau-dd summary>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.bau-head .bau-dd-panel{position:absolute;left:0;top:calc(100% + 6px);z-index:30;min-width:270px;box-shadow:0 14px 34px rgba(15,23,42,.16);border-radius:12px}
+.bau-rng{display:flex;align-items:center;gap:6px}
+.bau-rng input{flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.bau-q-wide{display:flex}.bau-q-wide input{width:100%;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.bau-addtools{display:flex;gap:8px;flex-wrap:nowrap}
+.bau-addtools .bau-q{flex:1;min-width:0}.bau-addtools .bau-q input{width:100%}
+.bau-addtools input{height:42px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.bau-addtools .btn-add{height:42px;flex:none}
+.bau-head input:focus,.bau-head select:focus,.bau-head summary:focus-visible,.bau-head button:focus-visible{outline:2px solid #3B82F6;outline-offset:1px}
+.bau-result{text-align:right;padding-bottom:2px}
+.bau-result b{display:block;font-size:16px;color:var(--ink);white-space:nowrap}
+.bau-result small{font-size:11.5px;color:var(--muted)}
+.bau-active{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.bau-active:empty{display:none}
+.bau-active-lb{font-size:12.5px;color:var(--muted)}
+.bau-achip{display:inline-flex;align-items:center;gap:7px;background:#EFF6FF;border:1px solid #DBEAFE;color:#1E40AF;border-radius:999px;padding:5px 6px 5px 12px;font-size:12.5px;font-weight:700}
+.bau-achip button{border:0;background:#DBEAFE;color:#1E40AF;border-radius:50%;width:18px;height:18px;cursor:pointer;font-weight:700;line-height:1;padding:0}
+.bau-reset{border:0;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:4px}
+.bau-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.bau-kpi{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.bau-kpi small{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bau-kpi b{display:block;margin-top:5px;font-size:19px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bau-kpi.bad b{color:var(--bad)}
+.bau-unitbox{padding:12px 14px}
+@media (max-width:1180px){.bau-toolbar,.bau-toolbar-auto{grid-template-columns:1fr 1fr}.bau-toolbar>.bau-field:first-child{grid-column:1/-1}.bau-field-vendor{grid-column:1}.bau-field-dept{grid-column:2}.bau-result{text-align:left}}
+@media (max-width:680px){.bau-head{padding:16px}.bau-toolbar,.bau-toolbar-auto{grid-template-columns:1fr 1fr}.bau-toolbar>.bau-field:not(.bau-field-vendor):not(.bau-field-dept),.bau-result{grid-column:1/-1}.bau-kpis{grid-template-columns:1fr 1fr}.bau-head-act{margin-left:0}.bau-head-act #baSel{max-width:100%}.bau-addtools{flex-wrap:wrap}}
+
+.bau-data-kind{display:inline-flex;align-items:center;height:42px;padding:0 14px;border:1px solid #DBEAFE;border-radius:10px;background:#EFF6FF;color:#1E40AF;font-size:13px;font-weight:700;white-space:nowrap}
+
+/* Monitoring Sarana: Departemen PPA tepat kanan Vendor, unit dropdown checkbox */
+.bau-field-unit{min-width:0}
+.bau-head .bau-unit-panel{min-width:320px;max-width:min(420px,calc(100vw - 32px));max-height:420px}
+.bau-unit-q{width:100%;height:38px;border:1px solid var(--line);border-radius:9px;padding:0 11px;margin:0 0 6px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.bau-unit-count{margin-left:auto;color:var(--muted);font-size:11.5px;align-self:center;white-space:nowrap}
+.bau-dd-more{padding:8px;color:var(--muted);font-size:12px;text-align:center}
+@media (max-width:680px){.bau-head .bau-unit-panel{left:auto;right:0;min-width:min(320px,calc(100vw - 32px))}}

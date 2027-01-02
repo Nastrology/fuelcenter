@@ -1,6 +1,8 @@
 // Presisi SS6-vs-SAP + dashboard (ports of code.gs.txt and apiDashboard_ of Fuel.gs.txt).
 // The old sheets _REKAP_UNIT/_FT/_HARIAN/_BELUM are not stored: they are aggregated from ss6_transactions / sap_movements
 // (validated against the workbook). Only unit_id is materialised, re-resolved on upload / master change / rebuild.
+import { bastRoutes } from "./bast.js";
+import { ttdNonPo } from "./nonpo_transaksi.js";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { SIMULASI_SEED } from "./simulasi_seed.js";
@@ -18,6 +20,10 @@ import { photoStore, cleanRel } from "./filestore.js";
 import { rkbScriptCfg, rkbScriptEnabled, rkbScriptBody } from "./rkb_script.js";
 import { teraQty } from "./tera.js";
 const rkbFotoStore = photoStore();
+
+/* Presisi Laporan vs SAP: pembanding SS6 hanya transaksi SS6 asli (ID DA03/...).
+   Baris mirror APK (ID APK-...) di ss6_transactions tidak ikut hitung/tampil/export
+   presisi — datanya tetap di DB untuk sync/Belum Terkirim/rekonsiliasi mirror. */
 
 const makassarToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const makassarStamp = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`; };
@@ -84,7 +90,7 @@ export async function resolveUnitIds(pool) {
 export async function activePeriod(q) {
   const p = await getSetting(q, "PERIODE");
   if (typeof p === "string" && /^\d{4}-\d{2}$/.test(p)) return p;
-  const r = (await q.query("SELECT to_char(tanggal,'YYYY-MM') m, count(*) c FROM ss6_transactions WHERE coalesce(volume,0) <> 0 GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 1")).rows[0];
+  const r = (await q.query("SELECT to_char(tanggal,'YYYY-MM') m, count(*) c FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 1")).rows[0];
   return r ? r.m : makassarToday().slice(0, 7);
 }
 
@@ -92,7 +98,7 @@ export async function activePeriod(q) {
 async function belumRows(pool, M, from, to) {
   const out = {}, mt = up(await maintankCodes(pool));
   const add = (d, src, asli, hasil, c, lit) => { const k = [d, src, asli, hasil].join("|"); const o = out[k] || (out[k] = [d, src, asli, hasil, 0, 0]); o[4] += c; o[5] += lit; };
-  (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_raw, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NULL GROUP BY 1,2", [from, to]))
+  (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_raw, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND tanggal BETWEEN $1 AND $2 AND unit_id IS NULL GROUP BY 1,2", [from, to]))
     .rows.forEach((r) => add(r.d, "SS6", P.norm(r.unit_raw), P.lookupStd(r.unit_raw, M), r.c, r.v));
   (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_raw, count(*)::int c, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NULL AND coalesce(unit_raw,'') <> '' AND upper(trim(coalesce(sloc,''))) <> ALL($3::text[]) GROUP BY 1,2", [from, to, mt]))
     .rows.forEach((r) => { if (P.norm(r.unit_raw)) add(r.d, "SAP", P.norm(r.unit_raw), P.lookupStd(r.unit_raw, M), r.c, r.v); });
@@ -103,13 +109,13 @@ async function rebuildSummary(pool, M) {
   const periode = await activePeriod(pool);
   const belum = await belumRows(pool, M, periode + "-01", P.lastDayKey(periode));
   const kode = {}; belum.forEach((b) => { kode[b[1] + "|" + b[2]] = 1; });
-  const c = (await pool.query("SELECT (SELECT count(*) FROM ss6_transactions WHERE coalesce(volume,0) <> 0)::int s, (SELECT count(*) FROM sap_movements)::int p")).rows[0];
+  const c = (await pool.query("SELECT (SELECT count(*) FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%')::int s, (SELECT count(*) FROM sap_movements)::int p")).rows[0];
   return { periode, ss6Rows: c.s, sapRows: c.p, belumKode: Object.keys(kode).length };
 }
 
 /* ---------- month data (apiMonthData) ---------- */
 export async function monthData(pool, monthIn) {
-  const mrows = (await pool.query(`SELECT m FROM (SELECT to_char(tanggal,'YYYY-MM') m FROM ss6_transactions WHERE coalesce(volume,0) <> 0 UNION SELECT to_char(doc_date,'YYYY-MM') FROM sap_movements WHERE doc_date IS NOT NULL) x ORDER BY m DESC`)).rows;
+  const mrows = (await pool.query(`SELECT m FROM (SELECT to_char(tanggal,'YYYY-MM') m FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' UNION SELECT to_char(doc_date,'YYYY-MM') FROM sap_movements WHERE doc_date IS NOT NULL) x ORDER BY m DESC`)).rows;
   const months = mrows.map((r) => r.m);
   const periode = await activePeriod(pool);
   const month = monthIn && /^\d{4}-\d{2}$/.test(monthIn) ? monthIn : (months.includes(periode) ? periode : (months[0] || periode || ""));
@@ -122,7 +128,7 @@ export async function monthData(pool, monthIn) {
   const from = month + "-01", to = P.lastDayKey(month), day = (d) => Number(d.slice(8, 10));
 
   // per unit per day
-  const u6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
+  const u6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, unit_id, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
   const us = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, unit_id, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL GROUP BY 1,2", [from, to])).rows;
   const ud = {};
   const addU = (d, id, a, b) => { const k = d + "|" + idx[id]; const o = ud[k] || (ud[k] = [d, idx[id], 0, 0]); o[2] += a; o[3] += b; };
@@ -130,7 +136,7 @@ export async function monthData(pool, monthIn) {
   const udOut = Object.values(ud).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : P.norm(units[a[1]][0]) < P.norm(units[b[1]][0]) ? -1 : 1)).map((o) => [o[1], day(o[0]), o[2], o[3]]);
 
   // per gas station per day
-  const f6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, trim(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
+  const f6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, trim(gas_station) g, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND tanggal BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
   const fs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, trim(coalesce(sloc,'')) g, (-sum(qty))::float v FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1,2", [from, to])).rows;
   const fd = {};
   const addF = (d, g, a, b) => { const k = d + "|" + g; const o = fd[k] || (fd[k] = [d, g, 0, 0]); o[2] += a; o[3] += b; };
@@ -138,7 +144,7 @@ export async function monthData(pool, monthIn) {
   const fdOut = Object.keys(fd).sort().map((k) => [fd[k][1], day(fd[k][0]), fd[k][2], fd[k][3]]);
 
   // per day: trx, SS6 total, SAP non-maintank, SAP maintank
-  const h6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 GROUP BY 1", [from, to])).rows;
+  const h6 = (await pool.query("SELECT to_char(tanggal,'YYYY-MM-DD') d, count(*)::int c, sum(volume)::float v FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND tanggal BETWEEN $1 AND $2 GROUP BY 1", [from, to])).rows;
   const hs = (await pool.query("SELECT to_char(doc_date,'YYYY-MM-DD') d, (-sum(qty) FILTER (WHERE upper(trim(coalesce(sloc,''))) <> ALL($3::text[])))::float nm, (-sum(qty) FILTER (WHERE upper(trim(coalesce(sloc,''))) = ANY($3::text[])))::float mt FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 GROUP BY 1", [from, to, up(await maintankCodes(pool))])).rows;
   const har = {};
   const addH = (d) => har[d] || (har[d] = [d, 0, 0, 0, 0]);
@@ -435,7 +441,7 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   /* presisi SS6 vs SAP per day, per unit */
   const pre = { ss6: 0, sap: 0, days: 0, ok: 0 }, byDay = {}, bad = new Set();
   (await safeRows(pool, `SELECT to_char(d,'YYYY-MM-DD') d, unit_id, sum(s)::float s, sum(a)::float a FROM (
-      SELECT tanggal d, unit_id, volume s, 0 a FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL
+      SELECT tanggal d, unit_id, volume s, 0 a FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND tanggal BETWEEN $1 AND $2 AND unit_id IS NOT NULL
       UNION ALL SELECT doc_date, unit_id, 0, -qty FROM sap_movements WHERE doc_date BETWEEN $1 AND $2 AND unit_id IS NOT NULL) x GROUP BY 1,2`, [fromKey, toKey]))
     .forEach((r) => {
       pre.ss6 += r.s; pre.sap += r.a;
@@ -463,7 +469,7 @@ export async function dashboard(pool, fromIn, toIn, user = null) {
   /* tanggal tutup data (read-only): last SS6 day+shift and last SAP day already uploaded, so the page can tell
      which shifts are complete. Nothing is written; a missing table just leaves the field empty. */
   const ss6Last = (await safeRows(pool, `SELECT to_char(tanggal,'YYYY-MM-DD') d, max(coalesce(shift,2))::int s FROM ss6_transactions
-      WHERE tanggal = (SELECT max(tanggal) FROM ss6_transactions WHERE tanggal <= $1::date) GROUP BY 1`, [today]))[0] || null;
+      WHERE transaction_id LIKE 'DA03%' AND tanggal = (SELECT max(tanggal) FROM ss6_transactions WHERE transaction_id LIKE 'DA03%' AND tanggal <= $1::date) GROUP BY 1`, [today]))[0] || null;
   const sapLast = (await safeRows(pool, "SELECT to_char(max(doc_date),'YYYY-MM-DD') d FROM sap_movements WHERE doc_date <= $1::date", [today]))[0] || null;
   /* SATU SUMBER HITUNGAN UTAMA (revisi satu sumber, cache r): angka utama periode
      dihitung sekali di server dari basis Joseph — penerimaan quantity flow
@@ -622,8 +628,9 @@ export function presisiRouter({ pool, auth, wrap }) {
   }));
 
 
-  /* ---------- Form Rekapan: nomor + alur approve ----------
-     Fuelman buat & pilih GL -> MENUNGGU CHECK -> Admin Fuel DONE CHECK -> GL APPROVE -> print.
+  /* ---------- Form Rekapan: nomor + alur ----------
+     Form Refueling: Fuelman buat -> MENUNGGU CHECK -> Admin Fuel DONE CHECK -> print.
+     Tanpa approval GL. Rekapan Transfer tetap: Admin DONE CHECK -> GL APPROVE -> print.
      Nomor 0001/FORM/FUEL/PPA/<romawi>/<tahun> jalan terus urutan tanggal+shift+FT sejak 1 Des 2026 shift 1, satu FT+tanggal+shift satu form. */
 
   // Tabel sudah dibuat migrasi (owner) di Supabase; role aplikasi tidak punya
@@ -703,14 +710,18 @@ export function presisiRouter({ pool, auth, wrap }) {
   // Status lama APPROVED = full approve yang sama dengan APPROVE.
   const rekStatus = (f) => String((f && f.status) || "").trim().toUpperCase() === "APPROVED" ? "APPROVE" : (f && f.status);
   const rekSudahApprove = (f) => rekStatus(f) === "APPROVE";
+  // Siap print/download: Form Refueling cukup DONE CHECK Admin Fuel (form lama
+  // yang sudah APPROVE tetap siap); Rekapan Transfer tetap wajib APPROVE GL.
+  const rekSiapPrint = (f) => isTrfRek(f) ? rekSudahApprove(f)
+    : ["DONE CHECK", "APPROVE"].includes(rekStatus(f));
   // Satu izin untuk daftar APK/web + download: admin/SCM, pembuat, fuelman
-  // pendamping, operator, dan GL tujuan. GL yang membuat form sendiri tetap
-  // melihat formnya (dulu filter GL membuang form buatan sendiri).
+  // pendamping, operator. GL tujuan hanya untuk Rekapan Transfer (Form
+  // Refueling tanpa approval GL); GL pembuat/pendamping/operator tetap melihat.
   const rekBolehLihat = (u, f) => !!u && !!f && (["ADMIN", "SCM"].includes(u.role)
     || namaCocok(f.created_by, u.nama)
     || namaCocok(f.fuelman_pendamping, u.nama)
     || namaCocok(f.operator, u.nama)
-    || (isGlUser(u) && namaCocok(f.gl, u.nama)));
+    || (isTrfRek(f) && isGlUser(u) && namaCocok(f.gl, u.nama)));
   const rekOut = (f, lengkap) => f && ({ ...f, tanggal: String(f.tanggal).slice(0, 10), nomor: rekNo(f),
     status: rekStatus(f),
     lengkap: isTrfRek(f) ? true : lengkap !== undefined ? !!lengkap : f.lengkap !== undefined ? !!f.lengkap : true,
@@ -740,7 +751,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       else if (sndQty === null || sndQty === "")
         return bad(res, `Sounding akhir ${sndCm} cm di luar tabel tera FT ${ft}. Periksa sounding-nya.`);
     }
-    // GL boleh kosong saat buat form: admin memilih GL saat DONE CHECK.
+    // Form Refueling tanpa GL; GL hanya untuk Rekapan Transfer di bawah.
     if (!(await rekEnsure())) return rekNotReady(res);
     const id = `${ft}|${tanggal}|${shift}`;
     let f = await rekGet(id);
@@ -791,18 +802,9 @@ export function presisiRouter({ pool, auth, wrap }) {
     } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade form tersimpan", e.message); }
     const urutanFt = masterFt.map((x) => x.kode);
     for (const k of storedFt) if (!urutanFt.includes(k)) urutanFt.push(k);
-    // GL terdaftar (pola /api/gl): aktif + role GL / jabatan GL-Group Leader.
-    // Master GL tak terbaca/kosong: validasi dilewati.
-    let glList = [];
-    try {
-      glList = (await pool.query("SELECT nama FROM users WHERE aktif AND (upper(trim(coalesce(role,'')))='GL' OR coalesce(jabatan,'') ~* '(^|[^A-Z])GL([^A-Z]|$)|GL\\s*FUEL|FUEL\\s*GL|GROUP\\s*LEADER|LEADER\\s*GROUP') ORDER BY nama")).rows
-        .map((r) => namaNorm(r.nama));
-    } catch (e) { if (!tableNotReady(e)) throw e; console.error("rekapan-form degrade master GL", e.message); }
-    const glOk = !gl || !glList.length || glList.includes(namaNorm(gl));
     if (!f) {
       if (masterFt.length && !masterFt.some((x) => x.kode === ft && x.aktif))
         return bad(res, `FT ${ft} tidak terdaftar / tidak aktif.`);
-      if (!glOk) return bad(res, `GL ${gl} tidak terdaftar.`);
       // Nomor jalan terus, urutan tetap tanggal+shift+FT mulai 1 Des 2026 shift 1:
       // tiap FT/shift nomor sendiri, form lama yang dibuat belakangan tetap nomor urutannya.
       const idx0 = urutanFt.indexOf(ft);
@@ -814,25 +816,23 @@ export function presisiRouter({ pool, auth, wrap }) {
         `INSERT INTO rekapan_forms (id,no,ft,tanggal,shift,gl,created_by,operator,fuelman_pendamping,sounding_closing,sounding_qty,hist)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
          ON CONFLICT (id) DO NOTHING RETURNING *`,
-        [id, no, ft, tanggal, shift, gl, req.user.nama, String(req.body.operator || "").trim(),
+        [id, no, ft, tanggal, shift, "", req.user.nama, String(req.body.operator || "").trim(),
          String(req.body.fuelman_pendamping || req.body.fuelmanPendamping || "").trim(),
          sndCm, sndQty,
-         JSON.stringify([{ t: new Date().toISOString(), aksi: gl ? "Form dibuat & dikirim ke GL " + gl : "Form dibuat, menunggu cek admin + pilih GL", oleh: req.user.nama }])])).rows[0] || await rekGet(id);
+         JSON.stringify([{ t: new Date().toISOString(), aksi: "Form dibuat, menunggu cek admin", oleh: req.user.nama }])])).rows[0] || await rekGet(id);
     } else if (f.status === "MENUNGGU CHECK") {
       // Yang boleh memperbarui form menunggu: pembuat, pendamping, operator,
-      // GL tujuan, Admin/SCM. Orang lain tidak menimpa form fuelman.
+      // Admin/SCM. Orang lain tidak menimpa form fuelman.
       if (!rekBolehLihat(req.user, f))
         return bad(res, "Form ini bukan laporan kamu, tidak bisa diperbarui.", 403);
-      if (!glOk) return bad(res, `GL ${gl} tidak terdaftar.`);
-      f = (await pool.query(`UPDATE rekapan_forms SET gl=CASE WHEN $2<>'' THEN $2 ELSE gl END,
-          operator=$3, fuelman_pendamping=$4,
+      f = (await pool.query(`UPDATE rekapan_forms SET operator=$3, fuelman_pendamping=$4,
           sounding_closing=CASE WHEN $5::numeric IS NULL THEN sounding_closing ELSE $5 END,
           sounding_qty=CASE WHEN $5::numeric IS NULL THEN sounding_qty ELSE $6 END,
           hist=$7::jsonb WHERE id=$1 RETURNING *`,
-        [id, gl, String(req.body.operator || "").trim(),
+        [id, "", String(req.body.operator || "").trim(),
          String(req.body.fuelman_pendamping || req.body.fuelmanPendamping || "").trim(),
          sndCm, sndQty,
-         JSON.stringify(rekHist(f, gl && f.gl !== gl ? "GL diganti ke " + gl : "Form diperbarui", req.user.nama))])).rows[0];
+         JSON.stringify(rekHist(f, "Form diperbarui", req.user.nama))])).rows[0];
     }
     res.json(rekOut(f, await rekLengkap(f)));
   }));
@@ -886,19 +886,20 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!isTrfRek(f) && (f.sounding_qty === null || f.sounding_qty === undefined))
       return bad(res, "Belum lengkap: sounding akhir FT belum diisi fuelman.");
     const glPilih = String((req.body || {}).gl || f.gl || "").trim();
-    if (!glPilih) return bad(res, "Pilih GL dulu sebelum DONE CHECK.");
+    if (isTrfRek(f) && !glPilih) return bad(res, "Pilih GL dulu sebelum DONE CHECK.");
     const out = (await pool.query(
       "UPDATE rekapan_forms SET status='DONE CHECK', gl=$4, checked_by=$2, checked_at=now(), hist=$3::jsonb WHERE id=$1 RETURNING *",
-      [f.id, req.user.nama, JSON.stringify(rekHist(f, "DONE CHECK Admin Fuel, GL " + glPilih, req.user.nama)), glPilih])).rows[0];
+      [f.id, req.user.nama, JSON.stringify(rekHist(f, isTrfRek(f) ? "DONE CHECK Admin Fuel, GL " + glPilih : "DONE CHECK Admin Fuel", req.user.nama)), isTrfRek(f) ? glPilih : (f.gl || "")])).rows[0];
     res.json(rekOut(out, true));
   }));
 
   r.post("/rekapan-form/:id/approve", auth(), rekWrap(async (req, res) => {
-    if (!isGlUser(req.user)) return bad(res, "Hanya GL Fuel yang bisa approve form ini.", 403);
-    if (req.user.mode !== "GENERAL") return bad(res, "Login dengan Mode General untuk APPROVE.", 403);
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
+    if (!isTrfRek(f)) return bad(res, "Form Refueling tidak pakai approval GL. DONE CHECK Admin Fuel adalah tahap terakhir.", 403);
+    if (!isGlUser(req.user)) return bad(res, "Hanya GL Fuel yang bisa approve form ini.", 403);
+    if (req.user.mode !== "GENERAL") return bad(res, "Login dengan Mode General untuk APPROVE.", 403);
     if (namaNorm(f.gl) !== namaNorm(req.user.nama))
       return bad(res, "Form ini ditujukan ke GL " + f.gl + ".", 403);
     if (f.status === "MENUNGGU CHECK") return bad(res, "Menunggu DONE CHECK Admin Fuel dulu.");
@@ -911,7 +912,7 @@ export function presisiRouter({ pool, auth, wrap }) {
 
 
   /* ---------- Download laporan APK (menu Data) ----------
-     Teman lihat form sendiri + status; setelah GL ACC tombol Download aktif.
+     Teman lihat form sendiri + status; setelah DONE CHECK Admin Fuel tombol Download aktif.
      Download = file HTML laporan yang sama isinya dengan Download/Print web,
      dibuka browser HP lewat token unduh sekali pakai 5 menit (JWT user tidak
      masuk URL). Token terikat satu form, ditandatangani JWT_SECRET server. */
@@ -998,7 +999,6 @@ export function presisiRouter({ pool, auth, wrap }) {
     };
     const qrFuel = await qrTtd(`REK|${f.id}|fuelman|${f.created_by || ""}`, "CREATED");
     const qrAdmin = await qrTtd(`REK|${f.id}|admin`, "DONE CHECK");
-    const qrGl = await qrTtd(`REK|${f.id}|gl`, "APPROVE");
     const blocks = [{ h: 38, html:
       `<div style="text-align:center;font-weight:800;font-size:17px;letter-spacing:.5px">REKAPITULASI PENGELUARAN SOLAR</div>` +
       `<div style="text-align:center;color:#555;font-size:11px">PPA-LAC-F-FALOG-01A</div>` +
@@ -1028,8 +1028,7 @@ export function presisiRouter({ pool, auth, wrap }) {
       `</div><br>Fuelman</div>` +
       `<div>Dicek Oleh,<div style="text-align:center;margin-top:8px">${qrAdmin}` +
       `<div>(${escH(f.checked_by || "-")})</div></div><br>Admin Fuel</div>` +
-      `<div>Diketahui,<div style="text-align:center;margin-top:8px">${qrGl}` +
-      `<div>(${escH(f.approved_by || f.gl || "-")})</div></div><br>Group Leader Fuel</div></div>` });
+      `</div>` });
     const cap = 212, pages = []; let cur = "", used = 0;
     for (const b of blocks) {
       const h = Math.min(b.h || 0, cap);
@@ -1060,7 +1059,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (!rekBolehLihat(req.user, f)) return bad(res, "Form ini bukan laporan kamu.", 403);
-    if (!rekSudahApprove(f)) return bad(res, "Download aktif setelah GL ACC.", 403);
+    if (!rekSiapPrint(f)) return bad(res, "Download aktif setelah DONE CHECK Admin Fuel.", 403);
     const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
     res.json({ url: `/api/presisi/rekapan-form/${encodeURIComponent(f.id)}/download?dt=${rekDlSign(f.id)}`, nama });
   }));
@@ -1069,7 +1068,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!(await rekEnsure())) return rekNotReady(res);
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
-    if (!rekSudahApprove(f)) return bad(res, "Download aktif setelah GL ACC.", 403);
+    if (!rekSiapPrint(f)) return bad(res, "Download aktif setelah DONE CHECK Admin Fuel.", 403);
     const nama = `Form-Refueling-${f.ft}-${String(f.tanggal).slice(0, 10)}-Shift${f.shift}.html`;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${nama}"`);
@@ -1081,7 +1080,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const f = await rekGet(req.params.id);
     if (!f) return bad(res, "Form tidak ditemukan.", 404);
     if (!rekBolehLihat(req.user, f)) return bad(res, "Form ini bukan laporan kamu.", 403);
-    if (!rekSudahApprove(f)) return bad(res, "Print terkunci sampai GL approve.", 403);
+    if (!rekSiapPrint(f)) return bad(res, isTrfRek(f) ? "Print terkunci sampai GL approve." : "Print aktif setelah DONE CHECK Admin Fuel.", 403);
     const n = (f.hist || []).filter((h) => String(h.aksi).startsWith("Print")).length + 1;
     const out = (await pool.query("UPDATE rekapan_forms SET hist=$2::jsonb WHERE id=$1 RETURNING *",
       [f.id, JSON.stringify(rekHist(f, "Print ke-" + n, req.user.nama))])).rows[0];
@@ -1166,17 +1165,13 @@ export function presisiRouter({ pool, auth, wrap }) {
       try { f = await rekGet(`${ft}|${tanggal}|${shift}`); }
       catch (e) { if (!tableNotReady(e)) throw e; }
       if (!f) return ttdDitolak(404, "Form Refueling tidak ditemukan.");
-      if (!rekSudahApprove(f)) return ttdDitolak(403, "Form Refueling belum di-approve GL.");
+      if (peran === "gl") return ttdDitolak(403, "Form Refueling tidak pakai approval GL.");
+      if (!rekSiapPrint(f)) return ttdDitolak(403, "Form Refueling belum DONE CHECK Admin Fuel.");
       const no = rekNo(f);
       const perihal = `Form Refueling · Rekapitulasi Pengeluaran Solar ${f.ft} Shift ${f.shift}`;
       if (peran === "admin") {
         if (!String(f.checked_by || "").trim()) return ttdDitolak(404, "Admin penanda tangan tidak ditemukan.");
         return { no, perihal, nama: String(f.checked_by).trim(), jabatan: "Admin Fuel", waktu: f.checked_at || f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
-      }
-      if (peran === "gl") {
-        const nama = String(f.approved_by || f.gl || "").trim();
-        if (!nama) return ttdDitolak(404, "GL penanda tangan tidak ditemukan.");
-        return { no, perihal, nama, jabatan: "GL Fuel", waktu: f.approved_at || f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
       }
       // fuelman: nama di kunci harus fuelman shift itu (SS6) / pembuat form
       let kandidat = [f.created_by];
@@ -1192,6 +1187,14 @@ export function presisiRouter({ pool, auth, wrap }) {
         .find((n) => n && n.toUpperCase() === String(namaKunci).trim().toUpperCase());
       if (!nama) return ttdDitolak(404, "Fuelman penanda tangan tidak ditemukan.");
       return { no, perihal, nama, jabatan: "Fuelman", waktu: f.created_at, operator: f.operator || "-", fuelman_pendamping: f.fuelman_pendamping || "-" };
+    }
+    if ((m = kunci.match(/^(?:NONPO|LIMBAH)\|([0-9a-f-]{36})\|(dibuat|gl)$/))) {
+      let d = null;
+      try { d = await ttdNonPo(pool, m[1], m[2]); }
+      catch (e) { if (!tableNotReady(e) && e.code !== "42703" && e.code !== "22P02") throw e; }
+      if (!d) return ttdDitolak(403, "Transaksi Non-PO belum di-approve GL.");
+      if (!String(d.nama).trim()) return ttdDitolak(404, "Penanda tangan BA Non-PO tidak ditemukan.");
+      return d;
     }
     return ttdDitolak(400, "Kunci tanda tangan tidak dikenali.");
   };
@@ -1230,7 +1233,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!std || !isDate(day)) return bad(res, "std and day (YYYY-MM-DD) required");
     const info = (await loadMaster(pool)).info[P.norm(std)];
     if (!info) return res.json({ ss6: [], sap: [] });
-    const a = (await pool.query("SELECT transaction_id, unit_raw, shift, to_char(jam,'HH24:MI:SS') jam, volume::float v, gas_station, fuelman FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id=$1 AND tanggal=$2 ORDER BY jam, transaction_id", [info.id, day])).rows;
+    const a = (await pool.query("SELECT transaction_id, unit_raw, shift, to_char(jam,'HH24:MI:SS') jam, volume::float v, gas_station, fuelman FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND unit_id=$1 AND tanggal=$2 ORDER BY jam, transaction_id", [info.id, day])).rows;
     const b = (await pool.query("SELECT material_document, mvt_type, sloc, order_no, text, reference, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id=$1 AND doc_date=$2 ORDER BY material_document, doc_item", [info.id, day])).rows;
     res.json({ ss6: a.map((x) => [x.transaction_id, x.unit_raw, String(x.shift ?? ""), x.jam || "", x.v, x.gas_station, x.fuelman || ""]),
       sap: b.map((x) => [x.material_document, x.mvt_type || "", x.sloc || "", x.order_no || "", x.text || "", x.reference || "", x.t || "", x.q]) });
@@ -1246,7 +1249,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     const info = (await loadMaster(pool)).info[P.norm(std)];
     if (!info) return bad(res, "Unit tidak ada di Master Unit.", 404);
     const a = (await pool.query(`SELECT to_char(tanggal,'YYYY-MM-DD') d, transaction_id id, unit_raw raw, shift, to_char(jam,'HH24:MI:SS') jam,
-      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id=$1 AND tanggal BETWEEN $2 AND $3
+      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND unit_id=$1 AND tanggal BETWEEN $2 AND $3
       ORDER BY tanggal, jam, transaction_id`, [info.id, from, to])).rows;
     const b = (await pool.query(`SELECT to_char(doc_date,'YYYY-MM-DD') d, material_document doc, doc_item item, mvt_type mvt, sloc, order_no "order", text,
       reference ref, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id=$1 AND doc_date BETWEEN $2 AND $3
@@ -1270,14 +1273,17 @@ export function presisiRouter({ pool, auth, wrap }) {
     if (!units.length) return bad(res, "Unit tidak ada di Master Unit.", 404);
     const ids = units.map((u) => u.id);
     const a = (await pool.query(`SELECT unit_id::text, to_char(tanggal,'YYYY-MM-DD') d, transaction_id id, unit_raw raw, shift, to_char(jam,'HH24:MI:SS') jam,
-      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3
+      volume::float v, hm::float hm, gas_station gs, lokasi, fuelman fm FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND transaction_id LIKE 'DA03%' AND unit_id = ANY($1::uuid[]) AND tanggal BETWEEN $2 AND $3
       ORDER BY tanggal, jam, transaction_id`, [ids, from, to])).rows;
     const b = (await pool.query(`SELECT unit_id::text, to_char(doc_date,'YYYY-MM-DD') d, material_document doc, doc_item item, mvt_type mvt, sloc, order_no "order", text,
       reference ref, to_char(time_of_entry,'HH24:MI:SS') t, (-qty)::float q FROM sap_movements WHERE unit_id = ANY($1::uuid[]) AND doc_date BETWEEN $2 AND $3
       ORDER BY doc_date, material_document, doc_item`, [ids, from, to])).rows;
+    const left = P.txUnmatched(a, b), withTx = new Set([...left.ss6, ...left.sap].map((x) => x.unit_id));
+    const outUnits = units.filter((u) => withTx.has(String(u.id)));
+    if (!outUnits.length) return bad(res, "Tidak ada transaksi tanpa pasangan di SS6 atau SAP untuk periode ini.", 404);
     const dibuat = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") + " WITA";
     res.json({ nama: `PRESISI_PER_UNIT_${from === to ? from : `${from}_sd_${to}`}`,
-      sheets: P.txExportUnitsSheets({ units: units.map((u) => ({ ...u, id: String(u.id) })), from, to, ss6: a, sap: b, dibuat }) });
+      sheets: P.txExportUnitsSheets({ units: outUnits.map((u) => ({ ...u, id: String(u.id) })), from, to, ss6: left.ss6, sap: left.sap, dibuat }) });
   }));
 
   r.get("/master", auth(), wrap(async (req, res) => {
@@ -1643,36 +1649,7 @@ export function presisiRouter({ pool, auth, wrap }) {
     await putSetting(pool, "LAPORAN_FUEL", clean);
     res.json(clean);
   }));
-  r.get("/bast", auth(), wrap(async (req, res) => {
-    if (blockReceivingMode(req, res)) return;
-    const v = await getSetting(pool, "BAST_HISTORI");
-    const list = Array.isArray(v) ? v : [];
-    res.json(list.map((x) => ({ ...x, feedback: x.feedback ? { name: x.feedback.name, type: x.feedback.type } : null })));
-  }));
-  r.get("/bast/feedback/:id", auth(), wrap(async (req, res) => {
-    if (blockReceivingMode(req, res)) return;
-    const v = await getSetting(pool, "BAST_HISTORI");
-    const item = (Array.isArray(v) ? v : []).find((x) => x.id === req.params.id);
-    if (!item || !item.feedback) return bad(res, "Feedback BA belum ada.");
-    res.json(item.feedback);
-  }));
-  r.post("/bast", ...admin, wrap(async (req, res) => {
-    const list = Array.isArray(req.body && req.body.list) ? req.body.list.slice(0, 500) : null;
-    if (!list) return bad(res, "Data BAST tidak lengkap.");
-    const old = await getSetting(pool, "BAST_HISTORI");
-    const oldFb = {};
-    (Array.isArray(old) ? old : []).forEach((x) => { if (x.feedback) oldFb[x.id] = x.feedback; });
-    const clean = list.map((x) => {
-      const fb = x.feedback && x.feedback.data ? x.feedback : (x.feedback ? oldFb[x.id] || null : null);
-      if (fb && String(fb.data || "").length > 12 * 1024 * 1024) throw new Bad("File feedback terlalu besar (maks ±8 MB).");
-      return { id: String(x.id || ""), dibuat: String(x.dibuat || ""), dari: String(x.dari || ""), sampai: String(x.sampai || ""),
-        noPo: String(x.noPo || ""), kapal: String(x.kapal || ""), gl: String(x.gl || ""), buat: String(x.buat || ""),
-        supplier: String(x.supplier || ""), dept: String(x.dept || ""), feedback: fb };
-    }).filter((x) => x.id && x.noPo);
-    await putSetting(pool, "BAST_HISTORI", clean);
-    await pool.query("INSERT INTO audit_log (user_id, aksi, tabel, data) VALUES ($1,'UBAH','settings',$2)", [req.user.id, { BAST_HISTORI: clean.length }]);
-    res.json(clean.map((x) => ({ ...x, feedback: x.feedback ? { name: x.feedback.name, type: x.feedback.type } : null })));
-  }));
+  bastRoutes(r, { pool, auth, wrap, admin, bad, getSetting, putSetting, blockReceivingMode });
   r.get("/rkb-email", auth(), wrap(async (req, res) => {
     const v = await getSetting(pool, "RKB_EMAIL");
     res.json(v && typeof v === "object" ? v : { to: "", cc: "" });

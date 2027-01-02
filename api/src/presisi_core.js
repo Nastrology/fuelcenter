@@ -539,7 +539,7 @@ export function txExportUnitsSheets({ units, from, to, ss6, sap, dibuat }) {
     ["SAP", T.doc, r2(T.a)],
     ["DEV (SS6 - SAP)", "", r2(T.s - T.a)],
     ["Unit tidak presisi", T.bad],
-    ["Catatan", "Hanya unit yang ada di Master Unit"],
+    ["Catatan", "Hanya transaksi tanpa pasangan di SS6 atau SAP (unit + tanggal + liter)"],
     [],
     ["PER TANGGAL"],
     ["Tanggal", "Trx SS6", "SS6 (L)", "Baris SAP", "SAP (L)", "DEV (L)", "Status"],
@@ -560,4 +560,17 @@ export function txExportUnitsSheets({ units, from, to, ss6, sap, dibuat }) {
     "DETAIL SAP": [uHead.concat(sapHead), ...sap.slice().sort(order).map((x) => unitCells(x).concat(sapCells(x))),
       ["TOTAL", "", "", "", `${T.doc} baris`, "", "", "", "", "", "", "", r2(T.a)]],
   };
+}
+
+/**
+ * Transaksi tanpa pasangan: SS6 dan SAP dicocokkan satu-satu per unit + tanggal + liter (dibulatkan 2 desimal).
+ * Mengembalikan sisa baris SS6 dan SAP yang tidak punya pasangan; urutan baris dipertahankan.
+ */
+export function txUnmatched(ss6, sap) {
+  const k6 = (x) => `${x.unit_id}|${x.d}|${r2(x.v)}`;
+  const k8 = (x) => `${x.unit_id}|${x.d}|${r2(x.q)}`;
+  const cnt = (rows, k) => { const m = new Map(); rows.forEach((x) => m.set(k(x), (m.get(k(x)) || 0) + 1)); return m; };
+  const take = (m, key) => { const n = m.get(key) || 0; if (n > 0) { m.set(key, n - 1); return true; } return false; };
+  const sapCnt = cnt(sap, k8), ss6Cnt = cnt(ss6, k6);
+  return { ss6: ss6.filter((x) => !take(sapCnt, k6(x))), sap: sap.filter((x) => !take(ss6Cnt, k8(x))) };
 }

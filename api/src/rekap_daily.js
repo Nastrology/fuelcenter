@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { toLedgerInput } from "./fuel.js";
 import { ledger } from "./ledger.js";
 import { KEY, FT_TAMPIL, FS_TAMPIL, kanon, isDate, bad, cleanFlow,
-  selHitung, closingHitung, slotSebelumnya } from "./rekap_daily_core.js";
+  selHitung, closingHitung, slotSebelumnya, aktualClosingStb } from "./rekap_daily_core.js";
 
 const GL_RE = /(^|[^A-Z])GL([^A-Z]|$)|GL\s*FUEL|FUEL\s*GL|GROUP\s*LEADER|LEADER\s*GROUP/i;
 const isGl = (u) => !!u && (String(u.role || "").toUpperCase() === "GL" || GL_RE.test(String(u.jabatan || "")));
@@ -50,11 +50,13 @@ export function rekapDailyRouter({ pool, auth, wrap }) {
     at: new Date().toISOString() });
 
   async function ss6PerFt(tanggal, shift) {
-    // Total SS6 inputan teman shift itu per FT, dipecah pengisian 1/2 dari jam
+    // Basis SS6 saja: hanya baris batch SS6 (portal/upload SS6). Mirror APK/FC
+    // (transaction_id APK-*, batch_id kosong) tidak ikut Total SS6 Rekap Daily.
+    // Total SS6 shift itu per FT, dipecah pengisian 1/2 dari jam
     // transfer pengisian kedua FT itu (tanpa transfer kedua: semua pengisian 1).
     const rows = (await pool.query(
       `SELECT trim(gas_station) g, to_char(jam,'HH24:MI:SS') jam, volume::float v
-       FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND tanggal=$1 AND shift=$2`,
+       FROM ss6_transactions WHERE coalesce(volume,0) <> 0 AND batch_id IS NOT NULL AND transaction_id NOT LIKE 'APK-%' AND tanggal=$1 AND shift=$2`,
       [tanggal, shift])).rows;
     const batas = {};
     const trf = await pool.query(
@@ -107,23 +109,61 @@ export function rekapDailyRouter({ pool, auth, wrap }) {
 
     // Closing dari ledger yang sama dengan Rekap Fuel Transaksi.
     const D = await toLedgerInput(pool);
-    const L = ledger(D, prev.tanggal, tanggal);
+    const dariLedger = new Date(Date.parse(prev.tanggal + "T00:00:00Z") - 180 * 86400000)
+      .toISOString().slice(0, 10);
+    const L = ledger(D, dariLedger, tanggal);
     const slotOf = (kode, t, s) => {
       const e = L[kode]; if (!e) return [];
       return (e.prev ? [e.prev] : []).concat(e.slots).filter((o) => o.d === t && o.s === s);
     };
+    const stbShift = (t, s, tampilFt) => [1, 2].some((p) =>
+      !!(st.extras[`${t}|${s}|${p}|${tampilFt}`] || {}).stb);
+    // Total Aktual shift sebelumnya per FT: aktual manual terakhir yang masih
+    // berlaku. Gerak tanpa aktual manual memutus; shift STB/tanpa gerak meneruskan.
+    const aktualSebelumnya = (kode, tampilFt) => {
+      const e = L[kode]; if (!e) return null;
+      let lastAktual = null, gerakShift = false;
+      for (const o of e.slots) {
+        if (o.d > prev.tanggal || (o.d === prev.tanggal && o.s > prev.shift)) break;
+        if ((o.terima || 0) || (o.qtyFlow || 0) || (o.transferOut || 0)) gerakShift = true;
+        if (o.p === 2) {
+          if (o.qty !== "" && o.qty !== null && o.qty !== undefined) lastAktual = Number(o.qty);
+          else if (gerakShift && !stbShift(o.d, o.s, tampilFt)) lastAktual = null;
+          gerakShift = false;
+        }
+      }
+      return lastAktual;
+    };
     const closingRow = (tampil, kode, isFs) => {
       const cur = slotOf(kode, tanggal, shift), prv = slotOf(kode, prev.tanggal, prev.shift);
       const admAwal = cur.length ? cur[0].awal : (prv.length ? prv[prv.length - 1].akhir : 0);
-      const masuk = cur.reduce((a, o) => a + (isFs ? (o.terima || 0) : (o.terima || 0)), 0);
+      const masuk = cur.reduce((a, o) => a + (o.terima || 0), 0);
       const keluar = cur.reduce((a, o) => a + (isFs ? (o.keluar || 0) : (o.qtyFlow || 0)), 0);
       const last = cur[cur.length - 1];
-      const aktual = last && last.qty !== "" && last.qty !== null && last.qty !== undefined
+      const aktualManual = last && last.qty !== "" && last.qty !== null && last.qty !== undefined
         ? Number(last.qty) : null;
       const prvLast = prv[prv.length - 1];
-      const devPrev = prvLast && prvLast.dev !== "" && prvLast.dev !== null && prvLast.dev !== undefined
-        ? Number(prvLast.dev) : null;
-      return { unit: tampil, admAwal, masuk, keluar, aktual,
+      const tampilFt = tampil.replace(/^FT /, "");
+      const flowFt = flow.find((x) => x.ft === tampilFt);
+      // FT STB = ditandai STB dan benar-benar tanpa gerak/SS6 shift ini.
+      const stb = !isFs && !!flowFt && (flowFt[1].stb || flowFt[2].stb)
+        && !flowFt.totalFlow && !flowFt.totalSs6 && !masuk && !keluar
+        && !cur.some((o) => o.transferOut);
+      const prevAktual = isFs ? null : aktualSebelumnya(kode, tampilFt);
+      const { aktual, aktualOtomatisStb } = aktualClosingStb(
+        { aktualManual, stb, aktualSebelumnya: prevAktual });
+      const devPrev = prvLast && prevAktual !== null && prevAktual !== undefined
+        ? prevAktual - prvLast.akhir
+        : (prvLast && prvLast.dev !== "" && prvLast.dev !== null && prvLast.dev !== undefined
+          ? Number(prvLast.dev) : null);
+      return { unit: tampil, admAwal, masuk, keluar, aktual, aktualOtomatisStb,
+        aktualSebelumnya: prevAktual, stb,
+        // Layak Quick Fill STB Closing: FT tanpa gerak/SS6/transfer, Aktual
+        // masih kosong, Total Aktual shift sebelumnya ada.
+        quickStbClosing: !isFs && aktual === null
+          && prevAktual !== null && prevAktual !== undefined
+          && !masuk && !keluar && !cur.some((o) => o.transferOut)
+          && !!flowFt && !flowFt.totalFlow && !flowFt.totalSs6,
         ...closingHitung({ admAwal, masuk, keluar, aktual, devPrev }) };
     };
     const closing = [
@@ -148,6 +188,40 @@ export function rekapDailyRouter({ pool, auth, wrap }) {
       : new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
     const shift = [1, 2].includes(+req.query.shift) ? +req.query.shift : 1;
     res.json(await dataHari(tanggal, shift));
+  }));
+
+
+  r.get("/ss6", ...gate, wrap(async (req, res) => {
+    const tanggal = String(req.query.tanggal || "").slice(0, 10);
+    const shift = Number(req.query.shift), pengisian = Number(req.query.pengisian || 0);
+    const ft = String(req.query.ft || "").trim().toUpperCase().replace(/^FT\s*/, "");
+    if (!isDate(tanggal) || ![1, 2].includes(shift) || ![0, 1, 2].includes(pengisian))
+      return bad(res, "Tanggal/shift/pengisian tidak valid.");
+    if (!FT_TAMPIL.includes(ft)) return bad(res, "FT tidak valid.");
+    const kode = kanon(ft);
+    const rows = (await pool.query(
+      `SELECT transaction_id, unit_raw, material, to_char(tanggal,'YYYY-MM-DD') tanggal,
+         shift, to_char(jam,'HH24:MI:SS') jam, volume::float volume, hm::float hm,
+         gas_station, lokasi, fuelman, input_by,
+         to_char(dibuat_pada AT TIME ZONE 'Asia/Makassar','YYYY-MM-DD HH24:MI:SS') dibuat_pada
+       FROM ss6_transactions
+       WHERE coalesce(volume,0) <> 0 AND batch_id IS NOT NULL AND transaction_id NOT LIKE 'APK-%' AND tanggal=$1 AND shift=$2
+       ORDER BY jam NULLS LAST, transaction_id`, [tanggal, shift])).rows
+      .filter((x) => kanon(x.gas_station) === kode);
+    let batas = null;
+    if (pengisian) {
+      const trf = await pool.query(
+        `SELECT ke, to_char(coalesce(waktu_input,created_at) AT TIME ZONE 'Asia/Makassar','HH24:MI:SS') jam
+         FROM transfers WHERE deleted_at IS NULL AND tanggal=$1 AND shift=$2 AND pengisian=2`,
+        [tanggal, shift]).then((x) => x.rows).catch(() => []);
+      trf.forEach((x) => { if (kanon(x.ke) === kode && x.jam && (!batas || x.jam < batas)) batas = x.jam; });
+    }
+    const out = pengisian
+      ? rows.filter((x) => (batas && x.jam && x.jam >= batas ? 2 : 1) === pengisian)
+      : rows;
+    res.json({ tanggal, shift, ft, pengisian, batasPengisianKedua: batas,
+      total: Math.round(out.reduce((a, x) => a + (Number(x.volume) || 0), 0)),
+      jumlah: out.length, rows: out });
   }));
 
   r.post("/flow", ...gate, wrap(async (req, res) => {
@@ -183,9 +257,11 @@ export function rekapDailyRouter({ pool, auth, wrap }) {
         { ...c, sebelum });
       return { store: st, id };
     });
-    res.json({ ok: true, id: out.id, ss6: s6,
-      peringatan: !c.stb && s6 !== c.tambahan
-        ? `Tambahan ${c.tambahan} L tidak sama Total SS6 ${s6} L.` : "" });
+    const selisihSs6 = c.stb ? 0 : c.tambahan - s6;
+    res.json({ ok: true, id: out.id, ss6: s6, selisihSs6,
+      peringatan: selisihSs6 > 0
+        ? `Selisih ${selisihSs6} L belum masuk SS6.`
+        : selisihSs6 < 0 ? `Total SS6 lebih ${-selisihSs6} L dari tambahan.` : "" });
   }));
 
   r.delete("/flow", ...gate, wrap(async (req, res) => {

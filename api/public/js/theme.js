@@ -331,3 +331,167 @@
     apply();
   });
 })();
+
+/* ===== Scroll tabel semua menu seperti Monitoring Sarana =====
+   Tabel menu yang belum punya .tbl-wrap dibungkus otomatis. CSS theme.css
+   membatasi tinggi dan membuat area putih tabel scroll di dalam tabel.
+   Preview dokumen/print dan tabel bersarang tidak diubah. */
+(function(){
+  function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
+  ready(function(){
+    var roots=[document.getElementById('page'),document.getElementById('modalRoot')].filter(Boolean);
+    if(!roots.length) return;
+    var timer=null;
+    function skip(table){
+      return !table.parentNode || table.dataset.fcNoScroll==='1' ||
+        table.closest('.tbl-wrap,table,.bx-pv,.pg,.print-area,#printArea,.no-scroll,.fc-no-scroll,[data-no-scroll]');
+    }
+    function apply(){
+      roots.forEach(function(root){
+        root.querySelectorAll('table').forEach(function(table){
+          if(skip(table)) return;
+          var wrap=document.createElement('div');
+          wrap.className='tbl-wrap fc-scroll-auto';
+          table.parentNode.insertBefore(wrap,table);
+          wrap.appendChild(table);
+        });
+        root.querySelectorAll('.tbl-wrap').forEach(function(w){
+          if(!w.hasAttribute('tabindex')) w.setAttribute('tabindex','0');
+          if(!w.hasAttribute('role')) w.setAttribute('role','region');
+          if(!w.hasAttribute('aria-label')) w.setAttribute('aria-label','Tabel data, gulir di dalam tabel untuk melihat baris dan kolom lain');
+        });
+      });
+    }
+    function schedule(){ clearTimeout(timer); timer=setTimeout(apply,40); }
+    roots.forEach(function(root){
+      new MutationObserver(schedule).observe(root,{childList:true,subtree:true});
+    });
+    apply();
+  });
+})();
+
+/* ===== Detail transaksi: Show 10-150/All seperti Monitoring Sarana =====
+   Tabel data >10 baris di #page/modal yang belum punya Show entries
+   dibatasi tampilannya: Show 10/25/50/100/150/All + Search + pagination.
+   Data tidak diubah; Export/BA tetap memakai semua data. Preview/print
+   dan tabel bersarang dilewati; saat print semua baris tampil lagi (CSS). */
+(function(){
+  function ready(f){ if(document.readyState!=='loading') f(); else document.addEventListener('DOMContentLoaded',f); }
+  ready(function(){
+    var roots=[document.getElementById('page'),document.getElementById('modalRoot')].filter(Boolean);
+    if(!roots.length) return;
+    var KEY='fcDetailShowLim', timer=null;
+    function lsGet(){ try{ var v=localStorage.getItem(KEY); return v==null?10:+v; }catch(e){ return 10; } }
+    function lsSet(v){ try{ localStorage.setItem(KEY,String(v)); }catch(e){} }
+    function dataRows(table){
+      return [].slice.call(table.querySelectorAll('tbody tr')).filter(function(tr){
+        if(tr.querySelector('td.empty')) return false;
+        if(tr.classList.contains('total')||tr.classList.contains('tot')||
+           tr.classList.contains('foot')||tr.classList.contains('sum')||tr.dataset.total) return false;
+        var cells=tr.children;
+        if(cells.length===1 && (+cells[0].getAttribute('colspan')||1)>1) return false;
+        return true;
+      });
+    }
+    function hasOwnShow(table){
+      if(table.closest('.bx-dt')) return true;
+      var card=table.closest('.card,.modal,.bx-panel')||table.parentNode;
+      if(!card||!card.querySelectorAll) return false;
+      var sels=card.querySelectorAll('select'), i, j, opts, vals;
+      for(i=0;i<sels.length;i++){
+        if(sels[i].closest('.fc-dshow-bar')) continue;
+        opts=sels[i].options; vals=[];
+        for(j=0;j<opts.length;j++) vals.push(String(opts[j].value));
+        if(vals.indexOf('10')>=0 && vals.indexOf('150')>=0 &&
+           (vals.indexOf('0')>=0||vals.indexOf('all')>=0)) return true;
+      }
+      return false;
+    }
+    function skip(table){
+      return !table.parentNode || table.dataset.fcDetailShow==='1' ||
+        table.dataset.fcNoScroll==='1' || table.dataset.fcNoShow==='1' ||
+        table.closest('table,.bx-pv,.pg,.print-area,#printArea,.no-scroll,.fc-no-scroll,[data-no-scroll],[data-fc-no-show]') ||
+        hasOwnShow(table);
+    }
+    function enhance(table){
+      var rows=dataRows(table);
+      if(rows.length<=10) return;
+      var wrap=table.closest('.tbl-wrap');
+      if(!wrap){
+        wrap=document.createElement('div');
+        wrap.className='tbl-wrap fc-scroll-auto';
+        table.parentNode.insertBefore(wrap,table);
+        wrap.appendChild(table);
+      }
+      table.dataset.fcDetailShow='1';
+      table.classList.add('fc-detail-show-table');
+      var label=(table.getAttribute('aria-label')||'Detail transaksi').replace(/"/g,'');
+      var bar=document.createElement('div'); bar.className='fc-dshow-bar';
+      bar.innerHTML='<label class="fc-dshow-len">Show <select aria-label="Show entries, '+label+'">'+
+        [10,25,50,100,150].map(function(n){ return '<option value="'+n+'">'+n+'</option>'; }).join('')+
+        '<option value="0">All</option></select> entries</label>'+
+        '<label class="fc-dshow-search">Search: <input type="search" aria-label="Search, '+label+'" autocomplete="off"></label>';
+      var foot=document.createElement('div'); foot.className='fc-dshow-foot';
+      foot.innerHTML='<span class="fc-dshow-info" role="status"></span>'+
+        '<nav class="fc-dshow-page" aria-label="Pagination, '+label+'"></nav>';
+      wrap.before(bar); wrap.after(foot);
+      var sel=bar.querySelector('select'), q=bar.querySelector('input'),
+          info=foot.querySelector('.fc-dshow-info'), nav=foot.querySelector('.fc-dshow-page');
+      var st={lim:lsGet(),q:'',page:1};
+      if([0,10,25,50,100,150].indexOf(st.lim)<0) st.lim=10;
+      sel.value=String(st.lim);
+      function pages(cur,total){
+        if(total<=7){ var out=[]; for(var i=1;i<=total;i++) out.push(i); return out; }
+        var o=[1]; if(cur>3) o.push('…');
+        for(var k=Math.max(2,cur-1);k<=Math.min(total-1,cur+1);k++) o.push(k);
+        if(cur<total-2) o.push('…'); o.push(total); return o;
+      }
+      function apply(){
+        if(!document.contains(table)) return;
+        var all=dataRows(table), total=all.length;
+        var needle=st.q.trim().toLowerCase().replace(/\s+/g,' ');
+        var hit=all.filter(function(tr){
+          if(tr.style.display==='none'||tr.classList.contains('hidden')) return false;
+          return !needle || tr.textContent.toLowerCase().replace(/\s+/g,' ').indexOf(needle)>=0;
+        });
+        var lim=st.lim||hit.length||1;
+        var pageCount=Math.max(1,Math.ceil(hit.length/lim));
+        st.page=Math.min(Math.max(1,st.page),pageCount);
+        var a=hit.length?(st.page-1)*lim:0, b=Math.min(hit.length,a+lim);
+        var show=hit.slice(a,b);
+        all.forEach(function(tr){ tr.hidden=show.indexOf(tr)<0; });
+        info.textContent='Showing '+(hit.length?a+1:0)+' to '+b+' of '+hit.length+' entries'+
+          (needle&&hit.length!==total?' (filtered from '+total+' total entries)':'');
+        nav.innerHTML='<button type="button" data-dshowpage="prev"'+(st.page<=1?' disabled':'')+'>Previous</button>'+
+          pages(st.page,pageCount).map(function(x){
+            return x==='…'?'<span class="fc-dshow-more">…</span>':
+              '<button type="button" data-dshowpage="'+x+'"'+(x===st.page?' class="fc-dshow-on" aria-current="page"':'')+'>'+x+'</button>';
+          }).join('')+
+          '<button type="button" data-dshowpage="next"'+(st.page>=pageCount?' disabled':'')+'>Next</button>';
+        nav.querySelectorAll('[data-dshowpage]').forEach(function(x){
+          x.onclick=function(){
+            var v=x.dataset.dshowpage;
+            st.page=v==='prev'?st.page-1:v==='next'?st.page+1:+v;
+            apply(); wrap.scrollTop=0;
+          };
+        });
+      }
+      sel.onchange=function(){ st.lim=+sel.value; lsSet(st.lim); st.page=1; apply(); wrap.scrollTop=0; };
+      q.oninput=function(){ st.q=q.value; st.page=1; apply(); };
+      new MutationObserver(function(){ apply(); }).observe(table,{childList:true,subtree:true});
+      apply();
+    }
+    function applyAll(){
+      roots.forEach(function(root){
+        root.querySelectorAll('table').forEach(function(table){
+          if(!skip(table)) enhance(table);
+        });
+      });
+    }
+    function schedule(){ clearTimeout(timer); timer=setTimeout(applyAll,60); }
+    roots.forEach(function(root){
+      new MutationObserver(schedule).observe(root,{childList:true,subtree:true});
+    });
+    applyAll();
+  });
+})();

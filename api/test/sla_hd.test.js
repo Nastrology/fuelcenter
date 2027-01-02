@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { slahdArr, slahdCleanRows, slahdCompute, slahdDecodeRow, slahdEncodeRow, slahdEstimasi, slahdIsUnit, slahdPickSnapshot, SLAHD_LOKASI6 } from "../src/sla_hd.js";
+import { slahdArr, slahdCleanRows, slahdCompute, slahdDecodeRow, slahdEncodeRow, slahdEstimasi, slahdIsUnit, slahdPickSnapshot, slahdSemuaUnit, slahdDetailUnit, SLAHD_LOKASI6 } from "../src/sla_hd.js";
 
 const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../public/js/main.js", import.meta.url), "utf8");
@@ -79,7 +79,7 @@ test("menu SLA Pengisian HD di bawah SLA Unit, gen-only, penerima tidak berubah"
   assert.ok(iSla > 0 && iHd > iSla, "SLA Pengisian HD di bawah SLA Unit");
   assert.match(nav, /class="sb-it gen-only" data-p="fu-sla-hd" data-m="fuel" data-l="SLA Pengisian HD"/);
   assert.match(app, /if\(p==='fu-sla-hd'\)\{ pgSlaHd\(\); return; \}/);
-  assert.match(html, /fc-slahd\.js\?v=20261230l/);
+  assert.match(html, /fc-slahd\.js\?v=20270101hd5/);
   assert.match(server, /app\.use\("\/api\/sla-hd", slaHdRouter/);
   assert.match(server, /app\.get\("\/fc-slahd\.js"/);
 });
@@ -190,4 +190,82 @@ test("regresi .map bukan fungsi: lokasi meta objek vs lokasiDetail array, data l
   assert.deepEqual([kosong.total, kosong.bdTotal, kosong.lokasiDetail.length], [0, 0, 0]);
   const snap = slahdPickSnapshot([{ tanggal: "2026-12-29", shift: 1, rows: { Camar: ["HD78228"] }, source: "settings" }], "2026-12-29", 1);
   assert.equal(snap.snap.rows.length, 1);
+});
+
+test("semua unit: master + SS6 + breakdown/service/RFU/BD uptime 62 hari", () => {
+  const d = slahdSemuaUnit({
+    units: [
+      { kode_standar: "HD100", jenis: "DUMP TRUCK", tipe: "HD785-7", owner: "PPA", kategori2: "A2B" },
+      { kode_standar: "LV-5001", jenis: "LV", tipe: "-", owner: "PPA" },
+    ],
+    txns: [{ unit_raw: "PC2000X", tanggal: "2027-01-01", shift: 1, jam: "08:00:00", volume: 500 }],
+    assignments: [{ cluster: "RFU:PITSTOP UTARA", unit: "HD100" }],
+    breakdown: [
+      { cn: "HD100", model: "HD785-7", category: "SCHEDULE SERVICE", status: 1, status_text: "RFU",
+        breakdown_date: "2026-12-20 06:00:00", rfu_date: "2026-12-20 18:00:00", downtime: 12, lokasi: "WS" },
+      { cn: "LV-5001", category: "UNSCHEDULE", status: 2, status_text: "On Progress",
+        breakdown_date: "2026-12-31 06:00:00", rfu_date: null, downtime: 24, lokasi: "PIT" },
+    ],
+    tanggal: "2027-01-01", shift: 1, sumberBreakdown: "breakdown_reports",
+  });
+  assert.equal(d.ringkas.total, 3); // master 2 + PC2000X dari SS6
+  assert.equal(d.ringkas.master, 2);
+  assert.equal(d.ringkas.service62, 1);
+  const hd = d.units.find((u) => u.unit === "HD100");
+  assert.deepEqual([hd.status, hd.service62, hd.rfuTerakhir], ["RFU", 1, "2026-12-20 18:00:00"]);
+  assert.ok(hd.uptime62 > 99 && hd.uptime62 < 100);
+  const lv = d.units.find((u) => u.unit === "LV-5001");
+  assert.equal(lv.status, "BD");
+  assert.ok(lv.uptime62 > 98 && lv.uptime62 < 99);
+  // Tabel Semua Unit dihapus: detail pindah ke klik unit (OFA + backup HM).
+  assert.doesNotMatch(page, /Semua Unit — Breakdown/);
+  assert.doesNotMatch(page, /slahdSemuaHtml/);
+  assert.match(page, /data-slahd-unit/);
+  assert.match(page, /\/api\/ofa\/unit\?kode=/, "detail OFA satu unit, bukan semua unit");
+  assert.match(page, /align-items:stretch/, "card detail sejajar sama tinggi");
+  assert.match(page, /Memuat fuel OFA/, "detail tampil progresif, OFA menyusul");
+  assert.match(page, /id="slahdSearch"/, "search unit/lokasi/status");
+  assert.match(page, /id="slahdFilterStatus"/, "filter status");
+  assert.match(page, /id="slahdFilterLokasi"/, "filter lokasi");
+  assert.match(page, /slahdFilterReset/, "reset filter");
+  assert.match(page, /\/api\/sla-hd\/detail\?unit=/);
+  assert.match(page, /Fuel OFA tidak ada untuk unit ini/);
+  assert.match(page, /backup perbandingan pengisian SS6 \+ HM/);
+  assert.match(page, /Fleet & Lokasi — OFA/);
+  assert.match(page, /slahdPager\('isi'/);
+  assert.match(page, /slahdPager\('bd'/);
+  assert.match(page, /data-slahd-page/);
+  assert.match(page, /Showing '/);
+  assert.match(page, /isiAll\.slice\(body\._slahdPages\.isi\*3,body\._slahdPages\.isi\*3\+3\)/);
+  assert.match(page, /bdAll\.slice\(body\._slahdPages\.bd\*3,body\._slahdPages\.bd\*3\+3\)/);
+});
+
+test("detail klik unit: master/alias + pengisian + breakdown + backup fuel HM", () => {
+  const d = slahdDetailUnit({
+    unit: "HD100X",
+    master: { kode_standar: "HD100", jenis: "DUMP TRUCK", tipe: "HD785-7", owner: "PPA", kategori2: "A2B", aktif: true },
+    aliases: [{ alias: "HD100X" }],
+    txns: [
+      { unit_raw: "HD100", tanggal: "2026-12-31", shift: 1, jam: "08:00:00", volume: 800, hm: 1000, ft: "FT2552", lokasi: "B11" },
+      { unit_raw: "HD100X", tanggal: "2027-01-01", shift: 1, jam: "08:00:00", volume: 560, hm: 1100, ft: "FT2552", lokasi: "B11" },
+      { unit_raw: "HD999", tanggal: "2027-01-01", shift: 1, jam: "08:00:00", volume: 999, hm: 1 },
+    ],
+    assignments: [{ cluster: "RFU:PITSTOP UTARA", unit: "HD100" }],
+    breakdown: [
+      { cn: "HD100", category: "SCHEDULE SERVICE", problem_report: "PM", status: 1, status_text: "RFU",
+        breakdown_date: "2026-12-20 06:00:00", rfu_date: "2026-12-20 18:00:00", downtime: 12, lokasi: "WS" },
+    ],
+    tanggal: "2027-01-01", shift: 1, sumberBreakdown: "ss6_breakdown",
+  });
+  assert.equal(d.unit, "HD100");
+  assert.equal(d.master.tipe, "HD785-7");
+  assert.deepEqual(d.alias, ["HD100X"]);
+  assert.deepEqual([d.snapshot.status, d.snapshot.lokasi], ["RFU", "PITSTOP UTARA"]);
+  assert.deepEqual([d.pengisian.transaksi62, d.pengisian.liter62, d.pengisian.terisiShift], [2, 1360, true]);
+  assert.equal(d.pengisian.terakhir[0].hm, 1100);
+  assert.equal(d.fuelBackup.literPerHm, 5.6);   // backup perbandingan + HM
+  assert.equal(d.fuelBackup.hmTerakhir, 1100);
+  assert.ok(d.fuelBackup.sisaPersen != null);
+  assert.deepEqual([d.breakdown.kejadian62, d.breakdown.service62, d.breakdown.statusTerakhir], [1, 1, "RFU"]);
+  assert.ok(d.breakdown.uptime62 > 99 && d.breakdown.uptime62 < 100);
 });

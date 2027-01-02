@@ -36,6 +36,12 @@ async function req(path, form, retried) {
   if (r.status >= 300 && r.status < 400 && /\/auth/.test(r.headers.get("location") || "") && !retried) { jar = null; return req(path, form, true); }
   return r;
 }
+async function reqGet(path, retried) {
+  if (!jar || Date.now() - jarAt > 20 * 60e3) await login();
+  const r = await fetch(BASE + path, { redirect: "manual", signal: AbortSignal.timeout(60000), headers: { Cookie: jarStr(jar) } });
+  if (r.status >= 300 && r.status < 400 && /\/auth/.test(r.headers.get("location") || "") && !retried) { jar = null; return reqGet(path, true); }
+  return r;
+}
 export async function portalShow(tgl, shift) {
   const r = await req("/operation/refueling_transaction", { p_tgl: tgl, p_shift: String(shift) });
   if (r.status !== 200) throw new Error("Portal menjawab " + r.status);
@@ -77,6 +83,12 @@ export const sameRow = (row, unit, ft, vol) =>
   String(row.unit).trim().toUpperCase() === String(unit).trim().toUpperCase() &&
   String(row.ft).trim().toUpperCase() === String(ft).trim().toUpperCase() && Math.abs(Number(row.vol) - vol) < 0.01;
 const todayWita = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+
+/** Daftar unit portal (opsi p_a_unit form Add Refueling), cache 6 jam lewat portalLists. */
+export async function portalUnitList() {
+  const l = await portalLists(todayWita());
+  return (l.unit || []).map((x) => String(x).trim()).filter(Boolean);
+}
 
 /**
  * Kirim satu transaksi ke portal. d = { unit, ft, lokasi, tanggal 'yyyy-mm-dd', shift 1|2, volume }.
@@ -125,5 +137,22 @@ export async function portalLaporan(start, end) {
   if (r.status !== 200) throw new Error("Portal menjawab " + r.status);
   let j; try { j = await r.json(); } catch { throw new Error("Jawaban laporan portal tidak terbaca"); }
   if (!j || !Array.isArray(j.data)) throw new Error("Laporan portal kosong atau formatnya berubah");
+  return j.data;
+}
+
+/**
+ * Breakdown unit portal (base_control/new_report_breakdown, tab Reporting by Date):
+ * baris breakdown_date start..end. Token gateway dibaca dari halaman portal saat
+ * runtime (sama seperti halaman itu sendiri), tidak pernah disimpan/dicatat.
+ */
+export async function portalBreakdown(start, end) {
+  const page = await reqGet("/base_control/new_report_breakdown");
+  if (page.status !== 200) throw new Error("Portal breakdown menjawab " + page.status);
+  const tok = (/Bearer\s+([A-Za-z0-9._-]+)/.exec(await page.text()) || [])[1];
+  if (!tok) throw new Error("Token breakdown portal tidak ditemukan (format halaman berubah)");
+  const r = await fetch(`https://gateway.ppa-bib.net/bd-api/v1/bd/all-breakdown-bystartdate?startDate=${start}&endDate=${end}`,
+    { headers: { Authorization: "Bearer " + tok }, signal: AbortSignal.timeout(120000) });
+  let j; try { j = await r.json(); } catch { throw new Error("Jawaban breakdown portal tidak terbaca"); }
+  if (r.status !== 200 || !j || !Array.isArray(j.data)) throw new Error("Breakdown portal gagal (HTTP " + r.status + ")");
   return j.data;
 }

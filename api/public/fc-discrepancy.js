@@ -155,7 +155,7 @@ function diCanvas(X,kop,kaki){
     if(ok){ c.moveTo(x-10*u,y+4*u); c.quadraticCurveTo(x,y+15*u,x+10*u,y+4*u); } else { c.moveTo(x-9*u,y+11*u); c.quadraticCurveTo(x,y+2*u,x+9*u,y+11*u); } c.stroke(); c.lineCap='butt'; };
   var baris=function(l,v,x,y,w,col){ c.strokeStyle='#E7E4DF'; c.lineWidth=1; c.beginPath(); c.moveTo(x,y); c.lineTo(x+w,y); c.stroke(); t(l,x,y+23,'400 13px '+F,MU); t(v,x+w,y+23,'600 13px '+F,col||INK,'right'); };
   var y=hk+42;
-  t('DISCREPANCY & STOCK FUEL',P,y,'700 28px '+F);
+  t('DISCREPANCY & STOCK FUEL',P,y,'700 28px '+F); 
   t('Shift',W-P,y-12,'500 13px '+F,MU,'right'); var sw=Math.max(t(diLblS(X.s),W-P,y+11,'600 18px '+F,INK,'right'),32)+30; t('Tanggal',W-P-sw,y-12,'500 13px '+F,MU,'right'); t(diRentang(X.dari,X.sampai),W-P-sw,y+11,'600 18px '+F,INK,'right');
   c.fillStyle=INK; c.fillRect(P,y+38,W-P*2,3); y+=58;
   var g=16, cw=(W-P*2-g*2)/3, x1=P, x2=P+cw+g, x3=P+(cw+g)*2, d=20, h1=190;

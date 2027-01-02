@@ -15,6 +15,10 @@ test("barisDari: pergantian tahun, jam kosong, HM kosong, baris rusak", () => {
   assert.equal(barisDari(["X", "D1", "12-31", "3", "05:00:00", "1,0"], "2026"), null);
   assert.equal(barisDari(["X", "D1", "12-31", "1", "05:00:00", ""], "2026"), null);
 });
+test("barisDari: koreksi Desember dibuat kosong ditarik Januari tetap tahun ID", () => {
+  const b = barisDari(["DA03/FLO/2612/FUEL/42714", "D1571", "12-30", "1", null, "435,0", null, "FT52531AMM", "B11-B18", "MURY A", null, null, "PPA", ""], "2027");
+  assert.equal(b.tanggal, "2026-12-30");
+});
 test("kodeFt: peta data lama, alias bawaan, awalan FT dibuang", () => {
   const peta = new Map([["52541AMM", "A541"]]);
   assert.equal(kodeFt("FT52541AMM", peta), "A541");
@@ -27,10 +31,21 @@ test("tarik portal: rute admin, jadwal, tombol web, dan tanpa console di portal.
   const review = read("../src/review.js"), main = read("../public/js/main.js");
   assert.match(review, /r\.post\("\/portal\/tarik", \.\.\.admin/);
   assert.match(review, /r\.get\("\/portal\/status", \.\.\.admin/);
+  assert.match(review, /tanggal: tanggal \|\| null, shift: tanggal \? shift : null/);
+  assert.match(read("../src/portal_sync.js"), /b\.tanggal === sampai && b\.shift === Number\(shift\)/);
   assert.match(read("../src/index.js"), /mulaiJadwalPortal\(pool\)/);
   assert.match(read("../src/portal_sync.js"), /pg_try_advisory_xact_lock/);
   assert.doesNotMatch(read("../src/portal.js"), /console\.(log|error)/);
   assert.match(read("../src/rpc.js"), /apiPortalTarik/);
   assert.match(main, /id="rrTarik"/);
   assert.match(main, /run\('apiPortalTarik'/);
+});
+
+test("update khusus tanggal+shift rekonsiliasi basis SS6 saja, otomatis tidak menonaktifkan", () => {
+  const src = read("../src/portal_sync.js");
+  assert.match(src, /if \(khusus\) \{/);
+  assert.match(src, /UPDATE ss6_transactions SET volume=0 WHERE tanggal=\$1 AND shift=\$2/);
+  assert.match(src, /batch_id IS NOT NULL/);
+  assert.match(src, /NOT \(transaction_id = ANY\(\$3\)\)/);
+  assert.match(src, /dinonaktifkan/);
 });

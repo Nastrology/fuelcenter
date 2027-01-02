@@ -1,12 +1,6 @@
 /* FuelCenter web adapter: replaces google.script.run with fetch('/rpc/<fn>') and adds the "change password" step
  * that the old Apps Script page never had (new accounts must replace their one-time password before using the app). */
 (function () {
-  function post(fn, args) {
-    return fetch('/rpc/' + encodeURIComponent(fn), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args: args }) })
-      .then(function (r) { return r.json(); })
-      .catch(function () { return { ok: false, error: 'Tidak dapat terhubung ke server.' }; });
-  }
-  function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   /* RPC baca murni (GET di api/src/rpc.js + POST hitung-saja apiBaData/apiBaUnitsCheck/apiTransactionsExportUnits).
    * Selain daftar ini dianggap tulis: cache baca 120 detik (runC di main.js) dibersihkan sesudahnya, jadi RPC tulis
    * baru (apiGrSapSave, apiRekapan*, apiRkbSave, apiUserCreate, ...) tidak pernah meninggalkan data basi.
@@ -14,11 +8,29 @@
   var FC_READ = {};
   ('apiCheck apiTransferPrep apiFuelInit apiFuelList apiFuelTera apiGrSapList apiTrfSapList apiMonitoringPo apiMonitoringPoDetail ' +
    'apiJalurLast apiGlList apiUnitList apiFuelDaily apiFuelClosing apiFuelStock apiFuelMonthly apiFuelFtRange apiFuelFlowRange ' +
-   'apiBelumTerdaftar apiSlaMeta apiSlaRange apiSlaUnit apiSlaUnitTx apiDailyMirror apiRefuelingTransactions apiBelumTerkirimList apiCuaca apiSaranaInit apiSaranaUnit apiSaranaBelum apiSaranaTarikStatus apiRecvDash apiTangkiDash apiRecvRingkas ' +
+   'apiBelumTerdaftar apiSlaMeta apiSlaRange apiSlaUnit apiSlaUnitTx apiDailyMirror apiRefuelingTransactions apiBelumTerkirimList apiCuaca apiSaranaInit apiSaranaUnit apiSaranaBelum apiSaranaTarikStatus apiStockBibInit apiRecvDash apiTangkiDash apiRecvRingkas ' +
    'apiRecvDraftList apiRecvSap apiRecvApprovalList apiClosingInfo apiMonthData apiRekapanFt apiRekapanForms apiRekapanTransfer apiTransactions apiTransactionsExport ' +
    'apiTransactionsExportUnits apiMaster apiRecommend apiUploadConfig apiDashboard apiLaporanFuel apiSimulasi apiRkb apiRkbEmail ' +
    'apiBast apiBastFeedback apiSettingGet apiSettingOverview apiUsersList apiSettingSyncGet apiBaUnits apiBaUnitsCheck apiBaData apiBaDocs')
     .split(' ').forEach(function (f) { FC_READ[f] = 1; });
+  function postOnce(fn, args) {
+    return fetch('/rpc/' + encodeURIComponent(fn), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args: args }) })
+      .then(function (r) { return r.json(); });
+  }
+  function post(fn, args) {
+    // RPC baca dicoba ulang bila koneksi putus sesaat (mis. api restart saat deploy):
+    // kolom Validasi SAP tidak langsung ditandai tidak terhubung. RPC tulis tidak
+    // diulang agar simpan/upload tidak dobel.
+    var tries = FC_READ[fn] ? 3 : 1;
+    var attempt = function (n) {
+      return postOnce(fn, args).catch(function () {
+        if (n >= tries) return { ok: false, error: 'Tidak dapat terhubung ke server.' };
+        return new Promise(function (res) { setTimeout(res, n * 500); }).then(function () { return attempt(n + 1); });
+      });
+    };
+    return attempt(1);
+  }
+  function h(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var BOX = 'background:#fff;color:#0f172a;border-radius:14px;padding:22px;max-width:360px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3)';
   var OUT_BTN = '<button type="button" data-fc-out style="flex:1;padding:11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;cursor:pointer">Keluar</button>';
   function overlay() {

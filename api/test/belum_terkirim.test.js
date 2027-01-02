@@ -72,6 +72,7 @@ test("edit/hapus admin ke HP: protokol adminUpdates, nilai admin menang", () => 
   assert.match(review, /Diedit admin di web Belum Terkirim/);
   assert.match(sync, /b\.action === "adminUpdates"/);
   assert.match(sync, /admin_updates/);
+  assert.match(sync, /Array\.isArray\(b\.ask\)/);   // tombstone pulang juga lewat ask antrean HP
   assert.match(main, /Diedit admin/);
   assert.match(main, /Alasan/);
 });
@@ -132,4 +133,17 @@ test("input admin seperti APK: form, HM otomatis, fuelman admin, duplikat/lock, 
   assert.match(main, /SIMPAN &amp; KIRIM KE SS6/);
   assert.match(main, /apiBelumInputAdminHm/);
   assert.match(main, /admin login/);
+});
+
+test("hapus admin permanen: tombstone mirror/audit tidak dihidupkan HP, resync fail-closed", () => {
+  assert.match(review, /SELECT status FROM refuel_mirror WHERE client_id=\$1/);
+  assert.match(review, /data tertahan 5 jam tidak selalu punya bbm_review/);
+  assert.match(review, /audit_log WHERE tabel=\$2 AND aksi=\$3/);
+  const patch918 = read("../../tools/patch918.py");
+  assert.match(patch918, /adminCheckFailed/);
+  assert.match(patch918, /Cek hapus admin gagal, antrean tidak dikirim ke SS6/);
+  assert.match(patch918, /case 10:if\(y\.sent\)/);
+  const web918 = read("../../tools/patch_fuelweb_admin918.py");
+  assert.match(web918, /adminCheckFailed/);
+  assert.match(web918, /if\(!await fcAdminCheck\(\)\)/);
 });

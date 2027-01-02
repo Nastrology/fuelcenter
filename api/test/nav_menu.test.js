@@ -9,8 +9,8 @@ const nav = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf("</nav>", ht
 
 // Every page the old menu opened, by its data-p id.
 const OLD_PAGES = ["dash", "fu-recv", "fu-trf", "fu-nonpo", "fu-ft", "fu-snd", "fu-daily", "fu-closing", "fu-monthly", "fu-stock",
-  "fu-jalur", "fu-sla", "bulanan", "daily", "ft", "unit", "belum", "tp-1", "tp-4", "tp-8", "tp-9", "tp-10", "tp-11", "tp-12", "tp-22", "tp-23",
-  "tp-24", "tp-25", "tp-26", "tp-27", "tp-28", "tp-29", "tp-32", "upload", "master", "fu-unit",
+  "fu-jalur", "fu-sla", "bulanan", "daily", "ft", "unit", "belum", "tp-1", "tp-4", "tp-8", "tp-9", "tp-11", "tp-22",
+  "tp-24", "tp-29", "tp-32", "upload", "master", "fu-unit",
   "fu-master", "fu-setting", "fu-users", "fu-db"];
 
 test("every old page still has a button in the sidebar", () => {
@@ -23,9 +23,9 @@ test("sidebar 2026-12-26: 24 entri web (Dashboard Tangki/Monitoring Jalur/Soundi
   const rcvOnly = (nav.match(/rcv-only" data-p="/g) || []).length; // menu khusus Mode Receiving, tersembunyi di Mode General
   assert.equal(rcvOnly, 5);
   const navHide = (nav.match(/nav-hide hidden" data-p="/g) || []).length;
-  assert.equal(navHide, 1);
+  assert.equal(navHide, 2); // sounding web + Transfer FS10 disembunyikan 31 Des 2026
   const direct = (nav.match(/data-p="/g) || []).length - (inGroups.match(/data-p="/g) || []).length - rcvOnly - navHide;
-  assert.equal(direct + groups, 38); // 25 lama + 7 menu report + Setting Manpower + Peta & Status Unit 29 Des + Transfer FS10 + Arsip BA 30 Des + Rekap Daily 31 Des + Input Sarana 31 Des
+  assert.equal(direct + groups, 39); // Transfer FS10 disembunyikan, Input Sarana masuk // 25 lama + 7 menu report + Setting Manpower + Peta & Status Unit 29 Des + Transfer FS10 + Arsip BA 30 Des + Rekap Daily 31 Des + Input Sarana 31 Des
 });
 
 test("Input Simulasi Maintank tampil di grup Input dan membuka halaman input lama", () => {
@@ -51,12 +51,12 @@ test("akun penerimaan tidak berubah: urutan + label tombol penerima sama seperti
   assert.match(app, /S\.mode==='RECEIVING'\) nav\.querySelectorAll\('\.gen-only'\)/);
 });
 
-test("tab groups hold Laporan Fuel, Presisi Laporan vs SAP, Berita Acara and Pengaturan Lanjutan, and all 18 BA pages are tabs (16 kept 14 Dec + BAST PO Kapal 20 Dec + Form Refueling 23 Dec)", () => {
+test("tab groups hold Laporan Fuel, Presisi Laporan vs SAP, Berita Acara and Pengaturan Lanjutan, and all 12 BA pages are tabs (rencana+realisasi gabung, stock akhir+opname gabung, rekonsil week 1-4 + MONTHLY SES dihapus 1 Jan 2027)", () => {
   for (const l of ["Laporan Fuel", "Presisi Laporan vs SAP", "Berita Acara", "Pengaturan Lanjutan"]) assert.match(nav, new RegExp(`class="tg[^"]*" data-l="${l}"`), l);
-  assert.equal((nav.match(/data-p="tp-/g) || []).length, 18);
+  assert.equal((nav.match(/data-p="tp-/g) || []).length, 12);
   assert.match(nav, /data-p="tp-rekapan"[^>]*data-t="Form Refueling">FORM REFUELING</);
   assert.doesNotMatch(nav, /Approval Rekapan/);
-  assert.equal((nav.match(/data-p="tp-\d+"[^>]*data-t="/g) || []).length, 16);
+  assert.equal((nav.match(/data-p="tp-\d+"[^>]*data-t="/g) || []).length, 9);
 });
 
 test("page tabs are drawn from the group and the badge copy is kept in step", () => {

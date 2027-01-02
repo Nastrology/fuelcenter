@@ -16,16 +16,15 @@ test("manifest 9.11 hanya diumumkan kalau file APK bisa diunduh", () => {
   assert.match(server, /belum ada rilis/);
 });
 
-test("banner update hanya mode GENERAL, penerima tidak disentuh", () => {
-  assert.match(main, /function fcApkUpdateBanner\(\)/);
-  assert.match(main, /if\(S\.mode!=='GENERAL'\|\|document\.getElementById\('fcApkUpd'\)\) return;/);
-  assert.match(main, /WAJIB UPDATE APK FUEL/);
-  assert.doesNotMatch(main, /fcApkUpd911/);
+test("banner WAJIB UPDATE APK di web dihilangkan", () => {
+  assert.doesNotMatch(main, /fcApkUpdateBanner/);
+  assert.doesNotMatch(main, /WAJIB UPDATE APK FUEL/);
+  assert.doesNotMatch(main, /fcApkUpd/);
 });
 
 test("force update: host unduh per kohort, 9.4.4 nastrology, sisanya fuelppabib", () => {
   assert.match(server, /apkManifestFor/);
   assert.match(server, /host\.includes\("nastrology\.my\.id"\) \? "dl\.nastrology\.my\.id" : "dl\.fuelppabib\.web\.id"/);
-  assert.match(server, /force: true, minVersion: m\.version/);
-  assert.match(server, /WAJIB UPDATE ke/);
+  assert.match(server, /version: minV, apkVersion: m\.version, force: true, minVersion: minV/);
+  assert.match(server, /WAJIB UPDATE/);
 });

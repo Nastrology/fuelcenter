@@ -20,13 +20,23 @@ export const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""))
   && !Number.isNaN(Date.parse(v + "T00:00:00Z"));
 export const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 
-/** Tambahan liter "1000+1200+1029" -> {expr,total} atau null bila tidak valid. */
+/** Tambahan liter: "1000+1200+1029", "1.000+1.200", koma desimal,
+ * spasi dan "+" berlebih di awal/akhir/tengah diterima -> {expr,total}. */
 export function parseTambahan(expr) {
-  const s = String(expr ?? "").replace(/\s+/g, "");
-  if (!s || s.length > 500 || !/^\d+(\+\d+)*$/.test(s)) return null;
-  const parts = s.split("+").map(Number);
-  if (parts.some((n) => !Number.isSafeInteger(n) || n < 0 || n > 99999999)) return null;
-  return { expr: s, total: parts.reduce((a, b) => a + b, 0) };
+  const raw = String(expr ?? "").trim().replace(/^=/, "").replace(/\s+/g, "");
+  if (!raw || raw.length > 500) return null;
+  const tokens = raw.split("+").filter(Boolean);
+  if (!tokens.length) return null;
+  const parts = [];
+  for (const tok of tokens) {
+    // Indonesia: titik ribuan (1.000.000), koma desimal (1.000,5).
+    if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d+)?$/.test(tok)) return null;
+    const n = Number(tok.replace(/\./g, "").replace(",", "."));
+    if (!Number.isFinite(n) || n < 0 || n > 99999999) return null;
+    parts.push(n);
+  }
+  const total = Math.round(parts.reduce((a, b) => a + b, 0) * 1000) / 1000;
+  return { expr: parts.join("+"), total };
 }
 
 /** Slot sebelumnya: shift 2 -> shift 1 hari sama; shift 1 -> shift 2 kemarin. */
@@ -67,8 +77,18 @@ export function cleanFlow(body) {
   if (!Number.isFinite(flowAwal) || flowAwal < 0) return { error: "Flow awal tidak valid." };
   if (b.stb) return { tanggal, shift, pengisian, ft, flowAwal, stb: true, expr: "", tambahan: 0, flowAkhir: flowAwal };
   const t = parseTambahan(b.expr);
-  if (!t) return { error: "Tambahan liter tidak valid. Contoh: 1000+1200+1029." };
+  if (!t) return { error: "Tambahan liter tidak valid. Contoh: 1.000+1.200+1029 (titik ribuan, koma desimal)." };
   const flowAkhir = flowAwal + t.total;
   if (flowAkhir < flowAwal) return { error: "Flow akhir lebih kecil dari flow awal." };
   return { tanggal, shift, pengisian, ft, flowAwal, stb: false, expr: t.expr, tambahan: t.total, flowAkhir };
+}
+
+/** Closing STB: aktual otomatis = Total Aktual shift sebelumnya.
+ * Aktual manual selalu menang, tidak ditimpa. */
+export function aktualClosingStb({ aktualManual = null, stb = false, aktualSebelumnya = null } = {}) {
+  if (aktualManual !== null && aktualManual !== undefined)
+    return { aktual: Number(aktualManual), aktualOtomatisStb: false };
+  if (stb && aktualSebelumnya !== null && aktualSebelumnya !== undefined)
+    return { aktual: Number(aktualSebelumnya), aktualOtomatisStb: true };
+  return { aktual: null, aktualOtomatisStb: false };
 }

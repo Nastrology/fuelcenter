@@ -67,7 +67,15 @@ export async function queueBbm(client, type, rec, ctx) {
   try { waktuTs = parseWaktu(rec.waktuIsi).iso + "+08"; } catch { /* keep null */ }
   const existing = (await client.query("SELECT status, record FROM bbm_review WHERE client_id=$1", [id])).rows[0];
   // Admin sudah menghapus dari web Belum Terkirim: kiriman ulang HP tidak boleh menghidupkan lagi.
-  if (existing && existing.status === "DIBATALKAN" && type !== "hapus") return { queued: true, forward: false, note: "Input BBM sudah dihapus admin — tidak dimasukkan lagi" };
+  // Tombstone bisa hanya ada di refuel_mirror (data tertahan 5 jam tidak selalu punya bbm_review);
+  // tanpa cek ini, event refuel ulang membuat antrean review MENUNGGU baru.
+  if (type !== "hapus") {
+    const mir = (await client.query("SELECT status FROM refuel_mirror WHERE client_id=$1", [id])).rows[0];
+    if ((existing && existing.status === "DIBATALKAN") || (mir && String(mir.status || "").toUpperCase() === "DIHAPUS ADMIN"))
+      return { queued: true, forward: false, note: "Input BBM sudah dihapus admin — tidak dimasukkan lagi" };
+    if (tanggal && await sudahDihapusAdmin(client, { cn: str(rec.cn), ft: str(rec.ft), volume: rec.volume, tanggal }))
+      return { queued: true, forward: false, note: "Sama dengan data yang sudah dihapus admin — tidak dimasukkan lagi" };
+  }
   if (type === "hapus") {
     if (!existing || existing.status !== "MENUNGGU") return { queued: false, forward: false };
     await client.query("UPDATE bbm_review SET status='DIBATALKAN', decided_at=now(), record=$2 WHERE client_id=$1", [id, rec]);
@@ -149,6 +157,9 @@ export async function adminUpdatesFor(pool, ids) {
         hm: r.hm === null ? null : Number(r.hm), volume: r.volume === null ? null : Number(r.volume),
         alasan: "Diedit admin di web Belum Terkirim" };
   }
+  // Audit hapus adalah tombstone permanen walau baris mirror/review sudah tidak ada.
+  const aud = (await pool.query("SELECT DISTINCT record_id AS client_id FROM audit_log WHERE tabel=$2 AND aksi=$3 AND record_id = ANY($1)", [want, "belum_terkirim", "HAPUS"])).rows;
+  for (const a of aud) out[a.client_id] = { aksi: "hapus", edit_admin: true, alasan: "Dihapus admin di web Belum Terkirim" };
   const mir = (await pool.query("SELECT client_id, status, cn, ft, lokasi, hm, volume FROM refuel_mirror WHERE client_id = ANY($1)", [want])).rows;
   for (const m of mir) {
     const st = String(m.status || "").toUpperCase();
@@ -638,8 +649,12 @@ export function reviewRouter({ pool, auth, wrap }) {
 
   // ---- Tarik transaksi SS6 dari portal supaya halaman Refueling Transaction sama dengan portal (portal dianggap benar) ----
   r.post("/portal/tarik", ...admin, wrap(async (req, res) => {
-    const hari = Math.min(31, Math.max(1, Math.floor(Number((req.body || {}).hari)) || 3));
-    const h = await tarikPortal(pool, { hari, oleh: str(req.user.nama) || str(req.user.nrp) });
+    const b = req.body || {};
+    const hari = Math.min(31, Math.max(1, Math.floor(Number(b.hari)) || 3));
+    const tanggal = str(b.tanggal), shift = Number(b.shift);
+    if (tanggal && (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal) || isNaN(Date.parse(tanggal)) || (shift !== 1 && shift !== 2)))
+      return bad(res, "Tanggal dan shift SS6 tidak valid.");
+    const h = await tarikPortal(pool, { hari, tanggal: tanggal || null, shift: tanggal ? shift : null, oleh: str(req.user.nama) || str(req.user.nrp) });
     if (h.sibuk) return bad(res, h.pesan, 409);
     if (!h.ok) return bad(res, "Tarik dari portal gagal: " + h.pesan, 502);
     res.json(h);

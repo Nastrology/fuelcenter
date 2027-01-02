@@ -1,17 +1,18 @@
 /* Peta & Status Unit: posisi, status, fuel, dan baterai unit dari OFA, dibaca lewat server
    (/api/ofa/*). Peta digambar sendiri di canvas (tanpa tile luar) dari area dan
    jalan tambang OFA. Refresh otomatis 15 detik, hanya saat halaman ini terlihat. */
-var OFA={unit:[],peta:null,petaCoba:0,diambil:0,umur:0,terima:0,galat:'',filter:'',jenis:'',urut:'',cari:'',pilih:'',v:null,geser:false,timer:null,req:0,cocok:[]};
+var OFA={unit:[],peta:null,petaCoba:0,diambil:0,umur:0,terima:0,galat:'',filter:[],jenis:[],buka:'',urut:'',cari:'',pilih:'',v:null,geser:false,timer:null,req:0,cocok:[]};
 var OFA_KLP={READY:{l:'Ready',c:'ok',w:'--ok'},DOWN:{l:'Down',c:'bad',w:'--bad'},TUNDA:{l:'Delay / Idle',c:'warn',w:'--warn'},AKTIF:{l:'Aktif, tanpa status',c:'info',w:'--info'},OFF:{l:'Tidak update',c:'mute',w:'--muted'}};
 var OFA_JNS={HD:'HD',HS:'SRT',DT:'DT',DTE:'DT listrik',EX:'Excavator',GD:'Grader',TL:'Tower lamp',DM:'Drill',LM:'Dumping limiter'};
 var OFA_CSS='<style>'+
   '.ofa-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}'+
   '.ofa-bar input{flex:1 1 180px;max-width:280px;min-width:0;height:40px;padding:0 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}'+
-  '.ofa-bar select{height:40px;padding:0 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:600}'+
+  '.ofa-dd{position:relative}.ofa-dd>button{height:40px;padding:0 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}'+
+  '.ofa-panel{position:absolute;left:0;top:calc(100% + 6px);z-index:40;min-width:230px;max-height:330px;overflow:auto;background:var(--card);border:1px solid var(--line-2);border-radius:12px;box-shadow:var(--sh-2);padding:6px}'+
+  '.ofa-panel label{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:8px;cursor:pointer;font-weight:600}.ofa-panel label:hover{background:var(--soft)}'+
+  '.ofa-panel input{width:17px;height:17px;accent-color:var(--strong);flex:none}.ofa-panel .n{margin-left:auto;color:var(--muted);font-weight:500}'+
   '#ofaKpi{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}'+
   '#ofaTbl th .st{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;min-height:32px;white-space:nowrap}#ofaTbl td small{color:var(--muted);font-weight:400}'+
-  '.ofa-f{display:flex;gap:6px;flex-wrap:wrap}.ofa-f button{min-height:40px;padding:0 14px;border:1px solid var(--line-2);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}'+
-  '.ofa-f button[aria-pressed=true]{background:var(--strong);border-color:var(--strong);color:var(--on-strong)}'+
   '.ofa-map{position:relative;height:min(62vh,620px);min-height:340px;background:var(--soft);overflow:hidden}'+
   '.ofa-map canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}.ofa-map canvas.gsr{cursor:grabbing}'+
   '.ofa-z{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}.ofa-z button{width:40px;height:40px;border:1px solid var(--line-2);border-radius:10px;background:var(--card);color:var(--ink);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}'+
@@ -21,7 +22,7 @@ var OFA_CSS='<style>'+
   '.ofa-info .x{position:absolute;right:6px;top:6px;width:34px;height:34px;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer}'+
   '.ofa-lg{display:flex;gap:6px 16px;flex-wrap:wrap;padding:10px 14px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)}.ofa-lg span{display:inline-flex;align-items:center;gap:6px}.ofa-lg svg{width:14px;height:14px}'+
   '#ofaTbl tbody tr{cursor:pointer}#ofaTbl tr.on td{background:var(--acc-bg)!important}#ofaTbl .ub{border:0;background:none;padding:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;min-height:32px;text-align:left}'+
-  '@media(max-width:700px){#ofaKpi{grid-template-columns:repeat(2,minmax(0,1fr))}.ofa-map{height:52vh}.ofa-f button{padding:0 12px}.ofa-bar input{max-width:none;flex:1 1 150px}.ofa-bar select{flex:1 1 130px;min-width:0}.ofa-f{order:3}}'+
+  '@media(max-width:700px){#ofaKpi{grid-template-columns:repeat(2,minmax(0,1fr))}.ofa-map{height:52vh}.ofa-bar input{max-width:none;flex:1 1 150px}.ofa-dd{flex:1 1 150px}.ofa-dd>button{width:100%}}'+
   '</style>';
 
 function ofaApi(path){
@@ -54,16 +55,21 @@ function pgPetaHd(){
   function urut(k,l){ return '<th class="r" data-s="'+k+'" aria-sort="none"><button type="button" class="st">'+l+'<span class="sort-ind" aria-hidden="true"></span></button></th>'; }
   el.innerHTML=OFA_CSS+pageH('Peta & Status Unit','Posisi, status, fuel, dan baterai langsung dari OFA, diperbarui tiap 15 detik','<small class="mu" id="ofaStamp" role="status"></small>')+
     '<div id="ofaGalat"></div><div class="kpis" id="ofaKpi"></div>'+
-    '<div class="ofa-bar"><select id="ofaJ" aria-label="Jenis unit"><option value="">Semua jenis</option></select><input type="search" id="ofaQ" placeholder="Cari unit atau lokasi" aria-label="Cari unit atau lokasi" value="'+esc(OFA.cari)+'"><div class="ofa-f" id="ofaF" role="group" aria-label="Saring status"></div></div>'+
+    '<div class="ofa-bar"><div class="ofa-dd" id="ofaDJ"><button type="button" id="ofaJB" aria-haspopup="true" aria-expanded="false">Jenis: Semua \u25BE</button><div class="ofa-panel" id="ofaJ" role="group" aria-label="Pilih jenis unit" hidden></div></div><div class="ofa-dd" id="ofaDF"><button type="button" id="ofaFB" aria-haspopup="true" aria-expanded="false">Status: Semua \u25BE</button><div class="ofa-panel" id="ofaF" role="group" aria-label="Pilih status unit" hidden></div></div><input type="search" id="ofaQ" placeholder="Cari unit atau lokasi" aria-label="Cari unit atau lokasi" value="'+esc(OFA.cari)+'"></div>'+
     '<div class="card"><div class="ofa-map" id="ofaMap"><canvas id="ofaCv" tabindex="0" role="img" aria-label="Peta posisi unit. Daftar lengkapnya ada di tabel di bawah."></canvas>'+
     '<div class="ofa-z"><button type="button" data-z="1.5" aria-label="Perbesar peta">+</button><button type="button" data-z="0.667" aria-label="Perkecil peta">&minus;</button>'+
     '<button type="button" data-z="0" aria-label="Tampilkan semua unit" title="Tampilkan semua unit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div><div id="ofaInfo" aria-live="polite"></div></div>'+
     '<div class="ofa-lg">'+ofaLegenda()+'</div></div>'+
     '<div class="card tc">'+tcHead('Status unit','<span id="ofaN"></span>')+'<div class="tbl-wrap"><table class="dense" id="ofaTbl"><thead><tr><th>Unit</th><th>Status</th>'+urut('fuel','Fuel')+urut('baterai','Baterai')+'<th>Jenis</th><th>Rincian</th><th>Lokasi</th><th class="r">Kecepatan</th><th>Update terakhir (WITA)</th></tr></thead><tbody><tr><td colspan="9"><div class="empty">Memuat data OFA…</div></td></tr></tbody></table></div><div class="note" id="ofaCat">Fuel dan baterai hanya dikirim OFA untuk SRT, dan diperbarui tiap 1 menit. Klik judul kolom Fuel atau Baterai untuk mengurutkan dari yang terendah.</div></div>';
   $('#ofaQ').oninput=function(){ OFA.cari=this.value; ofaSaring(true); };
-  $('#ofaJ').onchange=function(){ OFA.jenis=this.value; OFA.filter=''; OFA.geser=false; ofaRender(true); };
+  $('#ofaJB').onclick=function(){ ofaBukaPanel(OFA.buka==='jenis'?'':'jenis'); };
+  $('#ofaFB').onclick=function(){ ofaBukaPanel(OFA.buka==='status'?'':'status'); };
+  $('#ofaJ').onchange=function(e){ ofaCentang('jenis',e.target); };
+  $('#ofaF').onchange=function(e){ ofaCentang('filter',e.target); };
+  if(!OFA.tutupPasang){ OFA.tutupPasang=1;
+    document.addEventListener('click',function(e){ if(ofaBuka()&&OFA.buka&&!e.target.closest('.ofa-dd')) ofaBukaPanel(''); });
+    document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&ofaBuka()&&OFA.buka) ofaBukaPanel(''); }); }
   $('#ofaTbl thead').onclick=function(e){ var t=e.target.closest('th[data-s]'); if(!t) return; OFA.urut=OFA.urut===t.dataset.s?'':t.dataset.s; ofaSaring(false); };
-  $('#ofaF').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; OFA.filter=b.dataset.k; ofaSaring(true); };
   $('#ofaTbl tbody').onclick=function(e){ var tr=e.target.closest('tr[data-u]'); if(tr) ofaPilih(tr.dataset.u,true); };
   ofaPasangPeta();
   if(OFA.unit.length) ofaRender();
@@ -80,8 +86,9 @@ function ofaLoad(){
   if(!OFA.peta&&Date.now()-OFA.petaCoba>30e3){ OFA.petaCoba=Date.now();
     ofaApi('/api/ofa/peta').then(function(p){ OFA.peta=p; ofaGambar(); }).catch(function(){}); }   // tanpa peta dasar, unit tetap tampil
   return ofaApi('/api/ofa/unit').then(function(d){
-    OFA.unit=d.unit||[]; OFA.umur=d.umur||0; OFA.terima=Date.now(); OFA.galat='';
-    if(ofaBuka()) ofaRender();
+    var sama=d.diambil&&d.diambil===OFA.diambil&&OFA.unit.length;
+    OFA.unit=d.unit||[]; OFA.umur=d.umur||0; OFA.terima=Date.now(); OFA.galat=''; OFA.diambil=d.diambil||0;
+    if(ofaBuka()){ if(sama) ofaStamp(); else ofaRender(); }   // data sama: jangan gambar ulang tabel 734 baris + peta
   }).catch(function(e){ OFA.galat=e.message||'Tidak bisa memuat data.'; if(ofaBuka()) ofaGalat(); });
 }
 function ofaGalat(){
@@ -92,30 +99,43 @@ function ofaGalat(){
 }
 function ofaStamp(){ var s=$('#ofaStamp'); if(!s||!OFA.terima) return;
   var d=Math.round((Date.now()-OFA.terima+OFA.umur)/1000), t=d<60?'Data '+d+' detik lalu':'Data '+Math.floor(d/60)+' menit lalu'; if(s.textContent!==t) s.textContent=t; }
+function ofaBukaPanel(k){ OFA.buka=k;
+  [['jenis','#ofaJ','#ofaJB'],['status','#ofaF','#ofaFB']].forEach(function(x){ var p=$(x[1]),b=$(x[2]); if(p) p.hidden=OFA.buka!==x[0]; if(b) b.setAttribute('aria-expanded',OFA.buka===x[0]); }); }
+function ofaCentang(kunci,cb){ if(!cb||cb.type!=='checkbox') return;
+  if(!cb.value) OFA[kunci]=[];
+  else if(cb.checked){ if(OFA[kunci].indexOf(cb.value)<0) OFA[kunci].push(cb.value); }
+  else OFA[kunci]=OFA[kunci].filter(function(x){return x!==cb.value;});
+  OFA.geser=false; ofaRender(true); }
+function ofaPanel(id,daftar,terpilih){ var el=$(id); if(!el) return;
+  var gulir=el.scrollTop, fokus=document.activeElement&&el.contains(document.activeElement)?document.activeElement.value:null;
+  el.innerHTML=daftar.map(function(x){ return '<label><input type="checkbox" value="'+esc(x[0])+'"'+((x[0]?terpilih.indexOf(x[0])>=0:!terpilih.length)?' checked':'')+'>'+esc(x[1])+'<span class="n">'+n0(x[2])+'</span></label>'; }).join('');
+  el.scrollTop=gulir;
+  if(fokus!=null){ var c=el.querySelector('input[value="'+fokus+'"]'); if(c) c.focus({preventScroll:true}); } }
+function ofaLabelFilter(){ var j=$('#ofaJB'),f=$('#ofaFB');
+  if(j) j.textContent='Jenis: '+(OFA.jenis.length?OFA.jenis.map(function(k){return OFA_JNS[k]||k;}).join(', '):'Semua')+' \u25BE';
+  if(f) f.textContent='Status: '+(OFA.filter.length?OFA.filter.map(function(k){return OFA_KLP[k].l;}).join(', '):'Semua')+' \u25BE'; }
 function ofaRender(paskan){
   var h={READY:0,DOWN:0,TUNDA:0,AKTIF:0,OFF:0}, lama=0, per={}, bbm=[];
   OFA.unit.forEach(function(u){ per[u.jenis]=(per[u.jenis]||0)+1; });
-  if(OFA.jenis&&!per[OFA.jenis]) OFA.jenis='';
+  OFA.jenis=OFA.jenis.filter(function(k){return per[k];});
   var a=ofaPilihan(), n=a.length;
   a.forEach(function(u){ h[u.kelompok]++; if(u.kelompok==='OFF'&&u.waktu) lama++; if(u.bbm&&u.bbm.fuel!=null) bbm.push(u); });
   bbm.sort(function(x,y){ return x.bbm.fuel-y.bbm.fuel; });
-  var ops='<option value="">Semua jenis ('+n0(OFA.unit.length)+')</option>'+Object.keys(OFA_JNS).concat(Object.keys(per).filter(function(k){return !OFA_JNS[k];})).filter(function(k){return per[k];}).map(function(k){
-    return '<option value="'+esc(k)+'">'+esc(OFA_JNS[k]||k||'Lainnya')+' ('+n0(per[k])+')</option>'; }).join(''), j=$('#ofaJ');
-  if(j._h!==ops&&document.activeElement!==j){ j._h=ops; j.innerHTML=ops; } j.value=OFA.jenis;
-  $('#ofaKpi').innerHTML=kpiU('Ready',n0(h.READY),'unit','dari '+n0(n)+' '+(OFA.jenis?esc(OFA_JNS[OFA.jenis]||OFA.jenis):'unit'),'ok')+kpiU('Down',n0(h.DOWN),'unit','breakdown',h.DOWN?'bad':'')+
+  ofaPanel('#ofaJ',[['','Semua jenis',OFA.unit.length]].concat(Object.keys(OFA_JNS).concat(Object.keys(per).filter(function(k){return !OFA_JNS[k];})).filter(function(k){return per[k];}).map(function(k){
+    return [k,OFA_JNS[k]||k||'Lainnya',per[k]]; })),OFA.jenis);
+  $('#ofaKpi').innerHTML=kpiU('Ready',n0(h.READY),'unit','dari '+n0(n)+' '+(OFA.jenis.length?esc(OFA.jenis.map(function(k){return OFA_JNS[k]||k;}).join(', ')):'unit'),'ok')+kpiU('Down',n0(h.DOWN),'unit','breakdown',h.DOWN?'bad':'')+
     kpiU('Delay / Idle',n0(h.TUNDA),'unit','termasuk ganti shift',h.TUNDA?'warn':'')+(h.AKTIF?kpiU('Aktif, tanpa status',n0(h.AKTIF),'unit','GPS baru, status kosong',''):'')+
     kpiU('Tidak update',n0(h.OFF),'unit',n0(lama)+' GPS lama, '+n0(h.OFF-lama)+' tanpa posisi','')+
     (bbm.length?kpiU('Fuel rata-rata SRT',n0(bbm.reduce(function(t,u){return t+u.bbm.fuel;},0)/bbm.length),'%','Terendah '+esc(bbm[0].unit)+', '+n0(bbm[0].bbm.fuel)+'%',''):'');
-  $('#ofaF').innerHTML=[['','Semua',n]].concat(Object.keys(OFA_KLP).map(function(k){ return [k,OFA_KLP[k].l,h[k]]; })).filter(function(x){return !x[0]||x[2]||x[0]===OFA.filter;}).map(function(x){
-    return '<button type="button" data-k="'+x[0]+'" aria-pressed="'+(OFA.filter===x[0])+'">'+x[1]+' '+n0(x[2])+'</button>'; }).join('');
+  ofaPanel('#ofaF',[['','Semua status',n]].concat(Object.keys(OFA_KLP).map(function(k){ return [k,OFA_KLP[k].l,h[k]]; })).filter(function(x){return !x[0]||x[2]||OFA.filter.indexOf(x[0])>=0;}),OFA.filter);
+  ofaLabelFilter(); ofaBukaPanel(OFA.buka);
   ofaGalat(); ofaSaring(!!paskan);
 }
-function ofaPilihan(){ return OFA.jenis?OFA.unit.filter(function(u){return u.jenis===OFA.jenis;}):OFA.unit; }
+function ofaPilihan(){ return OFA.jenis.length?OFA.unit.filter(function(u){return OFA.jenis.indexOf(u.jenis)>=0;}):OFA.unit; }
 function ofaSaring(paskan){
   var q=OFA.cari.trim().toUpperCase(), b=$('#ofaTbl tbody'); if(!b||!OFA.unit.length) return;
-  [].forEach.call(document.querySelectorAll('#ofaF button'),function(x){ x.setAttribute('aria-pressed',x.dataset.k===OFA.filter); });
   var semua=ofaPilihan();
-  OFA.cocok=semua.filter(function(u){ return (!OFA.filter||u.kelompok===OFA.filter)&&(!q||u.unit.toUpperCase().indexOf(q)>=0||String(u.lokasi||'').toUpperCase().indexOf(q)>=0); });
+  OFA.cocok=semua.filter(function(u){ return (!OFA.filter.length||OFA.filter.indexOf(u.kelompok)>=0)&&(!q||u.unit.toUpperCase().indexOf(q)>=0||String(u.lokasi||'').toUpperCase().indexOf(q)>=0); });
   if(OFA.urut) OFA.cocok.sort(function(x,y){ function v(u){ var a=u.bbm&&u.bbm[OFA.urut]; return a==null?999:a; } return v(x)-v(y)||(x.unit<y.unit?-1:1); });
   [].forEach.call(document.querySelectorAll('#ofaTbl th[data-s]'),function(t){ var on=t.dataset.s===OFA.urut; t.setAttribute('aria-sort',on?'ascending':'none'); t.querySelector('.sort-ind').textContent=on?'\u25B2':''; });
   if(OFA.pilih&&!OFA.cocok.some(function(u){return u.unit===OFA.pilih;})) OFA.pilih='';
@@ -126,7 +146,7 @@ function ofaSaring(paskan){
       '<td class="r">'+(u.segar&&u.kecepatan!=null?n0(u.kecepatan)+' km/j':'-')+'</td><td>'+esc(ofaWaktu(u.waktu))+'</td></tr>'; }).join('')||
     '<tr><td colspan="9"><div class="empty">Tidak ada unit yang cocok</div></td></tr>';
   if(fokus){ var f=b.querySelector('tr[data-u="'+fokus+'"] .ub'); if(f) f.focus({preventScroll:true}); }
-  if(!OFA.v||(paskan&&(q||OFA.filter||!OFA.geser))) ofaPaskan();
+  if(!OFA.v||(paskan&&(q||OFA.filter.length||OFA.jenis.length||!OFA.geser))) ofaPaskan();
   ofaInfo(); ofaGambar();
 }
 function ofaPilih(unit,kePeta){

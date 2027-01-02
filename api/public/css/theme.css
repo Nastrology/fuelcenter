@@ -1705,3 +1705,39 @@ body.md-rcv .mt-bar input[type=date]{border:1px solid var(--border);border-radiu
 .sr-tab{width:430px;max-width:100%;margin-bottom:16px}.sr-bk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px}
 #srTbl input[type=checkbox]{width:20px;height:20px;accent-color:var(--ok)}#srTbl tr.sr-on td{background:var(--ok-bg)}
 .sr-pl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+
+/* Scroll tabel semua menu seperti Monitoring Sarana (2027-01-01):
+   area putih tabel scroll di dalam tabel, header tetap di atas.
+   Berlaku juga .u-hnone dan inline full-height Rekap Daily.
+   Print tidak berubah karena aturan ini hanya screen. */
+@media screen{
+  #page .tbl-wrap,#modalRoot .tbl-wrap{
+    max-height:min(560px,70vh)!important;
+    overflow:auto!important;
+    overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+    background:var(--card);
+  }
+  #page .tbl-wrap table,#modalRoot .tbl-wrap table{background:var(--card)}
+  #page .tbl-wrap thead th,#modalRoot .tbl-wrap thead th{
+    top:0!important;z-index:5;background:var(--surface-muted,var(--soft));
+  }
+  #page .tbl-wrap thead th:first-child,#modalRoot .tbl-wrap thead th:first-child{
+    z-index:6;background:var(--surface-muted,var(--soft));
+  }
+}
+
+/* Detail transaksi Show 10-150/All seperti Monitoring Sarana */
+.fc-dshow-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line,#e3e0da);border-bottom:0;border-radius:10px 10px 0 0;font-size:13.5px;color:var(--ink,#1c1a17);background:var(--card,#fff)}
+.fc-dshow-len,.fc-dshow-search{display:flex;align-items:center;gap:7px}
+.fc-dshow-len select{height:34px;border:1px solid var(--line-2,#cfccc4);border-radius:8px;padding:0 8px;background:var(--card,#fff);font:inherit;color:inherit}
+.fc-dshow-search input[type=search]{width:190px;min-height:34px;border:1px solid var(--line-2,#cfccc4);border-radius:8px;padding:6px 10px;background:var(--card,#fff);font:inherit;color:inherit}
+.fc-dshow-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line,#e3e0da);border-top:0;border-radius:0 0 10px 10px;font-size:13.5px;color:var(--muted,#6f6a61);background:var(--card,#fff)}
+.fc-dshow-page{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.fc-dshow-page button{min-width:34px;height:34px;padding:0 10px;border:1px solid var(--line-2,#cfccc4);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1c1a17);font:inherit;cursor:pointer}
+.fc-dshow-page button:hover:not(:disabled){background:var(--soft,#f3f1ec)}
+.fc-dshow-page button:disabled{opacity:.45;cursor:default}
+.fc-dshow-page button.fc-dshow-on{background:#1E40AF;border-color:#1E40AF;color:#fff;font-weight:700}
+.fc-dshow-more{padding:0 4px}
+@media (max-width:680px){.fc-dshow-bar,.fc-dshow-foot{justify-content:flex-start}.fc-dshow-search input[type=search]{width:150px}}
+@media print{.fc-dshow-bar,.fc-dshow-foot{display:none!important}.fc-detail-show-table tbody tr[hidden]{display:table-row!important}}

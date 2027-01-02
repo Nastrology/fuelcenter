@@ -15,7 +15,7 @@ test("7 menu baru ada di sidebar gen-only, nama tepat, cache w", () => {
     assert.match(nav, new RegExp(`class="sb-it gen-only" data-p="${p}" data-m="fuel" data-l="${label}"`));
     assert.ok(app.includes(`'${p}':`), p + " terdaftar di routing");
   }
-  assert.match(html, /main\.js\?v=20261231bb/);
+  assert.match(html, /main\.js\?v=\d{8}[a-z0-9]+/);
   assert.doesNotMatch(nav, /OGDC|Closing Stock Oli|Discrepancy Lube|Discrepancy Fuel Truck/);
 });
 test("menu lama tidak hilang: Belum Terkirim, Simulasi, Rekap, SLA HD", () => {

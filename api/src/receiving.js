@@ -323,14 +323,15 @@ export function receivingRouter({ pool, auth, wrap }) {
   // Approval deviasi: penerimaan merah yang ditujukan ke GL yang login dan masih MENUNGGU.
   // Status di kolom approval_status (db/030); sebelum migrasi, baris ber-approval_gl dianggap MENUNGGU.
   r.get("/APPROVAL-PENERIMAAN", auth(), wrap(async (req, res) => {
-    // GL: dokumen ditujukan ke dia. Admin/SCM: report teman lapangan saja (semua), approve tetap GL.
+    // GL: dokumen ditujukan ke dia. Admin/SCM: semua dokumen + boleh approve/tolak deviasi.
     const admin = ["ADMIN", "SCM"].includes(String(req.user.role || "").toUpperCase());
     if (!isGlUser(req.user) && !admin) return res.status(403).json({ error: "Hanya GL Fuel / Admin yang bisa membuka Approval Penerimaan." });
-    const { rows } = await pool.query(`${SELECT} WHERE r.deleted_at IS NULL AND r.approval_gl IS NOT NULL AND r.approval_gl <> ''
-      ORDER BY r.tanggal DESC, r.shift DESC, r.created_at DESC LIMIT 500`);
+    const { rows } = await pool.query(`${SELECT} WHERE r.deleted_at IS NULL
+      AND (r.approval_status = 'MENUNGGU' OR r.approval_status IS NULL)
+      ORDER BY r.tanggal DESC, r.shift DESC, r.created_at DESC LIMIT 5000`);
     const me = namaNorm(req.user.nama);
     const mine = rows.map(decorate).filter((x) => (admin && !isGlUser(req.user) || namaNorm(x.approval_gl) === me)
-      && (!x.approval_status || x.approval_status === "MENUNGGU") && x.analisa && x.analisa.merah);
+      && (x.approval_status === "MENUNGGU" || (!x.approval_status && x.analisa && x.analisa.merah)));
     res.json({ rows: mine });
   }));
 
@@ -354,8 +355,51 @@ export function receivingRouter({ pool, auth, wrap }) {
     }
   }));
 
+  // Approve Semua deviasi: aturan sama persis approve satu-satu (ADMIN/SCM semua
+  // termasuk GL kosong, GL hanya yang ditujukan ke dia), satu transaksi.
+  // Idempotent: yang sudah APPROVED/DITOLAK atau tidak eligible dilewati dengan
+  // alasan, tidak dobel update/audit bila klik ulang atau retry.
+  r.post("/PENERIMAAN/approval-semua", auth(), wrap(async (req, res) => {
+    const adminAp = ["ADMIN", "SCM"].includes(String(req.user.role || "").toUpperCase());
+    if (!isGlUser(req.user) && !adminAp) return res.status(403).json({ error: "Hanya GL Fuel / Admin / SCM yang bisa approve penerimaan ini." });
+    const ids = [...new Set((Array.isArray((req.body || {}).ids) ? req.body.ids : []).map(String))];
+    if (!ids.length) return res.status(400).json({ error: "Tidak ada dokumen yang dipilih." });
+    if (ids.length > 1000) return res.status(400).json({ error: "Terlalu banyak dokumen sekaligus (maks 1000)." });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('receivings'))");
+      const ok = [], dilewati = [];
+      for (const id of ids) {
+        if (!uuidRe.test(id)) { dilewati.push({ id, no: "-", alasan: "ID dokumen tidak valid." }); continue; }
+        const hit = (await client.query("SELECT * FROM receivings WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [id])).rows[0];
+        if (!hit) { dilewati.push({ id, no: "-", alasan: "Data tidak ditemukan." }); continue; }
+        const no = hit.no_dokumen || "-";
+        if (!adminAp && namaNorm(hit.approval_gl) !== namaNorm(req.user.nama)) {
+          dilewati.push({ id, no, alasan: `Penerimaan ini ditujukan ke GL ${hit.approval_gl || "-"}.` }); continue;
+        }
+        if (hit.approval_status && hit.approval_status !== "MENUNGGU") {
+          dilewati.push({ id, no, alasan: `Penerimaan ini sudah ${hit.approval_status}.` }); continue;
+        }
+        await client.query("UPDATE receivings SET approval_status='APPROVED', approval_by=$2, approval_at=now() WHERE id=$1",
+          [hit.id, req.user.nama]);
+        await client.query("INSERT INTO audit_log (user_id, aksi, tabel, record_id, data) VALUES ($1,'APPROVE_DEVIASI','receivings',$2,$3)",
+          [req.user.id, hit.id, { status: "APPROVED", gl: req.user.nama, bulk: true }]);
+        ok.push(id);
+      }
+      await client.query("COMMIT");
+      res.json({ ok, dilewati });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      if (e.code === "42703" || e.code === "42P01")
+        return res.status(503).json({ error: "Kolom approval deviasi belum ada. Minta Nanas jalankan migrasi db/030_approval_deviasi.sql lalu coba lagi." });
+      throw e;
+    } finally { client.release(); }
+  }));
+
   r.post("/PENERIMAAN/:id/approval", auth(), wrap(async (req, res) => {
-    if (!isGlUser(req.user)) return res.status(403).json({ error: "Hanya GL Fuel yang bisa approve penerimaan ini." });
+    const adminAp = ["ADMIN", "SCM"].includes(String(req.user.role || "").toUpperCase());
+    if (!isGlUser(req.user) && !adminAp) return res.status(403).json({ error: "Hanya GL Fuel / Admin / SCM yang bisa approve penerimaan ini." });
     if (!uuidRe.test(req.params.id)) return res.status(404).json({ error: "Data tidak ditemukan" });
     const aksi = String((req.body || {}).aksi || "").toUpperCase();
     if (!["APPROVE", "REJECT"].includes(aksi)) return res.status(400).json({ error: "Aksi harus APPROVE atau REJECT." });
@@ -365,7 +409,7 @@ export function receivingRouter({ pool, auth, wrap }) {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('receivings'))");
       const hit = (await client.query("SELECT * FROM receivings WHERE id=$1 AND deleted_at IS NULL", [req.params.id])).rows[0];
       if (!hit) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Data tidak ditemukan" }); }
-      if (namaNorm(hit.approval_gl) !== namaNorm(req.user.nama)) {
+      if (!adminAp && namaNorm(hit.approval_gl) !== namaNorm(req.user.nama)) {
         await client.query("ROLLBACK");
         return res.status(403).json({ error: `Penerimaan ini ditujukan ke GL ${hit.approval_gl || "-"}.` });
       }

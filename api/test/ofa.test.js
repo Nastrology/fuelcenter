@@ -59,6 +59,9 @@ test("login sekali untuk tarikan bersamaan, cache pendek, login ulang saat sesi 
   assert.equal(s.login, 1); assert.equal(s.get, 4); assert.equal(s.form.get("nrp"), "1"); assert.equal(s.form.get("$ACTION_1:0"), '{"id":"abc"}');
   await c.unit(); assert.equal(s.get, 4, "dari cache");
   s.sesi = "ganti"; t += 20e3;
+  // stale-while-revalidate: data lama langsung kembali, login ulang jalan di latar
+  assert.equal((await c.unit()).at, 1e6, "poll tidak menunggu tarikan OFA");
+  await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
   assert.equal((await c.unit()).isi.length, 7); assert.equal(s.login, 2, "dua 401 bersamaan cukup satu login ulang");
 });
 test("OFA mati sebentar: data terakhir dipakai, lewat 10 menit jadi galat", async () => {
@@ -77,11 +80,15 @@ test("akun ditolak: tidak dicoba terus, kata sandi tidak ikut di pesan", async (
 test("router: wajib login, mode Receiving ditolak, galat OFA jadi pesan", async () => {
   const s = ofaPalsu(), dipakai = [], wrap = (f) => f, auth = () => { dipakai.push(1); return (q, r, n) => n(); };
   const jalan = async (client, path, user = {}) => { const r = ofaRouter({ auth, wrap, client }), h = r.stack.find((l) => l.route.path === path).route.stack[1].handle, o = { code: 200 };
-    await h({ user }, { set() { return this; }, status(c) { o.code = c; return this; }, json(j) { o.body = j; return this; } }); return o; };
+    await h({ user, query: {} }, { set() { return this; }, status(c) { o.code = c; return this; }, json(j) { o.body = j; return this; } }); return o; };
   const c = ofaClient({ env, fetchImpl: s.fetch }), a = await jalan(c, "/unit", { mode: "GENERAL", role: "ADMIN" });
   assert.equal(dipakai.length, 2); const m = Object.fromEntries(a.body.unit.map((x) => [x.unit, x])); assert.equal(m.HD1.lokasi, "E1"); assert.equal(m.HD1.bbm, null); assert.equal(m.SRT1.bbm.fuel, 53);
   assert.match(decodeURIComponent(s.url), /srt\/machine-health\?startDate=\d{4}-\d\d-\d\d \d\d:\d\d:\d\d&endDate=/);
   assert.equal((await jalan(ofaClient({ env: {}, fetchImpl: s.fetch }), "/unit", { mode: "GENERAL", role: "ADMIN" })).code, 503);
+  // ?kode= hanya unit itu (detail tidak mengunduh semua unit), normalisasi tanda hubung
+  const r2 = ofaRouter({ auth, wrap, client: c }), h2 = r2.stack.find((l) => l.route.path === "/unit").route.stack[1].handle, o2 = {};
+  await h2({ user: { mode: "GENERAL", role: "ADMIN" }, query: { kode: "hd-1,SRT1" } }, { set() { return this; }, status() { return this; }, json(j) { o2.body = j; return this; } });
+  assert.deepEqual(o2.body.unit.map((x) => x.unit), ["HD1", "SRT1"]);
 });
 test("fuel gagal atau lambat: status unit tetap keluar", async () => {
   for (const bbm of [() => new Response("x", { status: 500 }), () => new Promise(() => {})]) {
@@ -95,4 +102,9 @@ test("menu, skrip, rute, dan route server terpasang", () => {
   assert.match(html, /class="sb-it gen-only" data-p="fu-peta-hd" data-m="fuel"/); assert.match(html, /src="\/fc-ofa\.js\?v=/);
   assert.match(app, /if\(p==='fu-peta-hd'\)\{ pgPetaHd\(\); return; \}/); assert.match(app, /page==='fu-peta-hd'/);
   assert.match(sv, /app\.use\("\/api\/ofa", ofaRouter\(\{ auth, wrap \}\)\)/); assert.match(sv, /app\.get\("\/fc-ofa\.js"/);
+  const ofa = rd("public/fc-ofa.js");
+  assert.match(ofa, /filter:\[\],jenis:\[\]/, "filter jenis dan status berupa daftar, bisa pilih lebih dari 1");
+  assert.match(ofa, /type="checkbox"/); assert.match(ofa, /OFA\.jenis\.indexOf\(u\.jenis\)>=0/);
+  assert.match(ofa, /OFA\.filter\.indexOf\(u\.kelompok\)>=0/);
+  assert.doesNotMatch(ofa, /<select id="ofaJ"/, "jenis bukan dropdown 1 pilihan lagi");
 });

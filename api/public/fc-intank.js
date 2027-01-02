@@ -43,9 +43,13 @@
     var waktu=pick(box,["waktu","time","jam","updatedAt","updated_at","terakhir","lastAt","last_at"]);
     if(waktu==null) waktu=pick(src,["sensorWaktu","sensor_waktu","sensorTime","sensor_time","intankWaktu"]);
     if(waktu==null) waktu=deviceTime;
-    /* Level/Temp hanya kalau server live memang mengirim; tidak dikarang. */
+    /* Soundingan Intank = level sensor. Server live mengirim levelCm
+       (bandingSensor); bentuk lain level mm. Hanya dari server, tidak dikarang. */
     var level=num(pick(box,["level","levelMm","level_mm","levelMM","tinggi","dip","dipMm"]));
     if(level==null) level=num(pick(src,["sensorLevel","sensor_level","levelSensorMm","intankLevel"]));
+    var soundingCm=num(pick(box,["levelCm","level_cm","soundingCm","sounding_cm","soundinganCm"]));
+    if(soundingCm==null) soundingCm=num(pick(src,["sensorLevelCm","sensor_level_cm","intankLevelCm","soundingIntankCm"]));
+    if(soundingCm==null&&level!=null) soundingCm=level/10;
     var temp=num(pick(box,["temp","temperature","suhu","tempC","temp_c"]));
     if(temp==null) temp=num(pick(src,["sensorTemp","sensor_temp","intankTemp"]));
     var statusRaw=pick(box,["status","kondisi"]);
@@ -53,7 +57,7 @@
     var status=String(statusRaw==null?"":statusRaw).toLowerCase();
     var offline=/offline|mati|putus/.test(status)||src.sensorOffline===true||box.offline===true;
     if(waktu&&/^\d{4}-\d{2}-\d{2}/.test(String(waktu))){ var m=String(waktu).match(/(\d{2}):(\d{2})/); if(m) waktu=m[1]+"."+m[2]; }
-    return {kode:o.kode,cap:Number(o.cap)||0,sensor:liter,waktu:waktu?String(waktu):"",deviceTime:deviceTime?String(deviceTime):(waktu?String(waktu):""),level:level,temp:temp,offline:offline};
+    return {kode:o.kode,cap:Number(o.cap)||0,sensor:liter,waktu:waktu?String(waktu):"",deviceTime:deviceTime?String(deviceTime):(waktu?String(waktu):""),level:level,soundingCm:soundingCm,temp:temp,offline:offline};
   }
 
   function css(){
@@ -141,7 +145,7 @@
     var rows='<span>Device Time : <b>'+esc2(t.deviceTime||"-")+'</b></span>'
       +'<span>Storage Tank : <b>'+esc2(tankNo)+'</b></span>'
       +'<span>Kapasitas : <b>'+n02(t.cap)+' L</b></span>'
-      +(t.level!=null?'<span>Level : <b>'+n02(t.level)+' mm</b></span>':"")
+      +'<span>Sounding Intank : <b>'+(t.soundingCm==null?"belum ada":(Math.round(t.soundingCm*10)/10).toString().replace(".",",")+" cm")+'</b></span>'
       +(t.temp!=null?'<span>Temp : <b>'+esc2(String(t.temp).replace(".",","))+'</b></span>':"")
       +'<span>Volume : <b>'+(t.sensor==null?"belum ada":n02(t.sensor)+" L")+'</b></span>';
     return '<article class="itk-card">'+tankSVG(t,i)

@@ -1,0 +1,27 @@
+/* Non-PO: Form Transaksi (js/nonpo.js) */
+.kpis.np-k{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.np-k .kpi{padding:14px 16px}
+.np-k .kpi .v{font-size:21px;white-space:nowrap}
+.np-t>h3{flex-wrap:wrap;gap:10px}
+.np-t>h3 .tools{flex-wrap:wrap}
+.np-t>h3 select,.np-t>h3 input{height:36px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit;font-size:13px;font-weight:500;padding:0 10px;width:auto}
+.np-t>h3 .np-q{width:140px}
+.np-rg{display:flex;align-items:center;gap:6px}
+.np-t table.dense th,.np-t table.dense td{padding-left:6px;padding-right:6px;font-size:12px}
+.np-t .chip{white-space:nowrap;font-size:11px;padding:2px 7px}
+.np-t .np-al{white-space:normal;min-width:110px;max-width:160px}
+.np-t .np-ol{white-space:normal;max-width:90px}
+.np-t button[disabled]{opacity:.4;cursor:not-allowed}
+.np-ck{display:flex;gap:10px;align-items:center;font-size:13px}
+.np-ck.hidden{display:none}
+.np-ck input{width:18px;height:18px;flex:none}
+.np-f .tf-g3w .tf-qty small{white-space:normal;min-width:0;line-height:1.25}
+.np-f .np-sel{white-space:nowrap;font-size:13px}
+@media(max-width:1150px){.kpis.np-k{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){
+  .kpis.np-k{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .np-t>h3 .tools{width:100%}
+  .np-t>h3 select,.np-t>h3 .np-q,.np-rg{width:100%}
+  .np-rg input{flex:1;min-width:0}
+  .np-f .np-src{grid-template-columns:1fr}
+}

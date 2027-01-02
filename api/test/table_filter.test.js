@@ -11,8 +11,8 @@ const pure = code.slice(code.indexOf("function tfltNum"), code.indexOf("function
 const { tfltNum, tfltCmp } = new Function(pure + "; return {tfltNum:tfltNum,tfltCmp:tfltCmp};")();
 
 test("cache filter tabel 20261230l, akhiran cov/egress tetap", () => {
-  assert.match(html, /main\.js\?v=20261231bb/);
-  assert.match(html, /theme\.css\?v=20261231bb/);
+  assert.match(html, /main\.js\?v=20270101ddisc1/);
+  assert.match(html, /theme\.css\?v=20270101sc1/);
   assert.match(html, /fc-chat\.js\?v=20261229siegress/);
   assert.doesNotMatch(html, /20261227o/);
 });
@@ -68,7 +68,7 @@ test("filter bertahan saat tabel sama dirender ulang dan filter atas tidak disen
 });
 
 test("tidak ada yang dihapus: menu dan nama kolom FT tetap", () => {
-  assert.match(app, /\['Pengeluaran',\[[^\]]*'fu-belum-terkirim','tg:Laporan Fuel','fu-refuel-report'/);
+  assert.match(app, /\['Pengeluaran',\['fu-rekap-daily','fu-sarana','fu-belum-terkirim','tg:Laporan Fuel','fu-refuel-report','fu-ft','fu-cleanliness','fu-discrepancy','fu-stock-bib','fu-flowmeter-ft']\]/);
   assert.match(html, /data-p="fu-belum-terkirim" data-m="fuel" data-l="Belum Terkirim"/);
   assert.doesNotMatch(code, /No\. lambung truk/);
   assert.match(app, /NAV_GENERAL/);

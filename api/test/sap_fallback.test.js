@@ -29,7 +29,7 @@ function fakePool() {
       }
       return { rows: [] };
     }
-    if (/^SELECT .* FROM (gr_sap|trf_sap)$/.test(sql.trim())) {
+    if (/^SELECT .* FROM (gr_sap|trf_sap)( WHERE .*)?$/.test(sql.trim())) {
       const t = sql.includes("trf_sap") ? "trf_sap" : "gr_sap";
       return { rows: [...tables[t].values()] };
     }
@@ -79,4 +79,14 @@ test("tidak ada lagi pesan minta migrasi Nanas untuk SAP", () => {
   assert.doesNotMatch(fuel, /Minta Nanas jalankan migrasi db\/02[45]/);
   assert.match(fuel, /GR_SAP_ROWS/);
   assert.match(fuel, /TRF_SAP_ROWS/);
+});
+
+test("adapter RPC baca retry koneksi putus, tulis tidak diulang", () => {
+  const adapter = read("../public/fc-adapter.js");
+  assert.match(adapter, /var tries = FC_READ\[fn\] \? 3 : 1/);
+  assert.match(adapter, /apiTrfSapList/);
+  assert.match(adapter, /Tidak dapat terhubung ke server/);
+  const fuel = read("../src/fuel.js");
+  assert.match(fuel, /tanggal >= \$/);
+  assert.match(fuel, /tanggal <= \$/);
 });

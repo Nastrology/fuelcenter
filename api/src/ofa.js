@@ -90,10 +90,18 @@ export function ofaBbm(baris, isi = new Map()) {
   }
   return isi;
 }
-/** Nama area terkecil yang memuat unit, atau "" bila sedang di jalan / luar area. */
+const kotakArea = new WeakMap();
+/** Nama area terkecil yang memuat unit, atau "" bila sedang di jalan / luar area.
+ *  Kotak pembatas tiap area dicek dulu: 734 unit x 278 area tidak lagi
+ *  menjalankan uji titik-di-poligon untuk area yang jelas-jelas jauh. */
 export function ofaLokasi(u, area) {
   if (u.lat == null) return "";
-  for (let i = area.length - 1; i >= 0; i--) if (diDalam(u.lng, u.lat, area[i].ring)) return area[i].nama;
+  for (let i = area.length - 1; i >= 0; i--) {
+    let k = kotakArea.get(area[i]);
+    if (!k) { k = [1e9, 1e9, -1e9, -1e9]; for (const c of area[i].ring) { if (c[0] < k[0]) k[0] = c[0]; if (c[1] < k[1]) k[1] = c[1]; if (c[0] > k[2]) k[2] = c[0]; if (c[1] > k[3]) k[3] = c[1]; } kotakArea.set(area[i], k); }
+    if (u.lng < k[0] || u.lat < k[1] || u.lng > k[2] || u.lat > k[3]) continue;
+    if (diDalam(u.lng, u.lat, area[i].ring)) return area[i].nama;
+  }
   return "";
 }
 
@@ -137,26 +145,49 @@ export function ofaClient({ env = process.env, fetchImpl = fetch, now = Date.now
     if (!Array.isArray(d)) throw new OfaError("Jawaban OFA tidak dikenali.");
     gagal = 0; return d;
   }
-  /** Cache + satu tarikan bersama; saat OFA gangguan, data terakhir dipakai sampai batas `basi`. */
+  /** Cache + satu tarikan bersama. Data yang baru lewat masa segar langsung
+   *  dikembalikan (stale-while-revalidate) dan disegarkan di latar, jadi poll
+   *  halaman tidak lagi menunggu tarikan OFA 1-3 detik tiap 15 detik. Umur
+   *  data tetap dilaporkan apa adanya lewat `at`. Lewat batas `basi`, tarikan
+   *  ditunggu dan galat diteruskan seperti sebelumnya. */
   function simpan(ms, basi, ambil) {
     let isi = null, at = 0, jalan = null, coba = 0, err = null;
+    const segarkan = () => (jalan ||= ambil().then((v) => { isi = v; at = now(); err = null; }, (e) => { err = e instanceof OfaError ? e : new OfaError("OFA tidak bisa dihubungi. Coba lagi sebentar."); coba = now(); }).finally(() => { jalan = null; }));
     return async () => {
       if (isi && now() - at < ms) return { isi, at };
-      if (!jalan && err && now() - coba < LIVE_MS) { if (isi && now() - at < basi) return { isi, at }; throw err; }
-      jalan ||= ambil().then((v) => { isi = v; at = now(); err = null; }, (e) => { err = e instanceof OfaError ? e : new OfaError("OFA tidak bisa dihubungi. Coba lagi sebentar."); coba = now(); }).finally(() => { jalan = null; });
-      await jalan;
+      if (isi && now() - at < basi) {
+        if (!jalan && (!err || now() - coba >= LIVE_MS)) segarkan();
+        return { isi, at };
+      }
+      if (!jalan && err && now() - coba < LIVE_MS) throw err;
+      await segarkan();
       if (err && !(isi && now() - at < basi)) throw err;
       return { isi, at };
     };
   }
-  const peta = simpan(PETA_MS, 7 * 24 * 3600e3, async () => { const [t, r] = [await get("/map/point"), await get("/map/path-segment")]; return ofaPeta(t, r); });
-  const unit = simpan(LIVE_MS, BASI_MAKS_MS, async () => {
+  const peta = simpan(PETA_MS, 7 * 24 * 3600e3, async () => { const [t, r] = await Promise.all([get("/map/point"), get("/map/path-segment")]); return ofaPeta(t, r); });
+  const unitSimpan = simpan(LIVE_MS, BASI_MAKS_MS, async () => {
     const [p, m] = await Promise.all([get("/production/device/location-check-units"), get("/production/device/monitoring?installed=1")]);
     return ofaUnit(p, m, now());
   });
   // data mesin SRT: 45 detik terakhir saja (sekitar 1 MB), karena OFA mengirim satu baris tiap beberapa detik per unit
   const mesin = new Map(), wita = (ms) => encodeURIComponent(new Date(ms + 8 * 3600e3).toISOString().slice(0, 19).replace("T", " "));
   const bbm = simpan(BBM_MS, 24 * 3600e3, async () => ofaBbm(await get(`/production/device/srt/machine-health?startDate=${wita(now() - 45e3)}&endDate=${wita(now())}`), mesin));
+  // Selama halaman baru saja dibuka (<3 menit), cache disegarkan di latar tiap
+  // masa segar unit: poll berikutnya langsung dapat data segar dari cache,
+  // bukan menunggu OFA. Berhenti sendiri saat tidak ada yang membuka.
+  let terakhirPakai = 0, pemanas = null;
+  const unit = async () => {
+    terakhirPakai = Date.now();
+    if (!pemanas) {
+      pemanas = setInterval(() => {
+        if (Date.now() - terakhirPakai > 180e3) { clearInterval(pemanas); pemanas = null; return; }
+        unitSimpan().catch(() => {}); bbm().catch(() => {});
+      }, LIVE_MS);
+      if (pemanas.unref) pemanas.unref();
+    }
+    return unitSimpan();
+  };
   return { peta, unit, bbm, mesin };
 }
 
@@ -164,14 +195,26 @@ export function ofaRouter({ auth, wrap, client = ofaClient(), tungguBbm = 5e3 })
   const r = Router();
   const kirim = (fn) => wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
-    try { await fn(res); } catch (e) { if (!(e instanceof OfaError)) throw e; res.status(e.code).json({ error: e.message }); }
+    try { await fn(res, req); } catch (e) { if (!(e instanceof OfaError)) throw e; res.status(e.code).json({ error: e.message }); }
   });
-  r.get("/unit", auth(), kirim(async (res) => {
+  let cacheLokasi = null;   // lokasi per unit hanya dihitung ulang saat data unit/peta berubah
+  r.get("/unit", auth(), kirim(async (res, req) => {
     // fuel tidak boleh menahan status: ditunggu sebentar hanya saat belum ada angka sama sekali
     const bbm = client.bbm().catch(() => {}), { isi, at } = await client.unit();
     if (!client.mesin.size) { let t; await Promise.race([bbm, new Promise((ok) => { t = setTimeout(ok, tungguBbm); })]); clearTimeout(t); }
-    const area = await client.peta().then((p) => p.isi.area, () => []);   // peta gagal: status tetap tampil, tanpa nama lokasi
-    res.set("Cache-Control", "no-store").json({ diambil: at, umur: Date.now() - at, unit: isi.map((u) => ({ ...u, lokasi: ofaLokasi(u, area), bbm: client.mesin.get(u.unit) || null })) });
+    const peta = await client.peta().catch(() => null);   // peta gagal: status tetap tampil, tanpa nama lokasi
+    const kunci = at + "|" + (peta ? peta.at : 0);
+    if (!cacheLokasi || cacheLokasi.kunci !== kunci) {
+      const area = peta ? peta.isi.area : [];
+      cacheLokasi = { kunci, unit: isi.map((u) => ({ ...u, lokasi: ofaLokasi(u, area) })) };
+    }
+    // ?kode=HD1,HD2 : detail satu unit tidak perlu mengunduh 734 unit
+    const kode = String((req && req.query && (req.query.kode || req.query.unit)) || "").split(",")
+      .map((k) => k.toUpperCase().replace(/[\s\-_./]/g, "")).filter(Boolean);
+    const daftar = kode.length
+      ? cacheLokasi.unit.filter((u) => kode.includes(u.unit.toUpperCase().replace(/[\s\-_./]/g, "")))
+      : cacheLokasi.unit;
+    res.set("Cache-Control", "no-store").json({ diambil: at, umur: Date.now() - at, unit: daftar.map((u) => ({ ...u, bbm: client.mesin.get(u.unit) || null })) });
   }));
   r.get("/peta", auth(), kirim(async (res) => { res.set("Cache-Control", "private, max-age=3600").json((await client.peta()).isi); }));
   return r;

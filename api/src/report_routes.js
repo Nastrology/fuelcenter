@@ -4,6 +4,8 @@ import { ledger, keyAdd } from "./ledger.js";
 import * as R from "./reports.js";
 import { isDate, rangeError, makassarToday, blockReceivingMode, closingFieldDayError } from "./util.js";
 import * as SLA from "./sla.js";
+import { computeSlaA2bTrack, computeSlaKategori, computeSlaUnitTransactions, SLA_CATEGORIES } from "./sla_a2b_track.js";
+import { portalUnitList } from "./portal.js";
 import { buildMaster } from "./presisi_core.js";
 import { computeRecvDashboard, validateRecvDashQuery } from "./recv_dashboard.js";
 import { computeTangkiDashboard, bolehLihatTangki, tangkiFieldRangeError } from "./tangki_dashboard.js";
@@ -440,6 +442,47 @@ export function reportRouter({ pool, auth, wrap }) {
   r.get("/sla/meta", auth(), wrap(async (req, res) => {
     if (!generalOnly(req, res)) return;
     res.json(await slaMeta(pool));
+  }));
+  const slaKategoriHandler = (catOf) => wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const cat = catOf(req);
+    if (!SLA_CATEGORIES[cat]) return bad(res, "Kategori SLA tidak dikenal.");
+    const [units, aliases, txs, portal] = await Promise.all([
+      safeRows(pool, "SELECT id, kode_standar, owner, tipe, jenis, kategori1, kategori2, aktif FROM units WHERE aktif ORDER BY seq"),
+      safeRows(pool, "SELECT alias, unit_id FROM unit_aliases"),
+      // Data dari portal: baris DA03 hasil tarik portal, unit_raw apa adanya dari portal.
+      // Tidak di-JOIN master dulu supaya unit portal yang belum cocok master tetap terlihat.
+      safeRows(pool, `SELECT s.transaction_id, s.unit_id, s.unit_raw, to_char(s.tanggal,'YYYY-MM-DD') tanggal, s.shift,
+        s.jam::text jam, s.volume::float volume, s.hm::float hm, s.gas_station, s.lokasi, s.fuelman, s.input_by
+        FROM ss6_transactions s
+        WHERE s.transaction_id LIKE 'DA03/%' AND coalesce(s.volume,0) > 0
+        ORDER BY s.tanggal, s.jam`),
+      portalUnitList().then((unit) => ({ unit, error: "" }))
+        .catch((e) => ({ unit: [], error: String((e && e.message) || e).slice(0, 160) })),
+    ]);
+    res.json(computeSlaKategori(units, txs, req.query, cat,
+      { aliases, portalUnits: portal.unit, portalError: portal.error }));
+  });
+  r.get("/sla/a2b-track", auth(), slaKategoriHandler(() => "a2b-track"));
+  r.get("/sla/kategori", auth(), slaKategoriHandler((req) => String(req.query.cat || "")));
+  // Transaksi terakhir satu unit untuk modal detail card SLA (paginasi Show 10-150 di frontend).
+  r.get("/sla/kategori/unit", auth(), wrap(async (req, res) => {
+    if (!generalOnly(req, res)) return;
+    const cat = String(req.query.cat || "");
+    if (!SLA_CATEGORIES[cat]) return bad(res, "Kategori SLA tidak dikenal.");
+    if (!String(req.query.unit || "").trim()) return bad(res, "unit wajib diisi.");
+    const [units, aliases, txs] = await Promise.all([
+      safeRows(pool, "SELECT id, kode_standar, owner, tipe, jenis, kategori1, kategori2, aktif FROM units WHERE aktif ORDER BY seq"),
+      safeRows(pool, "SELECT alias, unit_id FROM unit_aliases"),
+      safeRows(pool, `SELECT s.transaction_id, s.unit_id, s.unit_raw, to_char(s.tanggal,'YYYY-MM-DD') tanggal, s.shift,
+        s.jam::text jam, s.volume::float volume, s.hm::float hm, s.gas_station, s.lokasi, s.fuelman, s.input_by
+        FROM ss6_transactions s
+        WHERE s.transaction_id LIKE 'DA03/%' AND coalesce(s.volume,0) > 0
+        ORDER BY s.tanggal, s.jam`),
+    ]);
+    const out = computeSlaUnitTransactions(units, txs, req.query, cat, { aliases });
+    if (!out) return res.status(404).json({ error: "Unit tidak ada di kategori SLA ini." });
+    res.json(out);
   }));
   r.get("/sla/range", auth(), wrap(async (req, res) => {
     if (!generalOnly(req, res)) return;

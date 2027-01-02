@@ -1,0 +1,108 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Flowmeter FT</title>
+<style>
+body{font-family:-apple-system,Roboto,Arial,sans-serif;margin:0;background:#eef1f4;color:#13235b}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+h1{font-size:22px;margin:4px 0 2px}.sub{color:#64748b;font-size:14px}
+label{display:block;font-weight:700;margin:12px 0 6px}
+input,select{width:100%;box-sizing:border-box;padding:13px;border:1px solid #cbd5e1;border-radius:12px;font-size:17px}
+.btn{width:100%;padding:15px;border:0;border-radius:14px;background:#c8102e;color:#fff;font-size:17px;font-weight:800;margin-top:16px}
+.btn2{background:#13235b}.row{display:flex;gap:10px}.row>*{flex:1}
+img.prev{width:100%;border-radius:12px;margin-top:8px;display:none}
+.qty{font-size:26px;font-weight:900;text-align:center;padding:10px}
+.msg{padding:12px;border-radius:12px;margin-top:12px;display:none}
+.ok{background:#e6f6ec;color:#0b7a43}.err{background:#fdecec;color:#c81e1e}.warn{background:#fff4d6;color:#8a5a00}
+small{color:#64748b}
+</style></head><body><div class="wrap">
+<h1>Flowmeter FT</h1><div class="sub">Fuelman input flow awal + akhir, foto wajib dua-duanya.</div>
+<div class="card" id="loginCard">
+<label>NRP</label><input id="nrp" inputmode="numeric" autocomplete="username">
+<label>Password</label><input id="pass" type="password" autocomplete="current-password">
+<label>FT</label><input id="ftLogin" placeholder="contoh FT2562" style="text-transform:uppercase">
+<button class="btn" id="btnLogin">Login</button><div class="msg" id="loginMsg"></div>
+</div>
+<div class="card" id="formCard" style="display:none">
+<div class="sub" id="siapa"></div>
+<label>Fuel Truck</label><select id="ft"></select>
+<div class="row"><div><label>Tanggal</label><input type="date" id="tanggal"></div>
+<div><label>Shift</label><select id="shift"><option>1</option><option>2</option></select></div></div>
+<label>Flow Awal</label><input id="awal" inputmode="decimal" placeholder="angka flowmeter awal">
+<label>Foto Flow Awal (wajib)</label>
+<div class="row"><button class="btn btn2" type="button" id="kamA">Kamera</button><button class="btn btn2" type="button" id="galA">Galeri</button></div>
+<input type="file" id="fileA" accept="image/*" capture="environment" hidden>
+<input type="file" id="fileAG" accept="image/*" hidden><img class="prev" id="prevA">
+<label>Flow Akhir</label><input id="akhir" inputmode="decimal" placeholder="angka flowmeter akhir">
+<label>Foto Flow Akhir (wajib)</label>
+<div class="row"><button class="btn btn2" type="button" id="kamK">Kamera</button><button class="btn btn2" type="button" id="galK">Galeri</button></div>
+<input type="file" id="fileK" accept="image/*" capture="environment" hidden>
+<input type="file" id="fileKG" accept="image/*" hidden><img class="prev" id="prevK">
+<div class="qty" id="qty">Qty: -</div>
+<button class="btn" id="btnSimpan">SIMPAN</button>
+<div class="msg" id="msg"></div>
+<small id="antreInfo"></small>
+</div></div>
+<script>
+var token=localStorage.getItem('fmft_token')||'', fotoA='', fotoK='';
+function $(id){return document.getElementById(id)}
+function show(el,t,cls){el.textContent=t;el.className='msg '+cls;el.style.display='block'}
+function antre(){try{return JSON.parse(localStorage.getItem('fmft_antre')||'[]')}catch(e){return[]}}
+function setAntre(a){localStorage.setItem('fmft_antre',JSON.stringify(a));$('antreInfo').textContent=a.length?('Antre offline: '+a.length+' data, terkirim otomatis saat online.') :''}
+async function api(path,opt){opt=opt||{};opt.headers=Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{},opt.headers||{});
+ var r=await fetch(path,opt),j=await r.json().catch(function(){return{}});
+ if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+async function init(){
+ if(!token)return;
+ try{var R=await api('/api/flowmeter-ft/init');
+  $('ft').innerHTML=R.ft.map(function(x){return '<option>'+x+'</option>'}).join('');
+  var lf=localStorage.getItem('fmft_ft');if(lf)$('ft').value=lf;
+  $('tanggal').value=R.tanggal;$('loginCard').style.display='none';$('formCard').style.display='block';
+  $('siapa').textContent=localStorage.getItem('fmft_nama')||'';
+  setAntre(antre());kirimAntre();
+ }catch(e){token='';localStorage.removeItem('fmft_token')}
+}
+$('btnLogin').onclick=async function(){
+ try{var R=await api('/api/auth/field-login',{method:'POST',body:JSON.stringify({nrp:$('nrp').value.trim(),password:$('pass').value,ft:$('ftLogin').value.trim().toUpperCase()})});
+  token=R.token;localStorage.setItem('fmft_token',token);
+  localStorage.setItem('fmft_ft',$('ftLogin').value.trim().toUpperCase());
+  localStorage.setItem('fmft_nama',(R.user.nama||'')+' · '+(R.user.jabatan||''));
+  init();
+ }catch(e){show($('loginMsg'),e.message,'err')}
+};
+function kompres(file,cb){
+ var img=new Image(),url=URL.createObjectURL(file);
+ img.onload=function(){var s=Math.min(1,1280/Math.max(img.width,img.height));
+  var c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  cb(c.toDataURL('image/jpeg',0.72))};
+ img.onerror=function(){show($('msg'),'Foto tidak bisa dibaca','err')};img.src=url;
+}
+function pasang(btn,file,prev,set){$(btn).onclick=function(){$(file).click()};
+ $(file).onchange=function(){if(this.files[0])kompres(this.files[0],function(d){set(d);$(prev).src=d;$(prev).style.display='block'})}}
+pasang('kamA','fileA','prevA',function(d){fotoA=d});pasang('galA','fileAG','prevA',function(d){fotoA=d});
+pasang('kamK','fileK','prevK',function(d){fotoK=d});pasang('galK','fileKG','prevK',function(d){fotoK=d});
+function hitung(){var a=parseFloat($('awal').value),k=parseFloat($('akhir').value);
+ $('qty').textContent='Qty: '+(isFinite(a)&&isFinite(k)?(k-a).toLocaleString('id-ID')+' L':'-')}
+$('awal').oninput=hitung;$('akhir').oninput=hitung;
+async function kirim(d){return api('/api/flowmeter-ft/simpan',{method:'POST',body:JSON.stringify(d)})}
+async function kirimAntre(){var a=antre();if(!a.length||!navigator.onLine)return;
+ var sisa=[];for(var i=0;i<a.length;i++){try{await kirim(a[i])}catch(e){sisa.push(a[i])}}
+ setAntre(sisa);if(!sisa.length&&a.length)show($('msg'),'Antre offline terkirim semua.','ok')}
+window.addEventListener('online',kirimAntre);
+$('btnSimpan').onclick=async function(){
+ var a=parseFloat($('awal').value),k=parseFloat($('akhir').value);
+ if(!$('ft').value)return show($('msg'),'Pilih FT dulu','err');
+ if(!isFinite(a)||!isFinite(k))return show($('msg'),'Flow awal dan akhir wajib angka','err');
+ if(k<a)return show($('msg'),'Flow akhir tidak boleh lebih kecil dari flow awal','err');
+ if(!fotoA)return show($('msg'),'Foto flow awal wajib','err');
+ if(!fotoK)return show($('msg'),'Foto flow akhir wajib','err');
+ var d={ft:$('ft').value,tanggal:$('tanggal').value,shift:Number($('shift').value),
+  flow_awal:a,flow_akhir:k,foto_awal:fotoA,foto_akhir:fotoK,
+  client_id:'FMFT-'+Date.now()+'-'+Math.random().toString(36).slice(2,10)};
+ try{var R=await kirim(d);show($('msg'),'Tersimpan. Qty '+(R.qty).toLocaleString('id-ID')+' L'+(R.duplikat?' (sudah pernah masuk)':''),'ok');
+  fotoA='';fotoK='';$('prevA').style.display='none';$('prevK').style.display='none';$('awal').value='';$('akhir').value='';hitung();
+ }catch(e){var q=antre();q.push(d);setAntre(q);show($('msg'),'Belum terkirim ('+e.message+'). Masuk antre offline.','warn')}
+};
+init();
+</script></body></html>

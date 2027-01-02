@@ -48,7 +48,8 @@ export function parseWaktu(waktu) {
   return { date, minutes: w.getUTCHours() * 60 + w.getUTCMinutes(), iso: `${date} ${p2(w.getUTCHours())}:${p2(w.getUTCMinutes())}:${p2(w.getUTCSeconds())}`, ms };
 }
 export function shiftOf(waktu, cfg = APP_DEFAULT) {
-  const t = parseWaktu(waktu), s1 = hm(cfg.shift.s1), s2 = hm(cfg.shift.s2);
+  const sh = { ...APP_DEFAULT.shift, ...((cfg && cfg.shift) || {}) };
+  const t = parseWaktu(waktu), s1 = hm(sh.s1), s2 = hm(sh.s2);
   if (t.minutes >= s1 && t.minutes < s2) return { tanggal: t.date, shift: 1, ts: t.iso };
   if (t.minutes >= s2) return { tanggal: t.date, shift: 2, ts: t.iso };
   const d = new Date(Date.UTC(+t.date.slice(0, 4), +t.date.slice(5, 7) - 1, +t.date.slice(8, 10)) - 86400000);
@@ -70,7 +71,7 @@ export function pickShift(waktu, choice, cfg = APP_DEFAULT) {
   const want = Number(c);
   if (want !== 1 && want !== 2) throw new Bad("Shift harus Otomatis, 1, atau 2.");
   if (want === auto.shift) return { ...auto, manual: false };
-  const t = parseWaktu(waktu), s1 = hm(cfg.shift.s1);
+  const t = parseWaktu(waktu), s1 = hm({ ...APP_DEFAULT.shift, ...((cfg && cfg.shift) || {}) }.s1);
   const tanggal = want === 1 ? (t.minutes >= s1 ? t.date : prevDate(t.date)) : prevDate(t.date);
   return { tanggal, shift: want, ts: auto.ts, manual: true };
 }

@@ -1,4 +1,5 @@
 // Fuel input tables (port of FUEL.TABLES / fuClean_ / fuSaveMany_ / apiFuel* from Fuel.gs.txt)
+import { bastSemua, bastSatu } from "./bast.js";
 import { Router } from "express";
 import { ledger, MAINTANK } from "./ledger.js";
 import { Bad, isDate, toNum, uuidRe, makassarToday, STORAGE_CODE_RE, blockReceivingMode } from "./util.js";
@@ -373,7 +374,10 @@ export async function sapList(pool, table, from, to) {
     try {
       const sel = cols.map((c) => c === "tanggal" ? "to_char(tanggal,'YYYY-MM-DD') AS tanggal"
         : (c === "qty" || c === "amount") ? `${c}::float AS ${c}` : c).join(",");
-      const { rows } = await pool.query(`SELECT ${sel} FROM ${table}`);
+      const w = [], prm = [];
+      if (from && isDate(from)) { prm.push(from); w.push(`tanggal >= $${prm.length}`); }
+      if (to && isDate(to)) { prm.push(to); w.push(`tanggal <= $${prm.length}`); }
+      const { rows } = await pool.query(`SELECT ${sel} FROM ${table}${w.length ? ` WHERE ${w.join(" AND ")}` : ""}`, prm);
       for (const x of rows) map.set(`${x.md}|${x.item}`, x);   // tabel asli menang
     } catch (e) {
       if (!(e.code === "42P01" || e.code === "42703" || e.code === "42501")) throw e;
@@ -529,18 +533,21 @@ export function fuelRouter({ pool, auth, wrap }) {
         keterangan AS nama_po, coalesce(material, keterangan) AS material, qty_po::float AS qty_po, sisa_po::float AS sisa
         FROM purchase_orders WHERE qty_po IS NOT NULL AND coalesce(upper(deletion),'') <> 'L'
         ORDER BY tanggal_po DESC NULLS LAST, no_po DESC`);
-      res.json({ rows });
+      // tanda BAST per PO; gagal baca = kolomnya ditandai gagal, daftar PO tetap tampil
+      const web = await bastSemua(pool).catch((e) => { console.error("monitoring-po bast", e.message); return null; });
+      const kosong = { st: "kosong", hari: 0, sisa: [], ttd: 0, jumlah: 0, terima: 0, terakhir: null, beda: false };
+      res.json({ rows: rows.map((x) => ({ ...x, b: web ? web.get(x.no_po) || kosong : null })) });
     } catch (e) { if (missingRel(e)) return res.json({ rows: [] }); throw e; }
   }));
   r.get("/monitoring-po/:noPo", auth(), wrap(async (req, res) => {
     if (blockReceivingMode(req, res)) return;
     await ensurePoCols(pool);
     try {
-      const { rows } = await pool.query(`SELECT to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir,
-        coalesce(t.no_lambung,'') AS no_lambung, r.flow_awal::float AS flow_awal, r.flow_akhir::float AS flow_akhir, r.qty_flow::float AS qty_flow
+      const { rows } = await pool.query(`SELECT r.id::text AS id, to_char(r.tanggal,'YYYY-MM-DD') AS tanggal, r.shift, r.transportir,
+        coalesce(t.no_lambung,'') AS no_lambung, r.no_dokumen, r.storage, r.flow_awal::float AS flow_awal, r.flow_akhir::float AS flow_akhir, r.qty_flow::float AS qty_flow, r.kapasitas::float AS kapasitas
         FROM receivings r LEFT JOIN transport_trucks t ON t.id = r.truck_id
-        WHERE r.deleted_at IS NULL AND r.no_po = $1 ORDER BY r.tanggal DESC, r.shift DESC`, [req.params.noPo]);
-      res.json({ rows });
+        WHERE r.deleted_at IS NULL AND r.no_po = $1 ORDER BY r.tanggal, r.shift, r.created_at`, [req.params.noPo]);
+      res.json({ rows, ...(await bastSatu(pool, req.params.noPo)) });
     } catch (e) { if (missingRel(e) || e.code === "42501") return res.json({ rows: [] }); throw e; }
   }));
   r.get("/:table", auth(), wrap(async (req, res) => {
@@ -641,7 +648,8 @@ export async function toLedgerInput(pool) {
   const trfNpo = [], penNpo = [];
   for (const x of npo) {
     if (x.jenis === "TRANSFER") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.ke, start_flow: x.flow_awal ?? 0, end_flow: x.flow_akhir ?? x.qty }));
-    else if (x.jenis === "LIMBAH") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: "LIMBAH", start_flow: 0, end_flow: x.qty }));
+    else if (x.jenis === "CATATAN") continue;   // tanpa pengaruh stok (mis. keluar FT yang sudah ada di flowmeter)
+    else if (x.jenis === "LIMBAH" || x.jenis === "KELUAR") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: x.dari, ke: x.jenis, start_flow: 0, end_flow: x.qty }));
     else {
       penNpo.push(up({ tanggal: x.tanggal, shift: x.shift, storage: x.ke, start_flow: 0, end_flow: x.qty, supplier: "NON-PO", transportir: "NON-PO" }));
       if (x.ke_jenis !== "MAINTANK") trfNpo.push(up({ tanggal: x.tanggal, shift: x.shift, pengisian: 1, dari: "NONPO", ke: x.ke, start_flow: 0, end_flow: x.qty }));

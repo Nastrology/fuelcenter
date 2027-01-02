@@ -50,7 +50,7 @@ services:
       RKB_SCRIPT_URL: ${RKB_SCRIPT_URL:-}
       RKB_SCRIPT_SECRET: ${RKB_SCRIPT_SECRET:-}
       PHOTO_DIR: /data/photos
-      NODE_OPTIONS: --max-old-space-size=96
+      NODE_OPTIONS: --max-old-space-size=192
     ports:
       - "127.0.0.1:3100:3100"
     volumes:
@@ -59,7 +59,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    mem_limit: 150m
+    mem_limit: 320m
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

@@ -16,7 +16,7 @@ export const DRAFT_KEYS = ["TANGGAL", "SHIFT", "TRANSPORTIR", "DRIVER", "NOPOL",
   "START_FLOW", "END_FLOW", "KETERANGAN", "STO_ROWS",
   // draft Non-PO (FORM=NONPO) di tabel yang sama, tanpa migrasi; daftar penerimaan tidak menampilkannya
   "FORM", "JENIS", "DARI", "KE", "FLOW_AWAL", "FLOW_AKHIR", "QTY", "SUMBER", "UNIT_SUMBER", "ALASAN",
-  "REV_GL", "FLOW_PREV", "REV_ALASAN"];
+  "REV_GL", "FLOW_PREV", "REV_ALASAN", "KATEGORI", "TRX"];   // TRX = isian Form Transaksi Non-PO (JSON)
 export const draftForm = (data) => (data && data.FORM === "NONPO" ? "NONPO" : "PENERIMAAN");
 /** Boleh draft Non-PO: sama dengan boleh input Non-PO (ADMIN/SCM/GL GENERAL atau penerima lapangan). */
 export const canNonPoDraft = (u) => !!u && ((u.mode === "GENERAL" && ["ADMIN", "SCM", "GL"].includes(u.role)) || fieldReceiver(u));
@@ -29,11 +29,11 @@ export function cleanDraft(data, { allowEmpty = false } = {}) {
   for (const k of DRAFT_KEYS) {
     const v = data && data[k];
     if (v === null || v === undefined) continue;
-    const s = String(v).replace(/\s+/g, " ").trim().slice(0, k === "STO_ROWS" ? 2000 : 200);
+    const s = String(v).replace(/\s+/g, " ").trim().slice(0, k === "TRX" ? 8000 : k === "STO_ROWS" ? 2000 : 200);
     if (s) o[k] = s;
   }
   // tanggal/shift/visual selalu terisi bawaan di form; draft baru berarti ada isian lain
-  if (!allowEmpty && !Object.keys(o).some((k) => !["TANGGAL", "SHIFT", "VISUAL", "FORM", "JENIS", "SUMBER"].includes(k))) throw new Bad("Draft masih kosong. Isi minimal satu kolom.");
+  if (!allowEmpty && !Object.keys(o).some((k) => !["TANGGAL", "SHIFT", "VISUAL", "FORM", "JENIS", "SUMBER", "KATEGORI"].includes(k))) throw new Bad("Draft masih kosong. Isi minimal satu kolom.");
   return o;
 }
 
@@ -163,14 +163,14 @@ export async function dropDraftAfterSave(client, draftId, user, receivingId = nu
   return true;
 }
 
-/** Hapus draft Non-PO yang baru jadi data final; foto draft (slot 1-2) ikut jadi foto Non-PO. */
+/** Hapus draft Non-PO yang baru jadi data final; foto draft (slot 1-3) ikut jadi foto Non-PO. */
 export async function dropNonPoDraftAfterSave(client, draftId, user, nonPoId = null) {
   if (!draftId || !uuidRe.test(String(draftId))) return false;
   const old = (await client.query("SELECT id, created_by, data FROM receiving_drafts WHERE id=$1", [draftId])).rows[0];
   if (!old || draftForm(old.data) !== "NONPO" || !bolehUbahDraft(user, old)) return false;
   if (nonPoId && uuidRe.test(String(nonPoId))) {
     for (const [slot, rel] of Object.entries(fotoDraft(old.data))) {
-      if (![1, 2].includes(Number(slot))) continue;
+      if (![1, 2, 3].includes(Number(slot))) continue;
       await client.query("SAVEPOINT draft_nonpo_foto");
       try {
         await client.query("INSERT INTO non_po_photos (non_po_id, slot, foto_path) VALUES ($1,$2,$3) ON CONFLICT (non_po_id, slot) DO NOTHING",

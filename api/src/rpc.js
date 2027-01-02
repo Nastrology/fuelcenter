@@ -141,6 +141,7 @@ const H = {
   async apiGlList([t]) { return (await api("GET", "/api/gl", t)).rows; },
   async apiRecvApprovalList([t]) { const r = await api("GET", "/api/fuel/APPROVAL-PENERIMAAN", t); return r.rows.map((x) => toSheet("PENERIMAAN", x)); },
   async apiRecvApprovalSave([t, id, aksi]) { const r = await api("POST", `/api/fuel/PENERIMAAN/${encodeURIComponent(id)}/approval`, t, { aksi }); return toSheet("PENERIMAAN", r.saved); },
+  async apiRecvApprovalSemua([t, ids]) { return api("POST", "/api/fuel/PENERIMAAN/approval-semua", t, { ids }); },
   async apiRecvApprovalDone([t]) { return (await api("GET", "/api/fuel/APPROVAL-PENERIMAAN/SELESAI", t)).rows || []; },
   async apiUnitList([t]) { return (await api("GET", "/api/units", t)).rows.map(unitOut); },
   async apiUnitSave([t, rec]) { await api("POST", "/api/units", t, unitIn(rec || {})); return (await api("GET", "/api/units", t)).rows.map(unitOut); },
@@ -212,7 +213,8 @@ const H = {
   async apiRkbEmailSave([t, v]) { return api("POST", "/api/presisi/rkb-email", t, v || {}); },
   async apiRkbEmailSend([t, v]) { return api("POST", "/api/presisi/rkb-email/send", t, v || {}); },
   async apiBast([t]) { return api("GET", "/api/presisi/bast", t); },
-  async apiBastSave([t, v]) { return api("POST", "/api/presisi/bast", t, v || {}); },
+  async apiBastSimpan([t, item]) { return api("POST", "/api/presisi/bast/simpan", t, { item }); },
+  async apiBastHapus([t, id]) { return api("POST", "/api/presisi/bast/hapus", t, { id }); },
   async apiBastFeedback([t, id]) { return api("GET", "/api/presisi/bast/feedback/" + encodeURIComponent(id), t); },
 
   // admin: jalur & tandon
@@ -241,6 +243,12 @@ const H = {
   async apiSaranaBelum([t]) { return api("GET", "/api/sarana/belum", t); },
   async apiSaranaTarik([t, link]) { return api("POST", "/api/sarana/tarik", t, { link: link || "" }); },
   async apiSaranaTarikStatus([t]) { return api("GET", "/api/sarana/tarik", t); },
+  async apiFlowmeterFtList([t, f]) { return api("GET", `/api/flowmeter-ft/list${qs(f || {})}`, t); },
+  async apiStockBibInit([t, f]) { return api("GET", `/api/stock-bib/init${qs(f || {})}`, t); },
+  async apiVoucherBibInit([t, f]) { return api("GET", `/api/voucher-bib/init${qs(f || {})}`, t); },
+  async apiStockBibSimpan([t, d]) { return api("POST", "/api/stock-bib/simpan", t, d || {}); },
+  async apiStockBibHapus([t, d]) { return api("POST", "/api/stock-bib/hapus", t, d || {}); },
+  async apiStockBibUpload([t, d]) { return api("POST", "/api/stock-bib/upload", t, d || {}); },
   async apiBelumTerkirimList([t]) { return api("GET", "/api/review/bbm/belum", t); },
   async apiBelumTerkirimEdit([t, d]) { return api("POST", "/api/review/bbm/belum/edit", t, d || {}); },
   async apiBelumTerkirimHapus([t, id]) { return api("POST", "/api/review/bbm/belum/hapus", t, { client_id: id, confirm: true }); },
@@ -255,6 +263,12 @@ const H = {
   async apiSettingTandonSave([t, rec]) { return (await api("POST", "/api/setting/tandon", t, rec || {})).saved; },
 
   // berita acara
+  async apiBaBackcharge([t, f]) { return api("GET", `/api/ba/backcharge${qs(f || {})}`, t); },
+  async apiBaStockRencana([t, f]) { return api("GET", `/api/ba/stock-rencana${qs(f || {})}`, t); },
+  async apiBaShe22b([t, f]) { return api("GET", `/api/ba/she22b${qs(f || {})}`, t); },
+  async apiBaStockOpname([t, f]) { return api("GET", `/api/ba/stock-opname${qs(f || {})}`, t); },
+  async apiBaWording([t]) { return api("GET", "/api/ba/wording", t); },
+  async apiBaWordingSave([t, type, value, reset]) { return api("POST", "/api/ba/wording", t, { type, value, reset: !!reset }); },
   async apiBaNomor([t, jenis, from, to]) { return api("POST", "/api/ba/nomor", t, { jenis, from, to }); },
   async apiBaUnits([t, key]) { return (await api("GET", `/api/ba/units${qs({ key })}`, t)).rows; },
   async apiBaUnitsCheck([t, rows]) { return api("POST", "/api/ba/units/check", t, { rows }); },
